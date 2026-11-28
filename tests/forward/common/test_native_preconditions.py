@@ -922,19 +922,12 @@ def test_direct_core_rejects_invalid_internal_ids(
         getattr(path.module, path.name)(*_native_args(path, ids=ids))
 
 
-def test_direct_planar_ghost_rejects_reserved_ghost_id_conflict() -> None:
-    path = NATIVE_CONSTRUCTOR_PATHS[16]
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost'])
+def test_direct_ghost_rejects_reserved_ghost_id_conflict(path) -> None:
     ids = np.array([0, CPP_INT_MAX], dtype=np.int32)
     with pytest.raises(ValueError, match='reserved ghost ID'):
         getattr(path.module, path.name)(*_native_args(path, ids=ids))
-
-
-def test_spatial_ghost_does_not_claim_planar_synthetic_id_reservation() -> None:
-    path = NATIVE_CONSTRUCTOR_PATHS[8]
-    ids = np.array([0, CPP_INT_MAX], dtype=np.int32)
-    with pytest.raises(ValueError, match=r'range \[0, n\)') as caught:
-        getattr(path.module, path.name)(*_native_args(path, ids=ids))
-    assert 'reserved ghost ID' not in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -969,6 +962,7 @@ def test_checked_count_add_multiply_and_byte_boundaries() -> None:
     cap = EAGER_ALLOCATION_LIMIT_BYTES
     assert _core._test_checked_count(CPP_INT_MAX) == CPP_INT_MAX
     assert _core._test_checked_int_add(CPP_INT_MAX, 0) == CPP_INT_MAX
+    assert _core._test_checked_int_add(CPP_INT_MAX - 1, 1) == CPP_INT_MAX
     assert _core._test_checked_int_multiply(CPP_INT_MAX, 1) == CPP_INT_MAX
     assert _core._test_allocation_estimate(cap) == cap
     assert _core._EAGER_ALLOCATION_LIMIT_BYTES == cap
@@ -2685,3 +2679,64 @@ def test_locate_admission_exact_upper_exit_precedes_later_axis(path, x):
         path, queries=q))
     assert found.tolist() == [False] and ids.tolist() == [-1]
     assert np.isnan(positions).all()
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost'])
+@pytest.mark.parametrize('init_mem', [1, 8])
+def test_direct_ghost_initialized_marker_and_persistent_id_permutation(path, init_mem):
+    points = np.array([[x] + [.125]*(path.dim-1) for x in (.25, .5, .75)])
+    queries = np.array([[9/32] + [.125]*(path.dim-1)])
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=points, queries=queries, ids=np.array([2, 0, 1], dtype=np.int32),
+        radii=np.zeros(3), ghost_radii=np.zeros(1), periodic=(True,)*path.dim,
+        init_mem=init_mem))[0]
+    assert cell['id'] == -1
+    measure = cell['volume' if path.dim == 3 else 'area']
+    assert measure == pytest.approx(1/8, abs=2e-14, rel=0)
+    boundary = 'faces' if path.dim == 3 else 'edges'
+    labels = {f['adjacent_cell'] for f in cell[boundary]}
+    assert {0, 2} <= labels
+    assert labels <= {0, 2, CPP_INT_MAX, -1, -2, -3, -4, -5, -6}
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost' and p.dim == 3
+                                  and p.geometry == 'box'])
+def test_missing_inserted_spatial_ghost_is_not_geometric_empty(path):
+    # Subtraction from -1 rounds this contained x to the excluded upper block.
+    # The existing containment policy is preserved; selection must detect loss.
+    queries = np.array([[np.nextafter(1., 0.), 0., 0.]])
+    with pytest.raises(RuntimeError, match='inserted ghost'):
+        getattr(path.module, path.name)(*_native_args(
+            path, points=np.array([[0., 0., 0.]]), queries=queries,
+            bounds=((-1., 1.),)*3, radii=np.zeros(1), ghost_radii=np.zeros(1)))
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost' and p.dim == 3])
+@pytest.mark.parametrize('init_mem', [1, 8])
+def test_spatial_ghost_self_cut_has_initialized_native_marker(path, init_mem):
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=np.array([[.125, .125, .125]]),
+        queries=np.array([[.375, .125, .125]]), radii=np.zeros(1),
+        ghost_radii=np.zeros(1), periodic=(True,)*3, init_mem=init_mem))[0]
+    assert {f['adjacent_cell'] for f in cell['faces']} == {0, CPP_INT_MAX}
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost' and p.dim == 3
+                                  and p.geometry == 'box'])
+def test_spatial_ghost_preserves_submitted_reporting_chart(path):
+    # Native x subtraction rounds to 2, so ordinary insertion stores x=-1.
+    # The ghost record deliberately retains the submitted representative.
+    queries = np.array([[np.nextafter(1., 0.), 0., 0.]])
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=np.array([[0., 0., 0.]]), queries=queries,
+        bounds=((-1., 1.),)*3, periodic=(True, False, False),
+        radii=np.zeros(1), ghost_radii=np.zeros(1)))[0]
+    np.testing.assert_array_equal(cell['site'], queries[0])
+    assert cell['volume'] == pytest.approx(4, abs=2e-14, rel=0)
+    vertices = np.array(cell['vertices']) - cell['site']
+    np.testing.assert_allclose(vertices.min(axis=0), [-.5, -1, -1], atol=2e-14)
+    np.testing.assert_allclose(vertices.max(axis=0), [.5, 1, 1], atol=2e-14)

@@ -277,8 +277,11 @@ separate work in the
 
 > What would the cell of $q$ look like if $q$ were inserted as an additional site?
 
-The spatial wrapper uses Voro++ `compute_ghost_cell`; the planar wrapper
-computes the added site's cell in a fresh container for each query.
+Both dimensions construct a fresh native container for each query, insert the
+prepared persistent sites and exactly one ghost through normal insertion, and
+compute only the ghost cell. Its native identity is initialized before any
+periodic image or cell computation. Output is copied into Python-owned records
+before destroying that query's native state.
 
 ```python
 ghost = pyvoro2.ghost_cells(points, queries, domain=cell)
@@ -291,37 +294,52 @@ non-periodic half-open interval and be safely distinct from the persistent
 generators. An outside non-periodic ghost now raises `ValueError`; a valid
 inserted ghost may still produce an empty cell geometrically.
 
-### Current ghost-batch and neighbor-label restrictions
+### Independent queries, empty cells and legacy labels
 
-Each query is intended to describe an independent hypothetical insertion;
-queries are not intended to compete with one another. The current 3D
-`PeriodicCell` path reuses a native container across the batch, and temporary
-periodic images can remain after an earlier query. Later cells can therefore
-have incorrect geometry, even for ordinary coordinates. Until the isolation
-fix is implemented, use separate singleton `ghost_cells` calls for this path,
-preserving the original query association and selecting the corresponding
-`ghost_radius` for each call. Singleton calls avoid this cross-query state
-defect; they are not a general geometry certificate. Planar ghost calls already
-use independent containers.
+Queries do not compete with one another. Batch order, repeated positions and
+repeated positions with different radii do not retain earlier query images or
+radius state. Separate singleton calls are no longer needed to avoid the
+former 3D periodic batch-state defect.
 
-There is a separate 3D temporary-ID defect: native ghost insertion does not
-initialize the added particle's ID. A singleton call does not fix this.
-Do not use raw ghost `adjacent_cell` values as a complete image-qualified
-contact graph, particularly for contacts with the ghost's own periodic images.
-The planar path initializes its temporary ID, but its legacy self-image and
-wall labels also do not provide a complete classification; its reserved
-positive marker can also coincide with a legal external generator ID. Reliable ghost
-image metadata remains separately scoped; use persistent-site `compute`
-output with the [documented contact limitations](periodic-contacts.md) when a
-site-contact graph is needed.
+A contained dominated power ghost can have a genuinely empty cell: its record
+has zero measure and `empty=True`. `include_empty=False` omits that record while
+preserving original `query_index` values. In the spatial path, failure to find
+the inserted ghost is an insertion/invariant error (`RuntimeError`), not an
+empty cell. Native rounding near an excluded upper endpoint can cause this
+even after containment validation. Broader planar insertion-rounding handling
+is unchanged. With no persistent sites, each ghost has the domain/self-image-
+bounded cell, independent of its radius. An empty query batch returns `[]`
+after validation, including resource checks.
 
-To avoid both current 3D temporary-state and temporary-ID defects, another
-available route is a separate ordinary `compute` call per query: append that
-query to the persistent sites, assign it an unused nonnegative external ID,
-and select its cell from `output='cells', include_empty=True`. In power mode,
-append that query's radius to the persistent `radii` array. This computes all
-cells on each call and needs application-side query bookkeeping; it does not
-establish stronger periodic boundary-label or source-accuracy guarantees.
+Persistent native IDs remain `0..n-1`; the inserted ghost uses positive
+`INT_MAX`, while its public record keeps `id=-1`. Raw boundary labels in
+`[0,n)` are remapped to external IDs. Positive `INT_MAX` and negative labels
+are preserved. External IDs equal to `n` or `INT_MAX` remain legal; a legal
+external `INT_MAX` is numerically indistinguishable from the reserved marker
+in legacy output. Geometry calls do not reject that collision.
+
+Initialized identity does **not** certify complete periodic ghost contacts.
+Fully periodic seed-cell labels can be zero, and rectangular/planar periodic
+seed supports can retain negative labels. Not every self-image boundary gets
+`INT_MAX`, and a legacy label need not identify a physical wall or persistent
+owner. Spatial ghosts still have no face-image shifts; the optional planar
+edge-shift contract is unchanged. Do not interpret these labels as a complete
+image-qualified contact graph. See the [contact limitations](periodic-contacts.md).
+Typed identities and ghost-image metadata remain separate work.
+
+### Repeated setup cost
+
+For `M` queries and `N` persistent sites, setup performs `M` constructions and
+`M*N` persistent-site insertions. Unit-cell setup, periodic images and search
+workspaces repeat. Fully periodic insertion also checks duplicates within
+blocks; this repeated work can reach `O(M*sum(n_b**2))` for block occupancies
+`n_b`. Large batches or crowded blocks can therefore be expensive.
+
+Only one query's native container and cell workspace remain live at once.
+The existing 1 GiB known eager allocation cap applies per construction, not
+multiplied by `M`; later dynamic growth and accumulated Python results are
+outside that estimate. The scan-based ghost selector adds no ordering array.
+For a nonempty query batch, the augmented count `N+1` must fit C++ `int`.
 
 ### `query` vs `site` in periodic domains
 

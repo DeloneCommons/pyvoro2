@@ -41,10 +41,9 @@ py::dict build_cell_dict(voronoicell_neighbor& cell,
   out["id"] = pid;
   out["volume"] = cell.volume();
 
-  // Always include the generator (site) position used by Voro++ for this cell.
-  // For periodic containers this is in the internal (lower-triangular)
-  // coordinate system; the Python layer converts it back to Cartesian for
-  // `PeriodicCell`.
+  // Include the caller's reporting anchor: stored particle position for
+  // compute, submitted query position for ghosts. PeriodicCell coordinates
+  // are native here; Python converts them back to Cartesian.
   py::list site;
   site.append(x);
   site.append(y);
@@ -182,6 +181,31 @@ py::list compute_cells_impl(ContainerT& con, LoopT& loop, const OutputOpts& opts
     } while (loop.inc());
 
   return cells;
+}
+
+constexpr int ghost_id = std::numeric_limits<int>::max();
+
+template <class LoopT, class ContainerT>
+py::dict inserted_ghost_cell(ContainerT& con, int query_index,
+                            double x, double y, double z,
+                            const OutputOpts& opts) {
+  // Scan primary particles only; no particle_order allocation is needed.
+  LoopT loop(con);
+  voronoicell_neighbor cell;
+  if (loop.start())
+    do {
+      if (loop.pid() != ghost_id) continue;
+      if (!con.compute_cell(cell, loop))
+        return build_empty_ghost_dict(query_index, x, y, z, opts);
+      // Preserve the submitted-query reporting chart, including when normal
+      // insertion changes its stored representative. Output owns all data.
+      py::dict out = build_cell_dict(cell, -1, x, y, z, opts);
+      out["empty"] = false;
+      out["query_index"] = query_index;
+      return out;
+    } while (loop.inc());
+  // A dropped insertion is not a geometrically empty (dominated) power cell.
+  throw std::runtime_error("pyvoro2 internal error: inserted ghost not found");
 }
 
 }  // namespace
@@ -785,7 +809,7 @@ m.def(
     py::arg("queries"));
 
 
-// Batch ghost-cell computations (compute_ghost_cell)
+// Independent ghost cells through initialized ordinary insertion.
 m.def(
     "ghost_box_standard",
     [](py::array_t<double, py::array::c_style | py::array::forcecast> points,
@@ -797,7 +821,7 @@ m.def(
        std::tuple<bool, bool, bool> opts_tuple,
        py::array_t<double, py::array::c_style | py::array::forcecast> queries) {
       native::preflight_box<3>(points, ids, nullptr, bounds, blocks, periodic,
-                               init_mem, 3, &queries, nullptr, true, false);
+                               init_mem, 3, &queries, nullptr, true, true);
       const auto n = points.shape(0);
 
       const auto opts = parse_opts(opts_tuple);
@@ -807,40 +831,33 @@ m.def(
       auto q = queries.unchecked<2>();
       const py::ssize_t m = queries.shape(0);
 
-      container con(bounds[0][0],
-                    bounds[0][1],
-                    bounds[1][0],
-                    bounds[1][1],
-                    bounds[2][0],
-                    bounds[2][1],
-                    blocks[0],
-                    blocks[1],
-                    blocks[2],
-                    periodic[0],
-                    periodic[1],
-                    periodic[2],
-                    init_mem);
-
-      for (py::ssize_t i = 0; i < n; i++) {
-        con.put(id(i), p(i, 0), p(i, 1), p(i, 2));
-      }
-
       py::list out;
-      voronoicell_neighbor cell;
-
       for (py::ssize_t i = 0; i < m; i++) {
+        // Each query owns its container, images, radii and search workspace.
+        container con(bounds[0][0],
+                      bounds[0][1],
+                      bounds[1][0],
+                      bounds[1][1],
+                      bounds[2][0],
+                      bounds[2][1],
+                      blocks[0],
+                      blocks[1],
+                      blocks[2],
+                      periodic[0],
+                      periodic[1],
+                      periodic[2],
+                      init_mem);
+
+        for (py::ssize_t j = 0; j < n; j++) {
+          con.put(id(j), p(j, 0), p(j, 1), p(j, 2));
+        }
+
         const double x = q(i, 0);
         const double y = q(i, 1);
         const double z = q(i, 2);
-
-        if (con.compute_ghost_cell(cell, x, y, z)) {
-          py::dict d = build_cell_dict(cell, -1, x, y, z, opts);
-          d["empty"] = false;
-          d["query_index"] = static_cast<int>(i);
-          out.append(d);
-        } else {
-          out.append(build_empty_ghost_dict(static_cast<int>(i), x, y, z, opts));
-        }
+        con.put(ghost_id, x, y, z);
+        out.append(inserted_ghost_cell<c_loop_all>(
+            con, static_cast<int>(i), x, y, z, opts));
       }
 
       return out;
@@ -868,7 +885,7 @@ m.def(
        py::array_t<double, py::array::c_style | py::array::forcecast> ghost_radii) {
       native::preflight_box<3>(points, ids, &radii, bounds, blocks, periodic,
                                init_mem, 4, &queries, &ghost_radii, true,
-                               false);
+                               true);
       const auto n = points.shape(0);
       const py::ssize_t m = queries.shape(0);
 
@@ -880,41 +897,33 @@ m.def(
       auto q = queries.unchecked<2>();
       auto gr = ghost_radii.unchecked<1>();
 
-      container_poly con(bounds[0][0],
-                         bounds[0][1],
-                         bounds[1][0],
-                         bounds[1][1],
-                         bounds[2][0],
-                         bounds[2][1],
-                         blocks[0],
-                         blocks[1],
-                         blocks[2],
-                         periodic[0],
-                         periodic[1],
-                         periodic[2],
-                         init_mem);
-
-      for (py::ssize_t i = 0; i < n; i++) {
-        con.put(id(i), p(i, 0), p(i, 1), p(i, 2), r(i));
-      }
-
       py::list out;
-      voronoicell_neighbor cell;
-
       for (py::ssize_t i = 0; i < m; i++) {
+        // Each query owns its container, images, radii and search workspace.
+        container_poly con(bounds[0][0],
+                           bounds[0][1],
+                           bounds[1][0],
+                           bounds[1][1],
+                           bounds[2][0],
+                           bounds[2][1],
+                           blocks[0],
+                           blocks[1],
+                           blocks[2],
+                           periodic[0],
+                           periodic[1],
+                           periodic[2],
+                           init_mem);
+
+        for (py::ssize_t j = 0; j < n; j++) {
+          con.put(id(j), p(j, 0), p(j, 1), p(j, 2), r(j));
+        }
+
         const double x = q(i, 0);
         const double y = q(i, 1);
         const double z = q(i, 2);
-        const double rg = gr(i);
-
-        if (con.compute_ghost_cell(cell, x, y, z, rg)) {
-          py::dict d = build_cell_dict(cell, -1, x, y, z, opts);
-          d["empty"] = false;
-          d["query_index"] = static_cast<int>(i);
-          out.append(d);
-        } else {
-          out.append(build_empty_ghost_dict(static_cast<int>(i), x, y, z, opts));
-        }
+        con.put(ghost_id, x, y, z, gr(i));
+        out.append(inserted_ghost_cell<c_loop_all>(
+            con, static_cast<int>(i), x, y, z, opts));
       }
 
       return out;
@@ -942,7 +951,7 @@ m.def(
        py::array_t<double, py::array::c_style | py::array::forcecast> queries) {
       native::preflight_periodic_3d(points, ids, nullptr, cell_params, blocks,
                                     init_mem, 3, &queries, nullptr, true,
-                                    false);
+                                    true);
       const auto n = points.shape(0);
 
       const auto opts = parse_opts(opts_tuple);
@@ -952,37 +961,30 @@ m.def(
       auto q = queries.unchecked<2>();
       const py::ssize_t m = queries.shape(0);
 
-      container_periodic con(cell_params[0],
-                             cell_params[1],
-                             cell_params[2],
-                             cell_params[3],
-                             cell_params[4],
-                             cell_params[5],
-                             blocks[0],
-                             blocks[1],
-                             blocks[2],
-                             init_mem);
-
-      for (py::ssize_t i = 0; i < n; i++) {
-        con.put(id(i), p(i, 0), p(i, 1), p(i, 2));
-      }
-
       py::list out;
-      voronoicell_neighbor cell;
-
       for (py::ssize_t i = 0; i < m; i++) {
+        // Each query owns its container, images, radii and search workspace.
+        container_periodic con(cell_params[0],
+                               cell_params[1],
+                               cell_params[2],
+                               cell_params[3],
+                               cell_params[4],
+                               cell_params[5],
+                               blocks[0],
+                               blocks[1],
+                               blocks[2],
+                               init_mem);
+
+        for (py::ssize_t j = 0; j < n; j++) {
+          con.put(id(j), p(j, 0), p(j, 1), p(j, 2));
+        }
+
         const double x = q(i, 0);
         const double y = q(i, 1);
         const double z = q(i, 2);
-
-        if (con.compute_ghost_cell(cell, x, y, z)) {
-          py::dict d = build_cell_dict(cell, -1, x, y, z, opts);
-          d["empty"] = false;
-          d["query_index"] = static_cast<int>(i);
-          out.append(d);
-        } else {
-          out.append(build_empty_ghost_dict(static_cast<int>(i), x, y, z, opts));
-        }
+        con.put(ghost_id, x, y, z);
+        out.append(inserted_ghost_cell<c_loop_all_periodic>(
+            con, static_cast<int>(i), x, y, z, opts));
       }
 
       return out;
@@ -1008,7 +1010,7 @@ m.def(
        py::array_t<double, py::array::c_style | py::array::forcecast> ghost_radii) {
       native::preflight_periodic_3d(points, ids, &radii, cell_params, blocks,
                                     init_mem, 4, &queries, &ghost_radii, true,
-                                    false);
+                                    true);
       const auto n = points.shape(0);
       const py::ssize_t m = queries.shape(0);
 
@@ -1020,38 +1022,30 @@ m.def(
       auto q = queries.unchecked<2>();
       auto gr = ghost_radii.unchecked<1>();
 
-      container_periodic_poly con(cell_params[0],
-                                  cell_params[1],
-                                  cell_params[2],
-                                  cell_params[3],
-                                  cell_params[4],
-                                  cell_params[5],
-                                  blocks[0],
-                                  blocks[1],
-                                  blocks[2],
-                                  init_mem);
-
-      for (py::ssize_t i = 0; i < n; i++) {
-        con.put(id(i), p(i, 0), p(i, 1), p(i, 2), r(i));
-      }
-
       py::list out;
-      voronoicell_neighbor cell;
-
       for (py::ssize_t i = 0; i < m; i++) {
+        // Each query owns its container, images, radii and search workspace.
+        container_periodic_poly con(cell_params[0],
+                                    cell_params[1],
+                                    cell_params[2],
+                                    cell_params[3],
+                                    cell_params[4],
+                                    cell_params[5],
+                                    blocks[0],
+                                    blocks[1],
+                                    blocks[2],
+                                    init_mem);
+
+        for (py::ssize_t j = 0; j < n; j++) {
+          con.put(id(j), p(j, 0), p(j, 1), p(j, 2), r(j));
+        }
+
         const double x = q(i, 0);
         const double y = q(i, 1);
         const double z = q(i, 2);
-        const double rg = gr(i);
-
-        if (con.compute_ghost_cell(cell, x, y, z, rg)) {
-          py::dict d = build_cell_dict(cell, -1, x, y, z, opts);
-          d["empty"] = false;
-          d["query_index"] = static_cast<int>(i);
-          out.append(d);
-        } else {
-          out.append(build_empty_ghost_dict(static_cast<int>(i), x, y, z, opts));
-        }
+        con.put(ghost_id, x, y, z, gr(i));
+        out.append(inserted_ghost_cell<c_loop_all_periodic>(
+            con, static_cast<int>(i), x, y, z, opts));
       }
 
       return out;

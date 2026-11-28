@@ -250,3 +250,47 @@ def test_planar_locate_no_snap_seams(mode, positions, positive):
     assert result['found'].tolist() == [True] * len(xs)
     assert result['owner_id'].tolist() == owners
     assert ('owner_pos' in result) == positions
+
+
+@pytest.mark.parametrize('periodic', [(True, False), (True, True)])
+@pytest.mark.parametrize(('rp', 'rg', 'area'), [
+    (0, None, .5), (.25, .25, .5), (0, .25, 2/3), (.5, 1, 1), (.5, 0, 0),
+])
+def test_planar_independent_ghost_power_slabs(periodic, rp, rg, area):
+    domain = pv2.RectangularCell(((0, 1),)*2, periodic=periodic)
+    kwargs = {} if rg is None else dict(mode='power', radii=[rp], ghost_radius=rg)
+    for queries in ([[3/8, .5], [7/8, .5]], [[7/8, .5], [3/8, .5]]):
+        cells = pv2.ghost_cells(
+            [[1/8, .5]], queries, domain=domain,
+            blocks=(1, 1), init_mem=1, **kwargs)
+        for query, cell in zip(queries, cells, strict=True):
+            assert cell['area'] == pytest.approx(area, abs=2e-14, rel=0)
+            assert cell['empty'] == (area == 0)
+            if area:
+                a = query[0] - 1/8
+                delta = 0 if rg is None else rg*rg-rp*rp
+                lo = max(-.5, -a/2-delta/(2*a))
+                hi = min(.5, (1-a)/2+delta/(2*(1-a)))
+                expected = [[lo, -.5], [lo, .5], [hi, -.5], [hi, .5]]
+                vertices = np.asarray(cell['vertices']) - cell['site']
+                assert len(vertices) == 4
+                for vertex in expected:
+                    assert np.min(np.max(abs(vertices-vertex), axis=1)) < 2e-14
+
+
+@pytest.mark.parametrize(('rp', 'rg', 'area', 'left'), [
+    (0, None, 1.5, .25), (.5, 0, 1, .5), (.5, 1, 3, -.5), (1, 0, 0, None),
+])
+def test_planar_finite_ghost_power_supports(rp, rg, area, left):
+    kwargs = {} if rg is None else dict(mode='power', radii=[rp], ghost_radius=rg)
+    cells = pv2.ghost_cells(
+        [[0, 0]], [[.5, 0]]*2, domain=pv2.Box(((-1, 1),)*2),
+        blocks=(1, 1), init_mem=1, **kwargs)
+    assert len(cells) == 2
+    for cell in cells:
+        assert cell['area'] == pytest.approx(area, abs=2e-14, rel=0)
+        assert cell['empty'] == (area == 0)
+        if area:
+            vertices = np.asarray(cell['vertices'])
+            np.testing.assert_allclose(vertices.min(axis=0), [left, -1], atol=2e-14)
+            np.testing.assert_allclose(vertices.max(axis=0), [1, 1], atol=2e-14)

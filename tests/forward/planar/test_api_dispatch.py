@@ -137,7 +137,7 @@ class FakeCore2D:
                     {'adjacent_cell': 0, 'vertices': [0, 1]},
                     {'adjacent_cell': 1, 'vertices': [1, 2]},
                     {'adjacent_cell': -1, 'vertices': [2, 3]},
-                    {'adjacent_cell': -2, 'vertices': [3, 0]},
+                    {'adjacent_cell': 2147483647, 'vertices': [3, 0]},
                 ],
                 'query_index': 0,
             },
@@ -258,22 +258,26 @@ def test_planar_locate_remaps_owner_ids(fake_core) -> None:
     assert out['owner_pos'].shape == (2, 2)
 
 
-def test_planar_ghost_cells_remap_neighbor_ids(fake_core) -> None:
+@pytest.mark.parametrize('external', [[10, 20], [2, 2147483647]])
+def test_planar_ghost_cells_remap_neighbor_ids(fake_core, external) -> None:
     pts = np.array([[0.0, 0.0], [1.0, 0.0]], dtype=float)
     queries = np.array([[0.5, 0.5], [1.5, 0.5]], dtype=float)
     out = pv2.ghost_cells(
         pts,
         queries,
         domain=pv2.Box(((0.0, 2.0), (0.0, 1.0))),
-        ids=[10, 20],
+        ids=external,
         include_empty=False,
     )
 
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'ghost_box_standard'
     assert len(out) == 1
-    assert out[0]['edges'][0]['adjacent_cell'] == 10
-    assert out[0]['edges'][1]['adjacent_cell'] == 20
+    assert out[0]['edges'][0]['adjacent_cell'] == external[0]
+    assert out[0]['edges'][1]['adjacent_cell'] == external[1]
+    assert out[0]['id'] == -1
+    assert out[0]['edges'][2]['adjacent_cell'] == -1
+    assert out[0]['edges'][3]['adjacent_cell'] == 2147483647
 
 
 def test_planar_return_edge_shifts_requires_periodicity(fake_core) -> None:

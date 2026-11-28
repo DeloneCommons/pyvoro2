@@ -403,7 +403,14 @@ inserted and remain outside this containment rule. Mandatory pair safety uses
 the fixed squared floor `1e-10` inclusively and the R4 exact key for periodic
 classification. Public duplicate modes and thresholds control only strict
 safe-above-floor diagnostics. External IDs remain Python provenance; native
-storage uses `0..n-1`.
+storage uses `0..n-1`. Ghost operations reserve positive `INT_MAX` in both
+dimensions and guard the augmented `n+1` count for nonempty query batches.
+Each query gets a fresh container, unchanged prepared persistent insertions,
+one ordinary ghost insertion, and only that cell's computation. A scan selects
+the reserved ID without an ordering allocation. Spatial missing selection
+raises an invariant error; only a selected cell's failed computation yields
+an empty record. All geometry is copied before native destruction. Legacy
+labels retain the limitations in the [operation guide](../guide/operations.md#independent-queries-empty-cells-and-legacy-labels).
 
 Prepared primary Cartesian safety and the compiled insertion backstop are both
 required. A large reporting origin can collapse distinct local residuals and

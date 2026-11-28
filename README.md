@@ -158,7 +158,8 @@ selects separate local-cell, observed-contact and optional global-complex
 responsibilities; concrete production APIs and release scope remain undecided.
 The [current operation guide](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/guide/operations.md)
 describes bounded native `locate` admission and its remaining numerical
-limits, alongside still-open ghost-output restrictions on `dev`.
+limits, independent ghost insertion and the remaining legacy ghost-label
+limitations on `dev`.
 The archived v0.6.3 release remains the separator-inverse manuscript baseline.
 
 Report reproducible bugs or focused proposals through

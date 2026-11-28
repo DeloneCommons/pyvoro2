@@ -295,3 +295,19 @@ def test_reflected_diagnostics_face_properties_and_normalization_consumers():
                     for f, gid in zip(second['faces'], second['face_global_id'])
                     if f['adjacent_cell'] == 41}
     assert first_faces[(-1, 0, 0)] == second_faces[(1, 0, 0)]
+
+
+@pytest.mark.parametrize('power', [False, True])
+def test_distinct_ghost_queries_preserve_reflected_geometry(power):
+    points = np.array([[x, .5, .5] for x in (.25, .5, .75)])
+    queries = np.array([[x, .5, .5] for x in (9/32, 11/32)])
+    kwargs = dict(mode='power', radii=[.25]*3, ghost_radius=.25) if power else {}
+    for selected in (queries, queries[::-1]):
+        pair = [pv.ghost_cells(
+            cart(points, reflected), cart(selected, reflected),
+            domain=domain(reflected), ids=[41, 73, 97], blocks=(1, 1, 1),
+            init_mem=1, **kwargs) for reflected in (False, True)]
+        assert len(pair[0]) == len(pair[1]) == 2
+        for right, left in zip(*pair, strict=True):
+            assert right['volume'] == pytest.approx(1/8, abs=2e-14, rel=0)
+            assert_pair(right, left)

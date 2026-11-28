@@ -641,7 +641,7 @@ def test_public_ghost_query_index_boundary_precedes_native_dispatch(
     dim: int,
 ) -> None:
     monkeypatch.setattr(input_helpers, 'CPP_INT_MAX', 1)
-    points = np.full((1, dim), 0.25, dtype=np.float64)
+    points = np.empty((0, dim), dtype=np.float64)
     queries = np.vstack(
         [np.full(dim, 0.5), np.full(dim, 0.75), np.full(dim, 1.0)]
     )
@@ -661,28 +661,39 @@ def test_public_ghost_query_index_boundary_precedes_native_dispatch(
     assert rejecting_core.count == 0
 
 
-def test_public_planar_ghost_reserves_native_ghost_id_before_dispatch(
-    monkeypatch,
-) -> None:
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('power', [False, True])
+def test_public_ghost_augmented_count_before_dispatch(monkeypatch, dim, power):
     monkeypatch.setattr(input_helpers, 'CPP_INT_MAX', 2)
-
+    points = np.array([[.25]*dim, [1.25]*dim])
+    kwargs = dict(mode='power', ghost_radius=0) if power else {}
     recording_core = RecordingCore()
-    _install_core(monkeypatch, 2, recording_core)
-    points = np.array([[0.25, 0.25], [1.25, 1.25]])
-    _invoke(2, 'ghost_cells', points=points)
-    assert len(recording_core.calls) == 1
-
+    _install_core(monkeypatch, dim, recording_core)
+    # n+1 at the limit is valid. For m=0 only the persistent count is needed.
+    for pts, queries in [(points[:1], [[.5]*dim]),
+                         (points, np.empty((0, dim)))]:
+        if power:
+            kwargs['radii'] = np.zeros(len(pts))
+        _invoke(dim, 'ghost_cells', points=pts, queries=queries, **kwargs)
+    assert len(recording_core.calls) == 2
     rejecting_core = NoNativeCalls()
-    _install_core(monkeypatch, 2, rejecting_core)
-    with pytest.raises(
-        ValueError,
-        match=r'points/site length.*destination range.*reserved.*ghost ID',
-    ):
-        more_points = np.array(
-            [[0.25, 0.25], [0.75, 0.75], [1.25, 1.25]]
-        )
-        _invoke(2, 'ghost_cells', points=more_points)
+    _install_core(monkeypatch, dim, rejecting_core)
+    if power:
+        kwargs['radii'] = np.zeros(2)
+    with pytest.raises(ValueError, match='augmented ghost particle count'):
+        _invoke(dim, 'ghost_cells', points=points, **kwargs)
     assert rejecting_core.count == 0
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_public_ghost_reserves_native_id_even_for_empty_batch(monkeypatch, dim):
+    monkeypatch.setattr(input_helpers, 'CPP_INT_MAX', 2)
+    core = NoNativeCalls()
+    _install_core(monkeypatch, dim, core)
+    with pytest.raises(ValueError, match='reserved.*ghost ID'):
+        _invoke(dim, 'ghost_cells', points=[[.25]*dim, [.75]*dim, [1.25]*dim],
+                queries=np.empty((0, dim)))
+    assert core.count == 0
 
 
 @pytest.mark.parametrize('operation', ['compute', 'locate', 'ghost_cells'])

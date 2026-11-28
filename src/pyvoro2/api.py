@@ -1140,8 +1140,11 @@ def ghost_cells(
 ) -> list[dict[str, Any]]:
     """Compute ghost Voronoi/Laguerre cells at arbitrary query positions.
 
-    This is a stateless wrapper around Voro++'s ``compute_ghost_cell`` routine.
-    Each query is temporarily inserted, so it uses the same containment and
+    Each query uses a fresh native container holding the prepared persistent
+    generators plus that query alone, inserted with initialized native identity.
+    Only its cell is computed. Queries do not compete, so repeated positions
+    (including different radii) are independent. Each query uses the same
+    containment and
     mandatory duplicate-safety rules as persistent generators. An outside
     non-periodic query therefore raises before native dispatch; a contained,
     distinct query may still have an empty cell geometrically.
@@ -1152,8 +1155,11 @@ def ghost_cells(
     tessellation and therefore:
 
       - Ghost cells are returned with ``id = -1``.
-      - The returned faces' ``adjacent_cell`` values refer to *generator* IDs
-        (0..n-1, or remapped to `ids` if provided).
+      - Raw persistent neighbor labels in ``[0, n)`` are remapped to `ids`
+        when supplied. The reserved positive native ghost marker ``INT_MAX``
+        and negative labels remain unchanged. Legal external ``INT_MAX`` can
+        coincide with the marker; seed boundaries can retain zero or negative
+        labels. These legacy labels do not fully identify ghost images or walls.
       - No periodic face-shift annotation is performed.
 
     Args:
@@ -1183,10 +1189,11 @@ def ghost_cells(
         return_vertices: Include vertex coordinates.
         return_adjacency: Include vertex adjacency.
         return_faces: Include faces with adjacent generator IDs.
-        include_empty: If True, return an explicit empty record for queries for
-            which Voro++ cannot compute a cell (e.g. outside a non-periodic box).
-            Empty records have ``empty=True`` and volume 0.0. If False, those
-            queries are omitted from the output list.
+        include_empty: If True, retain geometrically empty inserted cells
+            (for example, dominated power ghosts) with ``empty=True`` and
+            volume 0.0. If False, omit them while retaining original query
+            indices. Outside non-periodic queries raise before dispatch; a
+            missing native insertion raises instead of becoming an empty cell.
 
     Returns:
         A list of cell dicts (length ``m`` unless ``include_empty=False``).
@@ -1194,15 +1201,24 @@ def ghost_cells(
         Each element contains:
             - ``query_index``: index of the query in the input array
             - ``query``: original query coordinate (Cartesian)
-            - ``site``: coordinate used by Voro++ for the ghost. For periodic
-              domains, this is wrapped into the primary domain. Returned in
-              Cartesian coordinates.
+            - ``site``: prepared query representative, reported in Cartesian
+              coordinates; periodic queries use the native primary chart.
+              This is not a capture of the particle's stored native anchor.
             - ``empty``: boolean
             - ``volume``: float
             - optional ``vertices``, ``adjacency``, ``faces``
 
+    Notes:
+        Setup repeats for every query: M containers and M*N persistent-site
+        insertions for M queries and N sites. Only one native container and
+        cell workspace are live at a time; the existing 1 GiB known eager
+        allocation cap applies per construction, excluding dynamic growth and
+        accumulated Python output. A nonempty query batch requires N+1 to fit
+        C++ int. Empty persistent arrays produce domain/self-image-bounded cells.
+
     Raises:
-        ValueError: if inputs are inconsistent.
+        ValueError: if inputs or resource limits are invalid.
+        RuntimeError: if the inserted ghost cannot be found in native storage.
     """
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
     duplicate_check = validate_duplicate_check_mode(  # type: ignore[assignment]
@@ -1276,6 +1292,7 @@ def ghost_cells(
         duplicate_wrap=duplicate_wrap_value,
         duplicate_max_pairs=duplicate_max_pairs_value,
         periodic_snapshot=native_cell,
+        reserve_ghost_id=True,
     )
     temporary = prepare_temporary_generators(
         q,

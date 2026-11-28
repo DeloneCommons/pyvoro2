@@ -898,7 +898,20 @@ def ghost_cells(
     Both persistent sites and each temporary ghost generator use half-open
     containment and mandatory duplicate safety. Periodic axes are remapped;
     an outside non-periodic ghost query raises instead of producing an empty
-    ghost cell.
+    ghost cell. Each query uses a fresh container with normal insertion of
+    that ghost alone, with native ID INT_MAX and public record ID -1. Repeated
+    queries (including different radii) remain independent. A dominated power
+    cell is empty; include_empty=False omits it without renumbering queries.
+    An empty persistent array leaves a domain/self-image-bounded cell.
+
+    Nonempty query batches require n+1 to fit C++ int. Construction and
+    persistent-site insertion repeat for every query; only one native container
+    and cell workspace are live at once, with the existing per-construction
+    1 GiB known eager allocation cap. Legacy neighbor labels remain limited:
+    negative/seed labels need not identify walls or owners, and the positive
+    INT_MAX marker can coincide with a legal external ID. Optional edge-shift
+    behavior is unchanged; initialized IDs do not certify complete ghost-image
+    attribution.
     """
 
     mode = validate_forward_mode(mode)  # type: ignore[assignment]

@@ -209,6 +209,9 @@ inline ArrayCounts<Dim> validate_arrays(const py::array& points,
     query_count = checked_int(queries->shape(0), "query count");
     require_finite_array(*queries, "queries");
   }
+  if (reserve_ghost_id && query_count > 0) {
+    checked_int_add(point_count, 1, "augmented ghost particle count");
+  }
   if (ghost_radii != nullptr) {
     if (queries == nullptr) {
       fail("ghost_radii", "requires a query array");

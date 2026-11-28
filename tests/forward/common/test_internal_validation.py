@@ -8,7 +8,7 @@ import pytest
 from pyvoro2._internal.inputs import (
     owned_readonly_array,
     require_internal_id_range,
-    require_planar_ghost_site_id_range,
+    require_ghost_site_id_range,
     require_query_index_range,
 )
 from pyvoro2._internal.validation import (
@@ -112,13 +112,13 @@ def test_ghost_query_index_range_has_exact_cpp_int_boundary() -> None:
         require_query_index_range(CPP_INT_MAX + 2)
 
 
-def test_planar_ghost_site_range_reserves_cpp_int_max() -> None:
-    require_planar_ghost_site_id_range(CPP_INT_MAX)
+def test_ghost_site_range_reserves_cpp_int_max() -> None:
+    require_ghost_site_id_range(CPP_INT_MAX)
     with pytest.raises(
         ValueError,
         match=r'points/site length.*destination range.*reserved.*ghost ID',
     ):
-        require_planar_ghost_site_id_range(CPP_INT_MAX + 1)
+        require_ghost_site_id_range(CPP_INT_MAX + 1)
 
 
 def test_exact_boolean_helpers_accept_only_python_and_numpy_booleans() -> None:
