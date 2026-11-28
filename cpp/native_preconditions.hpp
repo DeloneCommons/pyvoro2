@@ -1731,6 +1731,51 @@ inline Periodic3DResourceEstimate estimate_periodic_3d_resources(
   };
 }
 
+inline void require_periodic_ghost_insertion_safety(
+    const py::array& points,
+    const py::array& queries,
+    const std::array<double, 6>& params,
+    const std::array<int, 3>& blocks) {
+  // No insertion for an empty batch; a sole ghost has no duplicate partner.
+  if (points.shape(0) == 0 || queries.shape(0) == 0) return;
+  require_binary64_interval_environment();
+
+  // container_prd.cc and v_base.cc use width=period/n, reciprocal=1/width,
+  // then step_int(coordinate*reciprocal), in z/y/x order. Enclose source
+  // operations, not n/period: the primitives include rounded AND exact values,
+  // covering excess precision under the same assumptions as locate admission.
+  // If every possible step is primary, no shear/remap branch can change any
+  // coordinate. Internal block-boundary ambiguity is harmless; exact zero is
+  // preserved by binary64_multiply. No vendor arithmetic is changed.
+  for (int axis = 2; axis >= 0; --axis) {
+    Binary64Interval width{}, reciprocal{};
+    const double period = params[axis == 0 ? 0 : axis == 1 ? 2 : 5];
+    if (!binary64_divide(binary64_singleton(period),
+                         binary64_singleton(blocks[axis]), width) ||
+        !binary64_divide(binary64_singleton(1.0), width, reciprocal)) {
+      fail("ghost insertion", "cannot certify a finite native block reciprocal");
+    }
+    const auto check = [&](const py::array& values, const char* name) {
+      const auto* data = static_cast<const double*>(values.data());
+      for (py::ssize_t row = 0; row < values.shape(0); ++row) {
+        Binary64Interval scaled{};
+        if (!binary64_multiply(binary64_singleton(data[row * 3 + axis]),
+                               reciprocal, scaled) ||
+            scaled.lower < 0.0 || !(scaled.upper < blocks[axis])) {
+          fail(std::string("ghost ") + name + "[" + std::to_string(row) +
+                   "] axis " + std::to_string(axis),
+               "cannot certify unchanged coordinates during native periodic insertion");
+        }
+      }
+    };
+    check(points, "points");
+    check(queries, "queries");
+  }
+  // All ordinary puts precede cell computation, so only primary records exist
+  // during insertion. With unchanged coordinates the existing periodic pair
+  // scan bounds the zero-shift native duplicate predicate too (both modes).
+}
+
 inline Periodic3DResourceEstimate preflight_periodic_3d(
     const py::array& points,
     const py::array& ids,
@@ -1786,6 +1831,10 @@ inline Periodic3DResourceEstimate preflight_periodic_3d(
       estimate_periodic_3d_resources(params, blocks, init_mem,
                                      particle_stride);
   resources.known_eager_allocation.enforce_limit();
+  if (inserted_queries != nullptr) {
+    require_periodic_ghost_insertion_safety(points, *inserted_queries, params,
+                                           blocks);
+  }
   return resources;
 }
 

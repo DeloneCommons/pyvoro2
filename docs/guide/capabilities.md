@@ -26,8 +26,8 @@ supported storage-domain contract for the current wrapper and backend path; it
 is **not** the mathematical claim that a generator outside a clipped domain can
 never affect the clipped diagram.
 
-The mandatory duplicate floor is always enforced before native construction
-and cannot be disabled. The user-configurable duplicate policy is a separate,
+The mandatory duplicate floor is checked on prepared coordinates before native
+construction and cannot be disabled. The user-configurable policy is a separate,
 optional diagnostic layer above that floor. Periodic mandatory checks use a
 certified minimum image.
 
@@ -73,6 +73,11 @@ Query operations need distinct caller precautions:
   setup and persistent insertion repeat for each query. Legacy boundary labels
   still do not establish complete ghost-image or wall attribution, and the
   reserved positive marker can coincide with a legal external ID.
+  Nonempty fully periodic spatial batches with persistent sites also require
+  [unchanged native insertion coordinates](operations.md#fully-periodic-spatial-insertion-admission).
+  Uncertain near-upper endpoint stepping raises `ValueError` before construction;
+  exact lower seams and ordinary internal block boundaries remain supported.
+  This does not certify inherited persistent insertion in `compute`/`locate`.
 
 See the [operation guide](operations.md#current-locate-query-restriction) for
 the bounded locate admission and remaining query precautions, and the

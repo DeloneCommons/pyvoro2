@@ -1215,6 +1215,13 @@ def ghost_cells(
         allocation cap applies per construction, excluding dynamic growth and
         accumulated Python output. A nonempty query batch requires N+1 to fit
         C++ int. Empty persistent arrays produce domain/self-image-bounded cells.
+        Nonempty PeriodicCell batches with persistent sites also require all
+        prepared sites and queries to avoid further native insertion remapping.
+        Uncertain stepping near an upper endpoint raises ValueError before
+        construction, even for contained, well-separated inputs. Exact lower
+        seams and ordinary internal block boundaries remain supported. This
+        guard changes neither preparation nor the duplicate-distance floor and
+        does not apply a new policy to compute, locate, or sole-ghost calls.
 
     Raises:
         ValueError: if inputs or resource limits are invalid.

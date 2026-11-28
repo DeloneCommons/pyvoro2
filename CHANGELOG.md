@@ -75,6 +75,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   particle count; setup repeats per query under the existing eager allocation
   cap. Legacy seed/self-image/wall labels and external-`INT_MAX` ambiguity remain;
   this is not complete periodic ghost-contact certification.
+  The targeted R1 correction additionally refuses nonempty fully periodic 3D
+  ghost batches with persistent sites when outward interval bounds cannot
+  exclude additional native insertion remapping of any site/query. This closes
+  a fatal duplicate path caused by rounding near upper endpoints. Exact lower
+  seams, ordinary block boundaries and the duplicate floor are preserved;
+  empty batches and sole ghosts are exempt. Inherited compute/locate persistent
+  insertion-remapping risks remain outside this bounded correction.
 
 - Guard uninserted `locate` queries before native construction on all six
   spatial/planar standard/power routes (F2-A1, #169). Check the complete batch

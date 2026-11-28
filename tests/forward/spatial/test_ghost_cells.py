@@ -6,6 +6,23 @@ import pytest
 import pyvoro2
 
 
+@pytest.mark.parametrize('power', [False, True])
+@pytest.mark.parametrize('B,bx,bxz,delta', [
+    (54421094400., 2.**38, 5*2.**35, 3*2.**-18),
+    (1.5838623046875, 8., 5., 1.000000000001e-5),
+])
+def test_public_r1_source_witnesses_refuse_during_preparation(B, bx, bxz, delta, power):
+    # These source inputs are not the same as the direct binding's operands:
+    # F1 preparation snaps z to zero and the x separation becomes unsafe.
+    domain = pyvoro2.PeriodicCell.from_params(bx, 0., B, bxz, 0., B)
+    z = np.nextafter(B, 0.)
+    points = np.array([[0., B/2, z]])
+    queries = np.array([[delta, B/2, z]])
+    options = dict(mode='power', radii=[0.], ghost_radius=0.) if power else {}
+    with pytest.raises(pyvoro2.DuplicateError, match='backend-unsafe'):
+        pyvoro2.ghost_cells(points, queries, domain=domain, blocks=(1, 1, 1), **options)
+
+
 def _assert_cuboid(cell, lower, upper):
     """Match vertices and connectivity to an analytic query-relative cuboid."""
     vertices = np.asarray(cell['vertices']) - cell['site']

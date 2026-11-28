@@ -294,6 +294,38 @@ non-periodic half-open interval and be safely distinct from the persistent
 generators. An outside non-periodic ghost now raises `ValueError`; a valid
 inserted ghost may still produce an empty cell geometrically.
 
+### Fully periodic spatial insertion admission
+
+For a nonempty 3D `PeriodicCell` ghost batch with persistent sites, the native
+preflight additionally requires every prepared site and query to remain
+unchanged during ordinary Voro++ insertion. Outward binary64 intervals enclose
+`width = period / block_count`, `reciprocal = 1 / width`, and
+`scaled = coordinate * reciprocal` in native source order. Each scaled interval
+must stay within `[0, block_count)`. Ambiguity between primary blocks is allowed;
+exact lower seams remain admitted. If this cannot be established, the complete
+batch raises `ValueError` before any native container is constructed.
+
+This bounded refusal prevents a near-upper endpoint from triggering additional
+native periodic remapping: coupled shear subtraction can shrink a previously
+safe pair below Voro++'s fatal duplicate threshold. The distance floor is
+unchanged. Even a well-separated, half-open contained row within a few rounding
+steps of an upper endpoint can be refused conservatively. Ordinary public
+preparation snaps upper seams away from this strip; containment by itself is
+not the admission proof. A different block layout can change admission, but is
+not a guaranteed remedy. Positive subnormal coordinates whose scaling
+underflows can also refuse when outward bounds extend below zero; exact zero
+remains admitted. Singleton calls do not relax the guard.
+
+Empty query batches and sole-ghost configurations have no new restriction.
+The check does not change source lifting, snapping, frames, reporting, planar
+or rectangular insertion, `compute`, or `locate`. It is not universal native
+insertion certification: the analogous inherited remapping risk for two
+persistent sites in direct fully periodic `compute`/`locate` calls remains
+outside this correction. Submitted-coordinate duplicate checks alone do not
+protect that case. The two [R1 source witnesses](https://github.com/DeloneCommons/pyvoro2/pull/172)
+are already refused by public prepared-coordinate duplicate safety; that
+observation is not a general proof for all public inputs.
+
 ### Independent queries, empty cells and legacy labels
 
 Queries do not compete with one another. Batch order, repeated positions and
