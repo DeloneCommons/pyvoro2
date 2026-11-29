@@ -4,7 +4,7 @@
 - **Date:** 2026-11-29
 - **Investigated revision:** [0c67d025](https://github.com/DeloneCommons/pyvoro2/commit/0c67d025a2bf4492a9bfdb4268306517a1579371)
 - **Scope:** G1a-D0 closure; necessary F1-C2/C3/C4; bounded ordinary insertion correction; attribution migration and pre-v0.9.0 API policy
-- **Research:** [G1a-D0 evidence and derivations](../../../notes/maintainer-review/contracts/g1a-d0.md)
+- **Research:** [G1a-D0 evidence and derivations](https://github.com/DeloneCommons/pyvoro2/blob/dev/notes/maintainer-review/contracts/g1a-d0.md)
 - **Related:** [ADR 0029](0029-image-qualified-geometry-and-optional-global-complex.md), [ADRs 0030–0034](index.md), [ADR 0028](0028-upstream-voro-vendor-policy.md), [functional sequencing](../plans/functional-sequencing.md), [API lifecycle](../api-lifecycle.md)
 
 ## Context

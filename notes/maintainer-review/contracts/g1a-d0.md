@@ -266,7 +266,7 @@ The exact equal-weight bisector is at t/2 and the second cell is positive.
 A one-cell result can still pass total-volume checks.
 
 The reassessment reproduced the problem across compute, locate and ghost
-routes: locate at x=0.75 returns the wrong owner; the midpoint ghost has
+routes: locate at x=0.75 returns the wrong owner; a ghost at x=0.75 has
 expected measure t*2^(d-2), but faulty outputs were 1.25 in 2D and 2.5 in
 3D. A dropped planar ghost can look empty, whereas the spatial selected-ghost
 check raises. The supplement records 80 isolated route observations, 12
