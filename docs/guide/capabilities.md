@@ -31,6 +31,16 @@ construction and cannot be disabled. The user-configurable policy is a separate,
 optional diagnostic layer above that floor. Periodic mandatory checks use a
 certified minimum image.
 
+Fully periodic spatial insertion also requires
+[unchanged native storage coordinates](operations.md#fully-periodic-spatial-insertion-admission)
+for every persistent site in `compute`/`locate` with at least two sites, even
+when locate has no queries, and for all sites/queries in a nonempty ghost batch
+with persistent sites. Uncertain near-upper stepping or subnormal scaling can
+raise `ValueError` before construction. Exact lower seams and ordinary internal
+block boundaries remain supported. Zero/one-site compute/locate and empty or
+sole-ghost batches retain their no-partner exemptions. Uninserted locate queries
+use their separate admission path; this is not universal native certification.
+
 Separator observations support source-independent row/set identity and optional
 exact source binding. An explicitly supplied periodic image shift is
 authoritative; an omitted shift is inferred with a certified nearest-image
@@ -73,11 +83,6 @@ Query operations need distinct caller precautions:
   setup and persistent insertion repeat for each query. Legacy boundary labels
   still do not establish complete ghost-image or wall attribution, and the
   reserved positive marker can coincide with a legal external ID.
-  Nonempty fully periodic spatial batches with persistent sites also require
-  [unchanged native insertion coordinates](operations.md#fully-periodic-spatial-insertion-admission).
-  Uncertain near-upper endpoint stepping raises `ValueError` before construction;
-  exact lower seams and ordinary internal block boundaries remain supported.
-  This does not certify inherited persistent insertion in `compute`/`locate`.
 
 See the [operation guide](operations.md#current-locate-query-restriction) for
 the bounded locate admission and remaining query precautions, and the

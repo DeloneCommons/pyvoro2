@@ -36,6 +36,26 @@ import pyvoro2.planar as planar
 import pyvoro2.planar.api as api2d
 
 
+@pytest.mark.parametrize('power', [False, True])
+@pytest.mark.parametrize('params', [(1., 0., 1., 0., 0., 1.),
+                                    (2., .375, 3., -.25, .5, 4.)])
+def test_public_periodic_persistent_insertion_preserves_ordinary_geometry(
+    power, params,
+):
+    domain = pyvoro2.PeriodicCell.from_params(*params)
+    periods = np.array([params[0], params[2], params[5]])
+    points = np.array([[0., 0., 0.], [1/3, 1/5, 1/7]]) * periods
+    options = dict(mode='power', radii=np.zeros(2)) if power else {}
+    result = pyvoro2.compute(points, domain=domain, blocks=(3, 5, 7), **options)
+    np.testing.assert_allclose(result.cell_measures, np.prod(periods)/2,
+                               rtol=0, atol=2e-12)
+    owners = pyvoro2.locate(points, points, domain=domain, blocks=(3, 5, 7),
+                            return_owner_position=True, **options)
+    assert owners['found'].tolist() == [True, True]
+    np.testing.assert_array_equal(owners['owner_id'], [0, 1])
+    np.testing.assert_allclose(owners['owner_pos'], points, rtol=0, atol=2e-14)
+
+
 @dataclass
 class RecordingSafeCore:
     calls: list[tuple[str, tuple[Any, ...]]] = field(default_factory=list)

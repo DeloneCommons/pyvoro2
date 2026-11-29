@@ -412,16 +412,22 @@ raises an invariant error; only a selected cell's failed computation yields
 an empty record. All geometry is copied before native destruction. Legacy
 labels retain the limitations in the [operation guide](../guide/operations.md#independent-queries-empty-cells-and-legacy-labels).
 
-For fully periodic spatial ghosts with both persistent sites and queries,
-the complete native preflight also encloses `coordinate * (1 / (period / n))`
+For fully periodic spatial insertion with possible duplicate partners,
+the shared native preflight also encloses `coordinate * (1 / (period / n))`
 in source operation order. Requiring every possible step to remain primary on
 z, y and x excludes further native shear/remapping of all inserted coordinates.
 The existing submitted-coordinate pair certificate then covers ordinary
 insertion's zero-shift fatal duplicate predicate. Internal block ambiguity is
-allowed; uncertain upper endpoints refuse. This adds no per-site native storage
-or new guard to empty/sole-ghost, rectangular, planar, compute or locate paths.
-The inherited persistent-pair insertion-remapping risk in direct fully periodic
-compute/locate remains separate; this is not universal insertion certification.
+allowed; uncertain upper endpoints and underflowing subnormal scales can refuse.
+`require_periodic_insertion_safety` distinguishes a null inserted-query pointer
+(compute/locate: check every persistent row when there are at least two sites)
+from a present empty array (ghosts: no query container and no insertion).
+Nonempty ghosts with persistent sites check both roles. Zero/one-site
+compute/locate and sole-ghost configurations have no duplicate partner and are
+exempt. Locate's uninserted queries never enter this insertion guard, including
+when its empty query array still requires persistent insertion. This adds no
+per-site native storage or new rectangular/planar policy; it is not universal
+insertion certification.
 
 Prepared primary Cartesian safety and the compiled insertion backstop are both
 required. A large reporting origin can collapse distinct local residuals and

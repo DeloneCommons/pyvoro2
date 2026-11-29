@@ -315,6 +315,11 @@ def compute(
     Notes:
         Internally, the C++ layer always uses point indices 0..n-1 as particle IDs.
         If `ids` is provided, results are remapped back to those user IDs on return.
+        For PeriodicCell with at least two sites, every prepared coordinate must
+        be certified unchanged by native insertion. Uncertain upper-endpoint
+        stepping or subnormal scaling raises ValueError before construction.
+        Zero/one-site calls are exempt from this pair hazard. Preparation and
+        the duplicate-distance floor are unchanged.
 
     Args:
         points: Point coordinates, shape (n, 3).
@@ -915,6 +920,11 @@ def locate(
     arithmetic raises ``ValueError`` naming the query row and operation, also
     for ID-only calls. Queries are not snapped or prepared as generators;
     admission does not guarantee accuracy for arbitrary remote queries.
+    For PeriodicCell with at least two persistent sites, all their prepared
+    coordinates must also be certified unchanged by native insertion, even if
+    the query array is empty. Uncertain upper-endpoint or subnormal scaling
+    raises ValueError before construction. Zero/one-site calls retain their
+    no-partner exemption. This insertion check does not apply to query points.
 
     Args:
         points: Generator coordinates, shape (n, 3).
@@ -1220,8 +1230,10 @@ def ghost_cells(
         Uncertain stepping near an upper endpoint raises ValueError before
         construction, even for contained, well-separated inputs. Exact lower
         seams and ordinary internal block boundaries remain supported. This
-        guard changes neither preparation nor the duplicate-distance floor and
-        does not apply a new policy to compute, locate, or sole-ghost calls.
+        guard changes neither preparation nor the duplicate-distance floor.
+        Compute and locate use the same criterion for at least two persistent
+        sites, including locate with no queries. Empty ghost batches and
+        sole-ghost calls remain exempt from this pair hazard.
 
     Raises:
         ValueError: if inputs or resource limits are invalid.

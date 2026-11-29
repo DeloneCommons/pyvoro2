@@ -80,8 +80,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   exclude additional native insertion remapping of any site/query. This closes
   a fatal duplicate path caused by rounding near upper endpoints. Exact lower
   seams, ordinary block boundaries and the duplicate floor are preserved;
-  empty batches and sole ghosts are exempt. Inherited compute/locate persistent
-  insertion-remapping risks remain outside this bounded correction.
+  empty ghost batches and sole ghosts are exempt. The I1 extension applies the
+  same criterion to fully periodic standard/power compute and locate with at
+  least two persistent sites, including locate with no queries. Zero/one-site
+  calls remain exempt from this pair hazard; uninserted locate queries retain
+  F2-A1 admission. Null inserted-query pointers and empty ghost arrays remain
+  distinct. Conservative endpoint/subnormal refusals and other separately
+  scoped native limits remain; no numerical criterion or lifecycle is changed.
 
 - Guard uninserted `locate` queries before native construction on all six
   spatial/planar standard/power routes (F2-A1, #169). Check the complete batch

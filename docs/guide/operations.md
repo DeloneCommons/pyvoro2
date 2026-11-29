@@ -100,6 +100,48 @@ Use fewer blocks, a larger derived `block_size`, or a smaller `init_mem` when a
 valid configuration exceeds it. These guards change rejection behavior only;
 valid in-cap tessellations follow the existing numerical path.
 
+### Fully periodic spatial insertion admission
+
+For 3D `PeriodicCell` operations, native preflight requires inserted coordinates
+with a possible duplicate partner to remain unchanged during ordinary Voro++
+insertion:
+
+| Operation | Rows checked for additional native remapping |
+|---|---|
+| `compute` or `locate`, at least two persistent sites | Every persistent row, even when locate's query array is empty |
+| `compute` or `locate`, zero or one persistent site | Exempt from this pair hazard |
+| Nonempty ghost batch with persistent sites | Every persistent row and every inserted ghost row |
+| Empty ghost batch or ghosts without persistent sites | Exempt; an empty ghost batch constructs no query container |
+
+Uninserted locate queries retain their separate [F2-A1 admission](#current-locate-query-restriction).
+Outward binary64 intervals enclose `width = period / block_count`,
+`reciprocal = 1 / width`, and `scaled = coordinate * reciprocal` in native
+source order. Each scaled interval must stay within `[0, block_count)`.
+Ambiguity between primary blocks is allowed; exact lower seams remain admitted.
+Coordinate-specific refusals identify the inserted role, row and axis in a
+`ValueError`; unsupported batch-wide arithmetic also raises `ValueError`.
+All checks precede native construction, run once per batch and do not change
+the submitted coordinates.
+
+This bounded refusal prevents a near-upper endpoint from triggering additional
+native periodic remapping: coupled shear subtraction can shrink a previously
+safe pair below Voro++'s fatal duplicate threshold. The distance floor is
+unchanged. Even a well-separated, half-open contained row within a few rounding
+steps of an upper endpoint can be refused conservatively. Ordinary public
+preparation snaps upper seams away from this strip; containment by itself is
+not the admission proof. A different block layout can change admission, but is
+not a guaranteed remedy. Positive subnormal coordinates whose scaling
+underflows can also refuse when outward bounds extend below zero; exact zero
+remains admitted. Splitting ghost or locate query batches does not relax the
+persistent-site check.
+
+The shared check covers the confirmed persistent and ghost remapping witnesses
+in both standard and power modes, including direct native calls. It changes
+neither source lifting, snapping, frames or reporting, nor planar/rectangular
+insertion. This is not universal native insertion certification; inherited
+planar insertion/degeneracy behavior, extreme-power arithmetic, lazy periodic
+image creation and other separately documented native limitations remain.
+
 ## 1) `compute(...)`: tessellate all sites
 
 `compute` computes the Voronoi (standard) or power/Laguerre (weighted) cell for
@@ -293,38 +335,6 @@ A ghost query is temporarily inserted. It must therefore lie in every
 non-periodic half-open interval and be safely distinct from the persistent
 generators. An outside non-periodic ghost now raises `ValueError`; a valid
 inserted ghost may still produce an empty cell geometrically.
-
-### Fully periodic spatial insertion admission
-
-For a nonempty 3D `PeriodicCell` ghost batch with persistent sites, the native
-preflight additionally requires every prepared site and query to remain
-unchanged during ordinary Voro++ insertion. Outward binary64 intervals enclose
-`width = period / block_count`, `reciprocal = 1 / width`, and
-`scaled = coordinate * reciprocal` in native source order. Each scaled interval
-must stay within `[0, block_count)`. Ambiguity between primary blocks is allowed;
-exact lower seams remain admitted. If this cannot be established, the complete
-batch raises `ValueError` before any native container is constructed.
-
-This bounded refusal prevents a near-upper endpoint from triggering additional
-native periodic remapping: coupled shear subtraction can shrink a previously
-safe pair below Voro++'s fatal duplicate threshold. The distance floor is
-unchanged. Even a well-separated, half-open contained row within a few rounding
-steps of an upper endpoint can be refused conservatively. Ordinary public
-preparation snaps upper seams away from this strip; containment by itself is
-not the admission proof. A different block layout can change admission, but is
-not a guaranteed remedy. Positive subnormal coordinates whose scaling
-underflows can also refuse when outward bounds extend below zero; exact zero
-remains admitted. Singleton calls do not relax the guard.
-
-Empty query batches and sole-ghost configurations have no new restriction.
-The check does not change source lifting, snapping, frames, reporting, planar
-or rectangular insertion, `compute`, or `locate`. It is not universal native
-insertion certification: the analogous inherited remapping risk for two
-persistent sites in direct fully periodic `compute`/`locate` calls remains
-outside this correction. Submitted-coordinate duplicate checks alone do not
-protect that case. The two [R1 source witnesses](https://github.com/DeloneCommons/pyvoro2/pull/172)
-are already refused by public prepared-coordinate duplicate safety; that
-observation is not a general proof for all public inputs.
 
 ### Independent queries, empty cells and legacy labels
 

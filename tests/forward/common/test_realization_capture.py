@@ -203,6 +203,17 @@ def test_same_operation_native_endpoint_readback(monkeypatch, kind, shear):
             remap_shifts=owned_readonly_array(np.zeros((2, dim), dtype=np.int64)))
 
     monkeypatch.setattr(api, 'prepare_generators', prepare)
+    if kind == 'triclinic':
+        # I1 now refuses this deliberately injected, uncertified two-site
+        # submission before insertion. Normal preparation was bypassed above.
+        message = r'insertion points\[1\] axis 1.*unchanged'
+        with pytest.raises(ValueError, match=message):
+            api._compute_for_matching(
+                submitted, domain=domain, mode='power', weights=[0., 0.],
+                blocks=(1,) * dim, output='cells')
+        # Keep the actual same-operation anchor/readback assertions below for
+        # an admitted pair, without changing the planar/rectangular witnesses.
+        submitted[1, 1] = 3 * period / 4
     _, ref = api._compute_for_matching(
         submitted, domain=domain, mode='power', weights=[0., 0.],
         blocks=(1,) * dim, output='cells')

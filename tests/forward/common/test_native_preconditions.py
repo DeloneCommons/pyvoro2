@@ -2748,7 +2748,12 @@ PERIODIC_GHOST_PATHS = tuple(
 
 
 @pytest.mark.parametrize('power', [False, True])
-def test_periodic_ghost_remapping_witnesses_refuse_in_subprocess(power):
+@pytest.mark.parametrize('operation', [
+    'ghost', 'compute', 'locate-empty', 'locate-center',
+])
+def test_periodic_inserted_pair_remapping_witnesses_refuse_in_subprocess(
+    power, operation,
+):
     # R1a/R1b pass submitted-coordinate duplicate checks, but vendor remapping
     # collapses/crosses the fatal distance. Only run with the insertion guard;
     # baseline evidence uses a separate preflight/remapping-only native probe.
@@ -2757,6 +2762,7 @@ def test_periodic_ghost_remapping_witnesses_refuse_in_subprocess(power):
         import numpy as np
         from pyvoro2 import _core
         power = sys.argv[1] == 'True'
+        operation = sys.argv[2]
         for B, bx, bxz, dx in [
             (54421094400., 2.**38, 5*2.**35, 3*2.**-18),
             (1.5838623046875, 8., 5., 1.000000000001e-5),
@@ -2765,47 +2771,62 @@ def test_periodic_ghost_remapping_witnesses_refuse_in_subprocess(power):
             points = np.array([[0., B/2, z]])
             queries = np.array([[dx, B/2, z]])
             params = (bx, 0., B, bxz, 0., B)
-            args = [points, np.array([0], dtype=np.int32)]
+            if operation != 'ghost':
+                points = np.vstack((points, queries))
+                queries = (np.array([[bx/2, B/2, B/2]])
+                           if operation == 'locate-center' else np.empty((0, 3)))
+            args = [points, np.arange(len(points), dtype=np.int32)]
             if power:
-                args.append(np.zeros(1))
-            args += [params, (1, 1, 1), 8, (True, True, True), queries]
-            if power:
-                args.append(np.zeros(1))
-            fn = _core.ghost_periodic_power if power else _core.ghost_periodic_standard
+                args.append(np.zeros(len(points)))
+            args += [params, (1, 1, 1), 8]
+            if not operation.startswith('locate'):
+                args.append((True, True, True))
+            if operation != 'compute':
+                args.append(queries)
+            if power and operation == 'ghost':
+                args.append(np.zeros(len(queries)))
+            name = operation.split('-')[0] + '_periodic_'
+            name += 'power' if power else 'standard'
+            fn = getattr(_core, name)
             try:
                 fn(*args)
             except ValueError as exc:
                 assert 'unchanged' in str(exc) and 'points[0]' in str(exc), str(exc)
             else:
-                raise AssertionError('unsafe ordinary ghost insertion admitted')
+                raise AssertionError('unsafe ordinary insertion admitted')
     ''')
     completed = subprocess.run(
-        [sys.executable, '-c', script, str(power)], capture_output=True,
+        [sys.executable, '-c', script, str(power), operation], capture_output=True,
         text=True, timeout=60, check=False,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
-@pytest.mark.parametrize('path', PERIODIC_GHOST_PATHS, ids=lambda p: p.label)
-@pytest.mark.parametrize('role', ['points', 'queries'])
+@pytest.mark.parametrize('path,role', [
+    (path, role) for path in PERIODIC_CONSTRUCTOR_PATHS
+    for role in (['points', 'queries'] if path.operation == 'ghost' else ['points'])
+])
 @pytest.mark.parametrize('axis', [0, 1, 2])
-def test_periodic_ghost_checks_all_inserted_rows_before_batch(path, role, axis):
+def test_periodic_insertion_checks_all_rows_before_construction(path, role, axis):
     # The first rows are ordinary. The last contained row is too close to the
     # upper seam to certify no native remapping, despite being well separated.
     points = np.array([[.125]*3, [.375]*3])
     queries = np.array([[.625]*3, [.875]*3])
     (points if role == 'points' else queries)[1, axis] = np.nextafter(1., 0.)
-    with pytest.raises(ValueError, match=rf'{role}\[1\].*unchanged'):
+    message = rf'{role}\[1\] axis {axis}.*unchanged'
+    with pytest.raises(ValueError, match=message):
         getattr(path.module, path.name)(*_native_args(
             path, points=points, queries=queries, radii=np.zeros(2),
             ghost_radii=np.zeros(2), blocks=(3, 5, 7)))
 
 
-@pytest.mark.parametrize('path', PERIODIC_GHOST_PATHS, ids=lambda p: p.label)
+@pytest.mark.parametrize('path', PERIODIC_CONSTRUCTOR_PATHS, ids=lambda p: p.label)
 @pytest.mark.parametrize('blocks', [(1, 1, 1), (3, 5, 7)])
 @pytest.mark.parametrize('params', [(1., 0., 1., 0., 0., 1.),
                                     (2., .375, 3., -.25, .5, 4.)])
-def test_periodic_ghost_admits_primary_seams_and_block_boundaries(path, blocks, params):
+def test_periodic_insertion_admits_primary_seams_and_block_boundaries(
+    path, blocks, params,
+):
     periods = np.array([params[0], params[2], params[5]])
     # Exact lower seams (including signed zero), internal block boundaries
     # and ordinary near-upper endpoints need no unique block-index proof.
@@ -2813,6 +2834,26 @@ def test_periodic_ghost_admits_primary_seams_and_block_boundaries(path, blocks, 
     if blocks != (1, 1, 1):
         queries = np.vstack((queries, periods / blocks))
     points = np.array([[.25, .375, .625]]) * periods
+    if path.operation != 'ghost':
+        # Test each boundary point as an inserted generator. Inserting the
+        # lower and near-upper controls together would be a periodic duplicate.
+        for query in queries:
+            pair = np.vstack((points, query))
+            result = getattr(path.module, path.name)(*_native_args(
+                path, points=pair, queries=pair, radii=np.zeros(2),
+                blocks=blocks, cell_params=params))
+            if path.operation == 'locate':
+                found, ids, positions = result
+                assert found.tolist() == [True, True]
+                np.testing.assert_array_equal(ids, [0, 1])
+                np.testing.assert_array_equal(positions, pair)
+            else:
+                assert {cell['id'] for cell in result} == {0, 1}
+                assert len(result) == 2
+                for cell in result:
+                    assert cell['volume'] == pytest.approx(
+                        np.prod(periods)/2, rel=0, abs=2e-12)
+        return
     cells = getattr(path.module, path.name)(*_native_args(
         path, points=points, queries=queries, radii=np.zeros(1),
         ghost_radii=np.zeros(len(queries)), blocks=blocks, cell_params=params))
@@ -2838,14 +2879,52 @@ def test_periodic_ghost_no_remapping_guard_adds_no_distance_floor(path, delta):
 
 
 @pytest.mark.parametrize('path', PERIODIC_GHOST_PATHS, ids=lambda p: p.label)
-def test_periodic_ghost_no_remapping_guard_exempts_empty_and_sole_ghost(path):
+@pytest.mark.parametrize('n', [1, 2])
+def test_periodic_ghost_no_remapping_guard_exempts_empty_and_sole_ghost(path, n):
     near_upper = np.array([[np.nextafter(1., 0.)]*3])
+    points = np.vstack((near_upper, [[.5]*3]))[:n]
     no_rows = np.empty((0, 3))
     assert getattr(path.module, path.name)(*_native_args(
-        path, points=near_upper, queries=no_rows, radii=np.zeros(1),
+        path, points=points, queries=no_rows, radii=np.zeros(n),
         ghost_radii=np.empty(0))) == []
     cell = getattr(path.module, path.name)(*_native_args(
         path, points=no_rows, queries=near_upper, radii=np.empty(0),
         ghost_radii=np.zeros(1)))[0]
     assert not cell['empty']
     assert cell['volume'] == pytest.approx(1., rel=0, abs=2e-14)
+
+
+@pytest.mark.parametrize('path', [p for p in PERIODIC_CONSTRUCTOR_PATHS
+                                  if p.operation != 'ghost'], ids=lambda p: p.label)
+@pytest.mark.parametrize('n', [0, 1])
+def test_periodic_persistent_insertion_exempts_zero_or_one_site(path, n):
+    points = np.array([[np.nextafter(1., 0.)]*3])[:n]
+    result = getattr(path.module, path.name)(*_native_args(
+        path, points=points, radii=np.zeros(n)))
+    if path.operation == 'locate':
+        found, ids, positions = result
+        assert found.tolist() == [bool(n)]
+        assert ids.tolist() == [0 if n else -1]
+        assert np.isfinite(positions).all() if n else np.isnan(positions).all()
+    else:
+        assert len(result) == n
+        if n:
+            assert result[0]['volume'] == pytest.approx(1., rel=0, abs=2e-14)
+
+
+@pytest.mark.parametrize('path', [p for p in PERIODIC_CONSTRUCTOR_PATHS
+                                  if p.operation == 'locate'], ids=lambda p: p.label)
+def test_periodic_insertion_guard_does_not_check_uninserted_locate_queries(path):
+    points = np.array([[.25, .25, .25], [.75, .25, .25]])
+    queries = np.array([[-.25, .25, .25], [np.nextafter(1., 0.), .25, .25]])
+    found, ids, positions = getattr(path.module, path.name)(*_native_args(
+        path, points=points, queries=queries, radii=np.zeros(2)))
+    assert found.tolist() == [True, True]
+    assert ids[0] == 1
+    np.testing.assert_array_equal(positions[0], queries[0])
+    # Remote queries still follow the separate F2-A1 refusal, not insertion
+    # containment or the no-remapping criterion for generators.
+    with pytest.raises(ValueError, match='locate queries'):
+        getattr(path.module, path.name)(*_native_args(
+            path, points=points, queries=np.array([[1e100, .25, .25]]),
+            radii=np.zeros(2)))

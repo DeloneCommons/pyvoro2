@@ -1731,13 +1731,18 @@ inline Periodic3DResourceEstimate estimate_periodic_3d_resources(
   };
 }
 
-inline void require_periodic_ghost_insertion_safety(
+inline void require_periodic_insertion_safety(
     const py::array& points,
-    const py::array& queries,
+    const py::array* inserted_queries,
     const std::array<double, 6>& params,
     const std::array<int, 3>& blocks) {
-  // No insertion for an empty batch; a sole ghost has no duplicate partner.
-  if (points.shape(0) == 0 || queries.shape(0) == 0) return;
+  if (inserted_queries == nullptr) {
+    // Compute/locate insert persistent sites even with no locate queries.
+    if (points.shape(0) < 2) return;
+  } else {
+    // Ghosts insert nothing for an empty batch; a sole ghost has no partner.
+    if (points.shape(0) == 0 || inserted_queries->shape(0) == 0) return;
+  }
   require_binary64_interval_environment();
 
   // container_prd.cc and v_base.cc use width=period/n, reciprocal=1/width,
@@ -1753,7 +1758,7 @@ inline void require_periodic_ghost_insertion_safety(
     if (!binary64_divide(binary64_singleton(period),
                          binary64_singleton(blocks[axis]), width) ||
         !binary64_divide(binary64_singleton(1.0), width, reciprocal)) {
-      fail("ghost insertion", "cannot certify a finite native block reciprocal");
+      fail("periodic insertion", "cannot certify a finite native block reciprocal");
     }
     const auto check = [&](const py::array& values, const char* name) {
       const auto* data = static_cast<const double*>(values.data());
@@ -1762,18 +1767,18 @@ inline void require_periodic_ghost_insertion_safety(
         if (!binary64_multiply(binary64_singleton(data[row * 3 + axis]),
                                reciprocal, scaled) ||
             scaled.lower < 0.0 || !(scaled.upper < blocks[axis])) {
-          fail(std::string("ghost ") + name + "[" + std::to_string(row) +
+          fail(std::string("periodic insertion ") + name + "[" + std::to_string(row) +
                    "] axis " + std::to_string(axis),
                "cannot certify unchanged coordinates during native periodic insertion");
         }
       }
     };
     check(points, "points");
-    check(queries, "queries");
+    if (inserted_queries != nullptr) check(*inserted_queries, "queries");
   }
-  // All ordinary puts precede cell computation, so only primary records exist
-  // during insertion. With unchanged coordinates the existing periodic pair
-  // scan bounds the zero-shift native duplicate predicate too (both modes).
+  // All ordinary puts precede cell computation or owner search, so only primary
+  // records exist during insertion. With unchanged coordinates the existing
+  // periodic pair scan bounds the zero-shift native duplicate predicate too.
 }
 
 inline Periodic3DResourceEstimate preflight_periodic_3d(
@@ -1831,10 +1836,7 @@ inline Periodic3DResourceEstimate preflight_periodic_3d(
       estimate_periodic_3d_resources(params, blocks, init_mem,
                                      particle_stride);
   resources.known_eager_allocation.enforce_limit();
-  if (inserted_queries != nullptr) {
-    require_periodic_ghost_insertion_safety(points, *inserted_queries, params,
-                                           blocks);
-  }
+  require_periodic_insertion_safety(points, inserted_queries, params, blocks);
   return resources;
 }
 
