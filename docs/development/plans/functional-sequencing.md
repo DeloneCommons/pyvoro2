@@ -1,8 +1,8 @@
 # Functional research and implementation sequencing
 
-- **Status:** Draft — G0/P0 research complete; F1-A accepted; bounded F2-A1
-  acceptance review complete; remaining scopes and release gates are not
-  approved by this plan
+- **Status:** Draft — G0/P0 research complete; F1-A and bounded F2-A1 accepted;
+  bounded F2-A2 including shared insertion admission reviewed for integration;
+  G1a-D0 next. Remaining scopes and release gates are not approved by this plan
 - **Plan revision:** 0.4
 - **Target release:** Not fixed; candidate work for the v0.8-based v0.9
   development line and, when justified, later releases
@@ -75,7 +75,7 @@ a future global-complex algorithm has an unconditional correctness guarantee.
 | **F1-A — user lattice, source coordinates and native frame** (R-L01, R-L03a) | **Accepted within the selected F1-A scope**; A1/A2/R/S/P compose under ADRs 0030–0034, with final independent review and acceptance in [PR #167](https://github.com/DeloneCommons/pyvoro2/pull/167). | Preserve accepted contracts and documented numerical limits. No F1-B/C closure, universal native qualification or release approval. Pure user operations remain separate from native admission. |
 | **F1-B — private computational basis** (R-L02b) | B1 profile named search workloads and compare reducers; implement a private deterministic exact rank-3 reducer only if justified. | Accepted A1 exact core; independent of A3. R-L02b remains pending; no algorithm approved or unconditional G1a prerequisite. |
 | **F1-C — integration, evidence and G1-ready foundation** (R-L02a, R-L03b, R-T02a, R-M01b) | C1 physical ties and conditional reducer integration; C2 duplicate/insertion evidence; C3 occurrence/snapshot contracts; C4 translation-recovery disposition within G1a selection. | Relevant A interfaces; B1 only for reducer integration. Review actual changed interfaces and evidence needed by the selected G1a contract. |
-| **F2 — independent forward/query extensions** (R-Q01, R-G01a/b, R-G02a, R-M01a) | F2-A1 bounded locate admission independently reviewed ([PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171)); F2-A2 independent ghost batches and initialized temporary IDs next ([#170](https://github.com/DeloneCommons/pyvoro2/issues/170)). Retain weight-first queries and query-owner/ghost-image metadata as separately scoped work. | The bounded correctness fixes precede G1a selection in the current queue, not as a mathematical prerequisite. Remote-query recovery and API extensions need not delay G1a. |
+| **F2 — independent forward/query extensions** (R-Q01, R-G01a/b, R-G02a, R-M01a) | Bounded F2-A1 locate admission accepted and integrated ([PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171)); F2-A2 independent ghost batches, initialized identity and shared insertion admission reviewed for integration ([PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172)). Retain weight-first queries and query-owner/ghost-image metadata as separately scoped work. | G1a-D0 follows the bounded corrections, not as a mathematical dependency on every F2 extension. Remote-query recovery and API extensions need not delay G1a. |
 | **G1a — derived image-qualified adjacency** | Separately implement image-qualified contacts from observed local face/edge evidence, with bounded/complete matching for the admitted claim or honest refusal. | Select useful scope and actual F1 prerequisites, including explicit C4 disposition; approve precise 3D scope and independently review the 2D adapter. Local cells remain independently usable. |
 | **G1b — optional global periodic complex** | Candidate restricted face-first observed-complex assembly with oriented incidence/winding; no invented missing facets or zero shifts. | Requires a separate G1a→G1b admission review and explicit implementation approval; assess face cycles, reciprocal polygons, transport and V/E/F/C attachments. Contacts alone do not establish these. |
 | **I0 — inverse correctness first** (R-I05, R-I06) | Reproduce historical final-state, hard-feasibility, affine-residual and numeric-diagnostic failures on the *current* v0.8-based source, repair only confirmed defects with independent oracles. | Currently queued after G1a, with reprioritization allowed. Technically independent; necessary before expanding unstable result semantics. |
@@ -105,16 +105,18 @@ The maintainer's 2026-11-28 sequencing preference is:
 
 1. **Completed:** reconcile user-facing numerical limitations, accepted F1-A
    status and this plan ([PR #168](https://github.com/DeloneCommons/pyvoro2/pull/168)).
-2. Complete two separately reviewable F2 corrections. **F2-A1** conservative
-   native admission for uninserted `locate` queries has passed independent
-   acceptance review, with only documentation corrections
+2. **Bounded F2 correction reviews complete:** F2-A1 conservative native
+   admission for uninserted `locate` queries is accepted and integrated
    ([#169](https://github.com/DeloneCommons/pyvoro2/issues/169) /
-   [PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171)). The maintainer
-   accepts its bounded scope for integration subject to required CI.
-   **F2-A2** independent ghost computation with initialized temporary native
-   identity ([#170](https://github.com/DeloneCommons/pyvoro2/issues/170)) is next
-   after A1 integration. This ordering avoids concurrent binding changes; A2
-   has no mathematical dependency on A1.
+   [PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171)).
+   F2-A2 independent ghost computation and initialized native identity, with
+   R1 and the shared persistent-insertion closure (audit finding I1),
+   passed independent review and targeted closure review
+   ([#170](https://github.com/DeloneCommons/pyvoro2/issues/170) /
+   [PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172)).
+   Integrate after required final checks; G1a-D0 follows. The sequential
+   integration avoids overlapping binding edits, not a mathematical
+   dependency of A2 on A1.
 3. Select the production G1a contact contract from the accepted G0 evidence
    and concrete consumers, including periodic contact graphs and realization
    diagnostics. This bounded selection step is **G1a-D0**, not another general
@@ -344,6 +346,9 @@ and correctness are separately approved; never mask invariant failures.
   native insertion-safety backstop. Assess actual insertion disposition/chart
   transitions, including a current-build reproduction of the historical
   near-endpoint case, where needed by a selected source-reference consumer.
+  The bounded F2-A2 R1/I1 no-remapping guard already supplies one restricted
+  insertion-admission fact; assess its actual relevance and remaining gaps,
+  including exempt and rectangular/planar paths, rather than duplicating it.
   This analysis authorizes no native patch or universal insertion-history
   certificate.
 - **C3 — occurrence and lifetime contracts:** establish stable local occurrence
@@ -399,25 +404,17 @@ complete source power geometry; source diagnostics remain separate and optional.
 ### F2 — bounded query corrections before API extensions
 
 F2's weight-first `locate` and `ghost_cells` are valuable public API
-improvements but do not mathematically define the global complex. The existing
-R-G01a ghost-batch defect on ordinary coordinates is a high-priority independent
-correctness candidate; reproduce it with a fresh current native build before
-accepting a minimal isolation fix. F2-A2 must also eliminate the separate
-uninitialized temporary-ID path: fresh containers alone do not initialize IDs.
-Assess the existing planar fresh-container/initialized-insertion pattern for
-the four spatial standard/power routes. Preserve public IDs, query association,
-empty-cell and numerical-preparation behavior. Initialized native identity
-does not by itself establish complete periodic ghost self-image or wall
-attribution; retain explicit limitations until that metadata contract is
-selected. Query weights and richer metadata remain separate.
+improvements but do not mathematically define the global complex. The bounded
+F2-A1/A2 corrections address concrete query and insertion safety and independent
+ghost computation. Query weights and richer metadata remain separate.
 
 **F2-A1 acceptance review (2026-11-28):** [#169](https://github.com/DeloneCommons/pyvoro2/issues/169) /
 [PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171), audited production
 revision `c056c9b37cbe8794c45294e77377f5c88eadf078`. Independent Pro review
-found no Blocking or Important production defect; the required follow-up is
-documentation-only. Fresh ordinary and sanitized native builds each passed
-951 focused tests (10 inapplicable skips), with no sanitizer findings. The
-maintainer accepts the bounded implementation for integration after required CI.
+found no Blocking or Important production defect; documentation-only follow-up
+closed M1/M2. Fresh ordinary and sanitized native builds each passed 951 focused
+tests (10 inapplicable skips), with no sanitizer findings. Integrated at
+`3fc478e0c7a796e7bdbd3bf455a5997585d160f2` after required CI.
 
 All six planar/spatial standard/power routes conservatively establish the
 selected query-dependent remapping, quotient products, worklist/search indices
@@ -434,6 +431,31 @@ Remote-query recovery and owner-position transport remain conditional on a
 separate useful contract, not part of inserted-point A3-P or F2-A1. No universal
 ownership accuracy, inherited lazy image creation, extreme-power or full native
 qualification is implied. Other F2 API work remains independent of G1a/G1b.
+
+**F2-A2 acceptance review (2026-11-29):** [#170](https://github.com/DeloneCommons/pyvoro2/issues/170) /
+[PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172). The independent
+scientific/native-safety audit of `0e076d98e75b195129ea28b38b7548de881b75e9`
+confirmed both original defects and their correction, including R1. Fresh
+candidate tests: 1,196 focused passes, 4,141 default passes (11 notebook-tool
+tests unavailable locally), and 1,190 sanitized passes without findings;
+independent analytic checks covered 896 cells and numerical controls 29,196
+pairs, predominantly near the duplicate threshold. Audit finding I1 required
+extending the existing R1 unchanged-coordinate guard to persistent insertion
+in fully periodic compute and locate, including empty-query locate. Targeted
+closure review at `d68bf2ca6897d56e0e2b68e83abd07ccc23b26ec` confirmed unchanged
+numerical criterion/scanner/lifecycle, correct activation and passing required
+CI. The acceptance evidence and timing samples are retained in PR #172.
+
+Both dimensions now use fresh per-query containers with initialized native
+identity; the spatial missing-insertion path raises separately from geometric
+emptiness. Shared insertion admission checks all relevant persistent/ghost rows
+before construction; no additional remapping of those coordinates is admitted.
+Conservative endpoint/subnormal refusal, repeated setup cost, legacy labels,
+and inherited planar insertion/zero-measure degeneracy limits remain. See the
+[operation guide](../../guide/operations.md#fully-periodic-spatial-insertion-admission).
+This closes the scoped fatal duplicate path, not all native hazards, full F1-C2
+insertion history, or source/image completeness. No additional safety project
+or performance gate is required before G1a-D0 on the current evidence.
 
 ## Inverse development after G1a in the current queue
 
@@ -494,11 +516,12 @@ a stable API does **not** promise universal active-set convergence.
 2. Retain the local-projection refinement candidate for concrete workloads;
    select any changed rounding policy separately. Do not treat F1-A closure
    as qualification of all F2 queries or approval of source-complete contacts.
-3. Integrate the independently reviewed bounded F2-A1 query-admission
-   correction after required CI, then implement and review F2-A2 ghost-state/ID
-   correction (#170). Document unresolved caller limitations. Further F2 API
-   and remote-query recovery work are not gates for G1a selection.
-4. After these corrections, select concrete G1a consumers and its production
+3. **Bounded F2-A1/A2 reviews complete:** preserve the scoped locate, ghost and
+   shared insertion corrections and documented limitations in PRs #171/#172.
+   After #172 integration, no further intermediate F2 work is required on the
+   current evidence. Further F2 API and remote-query recovery work are not
+   gates for G1a selection.
+4. Select concrete G1a consumers and its production
    contract in G1a-D0. Decide B1 against named
    search workloads; C1 physical ties do not require a reducer. Select
    necessary C2/C3 evidence and explicitly dispose of C4 before G1a admission.
@@ -528,3 +551,4 @@ post-1.0 research possibilities, not gates for this plan.
 | 2026-11-27 | Draft revision 0.3: record P0/A1/A2 completion, propose bounded R/S/P work and independent F2 query safety, condition reducer integration on demonstrated need, and scope C2–C4 around the selected G1a contract. Existing ADRs, safety requirements and issue-level approval remain in force; no release scope selected. |
 | 2026-11-28 | Draft revision 0.4: reconcile accepted F1-A status; prioritize bounded locate safety and ghost independence/initialized identity before G1a contract selection; retain conditional B/C implementation and mandatory C4 disposition; queue inverse work after G1a with reprioritization allowed. Clarify required local boundary evidence versus optional global assembly. Individual implementation scopes and release commitments remain separate. |
 | 2026-11-28 | F2-A1 independent acceptance review at `c056c9b3` (PR #171): no Blocking or Important production finding, documentation-only closure; retain conservative early-exit refusal and measured overhead as accepted limits. F2-A2 (#170) follows integration. No change to Draft 0.4 sequencing, other capability decisions or release scope. |
+| 2026-11-29 | F2-A2 independent audit at `0e076d9` and targeted I1 closure review at `d68bf2c` (PR #172): independent ghost lifecycle and initialized identity, R1/I1 shared insertion admission, documented limits; G1a-D0 follows integration. No new ADR, change to Draft 0.4 sequencing or release scope. |

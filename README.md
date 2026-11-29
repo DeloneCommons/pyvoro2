@@ -116,7 +116,7 @@ active-set refinement has no universal convergence guarantee.
 - **2D `pyvoro2.planar`:** bounded `Box` and axis-aligned `RectangularCell`
   with per-axis periodicity. Oblique periodic cells are unsupported.
 - Both dimensions support standard and power tessellations, owner lookup with
-  `locate`, non-inserting probe cells with `ghost_cells`, periodic neighbor-image
+  `locate`, independent temporary probe cells with `ghost_cells`, periodic neighbor-image
   labels, diagnostics, and topology normalization, with explicit capability
   differences. Power diagrams may contain empty cells.
 - Inverse fitting uses selected pairwise separator observations in 2D or 3D.
@@ -157,8 +157,8 @@ The former v0.9 attempt is historical evidence under
 selects separate local-cell, observed-contact and optional global-complex
 responsibilities; concrete production APIs and release scope remain undecided.
 The [current operation guide](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/guide/operations.md)
-describes bounded native `locate` admission and its remaining numerical
-limits, independent ghost insertion and the remaining legacy ghost-label
+describes bounded native `locate` admission, fully periodic insertion checks,
+independent ghost insertion and their remaining numerical and legacy-label
 limitations on `dev`.
 The archived v0.6.3 release remains the separator-inverse manuscript baseline.
 

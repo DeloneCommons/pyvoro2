@@ -286,9 +286,14 @@ checks can therefore refuse even source-distinct sites. See
 conditioning warnings do not guarantee preservation of every source detail.
 
 Persistent generators in `compute`, `locate` and `ghost_cells`, and inserted
-temporary ghosts, share this preparation. Both prepared Cartesian safety and
-actual native insertion safety remain mandatory: a reporting view that collapses
-distinct exact residuals can still refuse. Uninserted locate queries retain
+temporary ghosts, share this preparation. Both prepared Cartesian and submitted
+native pair checks remain mandatory: a reporting view that collapses distinct
+exact residuals can still refuse. Fully periodic spatial insertion with possible
+duplicate partners also requires the
+[unchanged-coordinate guard](operations.md#fully-periodic-spatial-insertion-admission),
+so subsequent native remapping cannot invalidate the checked pair separation.
+This bounded admission is not a general certificate of stored geometry or
+insertion history. Uninserted locate queries retain
 direct projection without generator snapping. F2-A1 separately checks
 query-dependent native arithmetic before execution; see
 [locate admission and limitations](operations.md#current-locate-query-restriction).

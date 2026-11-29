@@ -144,6 +144,32 @@ describe the current caller consequences. Future G1a reference, evidence and
 failure semantics require their own scoped decisions under this lifecycle
 policy; implementation algorithms may change while those semantics are kept.
 
+## Bounded F2 query and insertion corrections
+
+F2-A1 ([PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171)) adds
+conservative native arithmetic admission for uninserted locate queries.
+Admitted queries retain their existing numerical path and reporting; inputs
+that cannot establish safety can now raise instead of reaching native search.
+
+F2-A2 ([PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172)) makes
+spatial ghost queries independent through ordinary initialized insertion in
+fresh containers. Both dimensions reserve native `INT_MAX` for the ghost;
+public record IDs and result schemas remain unchanged. The reserved marker,
+seed labels and legal external IDs do not establish complete typed boundary
+identities. Spatial missing insertion raises rather than reporting geometric
+emptiness. The shared R1/I1 insertion correction also conservatively refuses
+uncertain further native remapping when fully periodic spatial insertion has
+possible duplicate partners, including persistent-only compute and locate.
+The duplicate floor, preparation, public signatures and accepted F1 reference
+conventions are unchanged.
+
+See the [shared insertion admission](../guide/operations.md#fully-periodic-spatial-insertion-admission),
+[locate restrictions](../guide/operations.md#current-locate-query-restriction)
+and [ghost semantics](../guide/operations.md#independent-queries-empty-cells-and-legacy-labels).
+These are intentional bounded correctness/safety changes, not universal
+native qualification, complete insertion history, or approval of a new contact
+contract or weight-first query API.
+
 ## What counts as a breaking change
 
 Examples include:

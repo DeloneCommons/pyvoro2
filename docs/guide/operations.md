@@ -11,7 +11,10 @@ questions you may ask about a set of sites. The same three verbs also exist in
 3. **What would the cell of a hypothetical point be?**  
    (Compute a “probe” cell by temporarily adding the point.)
 
-All operations are **stateless**: pyvoro2 creates a Voro++ container in C++, inserts the sites, performs the computation, and returns Python data structures. There is no persistent container object that you need to manage.
+All operations are **stateless**: `compute` and `locate` load one native
+container for a call, whereas `ghost_cells` loads a fresh container for each
+query. Results are returned as Python data structures; there is no persistent
+container object that you need to manage.
 
 The same three operation names also exist in the dedicated 2D namespace
 `pyvoro2.planar`. See [Planar 2D](planar.md) for the planar-specific domains,
@@ -21,7 +24,9 @@ result schema, and wrapper conveniences.
 
 Voro++ uses **fixed absolute tolerances** internally. pyvoro2 reserves the
 distance through `1e-5` (squared distance at most `1e-10`) as a mandatory
-backend-safety regime and rejects any generator pair there before insertion.
+backend-safety regime and rejects pairs there on the prepared Cartesian and
+submitted native operands before insertion. Relevant fully periodic spatial
+insertions also require the [unchanged-coordinate guard](#fully-periodic-spatial-insertion-admission).
 This prevents public duplicate options from admitting a known fatal/invalid
 native pair, but very small unit systems can still be unsuitable for meaningful
 geometry.
@@ -343,9 +348,13 @@ repeated positions with different radii do not retain earlier query images or
 radius state. Separate singleton calls are no longer needed to avoid the
 former 3D periodic batch-state defect.
 
-A contained dominated power ghost can have a genuinely empty cell: its record
-has zero measure and `empty=True`. `include_empty=False` omits that record while
-preserving original `query_index` values. In the spatial path, failure to find
+A strictly dominated power ghost can have a genuinely empty cell: its record
+has zero measure and `empty=True`. `include_empty=False` omits records with the
+empty flag while preserving original `query_index` values. At exact zero-area
+equality, the inherited planar backend can return `area=0` with `empty=False`
+and degenerate vertices; filtering empty records does not guarantee removal of
+all zero-measure geometry. Strict domination and zero-measure degeneracy are
+distinct. In the spatial path, failure to find
 the inserted ghost is an insertion/invariant error (`RuntimeError`), not an
 empty cell. Native rounding near an excluded upper endpoint can cause this
 even after containment validation. Broader planar insertion-rounding handling
