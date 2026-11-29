@@ -316,7 +316,7 @@ phase lost during projection, or certification of inherited lazy triclinic
 image creation and extreme-power arithmetic. Conservative refusal is possible
 when rounding bounds cannot establish safety. Remote-query recovery remains
 separate work in the
-[functional plan](../development/plans/functional-sequencing.md#current-priority-after-f1-a).
+[functional plan](../development/plans/functional-sequencing.md#current-implementation-priority).
 
 ## 3) `ghost_cells(...)`: compute probe (ghost) cells
 

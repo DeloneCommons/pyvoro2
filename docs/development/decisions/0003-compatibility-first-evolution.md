@@ -4,6 +4,10 @@
 - **Date:** 2026-07-17
 - **Refined by:** [ADR 0004 — Canonical inverse namespace](0004-canonical-inverse-namespace.md), [ADR 0005 — Common tessellation result contract](0005-tessellation-result-contract.md), [ADR 0006 — v0.8 cleanup release](0006-v0.8-cleanup-release.md)
 
+- **Temporary exception:** [ADR 0035](0035-unified-observed-boundary-attribution.md) authorizes reasoned,
+  issue-scoped API changes without mandatory transition layers on the
+  unpublished v0.9 development line, ending at publication of v0.9.0.
+
 ## Context
 
 The v0.6.3 package has working forward and separator-fitting APIs, broad

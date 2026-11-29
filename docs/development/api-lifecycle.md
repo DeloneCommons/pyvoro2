@@ -170,6 +170,31 @@ These are intentional bounded correctness/safety changes, not universal
 native qualification, complete insertion history, or approval of a new contact
 contract or weight-first query API.
 
+## Pre-v0.9.0 development interval
+
+The maintainer-approved policy in [ADR 0035](decisions/0035-unified-observed-boundary-attribution.md)
+allows materially justified, issue-scoped API changes on the unpublished
+v0.9 development line without mandatory compatibility aliases, warning
+periods, adapters or duplicate algorithms. This is a bounded exception to
+the normal transition presumption of ADR 0003, not permission for gratuitous
+breakage. Existing scientific contracts, input/native safety and scope
+approval still apply unless specifically revised. Document the reason,
+actual changed signatures and semantics, migration or replacement (where
+available), tests, examples and release notes with each implemented change.
+Do not preserve old behavior solely to maintain legacy compatibility when
+that adds complexity or compromises the selected product.
+
+The exception ends at publication of v0.9.0. Thereafter use normal
+compatibility and deprecation policy; later deliberate correctness changes
+still require explicit justification. Lifecycle categories continue to
+describe actual supported surfaces throughout development. No v0.9 release
+date or scope follows from this policy.
+
+G1a's selected but not yet implemented unified attribution, partial-result
+semantics, removal of obsolete attribution controls and retirement of the
+planar ghost shift options are specified in ADR 0035. Current API reference
+pages describe implemented behavior until package 2 lands.
+
 ## What counts as a breaking change
 
 Examples include:
@@ -193,7 +218,7 @@ not breaking when documented behavior remains compatible.
 
 ## Deprecation process
 
-For a normal stable API change:
+Outside the bounded pre-v0.9.0 development exception above, for a normal stable API change:
 
 1. document the preferred replacement;
 2. keep an alias, adapter, or compatibility facade where practical;
