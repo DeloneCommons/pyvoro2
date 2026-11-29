@@ -390,12 +390,24 @@ Complete research artifacts generated during the investigations:
   reproducibility instructions). It references the earlier archive rather
   than duplicating it.
 
-Full artifacts are pending publication as checked GitHub attachments with
-SHA-256 and permanent links. The repository note contains the scientific
-derivations, key results, source pins, counterexamples and acceptance
-criteria independently of private report storage. Do not add private
-ChatGPT-library URLs or claim that artifact publication/verification is
-complete until the actual attachments and hashes have been checked.
+The maintainer published both ZIP archives in the
+[PR #173 archival comment](https://github.com/DeloneCommons/pyvoro2/pull/173#issuecomment-7263848824).
+
+| Published attachment | SHA-256 of original research archive | Size (bytes) |
+| --- | --- | ---: |
+| [Initial reproducibility archive](https://github.com/user-attachments/files/35585126/pyvoro2-G1a-D0-reproducibility.zip) | `46a33f4661e14015bc8494243cdce4b1bc8bfae19b0a05a96ccfc932aa2e663f` | 1088672 |
+| [Focused follow-up evidence](https://github.com/user-attachments/files/35585125/pyvoro2-G1a-D0-followup-evidence.zip) | `2f98359e77129859e50ebb086f003d9cf02792ab547c5c8343bf8f1614e216a4` | 129414 |
+
+Hashes were computed from the original research ZIP bytes during PR #173
+review, not from a fresh download of the GitHub attachments (binary
+attachment retrieval was unavailable). ZIP CRC checks and all 25 initial
+and 33 follow-up listed SHA-256 checks passed; the follow-up manifest
+matches the initial archive's SHA-256 and all 32 listed file sizes/hashes.
+The initial ZIP includes its compiled PDF. The follow-up ZIP includes
+the revised report's Markdown/TeX sources and build instructions, not
+the separate compiled PDF. The table provides expected hashes for
+verification after downloading the public copies.
+
 The earlier public G0 archive remains linked above. Preserve archival
 research separately from the governing ADR; later implementation results
 belong in their own tests/PR review records.
