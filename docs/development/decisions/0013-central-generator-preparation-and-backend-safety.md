@@ -6,6 +6,23 @@
 - **Related decisions:** [ADR 0010](0010-native-construction-preconditions.md), [ADR 0011](0011-strict-input-and-ownership-contract.md), [ADR 0012](0012-certified-periodic-image-geometry.md)
 - **Related plan:** [v0.8 remediation execution plan](../plans/archive/v0.8-remediation.md)
 
+**2026-11-29 implementation update (F2-A1/A2).** The original R5 decision
+below records the v0.8 boundary. [PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171)
+adds separate native admission for uninserted locate queries.
+[PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172) supersedes the
+planar-only ghost-ID reservation and spatial temporary-insertion lifecycle:
+both dimensions use independent per-query containers and initialized
+`INT_MAX` insertion, with the augmented count checked for nonempty batches.
+Its R1/I1 correction composes the existing submitted-coordinate duplicate
+certificate with a conservative unchanged-coordinate insertion guard for
+fully periodic spatial insertions with possible duplicate partners.
+Uninserted locate queries retain their separate path; neither the duplicate
+floor nor the source-preparation contract changes. The
+[operation guide](../../guide/operations.md#fully-periodic-spatial-insertion-admission)
+records activation and refusal boundaries. This update does not establish
+general insertion-history or geometric completeness certification. Historical
+R5 context and decisions below are retained.
+
 ## Context
 
 Every forward operation constructs a native Voro++ container and inserts its

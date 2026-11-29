@@ -238,18 +238,27 @@ def require_query_index_range(m: int, *, name: str = 'queries') -> None:
         )
 
 
-def require_planar_ghost_site_id_range(
+def require_ghost_site_id_range(
     n: int,
     *,
     name: str = 'points',
 ) -> None:
-    """Keep planar generated site IDs below the reserved native ghost ID."""
+    """Keep generated site IDs below the reserved native ghost ID."""
 
     if n < 0 or n > CPP_INT_MAX:
         raise ValueError(
-            f'{name}/site length is too large for planar ghost construction; '
+            f'{name}/site length is too large for ghost construction; '
             'generated site IDs must fit the C++ int destination range with '
             'CPP_INT_MAX reserved as the native ghost ID'
+        )
+
+
+def require_augmented_ghost_count(n: int) -> None:
+    """Require the persistent sites plus one inserted ghost to fit C++ int."""
+
+    if n < 0 or n + 1 > CPP_INT_MAX:
+        raise ValueError(
+            'augmented ghost particle count must fit the C++ int destination range'
         )
 
 

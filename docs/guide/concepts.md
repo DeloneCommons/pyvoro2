@@ -181,8 +181,10 @@ pyvoro2 reports these as separate layers.
 
 ## Stateless design
 
-The current public API is stateless. Each call to `compute(...)`, `locate(...)`,
-or `ghost_cells(...)` creates a Voro++ container, inserts the sites, performs the
-operation, and returns Python objects.
+The current public API is stateless. `compute(...)` and `locate(...)` construct
+and load a native container for the call. `ghost_cells(...)` constructs and
+loads a fresh container for each query, inserts that query alone alongside the
+persistent generators, and computes only its cell. All operations return
+Python-owned results without retaining a native container.
 
 This avoids hidden mutable state and keeps computations reproducible.

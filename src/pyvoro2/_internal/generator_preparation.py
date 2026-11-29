@@ -19,7 +19,8 @@ from .inputs import (
     coerce_point_array,
     owned_readonly_array,
     require_internal_id_range,
-    require_planar_ghost_site_id_range,
+    require_augmented_ghost_count,
+    require_ghost_site_id_range,
     require_query_index_range,
     validate_duplicate_check_mode,
     validate_duplicate_options,
@@ -330,8 +331,8 @@ def prepare_generators(
         name='points',
     )
     n = int(input_points.shape[0])
-    if reserve_ghost_id and int(geometry.dim) == 2:
-        require_planar_ghost_site_id_range(n)
+    if reserve_ghost_id:
+        require_ghost_site_id_range(n)
     else:
         require_internal_id_range(n)
     supplied_external_ids = None
@@ -421,6 +422,8 @@ def prepare_temporary_generators(
     )
     m = int(input_points.shape[0])
     require_query_index_range(m)
+    if m:
+        require_augmented_ghost_count(len(persistent.internal_ids))
     external = np.arange(m, dtype=np.int64)
     radii = None
     if backend_radii is not None:

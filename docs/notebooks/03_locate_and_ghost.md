@@ -9,8 +9,9 @@ A full tessellation (`compute`) gives you all cells at once. In many workflows y
 - **Owner lookup**: *which site owns this point?* → `locate(...)`
 - **Probe/ghost cell**: *what cell would a query point have if it were inserted?* → `ghost_cells(...)`
 
-Both operations are **stateless** in pyvoro2: each call builds a temporary Voro++ container,
-runs the query, and returns plain Python/NumPy outputs.
+Both operations are **stateless** in pyvoro2 and return plain Python/NumPy outputs.
+`locate` constructs and loads one container for the query batch. `ghost_cells`
+constructs and loads a fresh container for each probe, so queries are independent.
 
 This notebook demonstrates both operations in a non-periodic `Box`.
 ```python
@@ -31,7 +32,8 @@ box = pv.Box(((-2, 2), (-2, 2), (-2, 2)))
 `locate(points, queries, domain=...)` returns, for each query point, whether it was located and
 which generator site owns it.
 
-- For a non-periodic `Box`, queries outside the box are typically reported as `found=False`.
+- For a non-periodic `Box`, admitted outside queries are reported as `found=False`.
+  Extreme query coordinates can instead raise `ValueError` during native admission.
 ```python
 queries = np.array(
     [
@@ -63,14 +65,17 @@ pprint(res)
 ## 2) Probe cells with ghost_cells(...)
 
 `ghost_cells(points, queries, domain=...)` computes the Voronoi cell **around each query point**
-without inserting it permanently into the point set.
+by temporarily inserting that point alongside the persistent sites in a fresh container.
+Each query is evaluated alone; repeated queries or different probe radii do not
+compete with one another. Only the probe cell is computed, although container
+construction and persistent-site insertion repeat for every query.
 
 This is useful for:
 - sampling free volume at probe points,
 - inspecting local environments,
 - building “what-if” analyses without recomputing the entire tessellation.
 
-A ghost query is temporarily inserted. On every non-periodic axis it must lie in the half-open interval `lo <= x < hi`; an outside query raises before native dispatch. A contained query may still yield an empty cell geometrically.
+A ghost query is temporarily inserted. On every non-periodic axis it must lie in the half-open interval `lo <= x < hi`; an outside query raises before native dispatch. A contained query may still yield an empty cell geometrically; a missing spatial insertion raises an error instead.
 ```python
 ghost_queries = queries[:2]  # both lie inside the non-periodic box
 ghost = pv.ghost_cells(
@@ -100,5 +105,6 @@ summary, outside_error
 ```
 ## Notes
 
-- In a periodic domain, persistent and ghost generators are wrapped into a primary domain. `locate` queries themselves keep query semantics.
-- In power mode (`mode='power'`), a ghost cell also needs a radius/weight for the query site (`ghost_radius`).
+- In a periodic domain, persistent and ghost generators are prepared in a native primary chart. `locate` queries are not snapped or inserted; their native arithmetic is checked separately.
+- Fully periodic spatial insertion with possible duplicate partners also requires unchanged native insertion coordinates; uncertain stepping can conservatively refuse even a contained point. See the operation guide for the admission conditions.
+- In power mode (`mode='power'`), supply persistent `radii` and the probe's radius (`ghost_radius`); these are radii, not mathematical weights. Spatial and planar legacy ghost boundary labels do not establish complete periodic image or wall identity.

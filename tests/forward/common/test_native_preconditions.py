@@ -922,19 +922,12 @@ def test_direct_core_rejects_invalid_internal_ids(
         getattr(path.module, path.name)(*_native_args(path, ids=ids))
 
 
-def test_direct_planar_ghost_rejects_reserved_ghost_id_conflict() -> None:
-    path = NATIVE_CONSTRUCTOR_PATHS[16]
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost'])
+def test_direct_ghost_rejects_reserved_ghost_id_conflict(path) -> None:
     ids = np.array([0, CPP_INT_MAX], dtype=np.int32)
     with pytest.raises(ValueError, match='reserved ghost ID'):
         getattr(path.module, path.name)(*_native_args(path, ids=ids))
-
-
-def test_spatial_ghost_does_not_claim_planar_synthetic_id_reservation() -> None:
-    path = NATIVE_CONSTRUCTOR_PATHS[8]
-    ids = np.array([0, CPP_INT_MAX], dtype=np.int32)
-    with pytest.raises(ValueError, match=r'range \[0, n\)') as caught:
-        getattr(path.module, path.name)(*_native_args(path, ids=ids))
-    assert 'reserved ghost ID' not in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -969,6 +962,7 @@ def test_checked_count_add_multiply_and_byte_boundaries() -> None:
     cap = EAGER_ALLOCATION_LIMIT_BYTES
     assert _core._test_checked_count(CPP_INT_MAX) == CPP_INT_MAX
     assert _core._test_checked_int_add(CPP_INT_MAX, 0) == CPP_INT_MAX
+    assert _core._test_checked_int_add(CPP_INT_MAX - 1, 1) == CPP_INT_MAX
     assert _core._test_checked_int_multiply(CPP_INT_MAX, 1) == CPP_INT_MAX
     assert _core._test_allocation_estimate(cap) == cap
     assert _core._EAGER_ALLOCATION_LIMIT_BYTES == cap
@@ -2685,3 +2679,252 @@ def test_locate_admission_exact_upper_exit_precedes_later_axis(path, x):
         path, queries=q))
     assert found.tolist() == [False] and ids.tolist() == [-1]
     assert np.isnan(positions).all()
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost'])
+@pytest.mark.parametrize('init_mem', [1, 8])
+def test_direct_ghost_initialized_marker_and_persistent_id_permutation(path, init_mem):
+    points = np.array([[x] + [.125]*(path.dim-1) for x in (.25, .5, .75)])
+    queries = np.array([[9/32] + [.125]*(path.dim-1)])
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=points, queries=queries, ids=np.array([2, 0, 1], dtype=np.int32),
+        radii=np.zeros(3), ghost_radii=np.zeros(1), periodic=(True,)*path.dim,
+        init_mem=init_mem))[0]
+    assert cell['id'] == -1
+    measure = cell['volume' if path.dim == 3 else 'area']
+    assert measure == pytest.approx(1/8, abs=2e-14, rel=0)
+    boundary = 'faces' if path.dim == 3 else 'edges'
+    labels = {f['adjacent_cell'] for f in cell[boundary]}
+    assert {0, 2} <= labels
+    assert labels <= {0, 2, CPP_INT_MAX, -1, -2, -3, -4, -5, -6}
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost' and p.dim == 3
+                                  and p.geometry == 'box'])
+def test_missing_inserted_spatial_ghost_is_not_geometric_empty(path):
+    # Subtraction from -1 rounds this contained x to the excluded upper block.
+    # The existing containment policy is preserved; selection must detect loss.
+    queries = np.array([[np.nextafter(1., 0.), 0., 0.]])
+    with pytest.raises(RuntimeError, match='inserted ghost'):
+        getattr(path.module, path.name)(*_native_args(
+            path, points=np.array([[0., 0., 0.]]), queries=queries,
+            bounds=((-1., 1.),)*3, radii=np.zeros(1), ghost_radii=np.zeros(1)))
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost' and p.dim == 3])
+@pytest.mark.parametrize('init_mem', [1, 8])
+def test_spatial_ghost_self_cut_has_initialized_native_marker(path, init_mem):
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=np.array([[.125, .125, .125]]),
+        queries=np.array([[.375, .125, .125]]), radii=np.zeros(1),
+        ghost_radii=np.zeros(1), periodic=(True,)*3, init_mem=init_mem))[0]
+    assert {f['adjacent_cell'] for f in cell['faces']} == {0, CPP_INT_MAX}
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'ghost' and p.dim == 3
+                                  and p.geometry == 'box'])
+def test_spatial_ghost_preserves_submitted_reporting_chart(path):
+    # Native x subtraction rounds to 2, so ordinary insertion stores x=-1.
+    # The ghost record deliberately retains the submitted representative.
+    queries = np.array([[np.nextafter(1., 0.), 0., 0.]])
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=np.array([[0., 0., 0.]]), queries=queries,
+        bounds=((-1., 1.),)*3, periodic=(True, False, False),
+        radii=np.zeros(1), ghost_radii=np.zeros(1)))[0]
+    np.testing.assert_array_equal(cell['site'], queries[0])
+    assert cell['volume'] == pytest.approx(4, abs=2e-14, rel=0)
+    vertices = np.array(cell['vertices']) - cell['site']
+    np.testing.assert_allclose(vertices.min(axis=0), [-.5, -1, -1], atol=2e-14)
+    np.testing.assert_allclose(vertices.max(axis=0), [.5, 1, 1], atol=2e-14)
+
+
+PERIODIC_GHOST_PATHS = tuple(
+    p for p in PERIODIC_CONSTRUCTOR_PATHS if p.operation == 'ghost'
+)
+
+
+@pytest.mark.parametrize('power', [False, True])
+@pytest.mark.parametrize('operation', [
+    'ghost', 'compute', 'locate-empty', 'locate-center',
+])
+def test_periodic_inserted_pair_remapping_witnesses_refuse_in_subprocess(
+    power, operation,
+):
+    # R1a/R1b pass submitted-coordinate duplicate checks, but vendor remapping
+    # collapses/crosses the fatal distance. Only run with the insertion guard;
+    # baseline evidence uses a separate preflight/remapping-only native probe.
+    script = textwrap.dedent('''
+        import sys
+        import numpy as np
+        from pyvoro2 import _core
+        power = sys.argv[1] == 'True'
+        operation = sys.argv[2]
+        for B, bx, bxz, dx in [
+            (54421094400., 2.**38, 5*2.**35, 3*2.**-18),
+            (1.5838623046875, 8., 5., 1.000000000001e-5),
+        ]:
+            z = np.nextafter(B, 0.)
+            points = np.array([[0., B/2, z]])
+            queries = np.array([[dx, B/2, z]])
+            params = (bx, 0., B, bxz, 0., B)
+            if operation != 'ghost':
+                points = np.vstack((points, queries))
+                queries = (np.array([[bx/2, B/2, B/2]])
+                           if operation == 'locate-center' else np.empty((0, 3)))
+            args = [points, np.arange(len(points), dtype=np.int32)]
+            if power:
+                args.append(np.zeros(len(points)))
+            args += [params, (1, 1, 1), 8]
+            if not operation.startswith('locate'):
+                args.append((True, True, True))
+            if operation != 'compute':
+                args.append(queries)
+            if power and operation == 'ghost':
+                args.append(np.zeros(len(queries)))
+            name = operation.split('-')[0] + '_periodic_'
+            name += 'power' if power else 'standard'
+            fn = getattr(_core, name)
+            try:
+                fn(*args)
+            except ValueError as exc:
+                assert 'unchanged' in str(exc) and 'points[0]' in str(exc), str(exc)
+            else:
+                raise AssertionError('unsafe ordinary insertion admitted')
+    ''')
+    completed = subprocess.run(
+        [sys.executable, '-c', script, str(power), operation], capture_output=True,
+        text=True, timeout=60, check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+@pytest.mark.parametrize('path,role', [
+    (path, role) for path in PERIODIC_CONSTRUCTOR_PATHS
+    for role in (['points', 'queries'] if path.operation == 'ghost' else ['points'])
+])
+@pytest.mark.parametrize('axis', [0, 1, 2])
+def test_periodic_insertion_checks_all_rows_before_construction(path, role, axis):
+    # The first rows are ordinary. The last contained row is too close to the
+    # upper seam to certify no native remapping, despite being well separated.
+    points = np.array([[.125]*3, [.375]*3])
+    queries = np.array([[.625]*3, [.875]*3])
+    (points if role == 'points' else queries)[1, axis] = np.nextafter(1., 0.)
+    message = rf'{role}\[1\] axis {axis}.*unchanged'
+    with pytest.raises(ValueError, match=message):
+        getattr(path.module, path.name)(*_native_args(
+            path, points=points, queries=queries, radii=np.zeros(2),
+            ghost_radii=np.zeros(2), blocks=(3, 5, 7)))
+
+
+@pytest.mark.parametrize('path', PERIODIC_CONSTRUCTOR_PATHS, ids=lambda p: p.label)
+@pytest.mark.parametrize('blocks', [(1, 1, 1), (3, 5, 7)])
+@pytest.mark.parametrize('params', [(1., 0., 1., 0., 0., 1.),
+                                    (2., .375, 3., -.25, .5, 4.)])
+def test_periodic_insertion_admits_primary_seams_and_block_boundaries(
+    path, blocks, params,
+):
+    periods = np.array([params[0], params[2], params[5]])
+    # Exact lower seams (including signed zero), internal block boundaries
+    # and ordinary near-upper endpoints need no unique block-index proof.
+    queries = np.array([[0., -0., 0.], [.5]*3, [1.-1e-12]*3]) * periods
+    if blocks != (1, 1, 1):
+        queries = np.vstack((queries, periods / blocks))
+    points = np.array([[.25, .375, .625]]) * periods
+    if path.operation != 'ghost':
+        # Test each boundary point as an inserted generator. Inserting the
+        # lower and near-upper controls together would be a periodic duplicate.
+        for query in queries:
+            pair = np.vstack((points, query))
+            result = getattr(path.module, path.name)(*_native_args(
+                path, points=pair, queries=pair, radii=np.zeros(2),
+                blocks=blocks, cell_params=params))
+            if path.operation == 'locate':
+                found, ids, positions = result
+                assert found.tolist() == [True, True]
+                np.testing.assert_array_equal(ids, [0, 1])
+                np.testing.assert_array_equal(positions, pair)
+            else:
+                assert {cell['id'] for cell in result} == {0, 1}
+                assert len(result) == 2
+                for cell in result:
+                    assert cell['volume'] == pytest.approx(
+                        np.prod(periods)/2, rel=0, abs=2e-12)
+        return
+    cells = getattr(path.module, path.name)(*_native_args(
+        path, points=points, queries=queries, radii=np.zeros(1),
+        ghost_radii=np.zeros(len(queries)), blocks=blocks, cell_params=params))
+    assert len(cells) == len(queries)
+    for index, (cell, query) in enumerate(zip(cells, queries, strict=True)):
+        assert cell['query_index'] == index and not cell['empty']
+        np.testing.assert_array_equal(cell['site'], query)
+        # Two generators of equal weight on a flat torus divide its measure
+        # equally, by the isometry x -> point + query - x (any oblique lattice).
+        assert cell['volume'] == pytest.approx(np.prod(periods)/2, rel=0, abs=2e-12)
+
+
+@pytest.mark.parametrize('path', PERIODIC_GHOST_PATHS, ids=lambda p: p.label)
+@pytest.mark.parametrize('delta', [1.000000000001e-5, 1.001e-5])
+def test_periodic_ghost_no_remapping_guard_adds_no_distance_floor(path, delta):
+    points = np.array([[0., .25, .25]])
+    queries = np.array([[delta, .25, .25]])
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=points, queries=queries, radii=np.zeros(1),
+        ghost_radii=np.zeros(1)))[0]
+    assert not cell['empty']
+    assert cell['volume'] == pytest.approx(.5, rel=0, abs=2e-12)
+
+
+@pytest.mark.parametrize('path', PERIODIC_GHOST_PATHS, ids=lambda p: p.label)
+@pytest.mark.parametrize('n', [1, 2])
+def test_periodic_ghost_no_remapping_guard_exempts_empty_and_sole_ghost(path, n):
+    near_upper = np.array([[np.nextafter(1., 0.)]*3])
+    points = np.vstack((near_upper, [[.5]*3]))[:n]
+    no_rows = np.empty((0, 3))
+    assert getattr(path.module, path.name)(*_native_args(
+        path, points=points, queries=no_rows, radii=np.zeros(n),
+        ghost_radii=np.empty(0))) == []
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=no_rows, queries=near_upper, radii=np.empty(0),
+        ghost_radii=np.zeros(1)))[0]
+    assert not cell['empty']
+    assert cell['volume'] == pytest.approx(1., rel=0, abs=2e-14)
+
+
+@pytest.mark.parametrize('path', [p for p in PERIODIC_CONSTRUCTOR_PATHS
+                                  if p.operation != 'ghost'], ids=lambda p: p.label)
+@pytest.mark.parametrize('n', [0, 1])
+def test_periodic_persistent_insertion_exempts_zero_or_one_site(path, n):
+    points = np.array([[np.nextafter(1., 0.)]*3])[:n]
+    result = getattr(path.module, path.name)(*_native_args(
+        path, points=points, radii=np.zeros(n)))
+    if path.operation == 'locate':
+        found, ids, positions = result
+        assert found.tolist() == [bool(n)]
+        assert ids.tolist() == [0 if n else -1]
+        assert np.isfinite(positions).all() if n else np.isnan(positions).all()
+    else:
+        assert len(result) == n
+        if n:
+            assert result[0]['volume'] == pytest.approx(1., rel=0, abs=2e-14)
+
+
+@pytest.mark.parametrize('path', [p for p in PERIODIC_CONSTRUCTOR_PATHS
+                                  if p.operation == 'locate'], ids=lambda p: p.label)
+def test_periodic_insertion_guard_does_not_check_uninserted_locate_queries(path):
+    points = np.array([[.25, .25, .25], [.75, .25, .25]])
+    queries = np.array([[-.25, .25, .25], [np.nextafter(1., 0.), .25, .25]])
+    found, ids, positions = getattr(path.module, path.name)(*_native_args(
+        path, points=points, queries=queries, radii=np.zeros(2)))
+    assert found.tolist() == [True, True]
+    assert ids[0] == 1
+    np.testing.assert_array_equal(positions[0], queries[0])
+    # Remote queries still follow the separate F2-A1 refusal, not insertion
+    # containment or the no-remapping criterion for generators.
+    with pytest.raises(ValueError, match='locate queries'):
+        getattr(path.module, path.name)(*_native_args(
+            path, points=points, queries=np.array([[1e100, .25, .25]]),
+            radii=np.zeros(2)))

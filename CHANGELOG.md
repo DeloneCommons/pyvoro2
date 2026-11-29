@@ -66,6 +66,28 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Spatial ghost queries now use independent fresh native containers and ordinary
+  insertion with initialized `INT_MAX` identity, eliminating retained periodic
+  image/radius contamination and the uninitialized temporary-ID path (F2-A2,
+  #170). Preserve public `id=-1`, external neighbor remapping, original query
+  indices, prepared-site reporting and genuine empty power cells. Missing
+  spatial ghost insertion raises an error. Both dimensions check the augmented
+  particle count; setup repeats per query under the existing eager allocation
+  cap. Legacy seed/self-image/wall labels and external-`INT_MAX` ambiguity remain;
+  this is not complete periodic ghost-contact certification.
+  The targeted R1 correction additionally refuses nonempty fully periodic 3D
+  ghost batches with persistent sites when outward interval bounds cannot
+  exclude additional native insertion remapping of any site/query. This closes
+  a fatal duplicate path caused by rounding near upper endpoints. Exact lower
+  seams, ordinary block boundaries and the duplicate floor are preserved;
+  empty ghost batches and sole ghosts are exempt. The I1 extension applies the
+  same criterion to fully periodic standard/power compute and locate with at
+  least two persistent sites, including locate with no queries. Zero/one-site
+  calls remain exempt from this pair hazard; uninserted locate queries retain
+  F2-A1 admission. Null inserted-query pointers and empty ghost arrays remain
+  distinct. Conservative endpoint/subnormal refusals and other separately
+  scoped native limits remain; no numerical criterion or lifecycle is changed.
+
 - Guard uninserted `locate` queries before native construction on all six
   spatial/planar standard/power routes (F2-A1, #169). Check the complete batch
   for unsafe remapping, quotient products, worklist indices and integer

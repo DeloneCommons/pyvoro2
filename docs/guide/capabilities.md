@@ -26,10 +26,20 @@ supported storage-domain contract for the current wrapper and backend path; it
 is **not** the mathematical claim that a generator outside a clipped domain can
 never affect the clipped diagram.
 
-The mandatory duplicate floor is always enforced before native construction
-and cannot be disabled. The user-configurable duplicate policy is a separate,
+The mandatory duplicate floor is checked on prepared coordinates before native
+construction and cannot be disabled. The user-configurable policy is a separate,
 optional diagnostic layer above that floor. Periodic mandatory checks use a
 certified minimum image.
+
+Fully periodic spatial insertion also requires
+[unchanged native storage coordinates](operations.md#fully-periodic-spatial-insertion-admission)
+for every persistent site in `compute`/`locate` with at least two sites, even
+when locate has no queries, and for all sites/queries in a nonempty ghost batch
+with persistent sites. Uncertain near-upper stepping or subnormal scaling can
+raise `ValueError` before construction. Exact lower seams and ordinary internal
+block boundaries remain supported. Zero/one-site compute/locate and empty or
+sole-ghost batches retain their no-partner exemptions. Uninserted locate queries
+use their separate admission path; this is not universal native certification.
 
 Separator observations support source-independent row/set identity and optional
 exact source binding. An explicitly supplied periodic image shift is
@@ -68,15 +78,16 @@ Query operations need distinct caller precautions:
   raises `ValueError`; admitted queries retain the existing numerical path.
   Keep queries near the domain: finiteness and generator admission do not qualify
   arbitrary query magnitudes or guarantee ownership accuracy.
-- A 3D `PeriodicCell` ghost batch can still retain temporary periodic images
-  between queries. Separate singleton calls avoid that batch-state defect, but
-  do not initialize the temporary native ID or establish complete ghost-image
-  labels. Both defects remain open.
+- Ghost queries in both dimensions use independent fresh containers and
+  initialized ordinary insertion. Repeated queries and radii are independent;
+  setup and persistent insertion repeat for each query. Legacy boundary labels
+  still do not establish complete ghost-image or wall attribution, and the
+  reserved positive marker can coincide with a legal external ID.
 
 See the [operation guide](operations.md#current-locate-query-restriction) for
 the bounded locate admission and remaining query precautions, and the
-[ghost-specific restrictions](operations.md#current-ghost-batch-and-neighbor-label-restrictions)
-for the current workarounds. Locate admission does not certify every inherited
+[ghost semantics and limitations](operations.md#independent-queries-empty-cells-and-legacy-labels)
+for empty cells, IDs and repeated-setup costs. Locate admission does not certify every inherited
 native operation, remote-query recovery or extreme-power arithmetic.
 
 The [roadmap](../project/roadmap.md) preserves these candidates without

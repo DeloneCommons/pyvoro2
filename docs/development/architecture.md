@@ -403,7 +403,31 @@ inserted and remain outside this containment rule. Mandatory pair safety uses
 the fixed squared floor `1e-10` inclusively and the R4 exact key for periodic
 classification. Public duplicate modes and thresholds control only strict
 safe-above-floor diagnostics. External IDs remain Python provenance; native
-storage uses `0..n-1`.
+storage uses `0..n-1`. Ghost operations reserve positive `INT_MAX` in both
+dimensions and guard the augmented `n+1` count for nonempty query batches.
+Each query gets a fresh container, unchanged prepared persistent insertions,
+one ordinary ghost insertion, and only that cell's computation. A scan selects
+the reserved ID without an ordering allocation. Spatial missing selection
+raises an invariant error; only a selected cell's failed computation yields
+an empty record. All geometry is copied before native destruction. Legacy
+labels retain the limitations in the [operation guide](../guide/operations.md#independent-queries-empty-cells-and-legacy-labels).
+
+For fully periodic spatial insertion with possible duplicate partners,
+the shared native preflight also encloses `coordinate * (1 / (period / n))`
+in source operation order. Requiring every possible step to remain primary on
+z, y and x excludes further native shear/remapping of all inserted coordinates.
+The existing submitted-coordinate pair certificate then covers ordinary
+insertion's zero-shift fatal duplicate predicate. Internal block ambiguity is
+allowed; uncertain upper endpoints and underflowing subnormal scales can refuse.
+`require_periodic_insertion_safety` distinguishes a null inserted-query pointer
+(compute/locate: check every persistent row when there are at least two sites)
+from a present empty array (ghosts: no query container and no insertion).
+Nonempty ghosts with persistent sites check both roles. Zero/one-site
+compute/locate and sole-ghost configurations have no duplicate partner and are
+exempt. Locate's uninserted queries never enter this insertion guard, including
+when its empty query array still requires persistent insertion. This adds no
+per-site native storage or new rectangular/planar policy; it is not universal
+insertion certification.
 
 Prepared primary Cartesian safety and the compiled insertion backstop are both
 required. A large reporting origin can collapse distinct local residuals and

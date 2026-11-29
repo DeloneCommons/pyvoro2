@@ -154,7 +154,15 @@ So the same three high-level questions exist in both dimensions:
 
 1. compute every cell,
 2. locate the owner of a query point,
-3. compute the hypothetical cell of a query point without inserting it.
+3. compute the hypothetical cell of a query point by inserting it temporarily
+   alongside the persistent sites, without changing the caller's point set.
+
+Each ghost query uses a fresh container; batch queries never compete with each
+other. The repeated setup cost and legacy boundary-label limitations are
+explained in the [operation guide](operations.md#independent-queries-empty-cells-and-legacy-labels).
+At exact zero-area degeneracy, the planar backend can return `empty=False`
+with degenerate vertices; `include_empty=False` filters the empty flag, not
+all zero-area records. This differs from strict domination of a power cell.
 
 ## Diagnostics and wrapper-level convenience
 

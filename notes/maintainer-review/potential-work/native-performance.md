@@ -7,11 +7,12 @@
 | Workflow | What is already reused? | Possible cost |
 | --- | --- | --- |
 | One `locate(points, queries, ...)` call | **One** container and insertion of the permanent sites for the full query batch; Voro++'s block/worklist nearest-site search prunes blocks | Repeating separate public calls repeats Python preparation and container construction |
-| One 3D `ghost_cells(points, queries, ...)` call | **One** container loaded with permanent sites, with `compute_ghost_cell` per requested ghost | Ghost-cell clipping per query; no container reuse across separate calls |
-| One 2D `ghost_cells(points, queries, ...)` call | No container reuse **between ghost queries**: each query creates a fresh container, reinserts permanent sites, adds a synthetic ghost ID and computes only that ghost cell | Repeated construction/insertion within one batch |
+| One 2D or 3D `ghost_cells(points, queries, ...)` call | No container reuse **between ghost queries**: each query creates a fresh container, reinserts persistent sites, inserts an initialized ghost and computes only that ghost cell | Repeated construction/insertion within one batch; fully periodic spatial insertion also repeats within-block duplicate checks |
 | One `compute(...)` call | One loaded container, cells computed independently | Full geometry extraction costs extra memory/time; existing selective `return_*` options address this ([measurements](../documentation-notes/geometry-export.md)) |
 
-Sources: [3D locate](../../../cpp/bindings.cpp#L515-L780), [3D ghost](../../../cpp/bindings.cpp#L782-L1048), [2D locate and ghost](../../../cpp/bindings2d.cpp#L259-L505), [Voro++ worklist search](../../../vendor/voro++/src/v_compute.cc#L76-L226).
+Sources: [3D locate](../../../cpp/bindings.cpp#L541-L808), [3D ghost](../../../cpp/bindings.cpp#L811-L1065), [2D locate and ghost](../../../cpp/bindings2d.cpp#L259-L505), [Voro++ worklist search](../../../vendor/voro++/src/v_compute.cc#L76-L226).
+
+F2-A1 ([PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171)) measured conservative locate-admission overhead; F2-A2 ([PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172)) measured the cost of the corrected independent spatial ghost lifecycle. Their acceptance records contain bounded timing samples and limitations. The historical faster shared-container spatial ghost path is not a scientifically correct optimization baseline. Compare against current admitted results, including the shared insertion guard; no timing threshold or optimization is required for acceptance.
 
 **Do not confuse the native spatial block search with the separate sparse safety-bucket scans** in [`native_preconditions.hpp`](../../../cpp/native_preconditions.hpp). Nor does `locate` test preconstructed convex cell membership: it minimizes ordinary/weighted distance to site candidates and prunes spatial blocks.
 
@@ -19,7 +20,7 @@ Sources: [3D locate](../../../cpp/bindings.cpp#L515-L780), [3D ghost](../../../c
 
 A possible class/context could own a prepared Voro++ container and serve repeated `locate`/`ghost`/possibly `compute` calls for **unchanged generators**. Motivation: interactive/adaptive numerical integration, adaptive query grids, geometric optimization experiments, and other workloads whose next queries are not known in advance.
 
-- Benefits should be compared to **existing batched calls**, which already amortize construction for known queries. An isolated timing of a single `locate` query is insufficient.
+- Benefits should be compared to **existing batched calls**: locate already amortizes construction for known queries; ghost batches amortize validation/preparation but repeat native construction. An isolated timing of a single `locate` query is insufficient.
 - Python/native lifetime, ownership of generators and buffers, thread safety, periodic-image caches, and consistency with validation must be specified before any public API proposal.
 - Keep the current stateless API available if any context is later introduced.
 - **Not** a proposal for a generally mutable container or incremental tessellation: Voro++'s insertion/clear and periodic-image caching do not provide a straightforward safe arbitrary remove/update interface. Reweighting a fixed site set may require rebuilding, erasing the expected benefit.
@@ -30,7 +31,7 @@ This is a **deferred post-v1.0 possibility**, not an approved context API or tim
 
 **Research priority: medium–high; potential v0.9–v1.0 API-soaking candidate, contingent on profiling.** No native implementation is approved.
 
-Quantify the cost of reconstructing the 2D native container for every ghost query. This does **not** mean recomputing the N persistent Voronoi cells. Investigate whether a safer reusable-setup or temporary insertion strategy is possible under the 2D vendor's actual API and periodic state. Do not assume 3D `compute_ghost_cell` exists in 2D, or that deleting/updating arbitrary generators is supported.
+Quantify the cost of reconstructing the native container for every ghost query, starting with the selected 2D research question. Since F2-A2 the same repeated setup occurs in 3D; compare spatial workloads when useful, without treating this as approval of another optimization project. This does **not** mean recomputing the N persistent Voronoi cells. Investigate any reusable setup only if profiling warrants it, preserving initialized identity, independent image/radius state and native admission. Do not assume arbitrary removal/update is safe or restore the former spatial temporary-insertion path.
 
 ## Candidate C: locate on regular/adaptive query grids
 
@@ -50,4 +51,4 @@ Distinguish **few queries** (construction may dominate), **many known queries** 
 
 A separate [geometry-output preset idea](geometry-output-presets.md) addresses API ergonomics, not native point-location search.
 
-**No benchmark result, algorithmic win, implementation or milestone is claimed by this note.** Any actual native changes require separately approved work. Apply ADR 0028's per-defect policy to vendor changes; no blanket upstream prerequisite applies to unrelated binding work.
+**No new algorithmic win, optimization implementation or milestone is claimed by this note.** Any actual native changes require separately approved work. Apply ADR 0028's per-defect policy to vendor changes; no blanket upstream prerequisite applies to unrelated binding work.
