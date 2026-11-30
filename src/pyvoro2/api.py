@@ -8,7 +8,8 @@ import warnings
 
 import numpy as np
 
-from ._internal.realization_reference import RealizationReference, capture_reference
+from ._internal.boundary_attribution import attribute, project_contacts
+from .contacts import BoundaryAttribution
 from ._internal.native_evidence import NativeEvidence, capture_native_evidence
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
@@ -28,14 +29,11 @@ from ._internal.generator_preparation import (
     validate_compute_internal_ids,
 )
 from ._internal.spatial.domain_geometry import _NativePeriodicSnapshot, geometry3d
-from ._internal.spatial.face_shifts import _add_periodic_face_shifts_inplace
 from ._internal.power_input import ResolvedPowerInput, resolve_power_input
 from ._internal.validation import (
     CPP_INT_MAX,
-    PY_SSIZE_T_MAX,
     require_bool,
     require_nonnegative_finite_real,
-    require_nonnegative_index,
     require_optional_bool,
     require_optional_nonnegative_finite_real,
     require_positive_index,
@@ -209,7 +207,7 @@ def _finish_compute_output(
     power_input: ResolvedPowerInput,
     diagnostics: TessellationDiagnostics | None,
     boundaries_available: bool,
-    periodic_shifts_available: bool,
+    contacts: BoundaryAttribution | None,
 ) -> (
     TessellationResult
     | list[dict[str, Any]]
@@ -233,14 +231,14 @@ def _finish_compute_output(
         power_input=power_input,
         tessellation_diagnostics=diagnostics,
         boundaries_available=boundaries_available,
-        periodic_shifts_available=periodic_shifts_available,
+        contacts=contacts,
     )
 
 
 def _transport_periodic_cells_to_cart_inplace(
     cells: list[dict[str, Any]], snapshot: _NativePeriodicSnapshot,
 ) -> None:
-    """Report native cells after any native-coordinate face-shift inference.
+    """Transform native cells into the public Cartesian reporting frame.
 
     Voro++ face cycles are inward under the existing Cartesian convention.
     An improper orthogonal transform reverses cross products, so reverse each
@@ -280,20 +278,15 @@ def compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_faces: bool = True,
-    return_face_shifts: bool = False,
-    face_shift_search: int = 2,
+    return_contacts: bool = False,
+    contact_tol: float | None = None,
     include_empty: bool = False,
-    validate_face_shifts: bool = True,
-    repair_face_shifts: bool = False,
-    face_shift_tol: float | None = None,
     return_diagnostics: bool = False,
     output: Literal['result', 'cells'] = 'result',
     tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
     tessellation_require_reciprocity: bool | None = None,
     tessellation_volume_tol_rel: float = 1e-8,
     tessellation_volume_tol_abs: float = 1e-12,
-    tessellation_plane_offset_tol: float | None = None,
-    tessellation_plane_angle_tol: float | None = None,
 ) -> (
     TessellationResult
     | list[dict[str, Any]]
@@ -367,27 +360,13 @@ def compute(
             particularly sensitive regime.
         return_vertices: Include vertex coordinates.
         return_adjacency: Include vertex adjacency.
-        return_faces: Include faces with adjacent cell IDs.
-        return_face_shifts: For periodic domains, include an integer lattice shift
-            (na, nb, nc) for each face neighbor indicating which periodic image
-            of the adjacent cell generated that face.
-            Requires `return_faces=True` and `return_vertices=True`.
-        face_shift_search: Search radius S for determining neighbor shifts.
-            Candidate shifts (na,nb,nc) in [-S..S]^3 are considered (restricted to
-            periodic axes for :class:`~pyvoro2.domains.OrthorhombicCell`).
-        include_empty: If True, include explicit empty-cell records for sites that
-            do not produce a Voronoi/Laguerre cell (possible in extreme power
-            settings). Empty records have 'empty': True, volume 0.0, and empty
-            geometry lists.
-        validate_face_shifts: If True and return_face_shifts=True, validate that
-            each face's chosen adjacent_shift yields a near-zero plane residual,
-            and that reciprocal faces carry opposite shifts.
-        repair_face_shifts: If True and return_face_shifts=True, attempt to repair
-            rare reciprocity mismatches by enforcing opposite shifts on reciprocal
-            faces.
-        face_shift_tol: Optional absolute tolerance (in container distance units) for
-            the face-shift plane residual check. If None, a conservative default is
-            used.
+        return_faces: Include raw faces with native/projected adjacent cell IDs.
+        return_contacts: Attach immutable observed-boundary attribution. Requires
+            structured output; raw geometry flags do not limit private capture.
+        contact_tol: Optional finite nonnegative owner distance allowance,
+            replacing the default 1e-10 times the enclosed local box diagonal.
+        include_empty: Include explicit records for inserted native-empty sites,
+            with 'empty': True, zero volume and empty geometry lists.
         tessellation_check: ``"none"`` disables diagnostic analysis;
             ``"diagnose"`` attaches it without acting on failure; ``"warn"``
             emits one summary warning when the final diagnostic is not okay;
@@ -436,27 +415,17 @@ def compute(
         return_vertices=return_vertices,
         return_adjacency=return_adjacency,
         return_faces=return_faces,
-        return_face_shifts=return_face_shifts,
-        face_shift_search=face_shift_search,
+        return_contacts=return_contacts,
+        contact_tol=contact_tol,
         include_empty=include_empty,
-        validate_face_shifts=validate_face_shifts,
-        repair_face_shifts=repair_face_shifts,
-        face_shift_tol=face_shift_tol,
         return_diagnostics=return_diagnostics,
         output=output,
         tessellation_check=tessellation_check,
         tessellation_require_reciprocity=tessellation_require_reciprocity,
         tessellation_volume_tol_rel=tessellation_volume_tol_rel,
         tessellation_volume_tol_abs=tessellation_volume_tol_abs,
-        tessellation_plane_offset_tol=tessellation_plane_offset_tol,
-        tessellation_plane_angle_tol=tessellation_plane_angle_tol,
     )
     return result
-
-
-def _compute_for_matching(points, **kwargs):
-    """Compute once and retain only the private realization reference."""
-    return _compute(points, _capture_reference=True, **kwargs)
 
 
 def _compute_with_native_evidence(points, **kwargs):
@@ -482,27 +451,19 @@ def _compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_faces: bool = True,
-    return_face_shifts: bool = False,
-    face_shift_search: int = 2,
+    return_contacts: bool = False,
+    contact_tol: float | None = None,
     include_empty: bool = False,
-    validate_face_shifts: bool = True,
-    repair_face_shifts: bool = False,
-    face_shift_tol: float | None = None,
     return_diagnostics: bool = False,
     output: Literal['result', 'cells'] = 'result',
     tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
     tessellation_require_reciprocity: bool | None = None,
     tessellation_volume_tol_rel: float = 1e-8,
     tessellation_volume_tol_abs: float = 1e-12,
-    tessellation_plane_offset_tol: float | None = None,
-    tessellation_plane_angle_tol: float | None = None,
-    _capture_reference: bool = False,
     _capture_native: bool = False,
-) -> tuple[Any, RealizationReference | NativeEvidence | None]:
+) -> tuple[Any, NativeEvidence | None]:
     resolved_output = _validate_output(output)
     reference = None
-    native_records = [] if _capture_native else None
-    capture_args = () if native_records is None else (native_records,)
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
     duplicate_check = validate_duplicate_check_mode(  # type: ignore[assignment]
         duplicate_check
@@ -512,17 +473,24 @@ def _compute(
         name='tessellation_check',
         choices=('none', 'diagnose', 'warn', 'raise'),
     )
+    return_contacts_value = require_bool(return_contacts, name='return_contacts')
+    contact_tol_value = require_optional_nonnegative_finite_real(
+        contact_tol, name='contact_tol')
+    if return_contacts_value and resolved_output != 'result':
+        raise ValueError('return_contacts requires structured output="result"')
+    need_contacts = (
+        return_contacts_value or return_diagnostics or tessellation_check != 'none'
+    )
+    capture_native = _capture_native or need_contacts
+    native_records = [] if capture_native else None
+    capture_args = () if native_records is None else (native_records,)
+    contacts = None
     duplicate_threshold_value, duplicate_wrap_value, duplicate_max_pairs_value = (
         validate_duplicate_options(
             threshold=duplicate_threshold,
             wrap=duplicate_wrap,
             max_pairs=duplicate_max_pairs,
         )
-    )
-    face_shift_search_value = require_nonnegative_index(
-        face_shift_search,
-        name='face_shift_search',
-        maximum=PY_SSIZE_T_MAX,
     )
     return_vertices_value = require_bool(
         return_vertices,
@@ -533,19 +501,7 @@ def _compute(
         name='return_adjacency',
     )
     return_faces_value = require_bool(return_faces, name='return_faces')
-    return_face_shifts_value = require_bool(
-        return_face_shifts,
-        name='return_face_shifts',
-    )
     include_empty_value = require_bool(include_empty, name='include_empty')
-    validate_face_shifts_value = require_bool(
-        validate_face_shifts,
-        name='validate_face_shifts',
-    )
-    repair_face_shifts_value = require_bool(
-        repair_face_shifts,
-        name='repair_face_shifts',
-    )
     return_diagnostics_value = require_bool(
         return_diagnostics,
         name='return_diagnostics',
@@ -553,10 +509,6 @@ def _compute(
     tessellation_require_reciprocity_value = require_optional_bool(
         tessellation_require_reciprocity,
         name='tessellation_require_reciprocity',
-    )
-    face_shift_tol_value = require_optional_nonnegative_finite_real(
-        face_shift_tol,
-        name='face_shift_tol',
     )
     volume_tol_rel_value = require_nonnegative_finite_real(
         tessellation_volume_tol_rel,
@@ -566,16 +518,6 @@ def _compute(
         tessellation_volume_tol_abs,
         name='tessellation_volume_tol_abs',
     )
-    plane_offset_tol_value = require_optional_nonnegative_finite_real(
-        tessellation_plane_offset_tol,
-        name='tessellation_plane_offset_tol',
-    )
-    plane_angle_tol_value = require_optional_nonnegative_finite_real(
-        tessellation_plane_angle_tol,
-        name='tessellation_plane_angle_tol',
-    )
-    if repair_face_shifts_value:
-        validate_face_shifts_value = True
     init_mem_value = require_positive_index(
         init_mem,
         name='init_mem',
@@ -650,16 +592,6 @@ def _compute(
         bounds = native_bounds
         periodic_flags = geom.periodic_axes
         is_periodic = geom.has_any_periodic_axis
-        if return_face_shifts_value:
-            if not is_periodic:
-                raise ValueError(
-                    'return_face_shifts is only supported for periodic domains '
-                    '(PeriodicCell, or OrthorhombicCell with any periodic axis)'
-                )
-            if not return_faces_value:
-                raise ValueError('return_face_shifts requires return_faces=True')
-            if not return_vertices_value:
-                raise ValueError('return_face_shifts requires return_vertices=True')
 
         if mode == 'standard':
             cells = core.compute_box_standard(
@@ -692,15 +624,10 @@ def _compute(
 
         validate_compute_internal_ids(cells, n=n, mode=mode)
 
-        if _capture_native:
+        if capture_native:
             reference = capture_native_evidence(
                 prepared, native_records, cells, domain=domain, mode=mode,
                 power_input=power_input,
-                lattice=np.diag([hi - lo for lo, hi in bounds]),
-            )
-        elif _capture_reference and is_periodic:
-            reference = capture_reference(
-                prepared, cells,
                 lattice=np.diag([hi - lo for lo, hi in bounds]),
             )
 
@@ -708,22 +635,12 @@ def _compute(
             sites_for_empty = prepared.primary_points_cart
             _add_empty_cells_inplace(cells, n=n, sites=sites_for_empty, opts=opts)
 
-        if return_face_shifts_value:
-            assert isinstance(domain, OrthorhombicCell)
-            a, b, cvec = domain.lattice_vectors
-            _add_periodic_face_shifts_inplace(
-                cells,
-                lattice_vectors=(a, b, cvec),
-                periodic_mask=periodic_flags,
-                mode=mode,
-                radii=rr,
-                search=face_shift_search_value,
-                tol=face_shift_tol_value,
-                validate=validate_face_shifts_value,
-                repair=repair_face_shifts_value,
-            )
         if ids_user is not None:
             _remap_ids_inplace(cells, ids_user)
+
+        if need_contacts:
+            contacts = attribute(reference, contact_tol_value)
+            project_contacts(cells, contacts)
 
         diag: TessellationDiagnostics | None = None
         do_diag = return_diagnostics_value or tessellation_check != 'none'
@@ -737,17 +654,15 @@ def _compute(
             diag = _analyze_tessellation(
                 cells,
                 domain,
+                contacts=contacts,
                 expected_ids=expected,
                 mode=mode,
                 volume_tol_rel=volume_tol_rel_value,
                 volume_tol_abs=volume_tol_abs_value,
-                check_reciprocity=bool(is_periodic),
+                check_reciprocity=True,
                 reciprocity_required=bool(
                     tessellation_require_reciprocity_value
                 ),
-                check_plane_mismatch=bool(is_periodic),
-                plane_offset_tol=plane_offset_tol_value,
-                plane_angle_tol=plane_angle_tol_value,
                 mark_faces=bool(is_periodic),
             )
 
@@ -775,7 +690,7 @@ def _compute(
             power_input=power_input,
             diagnostics=diag,
             boundaries_available=return_faces_value,
-            periodic_shifts_available=return_face_shifts_value,
+            contacts=contacts,
         )
         return result, reference
 
@@ -788,12 +703,6 @@ def _compute(
     assert native_params is not None
     bx, bxy, by, bxz, byz, bz = native_params
     pts_i = pts_native
-
-    if return_face_shifts_value:
-        if not return_faces_value:
-            raise ValueError('return_face_shifts requires return_faces=True')
-        if not return_vertices_value:
-            raise ValueError('return_face_shifts requires return_vertices=True')
 
     if mode == 'standard':
         cells = core.compute_periodic_standard(
@@ -824,46 +733,29 @@ def _compute(
 
     validate_compute_internal_ids(cells, n=n, mode=mode)
 
-    if _capture_native:
+    if capture_native:
         reference = capture_native_evidence(
             prepared, native_records, cells, domain=domain, mode=mode,
             power_input=power_input, frame=native_cell,
             lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
         )
-    elif _capture_reference:
-        reference = capture_reference(
-            prepared, cells,
-            lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
-        )
 
-    # Determine periodic-image shifts for face neighbors (optional)
+    # Capture once; attribution remains independent of raw reporting flags.
     if include_empty_value:
         # Voro++ remaps inserted points into the primary cell; mirror that here for
         # any empty-cell records we inject.
         sites_for_empty = pts_i
         _add_empty_cells_inplace(cells, n=n, sites=sites_for_empty, opts=opts)
 
-    if return_face_shifts_value:
-        a = np.array([bx, 0.0, 0.0], dtype=np.float64)
-        b = np.array([bxy, by, 0.0], dtype=np.float64)
-        cvec = np.array([bxz, byz, bz], dtype=np.float64)
-        _add_periodic_face_shifts_inplace(
-            cells,
-            lattice_vectors=(a, b, cvec),
-            periodic_mask=(True, True, True),
-            mode=mode,
-            radii=rr,
-            search=face_shift_search_value,
-            tol=face_shift_tol_value,
-            validate=validate_face_shifts_value,
-            repair=repair_face_shifts_value,
-        )
-
     # Remap ids (and face neighbor ids) to user ids if requested
     if ids_user is not None:
         _remap_ids_inplace(cells, ids_user)
 
     _transport_periodic_cells_to_cart_inplace(cells, cell)
+
+    if need_contacts:
+        contacts = attribute(reference, contact_tol_value)
+        project_contacts(cells, contacts)
 
     diag = None
     do_diag = return_diagnostics_value or tessellation_check != 'none'
@@ -876,15 +768,13 @@ def _compute(
         diag = _analyze_tessellation(
             cells,
             domain,
+            contacts=contacts,
             expected_ids=expected,
             mode=mode,
             volume_tol_rel=volume_tol_rel_value,
             volume_tol_abs=volume_tol_abs_value,
             check_reciprocity=True,
             reciprocity_required=bool(tessellation_require_reciprocity_value),
-            check_plane_mismatch=True,
-            plane_offset_tol=plane_offset_tol_value,
-            plane_angle_tol=plane_angle_tol_value,
             mark_faces=True,
         )
 
@@ -912,7 +802,7 @@ def _compute(
         power_input=power_input,
         diagnostics=diag,
         boundaries_available=return_faces_value,
-        periodic_shifts_available=return_face_shifts_value,
+        contacts=contacts,
     )
     return result, reference
 

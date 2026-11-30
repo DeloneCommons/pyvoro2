@@ -88,9 +88,8 @@ def capture_native_evidence(prepared, records, cells, *, lattice, domain, mode,
                             power_input, frame=None) -> NativeEvidence:
     """Consume actual readback before synthetic cells or public reporting.
 
-    The legacy realization path remains unchanged. Both consumers use the same
-    RealizationReference fields and exact transport implementation; this path
-    additionally has genuine anchors for inserted native-empty generators.
+    Attribution and inverse consumers share the existing RealizationReference
+    transport, including genuine anchors for inserted native-empty generators.
     """
     n, dim = prepared.native_points.shape
     anchors = np.empty((n, dim), dtype=np.float64)

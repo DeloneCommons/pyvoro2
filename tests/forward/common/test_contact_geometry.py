@@ -25,7 +25,7 @@ def test_exact_boxes_against_bounded_brute_force():
             for c in product(range(-6, 7), repeat=dim):
                 if any(c[k] and not axes[k] for k in range(dim)):
                     continue
-                t = [sum(c[k]*lattice[k][j] for k in range(dim))
+                t = [sum(c[k] * lattice[k][j] for k in range(dim))
                      for j in range(dim)]
                 if all(lo <= x <= hi for x, (lo, hi) in zip(t, bounds)):
                     oracle.add(c)
@@ -57,7 +57,7 @@ def test_scale_is_specified_outward_dyadic_not_float_sqrt():
     x = F(2)
     s = geom.sqrt_upper(x)
     b = F(1, 2**80)
-    assert s*s >= x and (s-b)**2 < x
+    assert s * s >= x and (s - b)**2 < x
     owner = geom.OwnerGeometry(((0., 0.), (1., 0.), (0., 1.)))
     assert owner.tau == F(1e-10) * s
     assert geom.OwnerGeometry(((0., 0.), (1., 0.), (0., 1.)), 0).tau == 0
@@ -101,3 +101,14 @@ def test_measures_do_not_underflow_intermediates_or_drop_small_positive():
     assert geom.observed_measure(face) == 2.**-600
     assert geom.observed_measure(((0., 0.), (0., 0.))) == 0
     assert geom.observed_measure(((0., 0.), (float('nan'), 0.))) is None
+
+
+def test_measure_rounding_uses_exact_midpoints_not_the_tolerance_enclosure():
+    import math
+    import sys
+    x, y = 1. + 2.**-52, 2.**-26
+    assert geom.observed_measure(((0., 0.), (x, y))) == x
+    x, y = sys.float_info.max, float.fromhex('0x1.6a09e667f3bccp+997')
+    assert geom.observed_measure(((0., 0.), (x, y))) == x
+    assert geom.observed_measure(((0., 0.), (x, x))) is None
+    assert math.hypot(x, y) == x

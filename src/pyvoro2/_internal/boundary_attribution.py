@@ -27,8 +27,8 @@ def _eligible(evidence, owner, label):
         if label == 0 and not hasattr(evidence.domain, 'bounds'):
             return tuple(sorted({0, owner}))
         return (label,)
-    if -2*dim <= label < 0 and hasattr(evidence.domain, 'bounds'):
-        axis = (-label-1)//2
+    if -2 * dim <= label < 0 and hasattr(evidence.domain, 'bounds'):
+        axis = (-label - 1) // 2
         if evidence._periodic_axes[axis]:
             return (owner,)
     return ()
@@ -37,23 +37,23 @@ def _eligible(evidence, owner, label):
 def _wall(evidence, owner, boundary, geometry, anchor):
     label = boundary.native_label
     dim = len(evidence._periodic_axes)
-    if not (-2*dim <= label < 0 and hasattr(evidence.domain, 'bounds')):
+    if not (-2 * dim <= label < 0 and hasattr(evidence.domain, 'bounds')):
         return None
-    axis, side = divmod(-label-1, 2)
+    axis, side = divmod(-label - 1, 2)
     if evidence._periodic_axes[axis]:
         return None
     coordinate = evidence.domain.bounds[axis][side]
-    sign = 2*side-1
+    sign = 2 * side - 1
     normal = tuple(F(sign if k == axis else 0) for k in range(dim))
     points = tuple(evidence.generators[owner].local_vertices[k]
                    for k in boundary.vertices)
-    if plane_valid(geometry, points, normal, sign*(F(coordinate)-anchor[axis])):
+    if plane_valid(geometry, points, normal, sign * (F(coordinate) - anchor[axis])):
         return PhysicalWall(axis, 'upper' if side else 'lower', coordinate)
     return None
 
 
 def _translation(c, lattice):
-    return tuple(sum(ci*row[k] for ci, row in zip(c, lattice))
+    return tuple(sum(ci * row[k] for ci, row in zip(c, lattice))
                  for k in range(len(c)))
 
 
@@ -62,11 +62,11 @@ def _whole_match(first, second, connector, tolerance):
     n = len(first)
     if n != len(second):
         return False, None
-    starts = range(n) if len(connector) == 3 else (n-1,)
+    starts = range(n) if len(connector) == 3 else (n - 1,)
     matches = []
-    tol2 = tolerance*tolerance
+    tol2 = tolerance * tolerance
     for start in starts:
-        slots = tuple((start-k) % n for k in range(n))
+        slots = tuple((start - k) % n for k in range(n))
         if all(dot(error, error) <= tol2 for error in (
                 sub(sub(first[k], second[j]), connector)
                 for k, j in enumerate(slots))):
@@ -78,14 +78,14 @@ def _whole_match(first, second, connector, tolerance):
 
 def _local_box(points, difference, delta, tau):
     dim = len(difference)
-    q = tuple(sum(p[k] for p in points)/len(points) for k in range(dim))
+    q = tuple(sum(p[k] for p in points) / len(points) for k in range(dim))
     # Upper bound on ||q|| gives a sound enclosing radicand even if very near
     # zero. A negative upper bound certifies exclusion; no normal is fitted.
-    radicand = (sqrt_upper(dot(q, q))+tau)**2-delta
+    radicand = (sqrt_upper(dot(q, q)) + tau)**2 - delta
     if radicand < 0:
         return None
     radius = tau + sqrt_upper(radicand)
-    return tuple((x-a-radius, x-a+radius) for x, a in zip(q, difference))
+    return tuple((x - a - radius, x - a + radius) for x, a in zip(q, difference))
 
 
 def attribute(evidence, contact_tol=None):
@@ -119,7 +119,7 @@ def attribute(evidence, contact_tol=None):
                 evidence, i, boundary, owners[i], anchors[i])
             candidates = _eligible(evidence, i, boundary.native_label)
             if not issues and wall is None and not candidates:
-                is_wall_label = (-2*len(axes) <= boundary.native_label < 0
+                is_wall_label = (-2 * len(axes) <= boundary.native_label < 0
                                  and hasattr(evidence.domain, 'bounds'))
                 issues.append('invalid_wall' if is_wall_label else 'unknown_label')
             geometry_issues = bool(issues)
@@ -146,14 +146,15 @@ def attribute(evidence, contact_tol=None):
         try:
             for j in eligible[index]:
                 for mate in by_owner[j]:
-                    if mate == index or i not in eligible[mate]:
-                        # Invalid opposite observations still count as present.
-                        if mate != index and i in _eligible(
-                                evidence, j, rows[mate].native_label):
-                            present = True
+                    if mate == index or i not in _eligible(
+                            evidence, j, rows[mate].native_label):
                         continue
                     present = True
                     work.charge()
+                    if i not in eligible[mate]:
+                        # Invalid observed counterparts are present and consume
+                        # their probe, but cannot supply reciprocal evidence.
+                        continue
                     opposite = data[mate][1]
                     tau = max(owners[i].tau, owners[j].tau)
                     difference = sub(anchors[j], anchors[i])
@@ -161,18 +162,18 @@ def attribute(evidence, contact_tol=None):
                     for k in range(len(axes)):
                         first = [p[k] for p in points]
                         second = [p[k] for p in opposite]
-                        bmin = -difference[k]+min(first)-min(second)
-                        bmax = -difference[k]+max(first)-max(second)
-                        bounds.append((max(bmin, bmax)-tau, min(bmin, bmax)+tau))
+                        bmin = -difference[k] + min(first) - min(second)
+                        bmax = -difference[k] + max(first) - max(second)
+                        bounds.append((max(bmin, bmax) - tau, min(bmin, bmax) + tau))
                     for c in enumerate_box(lattice, axes, bounds, work):
-                        d = tuple(a+b for a, b in zip(difference,
+                        d = tuple(a + b for a, b in zip(difference,
                                   _translation(c, lattice)))
                         if i == j and not any(c):
                             continue
-                        if not directed(owners[i], points, d, powers[i]-powers[j]):
+                        if not directed(owners[i], points, d, powers[i] - powers[j]):
                             continue
                         if not directed(owners[j], opposite, tuple(-x for x in d),
-                                        powers[j]-powers[i]):
+                                        powers[j] - powers[i]):
                             continue
                         match, slots = _whole_match(points, opposite, d, tau)
                         if match:
@@ -186,7 +187,7 @@ def attribute(evidence, contact_tol=None):
                     break
         except SearchIncomplete:
             complete = False
-            rows[index] = replace(row, issues=row.issues+('reciprocal_incomplete',))
+            rows[index] = replace(row, issues=row.issues + ('reciprocal_incomplete',))
         relations.append(found)
         completed.append(complete)
         work_counts.append(work.used)
@@ -202,7 +203,7 @@ def attribute(evidence, contact_tol=None):
             except ValueError:
                 offsets[i, j] = None
         offset = offsets[i, j]
-        effective = None if offset is None else tuple(x+y for x, y in zip(c, offset))
+        effective = None if offset is None else tuple(x + y for x, y in zip(c, offset))
         row = rows[index]
         issues = row.issues + (('effective_unavailable',) if effective is None else ())
         rows[index] = replace(row, adjacent_cell=evidence.external_ids[j],
@@ -226,6 +227,12 @@ def attribute(evidence, contact_tol=None):
             issues = list(row.issues)
             if len(relations[index]) > 1:
                 issues.append('reciprocal_ambiguous')
+            elif not completed[index]:
+                pass  # The exhausted endpoint already carries its reason.
+            elif relations[index]:
+                mate = relations[index][0][0]
+                issues.append('reciprocal_ambiguous' if len(relations[mate]) > 1
+                              else 'reciprocal_incomplete')
             else:
                 issues.append('incompatible_counterpart' if counterpart[index]
                               else 'missing_counterpart')
@@ -233,14 +240,14 @@ def attribute(evidence, contact_tol=None):
                 for j in eligible[index]:
                     work.charge()
                     difference = sub(anchors[j], anchors[i])
-                    delta = powers[i]-powers[j]
+                    delta = powers[i] - powers[j]
                     bounds = _local_box(points, difference, delta, owners[i].tau)
                     if bounds is None:
                         continue
                     for c in enumerate_box(lattice, axes, bounds, work):
                         if i == j and not any(c):
                             continue
-                        d = tuple(a+b for a, b in zip(difference,
+                        d = tuple(a + b for a, b in zip(difference,
                                   _translation(c, lattice)))
                         if directed(owners[i], points, d, delta):
                             found.append((j, c))

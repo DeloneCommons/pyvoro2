@@ -15,9 +15,9 @@ from test_native_evidence import VARIANTS, setup_case
 @pytest.mark.parametrize('representation', ['standard', 'weights', 'radii'])
 def test_attribution_matrix(dim, kind, mask, representation):
     api, domain, points = setup_case(dim, kind, mask)
-    points[0, 0] += 1/32
+    points[0, 0] += 1 / 32
     power = {} if representation == 'standard' else {
-        'mode': 'power', representation: [1/1024, 2/1024, 0.]}
+        'mode': 'power', representation: [1 / 1024, 2 / 1024, 0.]}
     _, evidence = api._compute_with_native_evidence(points, domain=domain, **power)
     table = engine.attribute(evidence)
     table.require_complete(reference='anchor')
@@ -59,17 +59,17 @@ def test_one_sided_missing_counterpart_preserves_identity():
 
 
 def test_incompatible_counterpart_and_unequal_subdivision_are_not_missing():
-    api, domain, _ = setup_case(3, 'box', (False,)*3)
+    api, domain, _ = setup_case(3, 'box', (False,) * 3)
     _, ev = api._compute_with_native_evidence(
         [[.25, .5, .5], [.75, .5, .5]], domain=domain)
     g = ev.generators[1]
     face = next(b for b in g.boundaries if b.native_label == 0)
     points = g.local_vertices
-    midpoint = tuple((a+b)/2 for a, b in zip(points[face.vertices[0]],
-                                             points[face.vertices[1]]))
+    midpoint = tuple((a + b) / 2 for a, b in zip(points[face.vertices[0]],
+                                                 points[face.vertices[1]]))
     replaced_face = replace(face, vertices=(
         face.vertices[0], len(points)) + face.vertices[1:])
-    g = replace(g, local_vertices=points+(midpoint,),
+    g = replace(g, local_vertices=points + (midpoint,),
                 boundaries=tuple(replaced_face if b == face else b
                                  for b in g.boundaries))
     table = engine.attribute(replace(ev, generators=(ev.generators[0], g)))
@@ -84,7 +84,8 @@ def test_duplicate_mates_block_reciprocal_uniqueness_but_not_local_identity():
     ev = square_evidence()
     g = ev.generators[1]
     mate = next(b for b in g.boundaries if b.native_label == 0)
-    g = replace(g, boundaries=g.boundaries+(replace(mate, ordinal=len(g.boundaries)),))
+    g = replace(g, boundaries=g.boundaries +
+                (replace(mate, ordinal=len(g.boundaries)),))
     table = engine.attribute(replace(ev, generators=(ev.generators[0], g)))
     contacts = [r for r in table if r.adjacent_cell is not None]
     assert len(contacts) == 3
@@ -102,7 +103,7 @@ def test_exhaustion_and_unknown_labels_preserve_unrelated_completed_rows(monkeyp
     monkeypatch.setattr(engine, '_WORK_LIMIT', 100000)
     g = ev.generators[0]
     bad = replace(g.boundaries[0], native_label=921)
-    g = replace(g, boundaries=(bad,)+g.boundaries[1:])
+    g = replace(g, boundaries=(bad,) + g.boundaries[1:])
     table = engine.attribute(replace(ev, generators=(g, ev.generators[1])))
     assert 'unknown_label' in table[(0, 0)].issues
     assert any(r.wall for r in table)
@@ -132,7 +133,7 @@ def test_exact_degenerate_row_blocks_coverage_without_dropping_positives():
     g = ev.generators[0]
     bad = NativeBoundary(len(g.boundaries), (0, 0), 1)
     table = engine.attribute(replace(ev, generators=(
-        replace(g, boundaries=g.boundaries+(bad,)), ev.generators[1])))
+        replace(g, boundaries=g.boundaries + (bad,)), ev.generators[1])))
     assert table.keys(reference='effective') == ((0, 1, (0, 0)),)
     assert 'degenerate_geometry' in table[(0, len(g.boundaries))].issues
     assert not table.is_complete(reference='anchor')
@@ -142,9 +143,20 @@ def test_exact_degenerate_row_blocks_coverage_without_dropping_positives():
 def test_single_site_rectangular_self_images_and_walls(dim):
     for mask in product((False, True), repeat=dim):
         api, domain, _ = setup_case(dim, 'rectangle', mask)
-        _, ev = api._compute_with_native_evidence([[.5]*dim], domain=domain)
+        _, ev = api._compute_with_native_evidence([[.5] * dim], domain=domain)
         table = engine.attribute(ev, contact_tol=0)
         table.require_complete(reference='effective', reciprocal=True)
         assert len(table.keys(reference='anchor')) == sum(mask)
-        assert sum(r.wall is not None for r in table) == 2*(dim-sum(mask))
+        assert sum(r.wall is not None for r in table) == 2 * (dim - sum(mask))
         assert all(r.wall or any(r.anchor_shift) for r in table)
+
+
+def test_compatible_mates_with_ambiguous_endpoint_are_not_incompatible():
+    ev = square_evidence()
+    g = ev.generators[1]
+    mate = next(b for b in g.boundaries if b.native_label == 0)
+    g = replace(g, boundaries=g.boundaries + (replace(mate, ordinal=8),))
+    table = engine.attribute(replace(ev, generators=(ev.generators[0], g)))
+    rows = [r for r in table if r.adjacent_cell is not None]
+    assert all('reciprocal_ambiguous' in r.issues for r in rows)
+    assert all('incompatible_counterpart' not in r.issues for r in rows)
