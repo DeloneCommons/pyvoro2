@@ -105,6 +105,23 @@ Use fewer blocks, a larger derived `block_size`, or a smaller `init_mem` when a
 valid configuration exceeds it. These guards change rejection behavior only;
 valid in-cap tessellations follow the existing numerical path.
 
+### Actual insertion presence
+
+All native compute and locate routes check the actual primary population `N`
+after persistent insertion, before any cell evaluation or owner search. Locate
+checks even an empty query batch. Each nonempty independent ghost query checks
+`N+1` after inserting the sentinel. A mismatch raises `RuntimeError`; it cannot
+be reported as an empty power cell, a missing owner, or an ordinary empty ghost.
+Lazy periodic image copies do not count as primary particles. With the existing
+fresh-container and distinct-ID preconditions this establishes insertion
+presence, not unchanged coordinates or preserved pair separation.
+
+The narrow [vendor correction](https://github.com/DeloneCommons/pyvoro2/blob/dev/vendor/voro%2B%2B/PATCHES.md)
+retains strictly contained generators whose inactive-axis upper block index
+rounded out of range, in both rectangular dimensions. It preserves half-open
+bounds and changes the index only. The separate locate-query remapping path
+and periodic remapping retain their existing numerical limits.
+
 ### Fully periodic spatial insertion admission
 
 For 3D `PeriodicCell` operations, native preflight requires inserted coordinates
@@ -144,7 +161,7 @@ The shared check covers the confirmed persistent and ghost remapping witnesses
 in both standard and power modes, including direct native calls. It changes
 neither source lifting, snapping, frames or reporting, nor planar/rectangular
 insertion. This is not universal native insertion certification; inherited
-planar insertion/degeneracy behavior, extreme-power arithmetic, lazy periodic
+planar degeneracy behavior, extreme-power arithmetic, lazy periodic
 image creation and other separately documented native limitations remain.
 
 ## 1) `compute(...)`: tessellate all sites
@@ -300,6 +317,19 @@ Such a `ValueError` denotes unsupported arithmetic for the batch, not a
 missing-owner result. Empty query batches retain constructor checks without
 hypothetical find-specific refusals.
 
+**Known rectangular upper-boundary limitation.** In both dimensions, on a
+nonperiodic axis, a query strictly inside the domain can still be reported
+as not found when floating-point block arithmetic rounds its index to the
+excluded upper block. For example, with bounds `[-1, 1)`, one block on that
+axis and query coordinate `np.nextafter(1.0, 0.0)`, the native subtraction
+can round to the full interval width. This affects the separate
+`find_voronoi_cell` query remapping in standard and power modes, even when
+all generators were successfully inserted. The insertion correction does
+not fix this query path. Consequently, a missing-owner result in this
+boundary case is not evidence that the query is outside the domain. The
+limitation and a focused follow-up correction are recorded in the
+[functional plan](../development/plans/functional-sequencing.md#f2-bounded-query-corrections-before-api-extensions).
+
 Keep queries near the domain at a numerically suitable scale; do not use this
 interface for arbitrary remote coordinates. For a finite box, classify clearly
 outside queries in the application before dispatch when their magnitudes are
@@ -354,13 +384,13 @@ empty flag while preserving original `query_index` values. At exact zero-area
 equality, the inherited planar backend can return `area=0` with `empty=False`
 and degenerate vertices; filtering empty records does not guarantee removal of
 all zero-measure geometry. Strict domination and zero-measure degeneracy are
-distinct. In the spatial path, failure to find
-the inserted ghost is an insertion/invariant error (`RuntimeError`), not an
-empty cell. Native rounding near an excluded upper endpoint can cause this
-even after containment validation. Broader planar insertion-rounding handling
-is unchanged. With no persistent sites, each ghost has the domain/self-image-
+distinct. Every independent query checks the actual primary population after
+persistent and sentinel insertion. Missing insertion or missing sentinel
+selection raises `RuntimeError` in both dimensions, rather than an empty cell.
+Contained coordinates that round to an excluded upper block on an inactive
+rectangular axis now use the last block without changing the coordinate. With no persistent sites, each ghost has the domain/self-image-
 bounded cell, independent of its radius. An empty query batch returns `[]`
-after validation, including resource checks.
+after validation, including resource checks; it creates no container.
 
 Persistent native IDs remain `0..n-1`; the inserted ghost uses positive
 `INT_MAX`, while its public record keeps `id=-1`. Raw boundary labels in

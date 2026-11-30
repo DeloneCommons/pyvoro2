@@ -2701,16 +2701,19 @@ def test_direct_ghost_initialized_marker_and_persistent_id_permutation(path, ini
 
 
 @pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
-                                  if p.operation == 'ghost' and p.dim == 3
+                                  if p.operation == 'ghost'
                                   and p.geometry == 'box'])
-def test_missing_inserted_spatial_ghost_is_not_geometric_empty(path):
-    # Subtraction from -1 rounds this contained x to the excluded upper block.
-    # The existing containment policy is preserved; selection must detect loss.
-    queries = np.array([[np.nextafter(1., 0.), 0., 0.]])
-    with pytest.raises(RuntimeError, match='inserted ghost'):
-        getattr(path.module, path.name)(*_native_args(
-            path, points=np.array([[0., 0., 0.]]), queries=queries,
-            bounds=((-1., 1.),)*3, radii=np.zeros(1), ghost_radii=np.zeros(1)))
+def test_contained_upper_block_ghost_is_inserted(path):
+    # G1a corrects this former F2 missing-selection witness without moving it.
+    t = np.nextafter(1., 0.)
+    queries = np.zeros((1, path.dim))
+    queries[0, 0] = t
+    cell = getattr(path.module, path.name)(*_native_args(
+        path, points=np.zeros((1, path.dim)), queries=queries,
+        bounds=((-1., 1.),)*path.dim, radii=np.zeros(1), ghost_radii=np.zeros(1)))[0]
+    assert not cell['empty']
+    assert cell['area' if path.dim == 2 else 'volume'] == pytest.approx(
+        float((1 - Fraction(float(t))/2) * 2**(path.dim-1)), abs=2e-14, rel=0)
 
 
 @pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
@@ -2928,3 +2931,23 @@ def test_periodic_insertion_guard_does_not_check_uninserted_locate_queries(path)
         getattr(path.module, path.name)(*_native_args(
             path, points=points, queries=np.array([[1e100, .25, .25]]),
             radii=np.zeros(2)))
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'compute'])
+def test_native_capture_uses_stored_ids_and_block_order(path):
+    points = np.array([[x] * path.dim for x in (.875, .125, .5)])
+    ids = np.array([1, 2, 0], dtype=np.int32)
+    radii = np.array([.01, .02, .03])
+    capture = []
+    args = _native_args(path, points=points, ids=ids, radii=radii,
+                        blocks=(2,) * path.dim)
+    cells = getattr(path.module, path.name)(*args, capture)
+    order = [r[0] for r in capture]
+    assert order != ids.tolist() and order != sorted(ids.tolist())
+    assert len(capture) == len(cells) == 3
+    for pid, anchor, radius, computed, vertices, boundaries in capture:
+        source_row = ids.tolist().index(pid)
+        np.testing.assert_array_equal(anchor, points[source_row])
+        assert radius == (None if path.mode == 'standard' else radii[source_row])
+        assert computed and vertices and boundaries

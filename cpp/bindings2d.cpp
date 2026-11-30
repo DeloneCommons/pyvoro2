@@ -4,6 +4,7 @@
 
 #include <array>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -11,6 +12,8 @@
 
 #include "voro++_2d.hh"
 #include "native_preconditions.hpp"
+#include "native_population.hpp"
+#include "native_capture.hpp"
 
 namespace py = pybind11;
 using namespace voro;
@@ -119,24 +122,43 @@ py::dict build_empty_ghost_dict(
   return out;
 }
 
+py::tuple capture_boundaries(voronoicell_neighbor_2d& cell) {
+  std::vector<int> labels;
+  cell.neighbors(labels);
+  if (labels.size() != static_cast<std::size_t>(cell.p))
+    throw std::runtime_error("malformed native evidence: edge/label count");
+  py::tuple boundaries(cell.p);
+  for (int i = 0; i < cell.p; ++i) {
+    const int end = cell.ed[2 * i];
+    if (end < 0 || end >= cell.p)
+      throw std::runtime_error("malformed native evidence: edge index");
+    boundaries[i] = py::make_tuple(labels[i], py::make_tuple(i, end));
+  }
+  return boundaries;
+}
+
 template <class ContainerT>
-py::list compute_cells_impl(ContainerT& con, const OutputOpts& opts) {
-  py::list out;
+py::list compute_cells_impl(ContainerT& con, const OutputOpts& opts,
+                           std::optional<py::list>& capture) {
+  py::list cells;
   voronoicell_neighbor_2d cell;
   c_loop_all_2d loop(con);
-
-  if (loop.start()) {
-    do {
-      if (con.compute_cell(cell, loop)) {
-        int pid;
-        double x, y, r;
-        loop.pos(pid, x, y, r);
-        out.append(build_cell_dict(cell, pid, x, y, opts));
-      }
-    } while (loop.inc());
-  }
-
-  return out;
+  if (loop.start()) do {
+    int pid;
+    double x, y, r;
+    // Read the live primary record independently of its cell disposition.
+    loop.pos(pid, x, y, r);
+    const bool computed = con.compute_cell(cell, loop);
+    if (capture) {
+      capture->append(py::make_tuple(
+          pid, py::make_tuple(x, y),
+          loop.ps == 3 ? py::object(py::float_(r)) : py::none(), computed,
+          computed ? pyvoro2::native_capture::local_vertices<2>(cell) : py::tuple(),
+          computed ? capture_boundaries(cell) : py::tuple()));
+    }
+    if (computed) cells.append(build_cell_dict(cell, pid, x, y, opts));
+  } while (loop.inc());
+  return cells;
 }
 
 template <class ContainerT>
@@ -183,7 +205,8 @@ PYBIND11_MODULE(_core2d, m) {
          std::array<int, 2> blocks,
          std::array<bool, 2> periodic,
          int init_mem,
-         std::tuple<bool, bool, bool> opts_tuple) {
+         std::tuple<bool, bool, bool> opts_tuple,
+         std::optional<py::list> capture) {
         native::preflight_box<2>(points, ids, nullptr, bounds, blocks,
                                  periodic, init_mem, 2);
         const auto n = points.shape(0);
@@ -205,8 +228,10 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "compute_box_standard");
 
-        return compute_cells_impl(con, opts);
+        return compute_cells_impl(con, opts, capture);
       },
       py::arg("points"),
       py::arg("ids"),
@@ -214,7 +239,8 @@ PYBIND11_MODULE(_core2d, m) {
       py::arg("blocks"),
       py::arg("periodic") = std::array<bool, 2>{false, false},
       py::arg("init_mem"),
-      py::arg("opts"));
+      py::arg("opts"),
+      py::arg("_capture") = py::none());
 
   m.def(
       "compute_box_power",
@@ -225,7 +251,8 @@ PYBIND11_MODULE(_core2d, m) {
          std::array<int, 2> blocks,
          std::array<bool, 2> periodic,
          int init_mem,
-         std::tuple<bool, bool, bool> opts_tuple) {
+         std::tuple<bool, bool, bool> opts_tuple,
+         std::optional<py::list> capture) {
         native::preflight_box<2>(points, ids, &radii, bounds, blocks,
                                  periodic, init_mem, 3);
         const auto n = points.shape(0);
@@ -248,8 +275,10 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1), r(i));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "compute_box_power");
 
-        return compute_cells_impl(con, opts);
+        return compute_cells_impl(con, opts, capture);
       },
       py::arg("points"),
       py::arg("ids"),
@@ -258,7 +287,8 @@ PYBIND11_MODULE(_core2d, m) {
       py::arg("blocks"),
       py::arg("periodic") = std::array<bool, 2>{false, false},
       py::arg("init_mem"),
-      py::arg("opts"));
+      py::arg("opts"),
+      py::arg("_capture") = py::none());
 
   m.def(
       "locate_box_standard",
@@ -292,6 +322,8 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "locate_box_standard");
 
         py::array_t<bool> found_arr(m_q);
         py::array_t<int> pid_arr(m_q);
@@ -358,6 +390,8 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1), r(i));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "locate_box_power");
 
         py::array_t<bool> found_arr(m_q);
         py::array_t<int> pid_arr(m_q);
@@ -431,8 +465,10 @@ PYBIND11_MODULE(_core2d, m) {
           const double x = q(qi, 0);
           const double y = q(qi, 1);
           con.put(ghost_id, x, y);
+          pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+              con, static_cast<std::size_t>(n) + 1, "ghost_box_standard");
           if (!append_ghost_cell(con, ghost_id, static_cast<int>(qi), x, y, opts, out)) {
-            out.append(build_empty_ghost_dict(static_cast<int>(qi), x, y, opts));
+            throw std::runtime_error("pyvoro2 internal error: inserted ghost not found");
           }
         }
 
@@ -491,8 +527,10 @@ PYBIND11_MODULE(_core2d, m) {
           const double x = q(qi, 0);
           const double y = q(qi, 1);
           con.put(ghost_id, x, y, gr(qi));
+          pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+              con, static_cast<std::size_t>(n) + 1, "ghost_box_power");
           if (!append_ghost_cell(con, ghost_id, static_cast<int>(qi), x, y, opts, out)) {
-            out.append(build_empty_ghost_dict(static_cast<int>(qi), x, y, opts));
+            throw std::runtime_error("pyvoro2 internal error: inserted ghost not found");
           }
         }
 

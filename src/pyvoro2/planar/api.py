@@ -9,6 +9,7 @@ import warnings
 import numpy as np
 
 from .._internal.realization_reference import RealizationReference, capture_reference
+from .._internal.native_evidence import NativeEvidence, capture_native_evidence
 
 from .._internal.cell_output import add_empty_cells_inplace, remap_ids_inplace
 from .._internal.inputs import (
@@ -370,6 +371,11 @@ def _compute_for_matching(points, **kwargs):
     return _compute(points, _capture_reference=True, **kwargs)
 
 
+def _compute_with_native_evidence(points, **kwargs):
+    """Compute once with owned native operands and local geometry for G1a."""
+    return _compute(points, _capture_native=True, **kwargs)
+
+
 def _compute(
     points: Sequence[Sequence[float]] | np.ndarray,
     *,
@@ -405,13 +411,16 @@ def _compute(
     tessellation_line_offset_tol: float | None = None,
     tessellation_line_angle_tol: float | None = None,
     _capture_reference: bool = False,
-) -> tuple[Any, RealizationReference | None]:
+    _capture_native: bool = False,
+) -> tuple[Any, RealizationReference | NativeEvidence | None]:
 
     resolved_output, normalize = _resolve_compute_output(
         output=output,
         normalize=normalize,
     )
     reference = None
+    native_records = [] if _capture_native else None
+    capture_args = () if native_records is None else (native_records,)
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
     duplicate_check = validate_duplicate_check_mode(  # type: ignore[assignment]
         duplicate_check
@@ -595,6 +604,7 @@ def _compute(
             periodic_flags,
             init_mem_value,
             opts,
+            *capture_args,
         )
     elif mode == 'power':
         assert rr is not None
@@ -607,12 +617,19 @@ def _compute(
             periodic_flags,
             init_mem_value,
             opts,
+            *capture_args,
         )
     else:
         raise ValueError(f'unknown mode: {mode}')
     validate_compute_internal_ids(cells, n=n, mode=mode)
 
-    if _capture_reference and periodic:
+    if _capture_native:
+        reference = capture_native_evidence(
+            prepared, native_records, cells, domain=domain, mode=mode,
+            power_input=power_input,
+            lattice=np.diag([hi - lo for lo, hi in bounds]),
+        )
+    elif _capture_reference and periodic:
         reference = capture_reference(
             prepared, cells,
             lattice=np.diag([hi - lo for lo, hi in bounds]),
@@ -902,6 +919,8 @@ def ghost_cells(
     that ghost alone, with native ID INT_MAX and public record ID -1. Repeated
     queries (including different radii) remain independent. A dominated power
     cell is empty; include_empty=False omits it without renumbering queries.
+    Missing primary insertion or sentinel selection raises ``RuntimeError``;
+    only an inserted generator can produce a geometric empty cell.
     An empty persistent array leaves a domain/self-image-bounded cell.
 
     Nonempty query batches require n+1 to fit C++ int. Construction and

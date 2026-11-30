@@ -176,15 +176,30 @@ inline bool container_base::put_remap(int &ijk,double &x,double &y,double &z) {
 
 	ijk=step_int((x-ax)*xsp);
 	if(xperiodic) {l=step_mod(ijk,nx);x+=boxx*(l-ijk);ijk=l;}
-	else if(ijk<0||ijk>=nx) return false;
+	else if(ijk<0) return false;
+	else if(ijk>=nx) {
+		// Upstream 61099f6 upper-block correction, with half-open containment.
+		if(x>=ax&&x<bx) ijk=nx-1;
+		else return false;
+	}
 
 	int j=step_int((y-ay)*ysp);
 	if(yperiodic) {l=step_mod(j,ny);y+=boxy*(l-j);j=l;}
-	else if(j<0||j>=ny) return false;
+	else if(j<0) return false;
+	else if(j>=ny) {
+		// Upstream 61099f6 upper-block correction, with half-open containment.
+		if(y>=ay&&y<by) j=ny-1;
+		else return false;
+	}
 
 	int k=step_int((z-az)*zsp);
 	if(zperiodic) {l=step_mod(k,nz);z+=boxz*(l-k);k=l;}
-	else if(k<0||k>=nz) return false;
+	else if(k<0) return false;
+	else if(k>=nz) {
+		// Upstream 61099f6 upper-block correction, with half-open containment.
+		if(z>=az&&z<bz) k=nz-1;
+		else return false;
+	}
 
 	ijk+=nx*j+nxy*k;
 	return true;

@@ -171,11 +171,21 @@ inline bool container_base_2d::put_remap(int &ij,double &x,double &y) {
 
 	ij=step_int((x-ax)*xsp);
 	if(xperiodic) {l=step_mod(ij,nx);x+=boxx*(l-ij);ij=l;}
-	else if(ij<0||ij>=nx) return false;
+	else if(ij<0) return false;
+	else if(ij>=nx) {
+		// Upstream 61099f6 upper-block correction, with half-open containment.
+		if(x>=ax&&x<bx) ij=nx-1;
+		else return false;
+	}
 
 	int j=step_int((y-ay)*ysp);
 	if(yperiodic) {l=step_mod(j,ny);y+=boxy*(l-j);j=l;}
-	else if(j<0||j>=ny) return false;
+	else if(j<0) return false;
+	else if(j>=ny) {
+		// Upstream 61099f6 upper-block correction, with half-open containment.
+		if(y>=ay&&y<by) j=ny-1;
+		else return false;
+	}
 
 	ij+=nx*j;
 	return true;

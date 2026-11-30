@@ -66,6 +66,19 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Correct contained rectangular generators whose inactive-axis block index
+  rounds to the excluded upper block, in both dimensions and standard/power
+  compute, locate and ghost operations. The narrow upstream backport changes
+  the block index without moving coordinates or relaxing half-open bounds.
+  All 18 native routes now validate actual primary population before cell
+  computation/owner search, raising `RuntimeError` on missing insertion rather
+  than returning false-empty power/ghost cells or missing owners. Genuine
+  native-empty cells and F2 safety/lifecycle semantics remain intact.
+  Optional private same-operation capture supplies actual stored operands and
+  original local boundary evidence for G1a package 2; the public attribution
+  engine and consumer migration are still pending (ADR 0035).
+
+
 - Spatial ghost queries now use independent fresh native containers and ordinary
   insertion with initialized `INT_MAX` identity, eliminating retained periodic
   image/radius contamination and the uninitialized temporary-ID path (F2-A2,

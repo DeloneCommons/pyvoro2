@@ -21,3 +21,4 @@ This repository also vendors third-party code under separate licenses.
   tree also retains the byte-identical upstream file at `vendor/voro++/LICENSE`.
 
 The vendored Voro++ snapshot remains under its original upstream license.
+The narrow downstream changes are listed in `vendor/voro++/PATCHES.md`.
