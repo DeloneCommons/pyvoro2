@@ -9,6 +9,7 @@ import warnings
 import numpy as np
 
 from ._internal.realization_reference import RealizationReference, capture_reference
+from ._internal.native_evidence import NativeEvidence, capture_native_evidence
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import domain_length_scale
@@ -458,6 +459,11 @@ def _compute_for_matching(points, **kwargs):
     return _compute(points, _capture_reference=True, **kwargs)
 
 
+def _compute_with_native_evidence(points, **kwargs):
+    """Compute once with owned native operands and local geometry for G1a."""
+    return _compute(points, _capture_native=True, **kwargs)
+
+
 def _compute(
     points: Sequence[Sequence[float]] | np.ndarray,
     *,
@@ -491,9 +497,12 @@ def _compute(
     tessellation_plane_offset_tol: float | None = None,
     tessellation_plane_angle_tol: float | None = None,
     _capture_reference: bool = False,
-) -> tuple[Any, RealizationReference | None]:
+    _capture_native: bool = False,
+) -> tuple[Any, RealizationReference | NativeEvidence | None]:
     resolved_output = _validate_output(output)
     reference = None
+    native_records = [] if _capture_native else None
+    capture_args = () if native_records is None else (native_records,)
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
     duplicate_check = validate_duplicate_check_mode(  # type: ignore[assignment]
         duplicate_check
@@ -661,6 +670,7 @@ def _compute(
                 periodic_flags,
                 init_mem_value,
                 opts,
+                *capture_args,
             )
 
         elif mode == 'power':
@@ -674,6 +684,7 @@ def _compute(
                 periodic_flags,
                 init_mem_value,
                 opts,
+                *capture_args,
             )
 
         else:
@@ -681,7 +692,13 @@ def _compute(
 
         validate_compute_internal_ids(cells, n=n, mode=mode)
 
-        if _capture_reference and is_periodic:
+        if _capture_native:
+            reference = capture_native_evidence(
+                prepared, native_records, domain=domain, mode=mode,
+                power_input=power_input,
+                lattice=np.diag([hi - lo for lo, hi in bounds]),
+            )
+        elif _capture_reference and is_periodic:
             reference = capture_reference(
                 prepared, cells,
                 lattice=np.diag([hi - lo for lo, hi in bounds]),
@@ -786,6 +803,7 @@ def _compute(
             (nx, ny, nz),
             init_mem_value,
             opts,
+            *capture_args,
         )
 
     elif mode == 'power':
@@ -798,6 +816,7 @@ def _compute(
             (nx, ny, nz),
             init_mem_value,
             opts,
+            *capture_args,
         )
 
     else:
@@ -805,7 +824,13 @@ def _compute(
 
     validate_compute_internal_ids(cells, n=n, mode=mode)
 
-    if _capture_reference:
+    if _capture_native:
+        reference = capture_native_evidence(
+            prepared, native_records, domain=domain, mode=mode,
+            power_input=power_input, frame=native_cell,
+            lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
+        )
+    elif _capture_reference:
         reference = capture_reference(
             prepared, cells,
             lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
@@ -1237,7 +1262,8 @@ def ghost_cells(
 
     Raises:
         ValueError: if inputs or resource limits are invalid.
-        RuntimeError: if the inserted ghost cannot be found in native storage.
+        RuntimeError: if primary insertion population is incomplete or the
+            inserted ghost cannot be found in native storage.
     """
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
     duplicate_check = validate_duplicate_check_mode(  # type: ignore[assignment]

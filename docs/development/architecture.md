@@ -371,7 +371,7 @@ rounding. Native preparation is not a source-geometry prerequisite. Canonical
 separator distances continue to derive from the rounded connector.
 
 Spatial and planar `compute` share private workers with a narrow matching entry.
-Only periodic calls through that entry capture `_internal.realization_reference`
+Periodic calls through that legacy entry capture `_internal.realization_reference`
 evidence from the
 actual invocation: submitted coordinates, nominal preparation coefficients,
 represented native lattice, stored native anchors and their presence mask.
@@ -382,6 +382,33 @@ unchanged. Correspondence failure propagates through existing active-state
 boundaries. This neither changes face/edge attribution nor establishes full
 native/source contact certification; see
 [Accepted ADR 0033](decisions/0033-source-connectors-and-realization-reference.md).
+
+G1a package 1 also provides the private `_compute_with_native_evidence` entry
+in both APIs, sharing those workers, preparation and the single native call.
+It returns `(ordinary_result, NativeEvidence)` without changing public compute.
+The optional native sink reads each actual inserted ID, anchor and power radius
+independently of `compute_cell` success, including inserted native-empty sites.
+Successful cells contribute direct native-local vertex tuples and original
+boundary-index tuples, labels and ordinals. No global-coordinate subtraction,
+attribution, cleanup, normalization or second tessellation occurs during capture.
+The original 3D cycles remain native even when Cartesian reporting reverses them
+for an improper frame. Malformed capture raises an operation error.
+
+`_internal.native_evidence` owns immutable generator/boundary tuples and a
+`RealizationReference` with submitted coordinates, nominal preparation shifts,
+actual lattice, anchors/presence and periodic mask. Records associate by actual
+internal ID, with external IDs and original source/domain association retained.
+The same frame supplies reporting matrix, origin and parity; resolved power
+metadata is snapshotted. Numeric arrays use owned immutable bytes, so callers
+cannot re-enable writes into evidence, and raw output/input mutation cannot
+change it. A local vertex pool is shared by each cell's boundary indices;
+there are no per-occurrence polygon or raw-dictionary copies. Ordinary compute
+allocates no sink/snapshot and performs no extra local-geometry extraction.
+
+This is private native evidence, not the G1a attribution product. Existing
+realization capture and consumers remain in place until package 2, which will
+reuse the shared reference type/transport and implement unified attribution,
+public access and consumer migration under ADR 0035.
 
 ### Central generator preparation and duplicate safety
 
@@ -407,10 +434,22 @@ storage uses `0..n-1`. Ghost operations reserve positive `INT_MAX` in both
 dimensions and guard the augmented `n+1` count for nonempty query batches.
 Each query gets a fresh container, unchanged prepared persistent insertions,
 one ordinary ghost insertion, and only that cell's computation. A scan selects
-the reserved ID without an ordering allocation. Spatial missing selection
+the reserved ID without an ordering allocation. Missing selection in either dimension
 raises an invariant error; only a selected cell's failed computation yields
 an empty record. All geometry is copied before native destruction. Legacy
 labels retain the limitations in the [operation guide](../guide/operations.md#independent-queries-empty-cells-and-legacy-labels).
+
+Every native compute/locate route checks actual primary population N after
+insertion, before cell evaluation or owner search; each independent ghost query
+checks N+1 after the sentinel put. The common bounded primary-only iterator
+excludes lazy periodic images. Mismatches raise RuntimeError, independently of
+optional evidence capture and output-ID validation. Empty locate queries still
+check persistent insertion; empty ghost batches construct no container. This
+is an insertion-presence guarantee under existing fresh-container/unique-ID
+preconditions, not coordinate or separation certification. The narrow
+[upper-block vendor patch](https://github.com/DeloneCommons/pyvoro2/blob/dev/vendor/voro%2B%2B/PATCHES.md)
+corrects the known inactive-axis rectangular insertion cause in both dimensions
+without changing coordinates or half-open admission.
 
 For fully periodic spatial insertion with possible duplicate partners,
 the shared native preflight also encloses `coordinate * (1 / (period / n))`

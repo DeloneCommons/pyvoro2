@@ -161,7 +161,7 @@ The shared check covers the confirmed persistent and ghost remapping witnesses
 in both standard and power modes, including direct native calls. It changes
 neither source lifting, snapping, frames or reporting, nor planar/rectangular
 insertion. This is not universal native insertion certification; inherited
-planar insertion/degeneracy behavior, extreme-power arithmetic, lazy periodic
+planar degeneracy behavior, extreme-power arithmetic, lazy periodic
 image creation and other separately documented native limitations remain.
 
 ## 1) `compute(...)`: tessellate all sites

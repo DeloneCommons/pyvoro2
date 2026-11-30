@@ -2931,3 +2931,23 @@ def test_periodic_insertion_guard_does_not_check_uninserted_locate_queries(path)
         getattr(path.module, path.name)(*_native_args(
             path, points=points, queries=np.array([[1e100, .25, .25]]),
             radii=np.zeros(2)))
+
+
+@pytest.mark.parametrize('path', [p for p in NATIVE_CONSTRUCTOR_PATHS
+                                  if p.operation == 'compute'])
+def test_native_capture_uses_stored_ids_and_block_order(path):
+    points = np.array([[x] * path.dim for x in (.875, .125, .5)])
+    ids = np.array([1, 2, 0], dtype=np.int32)
+    radii = np.array([.01, .02, .03])
+    capture = []
+    args = _native_args(path, points=points, ids=ids, radii=radii,
+                        blocks=(2,) * path.dim)
+    cells = getattr(path.module, path.name)(*args, capture)
+    order = [r[0] for r in capture]
+    assert order != ids.tolist() and order != sorted(ids.tolist())
+    assert len(capture) == len(cells) == 3
+    for pid, anchor, radius, computed, vertices, boundaries in capture:
+        source_row = ids.tolist().index(pid)
+        np.testing.assert_array_equal(anchor, points[source_row])
+        assert radius == (None if path.mode == 'standard' else radii[source_row])
+        assert computed and vertices and boundaries
