@@ -317,6 +317,19 @@ Such a `ValueError` denotes unsupported arithmetic for the batch, not a
 missing-owner result. Empty query batches retain constructor checks without
 hypothetical find-specific refusals.
 
+**Known rectangular upper-boundary limitation.** In both dimensions, on a
+nonperiodic axis, a query strictly inside the domain can still be reported
+as not found when floating-point block arithmetic rounds its index to the
+excluded upper block. For example, with bounds `[-1, 1)`, one block on that
+axis and query coordinate `np.nextafter(1.0, 0.0)`, the native subtraction
+can round to the full interval width. This affects the separate
+`find_voronoi_cell` query remapping in standard and power modes, even when
+all generators were successfully inserted. The insertion correction does
+not fix this query path. Consequently, a missing-owner result in this
+boundary case is not evidence that the query is outside the domain. The
+limitation and a focused follow-up correction are recorded in the
+[functional plan](../development/plans/functional-sequencing.md#f2-bounded-query-corrections-before-api-extensions).
+
 Keep queries near the domain at a numerically suitable scale; do not use this
 interface for arbitrary remote coordinates. For a finite box, classify clearly
 outside queries in the application before dispatch when their magnitudes are

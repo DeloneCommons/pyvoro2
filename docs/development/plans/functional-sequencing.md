@@ -365,6 +365,28 @@ separate useful contract, not part of inserted-point A3-P or F2-A1. No universal
 ownership accuracy, inherited lazy image creation, extreme-power or full native
 qualification is implied. Other F2 API work remains independent of G1a/G1b.
 
+**Deferred F2 correctness follow-up — contained rectangular locate queries
+near an inactive-axis upper boundary.** The independent G1a package 1 audit
+of [PR #174](https://github.com/DeloneCommons/pyvoro2/pull/174) reproduced
+the existing false not-found result on the baseline, the insertion-corrected
+candidate and pinned modern upstream (`61099f682`). For bounds `[-1,1)`
+and one block, a query at `nextafter(1,0)` can produce the excluded upper
+block index despite strict containment. See the
+[operation guide](../../guide/operations.md#current-locate-query-restriction).
+This is distinct from the repaired generator insertion defect and from
+remote-query recovery. Prefer a focused correction before v0.9.0, without
+making it a prerequisite for G1a package 2 or reopening package 1.
+Under ADR 0028, assess a narrow containment-aware adjustment of the
+rectangular query block index in both dimensions, preserving the query
+coordinate and existing periodic/outside semantics. Review and update
+F2-A1 query-admission reasoning, including `LocateAxisAdmission::remap`
+and early-return/worklist bounds, to cover the changed execution path.
+Use independent owner oracles and regressions for standard/power modes,
+inactive axes in mixed-periodic domains, nearby interior and outside
+queries, and existing native-safety controls. Exact implementation and
+issue scope remain subject to focused review; this is not a new release
+gate or a broader remapping redesign.
+
 **F2-A2 acceptance review (2026-11-29):** [#170](https://github.com/DeloneCommons/pyvoro2/issues/170) /
 [PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172). The independent
 scientific/native-safety audit of `0e076d98e75b195129ea28b38b7548de881b75e9`
