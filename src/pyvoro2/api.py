@@ -694,7 +694,7 @@ def _compute(
 
         if _capture_native:
             reference = capture_native_evidence(
-                prepared, native_records, domain=domain, mode=mode,
+                prepared, native_records, cells, domain=domain, mode=mode,
                 power_input=power_input,
                 lattice=np.diag([hi - lo for lo, hi in bounds]),
             )
@@ -826,7 +826,7 @@ def _compute(
 
     if _capture_native:
         reference = capture_native_evidence(
-            prepared, native_records, domain=domain, mode=mode,
+            prepared, native_records, cells, domain=domain, mode=mode,
             power_input=power_input, frame=native_cell,
             lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
         )

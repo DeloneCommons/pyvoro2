@@ -399,9 +399,10 @@ for an improper frame. Malformed capture raises an operation error.
 actual lattice, anchors/presence and periodic mask. Records associate by actual
 internal ID, with external IDs and original source/domain association retained.
 The same frame supplies reporting matrix, origin and parity; resolved power
-metadata is snapshotted. Numeric arrays use owned immutable bytes, so callers
-cannot re-enable writes into evidence, and raw output/input mutation cannot
-change it. A local vertex pool is shared by each cell's boundary indices;
+metadata is snapshotted. Numeric arrays retain immutable bytes, shape and dtype; readers get fresh
+array headers and disposable reference/power views. Neither re-enabled data
+writes nor dtype/shape changes can alter authoritative evidence. Raw output
+and input mutation cannot change it. A local vertex pool is shared by each cell's boundary indices;
 there are no per-occurrence polygon or raw-dictionary copies. Ordinary compute
 allocates no sink/snapshot and performs no extra local-geometry extraction.
 

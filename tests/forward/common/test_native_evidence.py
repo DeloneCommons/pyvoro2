@@ -194,11 +194,17 @@ def test_empty_evidence(dim):
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-@pytest.mark.parametrize('damage', ['missing', 'duplicate', 'index', 'label'])
+@pytest.mark.parametrize('damage', [
+    'missing', 'duplicate', 'index', 'label', 'radius', 'vertex', 'anchor',
+    'endpoints', 'disposition',
+])
 def test_malformed_capture_fails_operation(monkeypatch, dim, damage):
+    if damage == 'endpoints' and dim == 3:
+        pytest.skip('fixed endpoint arity is planar')
     api, domain, points = setup_case(dim, 'box', (False,) * dim)
     core = api._require_core2d() if dim == 2 else api._require_core()
-    actual = core.compute_box_standard
+    name = 'compute_box_power' if damage == 'radius' else 'compute_box_standard'
+    actual = getattr(core, name)
 
     def damaged(*args):
         cells = actual(*args)
@@ -210,14 +216,27 @@ def test_malformed_capture_fails_operation(monkeypatch, dim, damage):
         else:
             pid, anchor, radius, computed, vertices, boundaries = records[0]
             label, indices = boundaries[0]
-            broken = ('bad', indices) if damage == 'label' else (label, (-1,))
+            if damage == 'radius':
+                radius = [0.]
+            elif damage == 'vertex':
+                vertices = (([0.],) + vertices[0][1:],) + vertices[1:]
+            elif damage == 'anchor':
+                anchor = (None,) + anchor[1:]
+            elif damage == 'disposition':
+                computed, vertices, boundaries = False, (), ()
+            else:
+                broken = (('bad', indices) if damage == 'label' else
+                          (label, indices[:1]) if damage == 'endpoints' else
+                          (label, (-1,)))
+                boundaries = (broken,) + boundaries[1:]
             records[0] = (pid, anchor, radius, computed, vertices,
-                          (broken,) + boundaries[1:])
+                          boundaries)
         return cells
 
-    monkeypatch.setattr(core, 'compute_box_standard', damaged)
+    monkeypatch.setattr(core, name, damaged)
     with pytest.raises(RuntimeError, match='malformed native evidence'):
-        api._compute_with_native_evidence(points, domain=domain)
+        kwargs = dict(mode='power', radii=[.1] * 3) if damage == 'radius' else {}
+        api._compute_with_native_evidence(points, domain=domain, **kwargs)
 
 
 @pytest.mark.parametrize('dim', [2, 3])
@@ -232,3 +251,56 @@ def test_power_representation_snapshot(dim):
     assert [g.radius for g in evidence.generators] == [0., 1.]
     with pytest.raises(ValueError):
         evidence.power_input.input_weights.setflags(write=True)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('mutation', ['dtype', 'shape'])
+@pytest.mark.filterwarnings('ignore:Setting the .* on a NumPy array:DeprecationWarning')
+def test_array_metadata_mutation_cannot_change_evidence(dim, mutation):
+    api, domain, points = setup_case(dim, 'box', (False,) * dim)
+    _, evidence = api._compute_with_native_evidence(
+        points[:2], domain=domain, mode='power', weights=[-1., -1.])
+    getters = [
+        lambda: evidence.reference.anchors,
+        lambda: evidence.reference.submitted,
+        lambda: evidence.reference.preparation_shifts,
+        lambda: evidence.reference.lattice,
+        lambda: evidence.reference.anchor_present,
+        lambda: evidence.source_points,
+        lambda: evidence.power_input.input_weights,
+        lambda: evidence.power_input.backend_radii,
+    ]
+    for get in getters:
+        original = get().copy()
+        exposed = get()
+        if mutation == 'dtype':
+            exposed.dtype = np.uint8
+        else:
+            exposed.shape = (1, exposed.size)
+        # A view's header is disposable, even though the bytes stay readonly.
+        np.testing.assert_array_equal(get(), original)
+        assert get().dtype == original.dtype
+    assert evidence.reference.shift_offset(0, 1) == (0,) * dim
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_numeric_invalid_geometry_is_retained_without_repair(monkeypatch, dim):
+    api, domain, points = setup_case(dim, 'box', (False,) * dim)
+    core = api._require_core2d() if dim == 2 else api._require_core()
+    actual = core.compute_box_standard
+
+    def invalid_geometry(*args):
+        cells = actual(*args)
+        records = args[-1]
+        pid, anchor, radius, computed, vertices, boundaries = records[0]
+        vertices = ((float('nan'),) + vertices[0][1:],) + vertices[1:]
+        label, indices = boundaries[0]
+        boundaries = ((label, (indices[0],) * len(indices)),) + boundaries[1:]
+        records[0] = pid, anchor, radius, computed, vertices, boundaries
+        return cells
+
+    monkeypatch.setattr(core, 'compute_box_standard', invalid_geometry)
+    _, evidence = api._compute_with_native_evidence(points, domain=domain)
+    generator = evidence.generators[0]
+    assert np.isnan(generator.local_vertices[0][0])
+    assert len(set(generator.boundaries[0].vertices)) == 1
