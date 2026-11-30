@@ -1,7 +1,7 @@
 # Functional research and implementation sequencing
 
 - **Status:** Draft — G0/P0 and G1a-D0 research complete; F1-A and bounded F2-A1/A2 accepted and integrated;
-  G1a design accepted in [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md), implementation pending in two packages.
+  G1a design accepted in [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md), package 1 accepted; package 2 implemented pending independent integrated acceptance.
   Release scope and other implementation gates remain separate
 - **Plan revision:** 0.5
 - **Target release:** Not fixed; candidate work for the v0.8-based v0.9
@@ -102,18 +102,14 @@ G1a and validated inverse state, not G1b.
 1. **Completed:** G0/P0, F1-A, bounded F2-A1/A2 (#171/#172; integrated at
    0c67d025), and G1a-D0 design reassessment. See ADR 0035 and its linked
    research record.
-2. **Package 1 — native evidence and ordinary insertion correctness:** C2/C3
-   across both dimensions; correct the reproduced upper-block index defect
-   with the selected narrow upstream backport after independent reproduction,
-   add mandatory primary population checks before compute/search and
-   optional same-operation direct-local capture. Preserve half-open bounds,
-   F2 guards and no-op ghost lifecycle. Native review before package 2.
-3. **Package 2 — unified boundary attribution:** reciprocal-first and
-   complete one-sided search, shared predicates, exact reference transport,
-   partial results, public access and all existing consumer migration in one
-   package. Remove obsolete compute and planar ghost attribution controls
-   without legacy-only paths. Complete independent acceptance of the full
-   domain/input matrix.
+2. **Package 1 — accepted:** native evidence, ordinary insertion correction
+   and mandatory population checks are integrated at `a0865791` (PR #174).
+   The independent audit accepted the native evidence needed by G1a.
+3. **Package 2 — implemented, acceptance pending:** the common reciprocal-first
+   and complete one-sided engine, exact transport, immutable public table and
+   consumer migration replace obsolete attribution paths. Scientific, API,
+   performance and integrated review must establish acceptance separately;
+   implementation does not announce a release commitment.
 4. Queue I0/I1 and subsequent I2; reprioritize for concrete correctness or
    consumer needs. G1b remains separately selected optional work, including
    partial assembly as its eventual contract permits.
@@ -469,7 +465,7 @@ a stable API does **not** promise universal active-set convergence.
 1. Implement and independently review package 1, including the narrow upstream
    insertion backport and mandatory primary presence. Preserve ADRs 0030–0034
    and accepted F2 safety; no general native hardening prerequisite.
-2. Implement package 2 under [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md) and complete integrated acceptance.
+2. Complete independent integrated acceptance of package 2 under [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md) without treating implementation as acceptance.
 3. Keep B1, C1, local-projection refinement, broader F2 metadata/queries,
    and other per-defect upstream work independently scoped. Revisit only
    for justified need; G1b requires its own scientific contract.
@@ -498,3 +494,6 @@ post-1.0 research possibilities, not gates for this plan.
 | 2026-11-28 | F2-A1 independent acceptance review at `c056c9b3` (PR #171): no Blocking or Important production finding, documentation-only closure; retain conservative early-exit refusal and measured overhead as accepted limits. F2-A2 (#170) follows integration. No change to Draft 0.4 sequencing, other capability decisions or release scope. |
 | 2026-11-29 | F2-A2 independent audit at `0e076d9` and targeted I1 closure review at `d68bf2c` (PR #172): independent ghost lifecycle and initialized identity, R1/I1 shared insertion admission, documented limits; G1a-D0 follows integration. No new ADR, change to Draft 0.4 sequencing or release scope. |
 | 2026-11-29 | Draft revision 0.5: G1a-D0 completed, ADR 0035 selects unified partial attribution and both references; two implementation packages, including the narrow upstream insertion correction; pre-v0.9.0 API freedom and no legacy-only attribution layer. No production implementation or release commitment. |
+
+Package 2 implementation status (2026-11-30): selected G1a behavior is implemented;
+independent integrated acceptance remains pending. G1b and I0/I1 scopes are unchanged.

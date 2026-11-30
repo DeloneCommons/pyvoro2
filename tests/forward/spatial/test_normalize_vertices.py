@@ -19,17 +19,8 @@ def test_normalize_vertices_periodic_reconstructs_local_vertices_cubic():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = compute(
-        pts,
-        domain=cell,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=True,
-        face_shift_search=1,
-    )
+    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
+             return_faces=True, return_adjacency=False, return_contacts=True)).cells
 
     nv = normalize_vertices(cells, domain=cell)
     gv = np.asarray(nv.global_vertices, dtype=float)
@@ -57,17 +48,8 @@ def test_normalize_vertices_periodic_reconstructs_local_vertices_sheared():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.2, 1.0, 0.0), (0.1, 0.1, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = compute(
-        pts,
-        domain=cell,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=True,
-        face_shift_search=1,
-    )
+    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
+             return_faces=True, return_adjacency=False, return_contacts=True)).cells
 
     nv = normalize_vertices(cells, domain=cell)
     gv = np.asarray(nv.global_vertices, dtype=float)
@@ -92,17 +74,8 @@ def test_normalize_vertices_orthorhombic_partial_periodic_reconstructs_local_ver
     )
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = compute(
-        pts,
-        domain=dom,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=True,
-        face_shift_search=1,
-    )
+    cells = (compute(pts, domain=dom, mode='standard', return_vertices=True,
+             return_faces=True, return_adjacency=False, return_contacts=True)).cells
 
     nv = normalize_vertices(cells, domain=dom)
     gv = np.asarray(nv.global_vertices, dtype=float)

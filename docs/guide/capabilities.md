@@ -58,17 +58,12 @@ lattices of either handedness. The native adapter now supports both signs
 through qualified QR and reflection-safe reporting, subject to its numerical
 and native admission safeguards. This is distinct from exact user-lattice
 validity; see the [domain guide](domains.md).
-Periodic boundary-image reconstruction also retains its existing output/search
-limitations.
-
-In particular, certified nearest/minimum-image resolution for separator
-observations does not make every boundary-image reconstruction path certified.
-The remaining periodic boundary-image and search-window limitations are
-candidates for separately approved future work. Current search controls must be
-read according to their individual contracts: separator `image_search` is only
-a performance seed and never a correctness radius, while current forward
-face/edge reconstruction controls may still bound supported reconstruction
-behavior.
+Ordinary compute now offers unified [observed-boundary attribution](periodic-contacts.md)
+under ADR 0035, pending independent integrated acceptance. Complete exact
+candidate searches can exhaust their private resource allowance and return
+partial evidence. This replaces forward fixed-window reconstruction. Separator
+`image_search` remains a performance seed, never a correctness radius. Neither
+product certifies source-complete geometry.
 
 Query operations need distinct caller precautions:
 

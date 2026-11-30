@@ -25,7 +25,7 @@ def cart(points, reflected):
 
 def options(kind):
     if kind == 'weights':
-        return dict(mode='power', weights=[1/16, 0])
+        return dict(mode='power', weights=[1 / 16, 0])
     if kind == 'radii':
         return dict(mode='power', radii=[.25, 0])
     return dict(mode='standard')
@@ -46,7 +46,7 @@ def assert_inward(cell):
     signed_volume = 0.
     for face in cell['faces']:
         polygon = vertices[face['vertices']] - interior
-        area2 = sum((np.cross(polygon[i], polygon[(i+1) % len(polygon)])
+        area2 = sum((np.cross(polygon[i], polygon[(i + 1) % len(polygon)])
                      for i in range(len(polygon))), np.zeros(3))
         directed = area2 @ polygon.mean(axis=0)
         assert directed < 0
@@ -82,12 +82,21 @@ def assert_pair(right, left, *, shifts=False):
 @pytest.mark.parametrize('kind', ['standard', 'weights', 'radii'])
 @pytest.mark.parametrize('output', ['cells', 'result'])
 def test_compute_reflection_has_analytic_volumes_cycles_and_image_planes(kind, output):
-    results = [pv.compute(cart(POINTS, reflect), domain=domain(reflect),
-                          ids=[41, 73], output=output, return_face_shifts=True,
-                          **options(kind)) for reflect in (False, True)]
+    results = [
+        pv.compute(
+            cart(POINTS, reflect),
+            domain=domain(reflect),
+            ids=[41, 73],
+            output=output,
+            return_contacts=(output == 'result'),
+            tessellation_check='diagnose',
+            **options(kind),
+        )
+        for reflect in (False, True)
+    ]
     cells = [r if output == 'cells' else r.cells for r in results]
-    volumes = [1/2, 1/2] if kind == 'standard' else [5/8, 3/8]
-    weights = [0, 0] if kind == 'standard' else [1/16, 0]
+    volumes = [1 / 2, 1 / 2] if kind == 'standard' else [5 / 8, 3 / 8]
+    weights = [0, 0] if kind == 'standard' else [1 / 16, 0]
     for reflect, side in enumerate(cells):
         by_id = {c['id']: c for c in side}
         assert set(by_id) == {41, 73}
@@ -192,10 +201,17 @@ def test_reflected_empty_power_cells_preserve_ids_and_optional_geometry(
     include_empty, output,
 ):
     for reflected in (False, True):
-        result = pv.compute(cart(POINTS, reflected), domain=domain(reflected),
-                            ids=[41, 73], mode='power', weights=[4., 0],
-                            include_empty=include_empty, output=output,
-                            return_face_shifts=True)
+        result = pv.compute(
+            cart(POINTS, reflected),
+            domain=domain(reflected),
+            ids=[41, 73],
+            mode='power',
+            weights=[4.0, 0],
+            include_empty=include_empty,
+            output=output,
+            return_contacts=(output == 'result'),
+            tessellation_check='diagnose',
+        )
         cells = result if output == 'cells' else result.cells
         assert {c['id'] for c in cells} == ({41, 73} if include_empty else {41})
         assert next(c for c in cells if c['id'] == 41)['volume'] == pytest.approx(1.)
@@ -262,12 +278,30 @@ def test_compiled_skew_reflection_keeps_geometry_and_source_shift_rows(mode):
     a = np.array([[1., .25, 0], [0, 1., .125], [.125, 0, 1.]])
     points = np.array([[.25, .25, .25], [.6875, .3125, .375],
                        [.375, .8125, .625], [.875, .75, .9375]]) @ a
-    opts = dict(mode=mode, weights=[0., 1/64, 1/32, 3/64]) if mode == 'power' else {}
-    sides = [pv.compute(cart(points, r), domain=pv.PeriodicCell(
-        a @ (REFLECT if r else np.eye(3)), ORIGIN), ids=[11, 13, 17, 19],
-        output='cells', return_face_shifts=True, **opts) for r in (False, True)]
+    opts = dict(
+        mode=mode,
+        weights=[
+            0.,
+            1 /
+            64,
+            1 /
+            32,
+            3 /
+            64]) if mode == 'power' else {}
+    sides = [
+        (
+            pv.compute(
+                cart(points, r),
+                domain=pv.PeriodicCell(a @ (REFLECT if r else np.eye(3)), ORIGIN),
+                ids=[11, 13, 17, 19],
+                return_contacts=True,
+                **opts,
+            )
+        ).cells
+        for r in (False, True)
+    ]
     for cells in sides:
-        assert sum(c['volume'] for c in cells) == pytest.approx(257/256, abs=1e-13)
+        assert sum(c['volume'] for c in cells) == pytest.approx(257 / 256, abs=1e-13)
     by_id = {c['id']: c for c in sides[1]}
     for cell in sides[0]:
         assert_pair(cell, by_id[cell['id']], shifts=True)
@@ -275,11 +309,12 @@ def test_compiled_skew_reflection_keeps_geometry_and_source_shift_rows(mode):
 
 def test_reflected_diagnostics_face_properties_and_normalization_consumers():
     cell = domain(True)
-    cells = pv.compute(cart(POINTS, True), domain=cell, ids=[41, 73],
-                       return_face_shifts=True, output='cells')
-    diagnostic = pv.analyze_tessellation(cells, cell, expected_ids=[41, 73])
+    result = pv.compute(cart(POINTS, True), domain=cell,
+                        ids=[41, 73], return_contacts=True)
+    cells = result.cells
+    diagnostic = pv.analyze_tessellation(result, cell, expected_ids=[41, 73])
     assert diagnostic.ok and diagnostic.volume_ratio == pytest.approx(1.)
-    pv.annotate_face_properties(cells, cell)
+    pv.annotate_face_properties(result, cell)
     for record in cells:
         for face in record['faces']:
             outward = np.array(face['centroid']) - record['site']
@@ -300,8 +335,8 @@ def test_reflected_diagnostics_face_properties_and_normalization_consumers():
 @pytest.mark.parametrize('power', [False, True])
 def test_distinct_ghost_queries_preserve_reflected_geometry(power):
     points = np.array([[x, .5, .5] for x in (.25, .5, .75)])
-    queries = np.array([[x, .5, .5] for x in (9/32, 11/32)])
-    kwargs = dict(mode='power', radii=[.25]*3, ghost_radius=.25) if power else {}
+    queries = np.array([[x, .5, .5] for x in (9 / 32, 11 / 32)])
+    kwargs = dict(mode='power', radii=[.25] * 3, ghost_radius=.25) if power else {}
     for selected in (queries, queries[::-1]):
         pair = [pv.ghost_cells(
             cart(points, reflected), cart(selected, reflected),
@@ -309,5 +344,5 @@ def test_distinct_ghost_queries_preserve_reflected_geometry(power):
             init_mem=1, **kwargs) for reflected in (False, True)]
         assert len(pair[0]) == len(pair[1]) == 2
         for right, left in zip(*pair, strict=True):
-            assert right['volume'] == pytest.approx(1/8, abs=2e-14, rel=0)
+            assert right['volume'] == pytest.approx(1 / 8, abs=2e-14, rel=0)
             assert_pair(right, left)

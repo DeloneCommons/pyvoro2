@@ -82,17 +82,17 @@ termination.conflict.to_records(ids=ids)
   'site_i': 10,
   'site_j': 11,
   'relation': '>=',
-  'bound_value': -4.0},
+  'bound_value': -4.000000000004},
  {'constraint_index': 1,
   'site_i': 11,
   'site_j': 12,
   'relation': '>=',
-  'bound_value': -4.0},
+  'bound_value': -4.000000000004},
  {'constraint_index': 2,
   'site_i': 10,
   'site_j': 12,
   'relation': '<=',
-  'bound_value': -16.0})
+  'bound_value': -15.999999999992})
 ```
 ## 3) Export the same information through the report helper
 ```python
@@ -110,17 +110,17 @@ fit_report["conflict"]
    'site_i': 10,
    'site_j': 11,
    'relation': '>=',
-   'bound_value': -4.0},
+   'bound_value': -4.000000000004},
   {'constraint_index': 1,
    'site_i': 11,
    'site_j': 12,
    'relation': '>=',
-   'bound_value': -4.0},
+   'bound_value': -4.000000000004},
   {'constraint_index': 2,
    'site_i': 10,
    'site_j': 12,
    'relation': '<=',
-   'bound_value': -16.0}]}
+   'bound_value': -15.999999999992}]}
 ```
 The contradiction witness is intended to be compact and actionable rather
 than a full proof certificate.

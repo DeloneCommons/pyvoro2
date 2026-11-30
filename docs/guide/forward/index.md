@@ -17,10 +17,7 @@ points = np.array([[0.15, 0.20, 0.30],
                    [0.65, 0.25, 0.35],
                    [0.35, 0.75, 0.70],
                    [0.80, 0.70, 0.85]]) @ vectors
-result = pv.compute(
-    points, domain=cell, ids=[40, 10, 70, 20],
-    return_vertices=True, return_faces=True, return_face_shifts=True,
-)
+result = pv.compute(points, domain=cell, ids=[40, 10, 70, 20], return_vertices=True, return_faces=True, return_contacts=True)
 
 # The cells partition a lattice cell of volume det(vectors) = 3.
 np.testing.assert_allclose(result.cell_measures.sum(),

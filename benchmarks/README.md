@@ -114,3 +114,36 @@ These are fixed-site, fixed-observation, static fits. The harness does not
 provide or measure trajectory processing, reuse across molecular-dynamics
 frames, parallel tessellation, GPU/distributed execution, or scalable all-pairs
 observation construction.
+
+## Observed-boundary attribution (G1a)
+
+```bash
+python benchmarks/benchmark_contacts.py > contacts.json
+```
+
+This optional report measures three-run medians for plain and attributed compute
+on 64-site 2D/3D clouds, boxes/periodic domains, standard/asymmetric weight-first
+power, and BCC/FCC. It records occurrence/work counts, issues, serialized table
+size and a traced Python memory peak. It is not a permanent benchmark gate.
+
+A Linux x86_64 Python 3.12 run on 2026-11-30 measured 40–70 ms for attributed
+planar clouds (plain 1.4–2.2 ms), 404–424 ms for spatial boxes (plain 4.0 ms),
+and 694–726 ms for periodic spatial clouds (plain 9.3–9.4 ms). All ten ordinary
+cases had complete anchor/reciprocal coverage and no issues or local fallback.
+Reciprocal work ranged from 642 to 3,952 units on the clouds; maximum per row
+was three in 2D and four in 3D. BCC/FCC took about 34/41 ms with 520/512 work
+units (maximum 32/18 per row). These are local timings, not throughput promises.
+
+The 988-row periodic spatial table serialized to about 170 kB. Traced Python
+allocations for attributed compute peaked at 6.66 MB with 2.94 MB retained,
+including raw output and immutable evidence. Native allocations are not traced.
+Positive-denominator clearing reduced a separate same-input 64-site profile
+from 2.51 s to 0.71 s without changing predicates; exact polygon checks were the
+demonstrated hot path.
+
+For rows `(M,0,0),(M-1,1/M,0),(0,0,1)`, `M=524288`, native frame preparation
+admits the basis with an ill-conditioning warning. The exact translation-box
+stress exhausts 100,000 prefix extensions in about 0.67 s before any leaf. It
+reports incomplete search, not an empty candidate set. No native tessellation
+is executed on that stress basis. Independent reciprocal/local allowances and
+bounded ambiguity behavior are tested separately in the scientific regressions.

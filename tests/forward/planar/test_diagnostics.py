@@ -29,7 +29,7 @@ def test_planar_analyze_tessellation_box_smoke() -> None:
         output='cells',
     )
 
-    diag = pv2.analyze_tessellation(cells, box)
+    diag = pv2.analyze_tessellation(cells, box, check_reciprocity=False)
 
     assert diag.ok is True
     assert diag.ok_area is True
@@ -51,19 +51,14 @@ def test_planar_analyze_tessellation_reports_missing_edge_shifts() -> None:
 
     assert diag.edge_shift_available is False
     assert diag.reciprocity_checked is False
-    assert any(issue.code == 'NO_EDGE_SHIFTS' for issue in diag.issues)
+    assert any(issue.code == 'CONTACTS_UNAVAILABLE' for issue in diag.issues)
 
 
 def test_planar_periodic_hidden_adjacency_is_resolved() -> None:
     pts, domain = _periodic_sample()
-    cells = pv2.compute(
-        pts,
-        domain=domain,
-        return_vertices=True,
-        return_edges=True,
-        return_edge_shifts=True,
-        output='cells',
-    )
+    result = pv2.compute(pts, domain=domain, return_vertices=True,
+                         return_edges=True, return_contacts=True)
+    cells = result.cells
 
     assert all(
         int(edge['adjacent_cell']) >= 0
@@ -71,7 +66,7 @@ def test_planar_periodic_hidden_adjacency_is_resolved() -> None:
         for edge in cell['edges']
     )
 
-    diag = pv2.validate_tessellation(cells, domain, level='strict')
+    diag = pv2.validate_tessellation(result, domain, level='strict')
     assert diag.ok is True
     assert diag.n_edges_orphan == 0
     assert diag.n_edges_mismatched == 0
@@ -80,14 +75,8 @@ def test_planar_periodic_hidden_adjacency_is_resolved() -> None:
 def test_planar_partially_periodic_walls_remain_negative() -> None:
     pts = np.array([[0.2, 0.2], [0.8, 0.25], [0.4, 0.8]], dtype=float)
     domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, False))
-    cells = pv2.compute(
-        pts,
-        domain=domain,
-        return_vertices=True,
-        return_edges=True,
-        return_edge_shifts=True,
-        output='cells',
-    )
+    cells = (pv2.compute(pts, domain=domain, return_vertices=True,
+             return_edges=True, return_contacts=True)).cells
 
     assert any(
         int(edge['adjacent_cell']) < 0

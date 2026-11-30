@@ -80,14 +80,8 @@ def _normalization_case(
             if periodic
             else pyvoro2.Box(((0, 2), (0, 1), (0, 1)))
         )
-        cells = api.compute(
-            points,
-            domain=domain,
-            output='cells',
-            return_vertices=True,
-            return_faces=True,
-            return_face_shifts=periodic,
-        )
+        cells = (api.compute(points, domain=domain, return_vertices=True,
+                 return_faces=True, return_contacts=True)).cells
         return api, cells, domain, 'faces'
 
     api = planar
@@ -100,14 +94,8 @@ def _normalization_case(
         if periodic
         else planar.Box(((0, 2), (0, 1)))
     )
-    cells = api.compute(
-        points,
-        domain=domain,
-        output='cells',
-        return_vertices=True,
-        return_edges=True,
-        return_edge_shifts=periodic,
-    )
+    cells = (api.compute(points, domain=domain, return_vertices=True,
+             return_edges=True, return_contacts=True)).cells
     return api, cells, domain, 'edges'
 
 
@@ -212,29 +200,6 @@ def test_diagnostic_expected_ids_reject_before_cell_analysis(
 ) -> None:
     with pytest.raises(ValueError, match='expected_ids'):
         analyze(_ExplodingCells(), domain, expected_ids=expected_ids)
-
-
-@pytest.mark.parametrize('value', [0, np.int32(1), np.uint64(2)])
-def test_nonnegative_search_counts_accept_exact_integers(value: object) -> None:
-    result = planar.compute(
-        np.array([[0.25, 0.5], [1.75, 0.5]]),
-        domain=planar.Box(((0, 2), (0, 1))),
-        edge_shift_search=value,
-    )
-    assert result.sites.shape[0] == 2
-
-
-@pytest.mark.parametrize(
-    'invalid',
-    [True, np.bool_(False), 1.0, 1.5, '1', 1 + 0j, np.array(1), -1],
-)
-def test_nonnegative_search_counts_reject_non_indices(invalid: object) -> None:
-    with pytest.raises(ValueError, match='edge_shift_search'):
-        planar.compute(
-            np.array([[0.25, 0.5], [1.75, 0.5]]),
-            domain=planar.Box(((0, 2), (0, 1))),
-            edge_shift_search=invalid,
-        )
 
 
 @pytest.mark.parametrize('value', [1, np.int32(2), np.uint64(3)])
@@ -574,12 +539,8 @@ def test_duplicate_normalization_and_diagnostic_tolerances_are_finite(
             domain3d,
             volume_tol_rel=nonfinite,
         )
-    with pytest.raises(ValueError, match='line_angle_tol'):
-        planar.analyze_tessellation(
-            [],
-            domain2d,
-            line_angle_tol=nonfinite,
-        )
+    with pytest.raises(ValueError, match='area_tol_rel'):
+        planar.analyze_tessellation([], domain2d, area_tol_rel=nonfinite)
 
 
 @pytest.mark.parametrize('invalid', [0, 1, 'false', _Truthy()])
@@ -775,17 +736,18 @@ def test_periodic_power_normalization_preserves_empty_cells(dim: int) -> None:
         domain = pyvoro2.PeriodicCell(
             ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
         )
-        cells = pyvoro2.compute(
-            points,
-            domain=domain,
-            mode='power',
-            radii=radii,
-            include_empty=True,
-            output='cells',
-            return_vertices=True,
-            return_faces=True,
-            return_face_shifts=True,
-        )
+        cells = (
+            pyvoro2.compute(
+                points,
+                domain=domain,
+                mode='power',
+                radii=radii,
+                include_empty=True,
+                return_vertices=True,
+                return_faces=True,
+                return_contacts=True,
+            )
+        ).cells
         normalized = pyvoro2.normalize_topology(cells, domain=domain)
 
     assert any(cell.get('empty') is True for cell in normalized.cells)

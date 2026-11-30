@@ -184,7 +184,6 @@ def test_fuzz_planar_ghost_cells_periodic_power_smoke(fuzz_settings) -> None:
             ghost_radius=ghost_radii,
             return_vertices=True,
             return_edges=True,
-            return_edge_shifts=True,
             include_empty=True,
         )
 

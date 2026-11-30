@@ -19,15 +19,8 @@ def test_orthorhombic_slab_face_shifts_have_zero_z_shift():
         dtype=float,
     )
 
-    cells = compute(
-        pts,
-        domain=domain,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_face_shifts=True,
-    )
+    cells = (compute(pts, domain=domain, mode='standard', return_vertices=True,
+             return_faces=True, return_contacts=True)).cells
 
     # All shifts must have sz=0 in a slab.
     # At least one interior face should use a non-zero (sx,sy) shift.
@@ -36,6 +29,9 @@ def test_orthorhombic_slab_face_shifts_have_zero_z_shift():
     for c in cells:
         for f in c.get('faces', []):
             s = f.get('adjacent_shift')
+            if f['attribution'].wall is not None:
+                assert s is None
+                continue
             assert s is not None
             sx, sy, sz = int(s[0]), int(s[1]), int(s[2])
             assert sz == 0

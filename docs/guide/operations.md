@@ -230,20 +230,17 @@ If your goal is a periodic neighbor graph, this image information is essential.
 Request it with:
 
 ```python
-result = pyvoro2.compute(
-    points,
-    domain=cell,
-    return_faces=True,
-    return_vertices=True,
-    return_face_shifts=True,
-)
+result = pyvoro2.compute(points, domain=cell, return_faces=True, return_vertices=True, return_contacts=True)
 ```
 
-`result.require_boundaries()` returns the faces aligned with original input
-order. Each face can include:
+`result.require_contacts()` returns authoritative partial evidence; require
+coverage explicitly before interpreting missing graph keys.
+`result.require_boundaries()` accesses raw geometry aligned with input order.
+Raw projections can include:
 
 - `adjacent_cell`: neighbor id
-- `adjacent_shift`: integer shift `(na, nb, nc)` describing which neighbor image produced the face
+- `adjacent_shift`: anchor coefficient `(na, nb, nc)`, or `None` when unavailable
+  or when the occurrence is a verified wall. See [both references](periodic-contacts.md).
 
 ### Structured and raw cell output
 
@@ -403,9 +400,11 @@ Initialized identity does **not** certify complete periodic ghost contacts.
 Fully periodic seed-cell labels can be zero, and rectangular/planar periodic
 seed supports can retain negative labels. Not every self-image boundary gets
 `INT_MAX`, and a legacy label need not identify a physical wall or persistent
-owner. Spatial ghosts still have no face-image shifts; the optional planar
-edge-shift contract is unchanged. Do not interpret these labels as a complete
-image-qualified contact graph. See the [contact limitations](periodic-contacts.md).
+owner. Ghost attribution is unavailable in both dimensions; the former planar
+shift options are removed. For attributed queries, append one query with a fresh
+legal external ID and appropriate power operand to ordinary G1a compute, then
+repeat independently for each additional query. This augmented tessellation is
+not promised bitwise identical to `ghost_cells`. See [observed contacts](periodic-contacts.md).
 Typed identities and ghost-image metadata remain separate work.
 
 ### Repeated setup cost

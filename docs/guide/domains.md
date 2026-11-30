@@ -64,7 +64,7 @@ slab = OrthorhombicCell(((0, 10), (0, 10), (0, 30)), periodic=(True, True, False
 Notes:
 
 - Internally this uses the standard Voro++ rectangular container with per-axis periodic flags.
-- `return_face_shifts=True` is supported whenever at least one axis is periodic.
+- `return_contacts=True` is supported for every periodic mask, including all-inactive masks.
 - For non-periodic axes, admitted out-of-domain locate queries return no owner.
   Extreme queries can instead be refused by conservative
   [query admission](operations.md#current-locate-query-restriction).
@@ -73,9 +73,9 @@ Robustness note:
 
 - pyvoro2 vendors a Voro++ snapshot that includes the upstream numeric robustness fix for fully
   periodic **power/Laguerre** tessellations (radical pruning).
-- If `return_face_shifts=True` fails with a `ValueError`, it is typically due to a
-  genuine geometric degeneracy (for example, nearly co-spherical sites) rather than
-  a platform-specific issue.
+- Attribution returns partial evidence when individual observations cannot be
+  identified. Strict coverage is an explicit table query; invalid or degenerate
+  rows block it. See [observed contacts](periodic-contacts.md).
 
 ## `PeriodicCell` (triclinic, fully periodic)
 

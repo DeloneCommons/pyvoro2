@@ -40,8 +40,9 @@ Bounded locate admission (F2-A1, [PR #171](https://github.com/DeloneCommons/pyvo
 is accepted and integrated. Ghost independence, initialized identity and shared
 insertion admission (F2-A2, [PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172))
 have passed independent scientific/native-safety review and targeted closure
-review. The next step after integration is G1a-D0: choose the production
-observed-contact contract and its necessary periodic-geometry prerequisites.
+review. G1a-D0 selected ADR 0035; native package 1 is accepted at PR #174.
+Package 2 implements unified observed attribution and consumer migration,
+with independent integrated acceptance still pending.
 Broader query extensions
 remain separate. Inverse work is currently queued after G1a, with reprioritization
 allowed. Image-qualified observed contacts remain distinct from optional

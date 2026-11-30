@@ -26,9 +26,7 @@ class DimensionCase:
     measure: str
     boundary: str
     shift_dim: int
-    no_shift_code: str
     compute_geometry: dict[str, bool]
-    mismatch_option: str
     mark_option: str
 
 
@@ -47,13 +45,11 @@ def _case(dim: int) -> DimensionCase:
             measure='volume',
             boundary='faces',
             shift_dim=3,
-            no_shift_code='NO_FACE_SHIFTS',
             compute_geometry={
                 'return_vertices': True,
                 'return_faces': True,
-                'return_face_shifts': True,
+                'return_contacts': True,
             },
-            mismatch_option='check_plane_mismatch',
             mark_option='mark_faces',
         )
     return DimensionCase(
@@ -67,13 +63,11 @@ def _case(dim: int) -> DimensionCase:
         measure='area',
         boundary='edges',
         shift_dim=2,
-        no_shift_code='NO_EDGE_SHIFTS',
         compute_geometry={
             'return_vertices': True,
             'return_edges': True,
-            'return_edge_shifts': True,
+            'return_contacts': True,
         },
-        mismatch_option='check_line_mismatch',
         mark_option='mark_edges',
     )
 
@@ -122,7 +116,7 @@ def test_expected_id_policy_matrix(
         case.domain,
         expected_ids=[0, 1],
         mode=mode,
-    )
+        check_reciprocity=False)
 
     issue = next(issue for issue in diag.issues if issue.code == code)
     assert issue.severity == severity
@@ -191,7 +185,7 @@ def test_nonempty_measure_category_matrix(
     else:
         cell[case.measure] = value
 
-    diag = case.api.analyze_tessellation([cell], case.domain)
+    diag = case.api.analyze_tessellation([cell], case.domain, check_reciprocity=False)
 
     assert _measure_codes(diag) == [expected_code]
     issue = next(issue for issue in diag.issues if issue.code == expected_code)
@@ -228,7 +222,7 @@ def test_empty_measure_category_matrix(
         empty[case.measure] = value
     cells = [_closed_cell(case), empty]
 
-    diag = case.api.analyze_tessellation(cells, case.domain)
+    diag = case.api.analyze_tessellation(cells, case.domain, check_reciprocity=False)
 
     assert _measure_codes(diag) == expected_codes
     assert all(
@@ -245,7 +239,7 @@ def test_valid_nonempty_zero_is_measure_valid_but_not_closed(dim: int) -> None:
     cell = _closed_cell(case)
     cell[case.measure] = np.float64(0.0)
 
-    diag = case.api.analyze_tessellation([cell], case.domain)
+    diag = case.api.analyze_tessellation([cell], case.domain, check_reciprocity=False)
 
     assert _measure_codes(diag) == []
     assert [(issue.code, issue.severity) for issue in diag.issues] == [
@@ -271,7 +265,8 @@ def test_stable_measure_sum_uses_test_local_fsum_oracle(dim: int) -> None:
         for index, value in enumerate(values)
     ]
 
-    diag = case.api.analyze_tessellation(cells, domain, **tolerance)
+    diag = case.api.analyze_tessellation(
+        cells, domain, **tolerance, check_reciprocity=False)
 
     assert getattr(diag, f'sum_cell_{case.measure}') == expected
     assert diag.ok is True
@@ -287,7 +282,7 @@ def test_finite_measure_sum_range_overflow_is_closure_overlap(dim: int) -> None:
         for index, value in enumerate(values)
     ]
 
-    diag = case.api.analyze_tessellation(cells, case.domain)
+    diag = case.api.analyze_tessellation(cells, case.domain, check_reciprocity=False)
 
     assert _measure_codes(diag) == []
     total = getattr(diag, f'sum_cell_{case.measure}')
@@ -329,7 +324,8 @@ def test_aggregate_overflow_precedes_infinite_derived_tolerance(dim: int) -> Non
         for index, value in enumerate(values)
     ]
 
-    diag = case.api.analyze_tessellation(cells, domain, **tolerance)
+    diag = case.api.analyze_tessellation(
+        cells, domain, **tolerance, check_reciprocity=False)
 
     total = getattr(diag, f'sum_cell_{case.measure}')
     overlap_value = getattr(diag, f'{case.measure}_overlap')
@@ -363,7 +359,7 @@ def test_valid_measure_closure_within_tolerance_is_ok(dim: int) -> None:
     cell = _closed_cell(case)
     cell[case.measure] = 1.0 - 5e-9
 
-    diag = case.api.analyze_tessellation([cell], case.domain)
+    diag = case.api.analyze_tessellation([cell], case.domain, check_reciprocity=False)
 
     assert not any(issue.code in ('GAP', 'OVERLAP') for issue in diag.issues)
     assert getattr(diag, f'ok_{case.measure}') is True
@@ -381,7 +377,7 @@ def test_valid_closure_failures_are_errors(
     cell = _closed_cell(case)
     cell[case.measure] = measure
 
-    diag = case.api.analyze_tessellation([cell], case.domain)
+    diag = case.api.analyze_tessellation([cell], case.domain, check_reciprocity=False)
 
     assert (code, 'error') in [
         (issue.code, issue.severity) for issue in diag.issues
@@ -389,354 +385,91 @@ def test_valid_closure_failures_are_errors(
     assert diag.ok is False
 
 
-def _periodic_cells(case: DimensionCase) -> list[dict[str, Any]]:
-    return case.api.compute(
-        case.points,
-        domain=case.periodic_domain,
-        output='cells',
-        **case.compute_geometry,
-    )
+def _periodic_result(case):
+    return case.api.compute(case.points, domain=case.periodic_domain,
+                            **case.compute_geometry)
 
 
-def _direct_boundary_map(
-    cells: list[dict[str, Any]],
-    case: DimensionCase,
-) -> dict[tuple[int, int, tuple[int, ...]], tuple[int, int]]:
-    result: dict[tuple[int, int, tuple[int, ...]], tuple[int, int]] = {}
-    for cell_index, cell in enumerate(cells):
-        for boundary_index, boundary in enumerate(cell.get(case.boundary) or []):
-            neighbor = int(boundary.get('adjacent_cell', -1))
-            if neighbor < 0 or 'adjacent_shift' not in boundary:
-                continue
-            shift = tuple(int(value) for value in boundary['adjacent_shift'])
-            result[(int(cell['id']), neighbor, shift)] = (
-                cell_index,
-                boundary_index,
-            )
-    return result
-
-
-def _reciprocal_key(
-    key: tuple[int, int, tuple[int, ...]],
-) -> tuple[int, int, tuple[int, ...]]:
-    return key[1], key[0], tuple(-value for value in key[2])
-
-
-def _select_reciprocal_pair(
-    cells: list[dict[str, Any]],
-    case: DimensionCase,
-    *,
-    zero_shift: bool = False,
-) -> tuple[
-    tuple[int, int, tuple[int, ...]],
-    tuple[int, int, tuple[int, ...]],
-    dict[tuple[int, int, tuple[int, ...]], tuple[int, int]],
-]:
-    mapping = _direct_boundary_map(cells, case)
-    candidates = [
-        key
-        for key in mapping
-        if key[0] != key[1]
-        and (not zero_shift or all(value == 0 for value in key[2]))
-        and _reciprocal_key(key) in mapping
-    ]
-    assert candidates
-
-    def boundary_size(key: tuple[int, int, tuple[int, ...]]) -> float:
-        cell_index, boundary_index = mapping[key]
-        cell = cells[cell_index]
-        boundary = cell[case.boundary][boundary_index]
-        indices = np.asarray(boundary['vertices'], dtype=np.int64)
-        vertices = np.asarray(cell['vertices'], dtype=np.float64)[indices]
-        if case.shift_dim == 2:
-            return float(np.linalg.norm(vertices[1] - vertices[0]))
-        area_vector = 0.5 * np.sum(
-            np.cross(vertices, np.roll(vertices, -1, axis=0)),
-            axis=0,
-        )
-        return float(np.linalg.norm(area_vector))
-
-    key = max(candidates, key=boundary_size)
-    assert boundary_size(key) > 0.0
-    return key, _reciprocal_key(key), mapping
+def _periodic_cells(case):
+    return _periodic_result(case).cells
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-def test_required_and_optional_missing_shift_policy(dim: int) -> None:
+def test_required_and_optional_unavailable_identity_policy(dim):
+    from dataclasses import replace
     case = _case(dim)
-    cells = _periodic_cells(case)
-    for cell in cells:
-        for boundary in cell.get(case.boundary) or []:
-            boundary.pop('adjacent_shift', None)
+    result = _periodic_result(case)
+    table = result.require_contacts()
+    row = table.rows[0]
+    partial = replace(table, rows=(replace(
+        row, adjacent_cell=None, anchor_shift=None, effective_shift=None,
+        reciprocal=None, issues=('local_incomplete',)),) + table.rows[1:])
+    for value, code in ((result.cells, 'CONTACTS_UNAVAILABLE'),
+                        (replace(result, contacts=partial),
+                         'CONTACT_IDENTITY_UNAVAILABLE')):
+        required = case.api.analyze_tessellation(value, case.periodic_domain)
+        optional = case.api.validate_tessellation(
+            value, case.periodic_domain, require_reciprocity=False)
+        assert next(i for i in required.issues if i.code == code).severity == 'error'
+        assert next(i for i in optional.issues if i.code == code).severity == 'info'
+        assert not required.ok and not required.ok_reciprocity
+        assert optional.ok and not optional.ok_reciprocity
 
-    required = case.api.analyze_tessellation(cells, case.periodic_domain)
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('reason,code', [
+    ('missing_counterpart', 'MISSING_RECIPROCAL'),
+    ('incompatible_counterpart', 'RECIPROCAL_MISMATCH'),
+])
+def test_required_and_optional_observed_reciprocity_policy(dim, reason, code):
+    from dataclasses import replace
+    case = _case(dim)
+    result = _periodic_result(case)
+    table = result.require_contacts()
+    row = replace(table.rows[0], reciprocal=None, slot_map=None, issues=(reason,))
+    result = replace(result, contacts=replace(table, rows=(row,) + table.rows[1:]))
+    required = case.api.analyze_tessellation(result, case.periodic_domain)
     optional = case.api.validate_tessellation(
-        cells,
-        case.periodic_domain,
-        require_reciprocity=False,
-    )
-
-    required_issue = next(
-        issue for issue in required.issues if issue.code == case.no_shift_code
-    )
-    optional_issue = next(
-        issue for issue in optional.issues if issue.code == case.no_shift_code
-    )
-    assert required_issue.severity == 'error'
-    assert required.ok_reciprocity is False
-    assert required.ok is False
-    assert optional_issue.severity == 'info'
-    assert optional.ok_reciprocity is False
-    assert optional.ok is True
+        result, case.periodic_domain, require_reciprocity=False)
+    assert next(i for i in required.issues if i.code == code).severity == 'error'
+    assert next(i for i in optional.issues if i.code == code).severity == 'warning'
+    assert not required.ok and optional.ok
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-def test_partial_missing_shift_metadata_is_unavailable(dim: int) -> None:
+def test_repeated_marked_analysis_clears_owned_annotations(dim):
+    from dataclasses import replace
     case = _case(dim)
-    cells = _periodic_cells(case)
-    key, reciprocal, mapping = _select_reciprocal_pair(
-        cells,
-        case,
-        zero_shift=True,
-    )
-    assert key[0] != key[1]
-    assert all(value == 0 for value in key[2])
-    assert reciprocal in mapping
-
-    for directed in (key, reciprocal):
-        cell_index, boundary_index = mapping[directed]
-        cells[cell_index][case.boundary][boundary_index].pop('adjacent_shift')
-
-    relevant = [
-        boundary
-        for cell in cells
-        for boundary in (cell.get(case.boundary) or [])
-        if int(boundary.get('adjacent_cell', -1)) >= 0
-    ]
-    assert sum('adjacent_shift' not in boundary for boundary in relevant) == 2
-    assert any('adjacent_shift' in boundary for boundary in relevant)
-
-    required = case.api.analyze_tessellation(cells, case.periodic_domain)
-    optional = case.api.validate_tessellation(
-        cells,
-        case.periodic_domain,
-        require_reciprocity=False,
-    )
-
-    required_issue = next(
-        issue for issue in required.issues if issue.code == case.no_shift_code
-    )
-    optional_issue = next(
-        issue for issue in optional.issues if issue.code == case.no_shift_code
-    )
-    availability_field = (
-        'face_shift_available' if dim == 3 else 'edge_shift_available'
-    )
-    assert required_issue.severity == 'error'
-    assert getattr(required, availability_field) is False
-    assert required.reciprocity_checked is False
-    assert required.ok_reciprocity is False
-    assert required.ok is False
-    assert optional_issue.severity == 'info'
-    assert getattr(optional, availability_field) is False
-    assert optional.reciprocity_checked is False
-    assert optional.ok_reciprocity is False
-    assert optional.ok is True
+    result = _periodic_result(case)
+    table = result.require_contacts()
+    row = replace(table.rows[0], reciprocal=None, slot_map=None,
+                  issues=('missing_counterpart',))
+    broken = replace(result, contacts=replace(table, rows=(row,) + table.rows[1:]))
+    first = case.api.analyze_tessellation(broken, case.periodic_domain)
+    boundary = result.cells[0][case.boundary][0]
+    assert boundary['orphan'] and boundary['reciprocal_missing']
+    assert not first.ok_reciprocity
+    for cell in result.cells:
+        for b in cell[case.boundary]:
+            b['reciprocal_mismatch'] = True
+    second = case.api.analyze_tessellation(result, case.periodic_domain)
+    assert second.ok_reciprocity
+    assert not any(b[field] for c in result.cells for b in c[case.boundary]
+                   for field in ('orphan', 'reciprocal_missing', 'reciprocal_mismatch'))
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-def test_wall_shift_metadata_is_not_required(dim: int) -> None:
+def test_raw_projection_edits_and_disabled_marking_preserve_authority(dim):
     case = _case(dim)
-    if dim == 3:
-        domain = pyvoro2.OrthorhombicCell(
-            ((0, 1), (0, 1), (0, 1)),
-            periodic=(True, True, False),
-        )
-    else:
-        domain = planar.RectangularCell(
-            ((0, 1), (0, 1)),
-            periodic=(True, False),
-        )
-    cells = case.api.compute(
-        case.points,
-        domain=domain,
-        output='cells',
-        **case.compute_geometry,
-    )
-    wall = next(
-        boundary
-        for cell in cells
-        for boundary in (cell.get(case.boundary) or [])
-        if int(boundary.get('adjacent_cell', -1)) < 0
-    )
-    wall.pop('adjacent_shift')
-
-    diag = case.api.analyze_tessellation(cells, domain)
-
-    availability_field = (
-        'face_shift_available' if dim == 3 else 'edge_shift_available'
-    )
-    assert getattr(diag, availability_field) is True
-    assert diag.reciprocity_checked is True
-    assert diag.ok_reciprocity is True
-    assert not any(issue.code == case.no_shift_code for issue in diag.issues)
-    assert diag.ok is True
-
-
-@pytest.mark.parametrize('dim', [2, 3])
-def test_required_and_optional_orphan_policy_uses_direct_key_oracle(dim: int) -> None:
-    case = _case(dim)
-    cells = _periodic_cells(case)
-    key, reciprocal, mapping = _select_reciprocal_pair(cells, case)
-    cell_index, boundary_index = mapping[reciprocal]
-    cells[cell_index][case.boundary].pop(boundary_index)
-    direct_map = _direct_boundary_map(cells, case)
-    assert key in direct_map
-    assert reciprocal not in direct_map
-    mismatch_options = {case.mismatch_option: False}
-
-    required = case.api.analyze_tessellation(
-        cells,
-        case.periodic_domain,
-        **mismatch_options,
-    )
-    optional = case.api.validate_tessellation(
-        cells,
-        case.periodic_domain,
-        require_reciprocity=False,
-        **{
-            ('plane_angle_tol' if dim == 3 else 'line_angle_tol'): 0.0,
-        },
-    )
-
-    required_issue = next(
-        issue for issue in required.issues if issue.code == 'MISSING_RECIPROCAL'
-    )
-    optional_issue = next(
-        issue for issue in optional.issues if issue.code == 'MISSING_RECIPROCAL'
-    )
-    assert required_issue.severity == 'error'
-    assert required.ok is False
-    assert optional_issue.severity == 'warning'
-    assert optional.ok is True
-
-
-def _move_boundary_off_geometry(
-    cells: list[dict[str, Any]],
-    case: DimensionCase,
-    location: tuple[int, int],
-) -> None:
-    cell_index, boundary_index = location
-    cell = cells[cell_index]
-    boundary = cell[case.boundary][boundary_index]
-    indices = np.asarray(boundary['vertices'], dtype=np.int64)
-    vertices = np.asarray(cell['vertices'], dtype=np.float64)
-    selected = vertices[indices]
-    if case.shift_dim == 2:
-        tangent = selected[1] - selected[0]
-        normal = np.array([-tangent[1], tangent[0]])
-    else:
-        normal = np.zeros(3, dtype=np.float64)
-        for index in range(selected.shape[0]):
-            normal += np.cross(selected[index], selected[(index + 1) % len(selected)])
-    normal /= np.linalg.norm(normal)
-    vertices[np.unique(indices)] += 0.05 * normal
-    cell['vertices'] = vertices.tolist()
-
-
-@pytest.mark.parametrize('dim', [2, 3])
-def test_required_and_optional_reciprocal_mismatch_policy(dim: int) -> None:
-    case = _case(dim)
-    cells = _periodic_cells(case)
-    key, reciprocal, mapping = _select_reciprocal_pair(cells, case)
-    assert key in mapping and reciprocal in mapping
-    _move_boundary_off_geometry(cells, case, mapping[key])
-
-    required = case.api.analyze_tessellation(cells, case.periodic_domain)
-    optional = case.api.validate_tessellation(
-        cells,
-        case.periodic_domain,
-        require_reciprocity=False,
-    )
-
-    required_issue = next(
-        issue for issue in required.issues if issue.code == 'RECIPROCAL_MISMATCH'
-    )
-    optional_issue = next(
-        issue for issue in optional.issues if issue.code == 'RECIPROCAL_MISMATCH'
-    )
-    assert required_issue.severity == 'error'
-    assert required.ok is False
-    assert optional_issue.severity == 'warning'
-    assert optional.ok is True
-
-
-@pytest.mark.parametrize('dim', [2, 3])
-def test_repeated_marked_analysis_clears_owned_annotations(dim: int) -> None:
-    case = _case(dim)
-    cells = _periodic_cells(case)
-    key, reciprocal, mapping = _select_reciprocal_pair(cells, case)
-    reciprocal_cell, reciprocal_boundary = mapping[reciprocal]
-    restored = cells[reciprocal_cell][case.boundary].pop(reciprocal_boundary)
-    mismatch_options = {case.mismatch_option: False}
-
-    first = case.api.analyze_tessellation(
-        cells,
-        case.periodic_domain,
-        **mismatch_options,
-    )
-    current = _direct_boundary_map(cells, case)
-    survivor_cell, survivor_boundary = current[key]
-    survivor = cells[survivor_cell][case.boundary][survivor_boundary]
-    assert survivor['orphan'] is True
-    assert survivor['reciprocal_missing'] is True
-    assert (
-        first.n_faces_orphan if dim == 3 else first.n_edges_orphan
-    ) >= 1
-
-    for cell in cells:
-        for boundary in cell.get(case.boundary) or []:
-            boundary['reciprocal_mismatch'] = True
-    cells[reciprocal_cell][case.boundary].insert(reciprocal_boundary, restored)
-    second = case.api.analyze_tessellation(
-        cells,
-        case.periodic_domain,
-        **mismatch_options,
-    )
-
-    assert (second.n_faces_orphan if dim == 3 else second.n_edges_orphan) == 0
-    assert not any(
-        boundary[field]
-        for cell in cells
-        for boundary in (cell.get(case.boundary) or [])
-        for field in ('orphan', 'reciprocal_missing', 'reciprocal_mismatch')
-    )
-
-
-@pytest.mark.parametrize('dim', [2, 3])
-def test_disabled_marking_preserves_caller_annotations(dim: int) -> None:
-    case = _case(dim)
-    cells = _periodic_cells(case)
-    boundary = next(
-        boundary
-        for cell in cells
-        for boundary in (cell.get(case.boundary) or [])
-    )
-    boundary.update(
-        orphan=True,
-        reciprocal_missing=True,
-        reciprocal_mismatch=True,
-    )
-
-    case.api.analyze_tessellation(
-        cells,
-        case.periodic_domain,
-        **{case.mark_option: False},
-    )
-
-    assert boundary['orphan'] is True
-    assert boundary['reciprocal_missing'] is True
-    assert boundary['reciprocal_mismatch'] is True
+    result = _periodic_result(case)
+    boundary = result.cells[0][case.boundary][0]
+    boundary.pop('adjacent_shift')
+    boundary.update(orphan=True, reciprocal_missing=True, reciprocal_mismatch=True)
+    diag = case.api.analyze_tessellation(
+        result, case.periodic_domain, **{case.mark_option: False})
+    assert diag.ok and diag.ok_reciprocity
+    assert boundary['orphan'] and boundary['reciprocal_missing']
+    assert boundary['reciprocal_mismatch']
 
 
 def test_planar_warning_only_normalized_topology_is_nonfatal() -> None:
@@ -845,14 +578,8 @@ def _spatial_periodic_topology() -> tuple[object, object]:
     )
     points = np.random.default_rng(2408).uniform(0.0, 9.0, size=(30, 3))
     topology = pyvoro2.normalize_topology(
-        pyvoro2.compute(
-            points,
-            domain=domain,
-            output='cells',
-            return_vertices=True,
-            return_faces=True,
-            return_face_shifts=True,
-        ),
+        (pyvoro2.compute(points, domain=domain, return_vertices=True,
+         return_faces=True, return_contacts=True)).cells,
         domain=domain,
     )
     return domain, topology
@@ -930,15 +657,11 @@ def test_all_diagnostic_tolerances_reject_negative_or_nonfinite(
         options = (
             'volume_tol_rel',
             'volume_tol_abs',
-            'plane_offset_tol',
-            'plane_angle_tol',
         )
     else:
         options = (
             'area_tol_rel',
             'area_tol_abs',
-            'line_offset_tol',
-            'line_angle_tol',
         )
     for option in options:
         with pytest.raises(ValueError, match=option):

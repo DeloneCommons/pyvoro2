@@ -1901,3 +1901,6 @@ extensions with their established names and loading behavior.
       provisional public surfaces.
 - [x] The inventory was re-audited against the v0.8 tree on 2026-07-24 for
       maintainer and release review.
+
+This inventory records the v0.8 baseline. The development G1a API changes and
+removed controls are documented in the [observed-contact migration](../guide/periodic-contacts.md).

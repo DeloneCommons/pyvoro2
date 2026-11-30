@@ -104,16 +104,7 @@ fit = inverse.fit_weights_from_separators(
 )
 weights = fit.state.mathematical_weights
 
-result = pv.compute(
-    points,
-    domain=cell,
-    ids=site_ids,
-    mode='power',
-    weights=weights,
-    include_empty=True,
-    return_faces=True,
-    return_face_shifts=True,
-)
+result = pv.compute(points, domain=cell, ids=site_ids, mode='power', weights=weights, include_empty=True, return_faces=True, return_contacts=True)
 boundaries_by_input = result.require_boundaries()
 
 realized = separator.match_realized_pairs(
@@ -882,24 +873,27 @@ the matcher reports that contact as `-3`. Raw cells returned by `return_cells`
 keep their existing anchor-relative `adjacent_shift` values. Diagnostic shifts,
 including unaccounted-pair shifts, can therefore differ from raw cell labels.
 
-The matcher captures submitted coordinates, preparation coefficients, the actual
-native lattice and genuine stored anchors from the same compute invocation.
-It checks relative anchor correspondence exactly before translating labels and
-measure keys. If an observed comparison lacks a required periodic label or
-genuine anchor, or correspondence is nonintegral or incompatible with an
-inactive axis, it raises `ValueError` with pair/reason details. All non-wall
-pairs in the complete boundary maps after existing face/edge attribution are
-checked before selecting requested rows, even with `unaccounted_pair_check='none'`.
-An incompatible unrequested pair can therefore refuse the call. A pair absent
-from the maps needs no anchor evidence. The active-set consumer propagates this
-failure before making decisions from that comparison or publishing a final
-accepted result.
+The matcher requests the same immutable G1a table as public compute and calls
+`require_complete(reference='effective', reciprocal=False)` before classifying
+any observation. This includes unrequested observed boundaries, even with
+`unaccounted_pair_check='none'`. Unknown identity, invalid/degenerate geometry,
+incomplete search or unavailable exact relative transport therefore refuses
+instead of producing a false negative. Native-empty sites with no boundaries
+add no independent coverage requirement.
 
-The existing face/edge attribution algorithms and their wall/unknown-label
-limitations still apply. Consistent labels do not prove source/native Cartesian
-or weight equivalence, observed-boundary completeness, or the existence of every
-source facet. Ordinary forward `compute` remains independent of this optional
-correspondence check.
+One-sided positive identities count as observed. Reciprocal correspondence is
+not required for this Boolean report. Both directed observations contribute
+image identities with exact reversal. Scalar measure requests refuse ambiguous
+multiple same-direction occurrences; no silent overwrite, sum or average is
+performed for those occurrences. Raw-cell mutation cannot rewrite the table.
+The active-set consumer propagates refusal before a decision or final result.
+
+Complete observed accounting means only that every necessary native observation
+has an identity in the requested reference. A missing key then means not
+observed, not mathematically absent from the source diagram. The common
+[contact contract](../periodic-contacts.md) describes reference limits, partial
+results and the omitted-facet negative control. G1b and inverse I0/I1 redesign
+remain separate work.
 
 ## Optional: refine the active set
 

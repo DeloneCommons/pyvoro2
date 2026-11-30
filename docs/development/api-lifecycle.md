@@ -140,9 +140,9 @@ source/native equivalence, or qualify arbitrary uninserted `locate` queries.
 The [domain guide](../guide/domains.md#backend-primary-remapping-helpers),
 [duplicate reference](../reference/duplicates.md) and
 [operation restrictions](../guide/operations.md#current-locate-query-restriction)
-describe the current caller consequences. Future G1a reference, evidence and
-failure semantics require their own scoped decisions under this lifecycle
-policy; implementation algorithms may change while those semantics are kept.
+describe the current caller consequences. ADR 0035 now selects G1a reference,
+evidence and failure semantics; package 2 implements them pending integrated
+acceptance. Algorithms may change while those semantics are kept.
 
 ## Bounded F2 query and insertion corrections
 
@@ -190,10 +190,14 @@ still require explicit justification. Lifecycle categories continue to
 describe actual supported surfaces throughout development. No v0.9 release
 date or scope follows from this policy.
 
-G1a's selected but not yet implemented unified attribution, partial-result
-semantics, removal of obsolete attribution controls and retirement of the
-planar ghost shift options are specified in ADR 0035. Current API reference
-pages describe implemented behavior until package 2 lands.
+G1a package 2 implements unified attribution and partial-result semantics on
+this branch, pending independent integrated acceptance. `return_contacts` and
+`contact_tol` replace all former face/edge shift request, fixed-search, bypass,
+repair and shift-tolerance options without aliases. Explicit contacts require
+structured output. Planar ghost shift options and normalization identity
+bypasses are removed. Diagnostics no longer expose a second plane/line matching
+tolerance policy; edge properties no longer discard tiny lengths. See the
+[complete migration and reference meanings](../guide/periodic-contacts.md).
 
 ## What counts as a breaking change
 

@@ -8,12 +8,27 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Added
 
+- Unified observed-boundary attribution in 2D/3D standard and power compute:
+  `return_contacts`, `contact_tol`, immutable occurrence rows, anchor/effective
+  identities, reciprocal correspondence, directed measures and explicit coverage.
+  Exact reciprocal-first and complete one-sided search retain partial evidence.
+  Implementation awaits independent integrated G1a acceptance (ADR 0035).
+
 - Provisional 3D `PeriodicCell.cart_to_fractional`, `fractional_to_cart`,
   `wrap_fractional` and `wrap_cart`: exact decisions on validated binary64
   operands, nearest-even owned coordinate views, and optional checked int64
   user-basis shifts. Unreturned shifts are not int64-limited (A1, #155).
 
 ### Changed
+
+- Diagnostics, normalization, properties and separator realization consume the
+  shared contact table. Inverse Boolean matching requires complete effective
+  observed accounting and refuses ambiguous directional scalar measures.
+- Remove old face/edge shift requests, fixed searches, validation/repair bypasses,
+  shift tolerances, planar ghost attribution, normalization shift bypasses and
+  diagnostic plane/line matching controls. Use the new structured contacts API;
+  raw `adjacent_shift` is anchor-only and unavailable identities are `None`.
+  See the observed-contact guide for migration and attributed-query workflow.
 
 - Backend-primary remapping now requires exact `2*eps < D` on every active
   periodic axis, including empty batches, retaining existing scale-relative
