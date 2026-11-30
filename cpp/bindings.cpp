@@ -11,6 +11,7 @@
 
 #include "voro++.hh"
 #include "native_preconditions.hpp"
+#include "native_population.hpp"
 
 namespace py = pybind11;
 using namespace voro;
@@ -392,6 +393,8 @@ PYBIND11_MODULE(_core, m) {
         for (py::ssize_t i = 0; i < n; i++) {
           con.put(id(i), p(i, 0), p(i, 1), p(i, 2));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all>(
+            con, static_cast<std::size_t>(n), "compute_box_standard");
 
         c_loop_all loop(con);
         return compute_cells_impl(con, loop, opts);
@@ -440,6 +443,8 @@ PYBIND11_MODULE(_core, m) {
         for (py::ssize_t i = 0; i < n; i++) {
           con.put(id(i), p(i, 0), p(i, 1), p(i, 2), r(i));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all>(
+            con, static_cast<std::size_t>(n), "compute_box_power");
 
         c_loop_all loop(con);
         return compute_cells_impl(con, loop, opts);
@@ -484,6 +489,8 @@ PYBIND11_MODULE(_core, m) {
         for (py::ssize_t i = 0; i < n; i++) {
           con.put(id(i), p(i, 0), p(i, 1), p(i, 2));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_periodic>(
+            con, static_cast<std::size_t>(n), "compute_periodic_standard");
 
         c_loop_all_periodic loop(con);
         return compute_cells_impl(con, loop, opts);
@@ -527,6 +534,8 @@ PYBIND11_MODULE(_core, m) {
         for (py::ssize_t i = 0; i < n; i++) {
           con.put(id(i), p(i, 0), p(i, 1), p(i, 2), r(i));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_periodic>(
+            con, static_cast<std::size_t>(n), "compute_periodic_power");
 
         c_loop_all_periodic loop(con);
         return compute_cells_impl(con, loop, opts);
@@ -576,6 +585,8 @@ m.def(
       for (py::ssize_t i = 0; i < n; i++) {
         con.put(id(i), p(i, 0), p(i, 1), p(i, 2));
       }
+      pyvoro2::native_population::require_primary_population<c_loop_all>(
+          con, static_cast<std::size_t>(n), "locate_box_standard");
 
       py::array_t<bool> found_arr(m);
       py::array_t<int> pid_arr(m);
@@ -646,6 +657,8 @@ m.def(
       for (py::ssize_t i = 0; i < n; i++) {
         con.put(id(i), p(i, 0), p(i, 1), p(i, 2), r(i));
       }
+      pyvoro2::native_population::require_primary_population<c_loop_all>(
+          con, static_cast<std::size_t>(n), "locate_box_power");
 
       py::array_t<bool> found_arr(m);
       py::array_t<int> pid_arr(m);
@@ -711,6 +724,8 @@ m.def(
       for (py::ssize_t i = 0; i < n; i++) {
         con.put(id(i), p(i, 0), p(i, 1), p(i, 2));
       }
+      pyvoro2::native_population::require_primary_population<c_loop_all_periodic>(
+          con, static_cast<std::size_t>(n), "locate_periodic_standard");
 
       py::array_t<bool> found_arr(m);
       py::array_t<int> pid_arr(m);
@@ -776,6 +791,8 @@ m.def(
       for (py::ssize_t i = 0; i < n; i++) {
         con.put(id(i), p(i, 0), p(i, 1), p(i, 2), r(i));
       }
+      pyvoro2::native_population::require_primary_population<c_loop_all_periodic>(
+          con, static_cast<std::size_t>(n), "locate_periodic_power");
 
       py::array_t<bool> found_arr(m);
       py::array_t<int> pid_arr(m);
@@ -856,6 +873,8 @@ m.def(
         const double y = q(i, 1);
         const double z = q(i, 2);
         con.put(ghost_id, x, y, z);
+        pyvoro2::native_population::require_primary_population<c_loop_all>(
+            con, static_cast<std::size_t>(n) + 1, "ghost_box_standard");
         out.append(inserted_ghost_cell<c_loop_all>(
             con, static_cast<int>(i), x, y, z, opts));
       }
@@ -922,6 +941,8 @@ m.def(
         const double y = q(i, 1);
         const double z = q(i, 2);
         con.put(ghost_id, x, y, z, gr(i));
+        pyvoro2::native_population::require_primary_population<c_loop_all>(
+            con, static_cast<std::size_t>(n) + 1, "ghost_box_power");
         out.append(inserted_ghost_cell<c_loop_all>(
             con, static_cast<int>(i), x, y, z, opts));
       }
@@ -983,6 +1004,8 @@ m.def(
         const double y = q(i, 1);
         const double z = q(i, 2);
         con.put(ghost_id, x, y, z);
+        pyvoro2::native_population::require_primary_population<c_loop_all_periodic>(
+            con, static_cast<std::size_t>(n) + 1, "ghost_periodic_standard");
         out.append(inserted_ghost_cell<c_loop_all_periodic>(
             con, static_cast<int>(i), x, y, z, opts));
       }
@@ -1044,6 +1067,8 @@ m.def(
         const double y = q(i, 1);
         const double z = q(i, 2);
         con.put(ghost_id, x, y, z, gr(i));
+        pyvoro2::native_population::require_primary_population<c_loop_all_periodic>(
+            con, static_cast<std::size_t>(n) + 1, "ghost_periodic_power");
         out.append(inserted_ghost_cell<c_loop_all_periodic>(
             con, static_cast<int>(i), x, y, z, opts));
       }

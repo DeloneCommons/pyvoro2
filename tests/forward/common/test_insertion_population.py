@@ -23,8 +23,9 @@ def domain_api(dim, mask):
 @pytest.mark.parametrize('dim,mask,axis', CASES)
 @pytest.mark.parametrize('representation', ['standard', 'weights', 'radii'])
 @pytest.mark.parametrize('t', [np.nextafter(1., 0.), .875])
-def test_upper_block_insertion_geometry_and_owners(dim, mask, axis,
-                                                  representation, t):
+def test_upper_block_insertion_geometry_and_owners(
+    dim, mask, axis, representation, t,
+):
     api, domain = domain_api(dim, mask)
     points = np.zeros((2, dim))
     points[1, axis] = t
@@ -73,8 +74,8 @@ def test_upper_block_persistent_and_sentinel_ghost_measures(dim, mask, axis, pow
     measure = 'area' if dim == 2 else 'volume'
     assert len(cells) == 1
     assert not cells[0]['empty']
-    assert cells[0][measure] == pytest.approx(float(Fraction(float(t)) * 2**(dim - 2)),
-                                           abs=2e-14)
+    assert cells[0][measure] == pytest.approx(
+        float(Fraction(float(t)) * 2**(dim - 2)), abs=2e-14)
     # The same defect can drop the sentinel itself, formerly false-empty in 2D.
     if power:
         kwargs['radii'] = [1.]
@@ -87,7 +88,7 @@ def test_upper_block_persistent_and_sentinel_ghost_measures(dim, mask, axis, pow
 @pytest.mark.parametrize('dim', [2, 3])
 @pytest.mark.parametrize('power', [False, True])
 @pytest.mark.parametrize('coordinate', [1., np.nextafter(1., np.inf),
-                                       np.nextafter(-1., -np.inf)])
+                                        np.nextafter(-1., -np.inf)])
 def test_insertion_keeps_half_open_admission(dim, power, coordinate):
     api, domain = domain_api(dim, (False,) * dim)
     points = np.zeros((1, dim))

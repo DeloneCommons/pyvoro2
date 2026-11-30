@@ -11,6 +11,7 @@
 
 #include "voro++_2d.hh"
 #include "native_preconditions.hpp"
+#include "native_population.hpp"
 
 namespace py = pybind11;
 using namespace voro;
@@ -205,6 +206,8 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "compute_box_standard");
 
         return compute_cells_impl(con, opts);
       },
@@ -248,6 +251,8 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1), r(i));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "compute_box_power");
 
         return compute_cells_impl(con, opts);
       },
@@ -292,6 +297,8 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "locate_box_standard");
 
         py::array_t<bool> found_arr(m_q);
         py::array_t<int> pid_arr(m_q);
@@ -358,6 +365,8 @@ PYBIND11_MODULE(_core2d, m) {
         for (py::ssize_t i = 0; i < n; ++i) {
           con.put(id(i), p(i, 0), p(i, 1), r(i));
         }
+        pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+            con, static_cast<std::size_t>(n), "locate_box_power");
 
         py::array_t<bool> found_arr(m_q);
         py::array_t<int> pid_arr(m_q);
@@ -431,8 +440,10 @@ PYBIND11_MODULE(_core2d, m) {
           const double x = q(qi, 0);
           const double y = q(qi, 1);
           con.put(ghost_id, x, y);
+          pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+              con, static_cast<std::size_t>(n) + 1, "ghost_box_standard");
           if (!append_ghost_cell(con, ghost_id, static_cast<int>(qi), x, y, opts, out)) {
-            out.append(build_empty_ghost_dict(static_cast<int>(qi), x, y, opts));
+            throw std::runtime_error("pyvoro2 internal error: inserted ghost not found");
           }
         }
 
@@ -491,8 +502,10 @@ PYBIND11_MODULE(_core2d, m) {
           const double x = q(qi, 0);
           const double y = q(qi, 1);
           con.put(ghost_id, x, y, gr(qi));
+          pyvoro2::native_population::require_primary_population<c_loop_all_2d>(
+              con, static_cast<std::size_t>(n) + 1, "ghost_box_power");
           if (!append_ghost_cell(con, ghost_id, static_cast<int>(qi), x, y, opts, out)) {
-            out.append(build_empty_ghost_dict(static_cast<int>(qi), x, y, opts));
+            throw std::runtime_error("pyvoro2 internal error: inserted ghost not found");
           }
         }
 
