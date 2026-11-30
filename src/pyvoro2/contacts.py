@@ -6,6 +6,7 @@ observation, never to all positive facets of a mathematical source diagram.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from ._internal.native_evidence import NativeEvidence
 from ._internal.validation import require_bool, require_string_choice
@@ -60,6 +61,30 @@ class BoundaryAttribution:
     """One authoritative immutable table, with partial cell and graph views."""
     rows: tuple[ContactBoundary, ...]
     _evidence: NativeEvidence = field(repr=False, compare=False)
+    _by_occurrence: object = field(init=False, repr=False, compare=False)
+    _by_cell: object = field(init=False, repr=False, compare=False)
+    _owner_index: object = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        rows = tuple(self.rows)
+        by_cell = {i: [] for i in self._evidence.external_ids}
+        by_occurrence = {}
+        for row in rows:
+            if row.occurrence in by_occurrence:
+                raise ValueError(f'duplicate boundary occurrence: {row.occurrence}')
+            by_occurrence[row.occurrence] = row
+            by_cell[row.occurrence[0]].append(row)
+        object.__setattr__(self, 'rows', rows)
+        object.__setattr__(self, '_by_occurrence', MappingProxyType(by_occurrence))
+        object.__setattr__(self, '_by_cell', MappingProxyType(
+            {i: tuple(values) for i, values in by_cell.items()}))
+        object.__setattr__(self, '_owner_index', MappingProxyType(
+            {i: k for k, i in enumerate(self._evidence.external_ids)}))
+
+    def __reduce__(self):
+        # Indexes are immutable views of the sole row/evidence state. Rebuild
+        # them during copying/serialization instead of duplicating that state.
+        return type(self), (self.rows, self._evidence)
 
     @property
     def dimension(self):
@@ -69,16 +94,11 @@ class BoundaryAttribution:
         return iter(self.rows)
 
     def __getitem__(self, occurrence):
-        for row in self.rows:
-            if row.occurrence == occurrence:
-                return row
-        raise KeyError(occurrence)
+        return self._by_occurrence[occurrence]
 
     def for_cell(self, cell_id):
         """All original rows for an external ID, including unresolved rows."""
-        if cell_id not in self._evidence.external_ids:
-            raise KeyError(cell_id)
-        return tuple(row for row in self.rows if row.occurrence[0] == cell_id)
+        return self._by_cell[cell_id]
 
     @staticmethod
     def _selection(reference, reciprocal):

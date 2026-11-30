@@ -276,3 +276,10 @@ def attributed_boundary_identity(boundary, *, dim, name):
         if raw != shift:
             raise ValueError(f'{name}.adjacent_shift disagrees with attribution')
     return adjacent, shift
+
+
+def boundary_merge_key(row, identity, geometry):
+    """Merge only justified correspondences or equal normalized finite geometry."""
+    if row.reciprocal is not None:
+        return ('reciprocal', identity, *sorted((row.occurrence, row.reciprocal)))
+    return ('geometry', identity, geometry)

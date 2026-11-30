@@ -160,3 +160,36 @@ def test_compatible_mates_with_ambiguous_endpoint_are_not_incompatible():
     rows = [r for r in table if r.adjacent_cell is not None]
     assert all('reciprocal_ambiguous' in r.issues for r in rows)
     assert all('incompatible_counterpart' not in r.issues for r in rows)
+
+
+def test_reciprocal_identity_is_independent_of_occurrence_enumeration_order():
+    evidence = square_evidence()
+    reversed_evidence = replace(evidence, generators=tuple(
+        replace(g, boundaries=g.boundaries[::-1]) for g in evidence.generators))
+
+    def identities(table):
+        return {r.occurrence: (r.adjacent_cell, r.anchor_shift, r.effective_shift,
+                               r.reciprocal, r.slot_map, r.issues) for r in table}
+
+    assert identities(engine.attribute(evidence)) == identities(
+        engine.attribute(reversed_evidence))
+
+
+def test_one_exhausted_relation_preserves_unrelated_completed_pairs(monkeypatch):
+    from pyvoro2.planar import api
+    from pyvoro2.planar import Box
+    _, evidence = api._compute_with_native_evidence(
+        [[.125, .5], [.375, .5], [.625, .5], [.875, .5]],
+        domain=Box(((0., 1.),)*2))
+    generators = list(evidence.generators)
+    g = generators[1]
+    invalid = tuple(NativeBoundary(20+k, (0, 0), 0) for k in range(10))
+    generators[1] = replace(g, boundaries=g.boundaries+invalid)
+    monkeypatch.setattr(engine, '_WORK_LIMIT', 4)
+    table = engine.attribute(replace(evidence, generators=tuple(generators)))
+    limited = next(r for r in table.for_cell(0) if r.adjacent_cell == 1)
+    assert 'reciprocal_incomplete' in limited.issues
+    assert limited.reciprocal is None and limited.anchor_shift == (0, 0)
+    unaffected = next(r for r in table.for_cell(2) if r.adjacent_cell == 3)
+    assert unaffected.reciprocal is not None
+    assert table[unaffected.reciprocal].reciprocal == unaffected.occurrence

@@ -37,7 +37,7 @@ def reported_other(contacts, row):
     if contacts is None or row is None or row.anchor_shift is None:
         return None
     ev = contacts._evidence
-    j = ev.external_ids.index(row.adjacent_cell)
+    j = contacts._owner_index[row.adjacent_cell]
     ref = ev.reference
     native = [F(a) + sum(c * F(ref.lattice[k, axis])
                          for k, c in enumerate(row.anchor_shift))

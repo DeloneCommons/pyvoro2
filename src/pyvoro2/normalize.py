@@ -31,6 +31,7 @@ from ._internal.spatial.domain_utils import (
 )
 from ._internal.normalization import (
     attributed_boundary_identity,
+    boundary_merge_key,
     checked_add_shift_arrays,
     checked_shift_difference,
     coerce_normalization_vertices,
@@ -617,6 +618,7 @@ def _prepare_topology_cells(
                     'vertices': vertices_local,
                     'adjacent': adjacent,
                     'shift': adjacent_shift,
+                    'attribution': face['attribution'],
                 }
             )
 
@@ -743,10 +745,10 @@ def normalize_edges_faces(
                 desc = [(gids[v], vsh[v]) for v in vids]
                 poly = _canon_polygon(desc)
 
-            # Equal identity is insufficient: require the normalized polygon too.
+            # Use verified correspondence or equal normalized finite geometry.
             geometry_poly = _canon_polygon(
                 [(coordinate_ids[gids[v]], vsh[v]) for v in vids])
-            fkey: Tuple[Any, ...] = ('f',) + pair + ('|',) + geometry_poly
+            fkey = boundary_merge_key(face['attribution'], pair, geometry_poly)
             fid = face_key_to_id.get(fkey)
             if fid is None:
                 fid = len(global_faces)

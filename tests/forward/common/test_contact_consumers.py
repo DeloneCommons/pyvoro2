@@ -119,3 +119,22 @@ def test_plain_planar_vertex_normalization_does_not_request_attribution():
                      normalize='vertices', return_vertices=False, return_edges=False)
     assert result.require_normalized_vertices().global_vertices.shape == (6, 2)
     assert not result.has_contacts
+
+
+def test_normalization_preserves_verified_pairs_across_quantization_bins():
+    import numpy as np
+    import pyvoro2 as pv
+    origin = np.array([-5.18173655127182e-10, 0., 0.])
+    domain = pv.PeriodicCell(np.eye(3), origin=origin)
+    points = np.random.default_rng(42).random((8, 3))+origin
+    result = pv.compute(points, domain=domain, return_contacts=True)
+    table = result.require_contacts()
+    table.require_complete(reference='anchor', reciprocal=True)
+    normalized = pv.normalize_topology(result, domain=domain)
+    by_id = {c['id']: c for c in normalized.cells}
+    for row in table:
+        owner, ordinal = row.occurrence
+        mate, opposite = row.reciprocal
+        assert (by_id[owner]['face_global_id'][ordinal]
+                == by_id[mate]['face_global_id'][opposite])
+    assert len(normalized.global_faces) == len(table.keys(reference='anchor')) == 63

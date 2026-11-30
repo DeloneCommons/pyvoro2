@@ -11,6 +11,7 @@ import numpy as np
 
 from .._internal.normalization import (
     attributed_boundary_identity,
+    boundary_merge_key,
     checked_add_shift_arrays,
     checked_shift_difference,
     coerce_normalization_vertices,
@@ -503,6 +504,7 @@ def _prepare_topology_cells(
                     'vertices': vertices_local,
                     'adjacent': adjacent,
                     'shift': adjacent_shift,
+                    'attribution': edge['attribution'],
                 }
             )
 
@@ -577,7 +579,7 @@ def normalize_edges(
                 (gids[v], vsh[v]),
             )
             pair = _canon_cell_pair(cid_here, adj, adj_shift)
-            ekey = (pair, ekey)
+            ekey = boundary_merge_key(edge['attribution'], pair, ekey)
             eid = edge_key_to_id.get(ekey)
             if eid is None:
                 eid = len(global_edges)
