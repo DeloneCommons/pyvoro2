@@ -16,7 +16,8 @@ from typing import Any
 import numpy as np
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
-from ._internal.spatial.domain_geometry import geometry3d
+from ._internal.boundary_properties import unpack_cells, reported_other, row_normal
+from ._internal.contact_geometry import observed_measure
 from .diagnostics import TessellationDiagnostics
 
 
@@ -105,6 +106,7 @@ def annotate_face_properties(
     cells: list[dict[str, Any]],
     domain: Box | OrthorhombicCell | PeriodicCell,
     *,
+    contacts=None,
     diagnostics: TessellationDiagnostics | None = None,
     tol: float = 1e-10,
 ) -> None:
@@ -114,7 +116,7 @@ def annotate_face_properties(
 
     Added face fields (when computable):
       - centroid: [x,y,z]
-      - normal: [nx,ny,nz] unit vector oriented from site -> face
+      - normal: [nx,ny,nz] unit vector in fixed outward boundary orientation
       - area: float
       - other_site: [x,y,z] (neighbor site position, including periodic shift)
       - intersection: [x,y,z] intersection of (site->other_site) line with face plane
@@ -137,38 +139,9 @@ def annotate_face_properties(
     """
     _ = diagnostics  # reserved for future policy hooks
 
-    # Map id -> site (Cartesian)
-    site_by_id: dict[int, np.ndarray] = {}
-    for c in cells:
-        cid = int(c.get('id', -1))
-        s = np.asarray(c.get('site', []), dtype=np.float64)
-        if cid >= 0 and s.size == 3:
-            site_by_id[cid] = s.reshape(3)
-
-    geom = geometry3d(domain)
-    domain_periodic = geom.has_any_periodic_axis
-
-    if domain_periodic:
-
-        def _other_site(_i: int, f: dict[str, Any]) -> np.ndarray | None:
-            j = int(f.get('adjacent_cell', -999999))
-            if j < 0:
-                return None
-            sj = site_by_id.get(j)
-            if sj is None or 'adjacent_shift' not in f:
-                return None
-            shift = np.asarray(f.get('adjacent_shift', (0, 0, 0)), dtype=np.int64)
-            if shift.shape != (3,):
-                return None
-            return sj + geom.shift_vector(shift)
-
-    else:
-
-        def _other_site(_i: int, f: dict[str, Any]) -> np.ndarray | None:
-            j = int(f.get('adjacent_cell', -999999))
-            if j < 0:
-                return None
-            return site_by_id.get(j)
+    cells, contacts = unpack_cells(cells, contacts)
+    site_by_id = {int(c['id']): np.asarray(c['site'], dtype=float) for c in cells
+                  if 'site' in c}
 
     eps2d = float(max(tol, 1e-12))
 
@@ -182,7 +155,7 @@ def annotate_face_properties(
         if verts.size == 0:
             continue
 
-        for f in faces:
+        for ordinal, f in enumerate(faces):
             idx = np.asarray(f.get('vertices', []), dtype=np.int64)
             if idx.size < 3:
                 # Degenerate face
@@ -196,14 +169,18 @@ def annotate_face_properties(
                 f.setdefault('intersection_edge_min_dist', None)
                 continue
 
+            row = (contacts[(cid, ordinal)] if contacts is not None else
+                   f.get('attribution'))
             vv = verts[idx]
             props = _poly_centroid_area_normal(vv)
             if props is None:
                 f['centroid'] = None
-                f['normal'] = None
-                f['area'] = 0.0
+                normal = row_normal(contacts, row, vv)
+                f['normal'] = None if normal is None else normal.tolist()
+                f['area'] = (row.measure if row is not None else
+                             observed_measure(tuple(map(tuple, vv))))
                 # still try other_site
-                other = _other_site(cid, f)
+                other = reported_other(contacts, row)
                 f['other_site'] = other.tolist() if other is not None else None
                 f['intersection'] = None
                 f['intersection_inside'] = None
@@ -212,19 +189,19 @@ def annotate_face_properties(
                 continue
 
             centroid, area, n = props
-            # Orient normal from site -> face
-            if float(np.dot(n, centroid - site)) < 0.0:
-                n = -n
+            n = row_normal(contacts, row, vv)
+            area = row.measure if row is not None else observed_measure(
+                tuple(map(tuple, vv)))
 
             f['centroid'] = centroid.tolist()
-            f['area'] = float(area)
-            f['normal'] = n.tolist()
+            f['area'] = area
+            f['normal'] = None if n is None else n.tolist()
 
-            other = _other_site(cid, f)
+            other = reported_other(contacts, row)
             f['other_site'] = other.tolist() if other is not None else None
 
             # Intersection-based descriptors (only if other_site is known)
-            if other is None:
+            if other is None or n is None:
                 f['intersection'] = None
                 f['intersection_inside'] = None
                 f['intersection_centroid_dist'] = None

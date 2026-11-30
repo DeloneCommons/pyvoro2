@@ -6,16 +6,11 @@ not source/native geometry equivalence or an insertion-history certificate.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .inputs import owned_readonly_array
 from .native_remap import _align
 from .validation import require_index
-
-if TYPE_CHECKING:
-    from .generator_preparation import PreparedGenerators
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,8 +38,8 @@ class RealizationReference:
             values = (*self.submitted[i], *self.submitted[j],
                       *self.anchors[i], *self.anchors[j], *self.lattice.flat)
             aligned, _ = _align(tuple(float(v).as_integer_ratio() for v in values))
-            vi, vj, ai, aj = [aligned[k*dim:(k+1)*dim] for k in range(4)]
-            rows = [aligned[(4+k)*dim:(5+k)*dim] for k in range(dim)]
+            vi, vj, ai, aj = [aligned[k * dim:(k + 1) * dim] for k in range(4)]
+            rows = [aligned[(4 + k) * dim:(5 + k) * dim] for k in range(dim)]
             difference = [vj[k] - vi[k] - aj[k] + ai[k] for k in range(dim)]
             # Both native rectangular and triangular lattices are lower
             # triangular. Reverse substitution also checks inactive axes.
@@ -75,30 +70,3 @@ class RealizationReference:
         if any(s and not active for s, active in zip(shift, self.periodic_axes)):
             raise ValueError(prefix + 'adjacent_shift has an inactive-axis coefficient')
         return tuple(s + correction for s, correction in zip(shift, offset))
-
-
-def capture_reference(
-    prepared: PreparedGenerators, cells: list[dict], *, lattice,
-) -> RealizationReference:
-    """Capture native readback before empty insertion, ID and Cartesian changes.
-
-    The compute worker has validated native IDs. Missing sites are explicitly
-    absent; synthetic empty records are never readback evidence. Membership is
-    checked lazily, only when an observed contact needs comparison.
-    """
-    anchors = np.zeros_like(prepared.native_points)
-    present = np.zeros(len(anchors), dtype=bool)
-    for cell in cells:
-        if cell.get('empty', False) or 'site' not in cell:
-            continue
-        index = int(cell['id'])
-        anchors[index] = cell['site']
-        present[index] = True
-    return RealizationReference(
-        submitted=owned_readonly_array(prepared.native_points, dtype=np.float64),
-        preparation_shifts=owned_readonly_array(prepared.remap_shifts, dtype=np.int64),
-        lattice=owned_readonly_array(lattice, dtype=np.float64),
-        anchors=owned_readonly_array(anchors, dtype=np.float64),
-        anchor_present=owned_readonly_array(present, dtype=bool),
-        periodic_axes=tuple(prepared.periodic_axes),
-    )

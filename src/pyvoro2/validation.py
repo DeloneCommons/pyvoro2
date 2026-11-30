@@ -198,7 +198,8 @@ def validate_normalized_topology(
     for c in cells:
         faces = c.get('faces') or []
         for f in faces:
-            if int(f.get('adjacent_cell', -1)) < 0:
+            adjacent = f.get('adjacent_cell')
+            if adjacent is not None and int(adjacent) < 0:
                 has_wall_faces = True
                 break
         if has_wall_faces:
@@ -290,7 +291,7 @@ def validate_normalized_topology(
                             severity='error',
                             message=(
                                 'A periodic neighbor face is missing adjacent_shift. '
-                                'Ensure compute(..., return_face_shifts=True) was used.'
+                                'Ensure compute(..., return_contacts=True) was used.'
                             ),
                             examples=((cid, j),)[:max_examples],
                         )

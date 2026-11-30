@@ -244,3 +244,35 @@ def quantized_key_matches(
     with np.errstate(all='ignore'):
         delta = np.abs(first - second)
     return bool(np.all(np.isfinite(delta)) and np.all(delta <= tol))
+
+
+def attributed_boundary_identity(boundary, *, dim, name):
+    """Consume only established anchor identity, with checked export width.
+
+    This product needs neither effective transport nor whole-result reciprocity.
+    Walls have a separate descriptor; zero here is only their non-image sentinel.
+    """
+    from ..contacts import ContactBoundary
+
+    row = boundary.get('attribution')
+    if not isinstance(row, ContactBoundary):
+        raise ValueError(
+            f'{name} requires attribution; compute with return_contacts=True')
+    if row.wall is not None:
+        adjacent, shift = row.native_label, (0,) * dim
+    elif row.adjacent_cell is None or row.anchor_shift is None:
+        raise ValueError(f'{name} has unavailable anchor identity: {row.issues}')
+    else:
+        adjacent = row.adjacent_cell
+        shift = require_shift(row.anchor_shift, name=name + '.adjacent_shift', dim=dim)
+    if 'adjacent_cell' in boundary:
+        raw = require_adjacent_cell_id(boundary['adjacent_cell'],
+                                       name=name + '.adjacent_cell')
+        if raw != adjacent:
+            raise ValueError(f'{name}.adjacent_cell disagrees with attribution')
+    if boundary.get('adjacent_shift') is not None:
+        raw = require_shift(boundary['adjacent_shift'],
+                            name=name + '.adjacent_shift', dim=dim)
+        if raw != shift:
+            raise ValueError(f'{name}.adjacent_shift disagrees with attribution')
+    return adjacent, shift

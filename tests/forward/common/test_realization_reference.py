@@ -1,25 +1,20 @@
 """Exact membership in the represented native lattice, independent of Voro++."""
 from fractions import Fraction as F
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 
 def _capture(submitted, anchors, *, lattice=None, shifts=None, axes=None):
-    from pyvoro2._internal.realization_reference import capture_reference
-
+    from pyvoro2._internal.realization_reference import RealizationReference
     submitted = np.array(submitted, dtype=float)
     n, dim = submitted.shape
-    prepared = SimpleNamespace(
-        native_points=submitted,
-        remap_shifts=np.zeros((n, dim), dtype=np.int64) if shifts is None else shifts,
-        periodic_axes=(True,) * dim if axes is None else axes,
-    )
-    cells = [{'id': i, 'site': a} for i, a in enumerate(anchors) if a is not None]
-    # Cell ordering is not the site-ID association.
-    return capture_reference(
-        prepared, cells[::-1], lattice=np.eye(dim) if lattice is None else lattice)
+    present = np.array([a is not None for a in anchors])
+    actual = np.array([a if a is not None else [0.] * dim for a in anchors])
+    return RealizationReference(
+        submitted, np.zeros((n, dim), dtype=np.int64) if shifts is None else shifts,
+        np.eye(dim) if lattice is None else np.array(lattice), actual, present,
+        (True,) * dim if axes is None else axes)
 
 
 @pytest.mark.parametrize('anchors,offset', [
@@ -46,7 +41,7 @@ def test_triangular_relative_membership_is_exact():
 
 
 def test_endpoint_transition_fraction_identity():
-    period = 105/1024
+    period = 105 / 1024
     x = np.nextafter(period, 0.)
     anchor = -2.**-56
     assert F(x) - F(anchor) == F(period)
@@ -67,7 +62,7 @@ def test_missing_or_incompatible_observed_reference_refuses(anchors, axes, reaso
 
 
 def test_rounded_shear_transition_is_not_attributed_by_tolerance():
-    shear = float(1/3)
+    shear = float(1 / 3)
     lattice = [[1., 0., 0.], [shear, 1., 0.], [0., 0., 1.]]
     submitted = np.array([[.125, .25, .25], [.375, .5, .25]])
     anchors = submitted.copy()
@@ -89,29 +84,3 @@ def test_coefficients_stay_wide_after_preparation_and_anchor_transport():
     assert ref.shift_offset(1, 0) == (2 * maximum + 1, 0)
     assert ref.convert_shift(0, 1, (2**80, 0), offset=ref.shift_offset(0, 1)) == (
         2**80 - 2 * maximum - 1, 0)
-
-
-def test_capture_owns_only_real_anchors_and_detaches_all_arrays():
-    from pyvoro2._internal.realization_reference import capture_reference
-
-    points = np.array([[.125, .25], [.375, .25]])
-    shifts = np.array([[0, 0], [3, 0]], dtype=np.int64)
-    lattice = np.eye(2)
-    cells = [{'id': 0, 'site': [.125, .25]},
-             {'id': 1, 'site': [.375, .25], 'empty': True}]
-    ref = capture_reference(SimpleNamespace(
-        native_points=points, remap_shifts=shifts, periodic_axes=(True, True)),
-        cells, lattice=lattice)
-    assert ref.anchor_present.tolist() == [True, False]
-    points[:] = 0
-    shifts[:] = 0
-    lattice[:] = 0
-    cells[0]['site'][0] = 9
-    assert ref.submitted[0, 0] == .125
-    assert ref.preparation_shifts[1, 0] == 3
-    assert ref.lattice[0, 0] == 1
-    assert ref.anchors[0, 0] == .125
-    for array in (ref.submitted, ref.preparation_shifts, ref.lattice,
-                  ref.anchors, ref.anchor_present):
-        assert array.flags.owndata
-        assert not array.flags.writeable

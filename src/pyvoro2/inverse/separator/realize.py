@@ -6,12 +6,10 @@ from dataclasses import InitVar, KW_ONLY, dataclass, fields
 import inspect
 from typing import Any, Literal, Sequence
 
-import warnings
 
 import numpy as np
 
 from ..._internal.inputs import coerce_point_array
-from ..._internal.realization_reference import RealizationReference
 from ..._internal.validation import (
     require_bool,
     require_string_choice,
@@ -22,18 +20,13 @@ from .constraints import (
     _validated_ids_array,
     SeparatorObservations,
 )
-from ..._internal.spatial.domain_geometry import geometry3d
-from ...api import _compute_for_matching as compute3d
+from ...api import compute as compute3d
+from ...contacts import canonical_key
 from ...diagnostics import TessellationDiagnostics as TessellationDiagnostics3D
 from ...domains import Box as Box3D, OrthorhombicCell, PeriodicCell
-from ...edge_properties import annotate_edge_properties
-from ...face_properties import annotate_face_properties
-from ..._internal.planar.domain_geometry import geometry2d
-from ...planar.api import _compute_for_matching as compute2d
+from ...planar.api import compute as compute2d
 from ...planar.diagnostics import (
     TessellationDiagnostics as TessellationDiagnostics2D,
-    TessellationError as TessellationError2D,
-    analyze_tessellation as analyze_tessellation2d,
 )
 from ...planar.domains import Box as Box2D, RectangularCell
 from ._identity import (
@@ -416,50 +409,18 @@ def match_realized_pairs(
     _require_realization_domain(constraints.dim, domain)
     _bind_full_source(constraints, pts, domain)
     dim = int(pts.shape[1])
-    if dim == 2:
-        cells, tessellation_diagnostics, periodic, reference = _compute_planar_cells(
-            pts,
-            domain=domain,
-            weights=weights,
-            radii=radii,
-            return_boundary_measure=return_boundary_measure_value,
-            return_tessellation_diagnostics=(
-                return_tessellation_diagnostics_value
-            ),
-            tessellation_check=tessellation_check,
-        )
-        boundary_key = 'edges'
-        measure_field = 'length'
-        shift_dim = 2
-    elif dim == 3:
-        cells, tessellation_diagnostics, periodic, reference = _compute_3d_cells(
-            pts,
-            domain=domain,
-            weights=weights,
-            radii=radii,
-            return_boundary_measure=return_boundary_measure_value,
-            return_tessellation_diagnostics=(
-                return_tessellation_diagnostics_value
-            ),
-            tessellation_check=tessellation_check,
-        )
-        boundary_key = 'faces'
-        measure_field = 'area'
-        shift_dim = 3
-    else:
-        raise ValueError(
-            'match_realized_pairs currently supports only 2D and 3D points'
-        )
-
-    empty_by_id, shifts_by_pair, measure_by_pair_shift = _collect_boundary_maps(
-        cells,
-        boundary_key=boundary_key,
-        shift_dim=shift_dim,
-        return_boundary_measure=return_boundary_measure_value,
-        measure_field=measure_field,
-        periodic=periodic,
-        reference=reference,
+    compute = compute2d if dim == 2 else compute3d
+    result = compute(
+        pts, domain=domain, mode='power', weights=weights, radii=radii,
+        return_contacts=True, include_empty=True,
+        return_diagnostics=return_tessellation_diagnostics_value,
+        tessellation_check=tessellation_check,
     )
+    cells = result.cells
+    tessellation_diagnostics = (result.tessellation_diagnostics
+                                if return_tessellation_diagnostics_value else None)
+    empty_by_id, shifts_by_pair, measure_by_pair_shift = _collect_boundary_maps(
+        result, return_boundary_measure=return_boundary_measure_value)
 
     m = constraints.n_constraints
     realized = np.zeros(m, dtype=bool)
@@ -540,128 +501,13 @@ def match_realized_pairs(
     return _bind_originating_observations(diagnostics, constraints)
 
 
-def _compute_3d_cells(
-    points: np.ndarray,
-    *,
-    domain: DomainAny,
-    weights: np.ndarray | None,
-    radii: np.ndarray | None,
-    return_boundary_measure: bool,
-    return_tessellation_diagnostics: bool,
-    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'],
-) -> tuple[
-    list[dict[str, Any]], TessellationDiagnostics3D | None, bool,
-    RealizationReference | None,
-]:
-    if not isinstance(domain, (Box3D, OrthorhombicCell, PeriodicCell)):
-        raise ValueError(
-            '3D points require a 3D domain: Box, OrthorhombicCell, or '
-            'PeriodicCell'
-        )
-
-    periodic = geometry3d(domain).has_any_periodic_axis
-    compute_result, reference = compute3d(
-        points,
-        domain=domain,
-        mode='power',
-        weights=weights,
-        radii=radii,
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=bool(periodic),
-        include_empty=True,
-        return_diagnostics=return_tessellation_diagnostics,
-        output='cells',
-        tessellation_check=tessellation_check,
-    )
-    if return_tessellation_diagnostics:
-        cells, tessellation_diagnostics = compute_result
-    else:
-        cells = compute_result
-        tessellation_diagnostics = None
-
-    if return_boundary_measure:
-        annotate_face_properties(cells, domain)
-    return cells, tessellation_diagnostics, bool(periodic), reference
-
-
-def _compute_planar_cells(
-    points: np.ndarray,
-    *,
-    domain: DomainAny,
-    weights: np.ndarray | None,
-    radii: np.ndarray | None,
-    return_boundary_measure: bool,
-    return_tessellation_diagnostics: bool,
-    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'],
-) -> tuple[
-    list[dict[str, Any]], TessellationDiagnostics2D | None, bool,
-    RealizationReference | None,
-]:
-    if not isinstance(domain, (Box2D, RectangularCell)):
-        raise ValueError(
-            '2D points require a planar domain: pyvoro2.planar.Box or '
-            'RectangularCell'
-        )
-
-    periodic = geometry2d(domain).has_any_periodic_axis
-    cells, reference = compute2d(
-        points,
-        domain=domain,
-        mode='power',
-        weights=weights,
-        radii=radii,
-        return_vertices=True,
-        return_edges=True,
-        return_adjacency=False,
-        return_edge_shifts=bool(periodic),
-        include_empty=True,
-        output='cells',
-    )
-
-    if return_boundary_measure:
-        annotate_edge_properties(cells, domain)
-
-    do_diag = bool(return_tessellation_diagnostics) or tessellation_check != 'none'
-    tessellation_diagnostics = None
-    if do_diag:
-        expected = list(range(int(points.shape[0])))
-        tessellation_diagnostics = analyze_tessellation2d(
-            cells,
-            domain,
-            expected_ids=expected,
-            mode='power',
-            check_reciprocity=bool(periodic),
-            check_line_mismatch=bool(periodic),
-            mark_edges=bool(periodic),
-        )
-        if tessellation_check in ('warn', 'raise'):
-            if not tessellation_diagnostics.ok:
-                msg = (
-                    "tessellation_check failed (mode='power'): "
-                    f'area_ratio={tessellation_diagnostics.area_ratio:g}, '
-                    f'orphan_edges={tessellation_diagnostics.n_edges_orphan}, '
-                    'mismatched_edges='
-                    f'{tessellation_diagnostics.n_edges_mismatched}'
-                )
-                if tessellation_check == 'raise':
-                    raise TessellationError2D(msg, tessellation_diagnostics)
-                warnings.warn(msg, stacklevel=2)
-
-    if not return_tessellation_diagnostics:
-        tessellation_diagnostics = None
-    return cells, tessellation_diagnostics, bool(periodic), reference
-
-
 def _canonical_pair_and_shift(
     site_i: int,
     site_j: int,
     shift: ShiftTuple,
 ) -> tuple[PairKey, ShiftTuple]:
-    if site_i < site_j:
-        return (int(site_i), int(site_j)), tuple(int(v) for v in shift)
-    return (int(site_j), int(site_i)), tuple(-int(v) for v in shift)
+    i, j, c = canonical_key(int(site_i), int(site_j), tuple(int(v) for v in shift))
+    return (i, j), c
 
 
 def _collect_unaccounted_pairs(
@@ -734,55 +580,29 @@ def _format_unaccounted_pairs_message(
     )
 
 
-def _collect_boundary_maps(
-    cells: list[dict[str, Any]],
-    *,
-    boundary_key: Literal['edges', 'faces'],
-    shift_dim: int,
-    return_boundary_measure: bool,
-    measure_field: str,
-    periodic: bool,
-    reference: RealizationReference | None,
-) -> tuple[
-    dict[int, bool],
-    dict[tuple[int, int], set[ShiftTuple]],
-    dict[MeasureKey, float],
-]:
-    empty_by_id: dict[int, bool] = {}
-    shifts_by_pair: dict[tuple[int, int], set[ShiftTuple]] = {}
-    measure_by_pair_shift: dict[MeasureKey, float] = {}
-    offsets: dict[PairKey, ShiftTuple] = {}
+def _collect_boundary_maps(result, *, return_boundary_measure):
+    """Boolean absence requires complete effective observed identity accounting.
 
-    zero_shift = tuple(0 for _ in range(shift_dim))
-    for cell in cells:
-        ci = int(cell['id'])
-        verts = np.asarray(cell.get('vertices', []), dtype=float)
-        boundaries = cell.get(boundary_key, [])
-        empty_by_id[ci] = bool(verts.size == 0 or len(boundaries) == 0)
-        for boundary in boundaries:
-            cj = int(boundary.get('adjacent_cell', -1))
-            if cj < 0:
-                continue
-            if periodic:
-                if 'adjacent_shift' not in boundary:
-                    raise ValueError(
-                        f'observed pair ({ci}, {cj}): missing periodic adjacent_shift')
-                if reference is None:
-                    raise ValueError(
-                        f'observed pair ({ci}, {cj}): missing native reference')
-                if (ci, cj) not in offsets:
-                    offset = reference.shift_offset(ci, cj)
-                    offsets[(ci, cj)] = offset
-                    offsets[(cj, ci)] = tuple(-v for v in offset)
-                shift = reference.convert_shift(
-                    ci, cj, boundary['adjacent_shift'], offset=offsets[(ci, cj)])
-            else:
-                shift = tuple(int(v) for v in boundary.get(
-                    'adjacent_shift', zero_shift))
-            shifts_by_pair.setdefault((ci, cj), set()).add(shift)
-            if return_boundary_measure:
-                measure_by_pair_shift[(ci, cj, shift)] = float(
-                    boundary.get(measure_field, 0.0)
-                )
-
-    return empty_by_id, shifts_by_pair, measure_by_pair_shift
+    One-sided positive identities count. A directed scalar measure has no
+    defined aggregation for multiple occurrences, so those requests refuse.
+    """
+    contacts = result.require_contacts()
+    contacts.require_complete(reference='effective', reciprocal=False)
+    empty_by_id = {int(i): bool(empty)
+                   for i, empty in zip(result.ids, result.empty_mask)}
+    shifts_by_pair = {}
+    measures = {}
+    for row in contacts:
+        if row.wall is not None:
+            continue
+        i, j, shift = row.occurrence[0], row.adjacent_cell, row.effective_shift
+        shifts_by_pair.setdefault((i, j), set()).add(shift)
+        if return_boundary_measure:
+            key = (i, j, shift)
+            if key in measures:
+                raise ValueError(
+                    f'multiple directed occurrences for scalar measure: {key}')
+            if row.measure is None:
+                raise ValueError(f'boundary measure unavailable: {row.occurrence}')
+            measures[key] = row.measure
+    return empty_by_id, shifts_by_pair, measures

@@ -31,7 +31,7 @@ def test_matching_captures_stable_submission_and_transports_source_images(
     translated[1] += lift * BASIS[0]
     t = np.array([[0, 0, 0], [lift, 0, 0], [0, 0, 0]])
     compute = api._require_core().compute_periodic_power
-    prepare, capture = api.prepare_generators, api.capture_reference
+    prepare, capture = api.prepare_generators, api.capture_native_evidence
     submissions, preparations, references = [], [], []
 
     def native(*args):
@@ -47,12 +47,12 @@ def test_matching_captures_stable_submission_and_transports_source_images(
 
     def reference(*args, **kwargs):
         result = capture(*args, **kwargs)
-        references.append(result)
+        references.append(result.reference)
         return result
 
     monkeypatch.setattr(api._require_core(), 'compute_periodic_power', native)
     monkeypatch.setattr(api, 'prepare_generators', preparation)
-    monkeypatch.setattr(api, 'capture_reference', reference)
+    monkeypatch.setattr(api, 'capture_native_evidence', reference)
     results = []
     for points, translations in [(POINTS, t * 0), (translated, t)]:
         correction = translations[0] - translations[1]
@@ -118,4 +118,4 @@ def test_translated_oblique_active_state_keeps_requested_contacts(lift):
                                   [[-lift, 0, 0], [lift, 0, 0]])
     np.testing.assert_allclose(result.realized.boundary_measure, 1., rtol=0, atol=2e-12)
     assert {c['id']: c['volume'] for c in result.realized.cells} == pytest.approx(
-        {0: 3/8, 1: 1/4, 2: 3/8}, rel=0, abs=2e-12)
+        {0: 3 / 8, 1: 1 / 4, 2: 3 / 8}, rel=0, abs=2e-12)

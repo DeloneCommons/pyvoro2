@@ -149,7 +149,8 @@ def validate_normalized_topology(
     has_wall_edges = False
     for cell in cells:
         for edge in cell.get('edges') or []:
-            if int(edge.get('adjacent_cell', -1)) < 0:
+            adjacent = edge.get('adjacent_cell')
+            if adjacent is not None and int(adjacent) < 0:
                 has_wall_edges = True
                 break
         if has_wall_edges:
@@ -216,7 +217,7 @@ def validate_normalized_topology(
                             severity='error',
                             message=(
                                 'A periodic neighbor edge is missing adjacent_shift. '
-                                'Ensure compute(..., return_edge_shifts=True) was used.'
+                                'Ensure compute(..., return_contacts=True) was used.'
                             ),
                             examples=((cid, j),)[:max_examples],
                         )
