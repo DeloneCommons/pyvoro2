@@ -14,6 +14,41 @@ from ..contacts import BoundaryAttribution, ContactBoundary, PhysicalWall
 _WORK_LIMIT = 100000
 
 
+class _SuccessfulRelations:
+    """Bounded operation-local reuse of successful combined exact evaluations."""
+
+    def __init__(self, limit):
+        self.limit = limit
+        self.relations = {}
+
+    @staticmethod
+    def _key(first, second, shift):
+        if first < second:
+            return (first, second, shift), False
+        return (second, first, tuple(-x for x in shift)), True
+
+    @staticmethod
+    def _inverse(slots):
+        if slots is None:
+            return None
+        inverse = [0]*len(slots)
+        for i, j in enumerate(slots):
+            inverse[j] = i
+        return tuple(inverse)
+
+    def get(self, first, second, shift):
+        key, reverse = self._key(first, second, shift)
+        if key not in self.relations:
+            return False, None
+        slots = self.relations[key]
+        return True, self._inverse(slots) if reverse else slots
+
+    def remember(self, first, second, shift, slots):
+        if len(self.relations) < self.limit:
+            key, reverse = self._key(first, second, shift)
+            self.relations[key] = self._inverse(slots) if reverse else slots
+
+
 def _eligible(evidence, owner, label):
     """Native seed semantics, independently of geometric candidate selection.
 
@@ -139,6 +174,7 @@ def attribute(evidence, contact_tol=None):
     # two compatible relations is enough to demonstrate ambiguity. Cached
     # accepted pairs never short-circuit an endpoint's completeness requirement.
     relations, completed, work_counts, counterpart = [], [], [], []
+    successful = _SuccessfulRelations(2*len(rows))
     for index, row in enumerate(rows):
         i, points = data[index]
         work = WorkAllowance(_WORK_LIMIT)
@@ -166,16 +202,24 @@ def attribute(evidence, contact_tol=None):
                         bmax = -difference[k] + max(first) - max(second)
                         bounds.append((max(bmin, bmax) - tau, min(bmin, bmax) + tau))
                     for c in enumerate_box(lattice, axes, bounds, work):
-                        d = tuple(a + b for a, b in zip(difference,
-                                  _translation(c, lattice)))
                         if i == j and not any(c):
                             continue
-                        if not directed(owners[i], points, d, powers[i] - powers[j]):
-                            continue
-                        if not directed(owners[j], opposite, tuple(-x for x in d),
-                                        powers[j] - powers[i]):
-                            continue
-                        match, slots = _whole_match(points, opposite, d, tau)
+                        # Probe/prefix charges and each endpoint's complete search
+                        # precede this lookup. A hit proves only this relation.
+                        match, slots = successful.get(
+                            row.occurrence, rows[mate].occurrence, c)
+                        if not match:
+                            d = tuple(a + b for a, b in zip(difference,
+                                      _translation(c, lattice)))
+                            if not directed(owners[i], points, d, powers[i]-powers[j]):
+                                continue
+                            if not directed(owners[j], opposite, tuple(-x for x in d),
+                                            powers[j]-powers[i]):
+                                continue
+                            match, slots = _whole_match(points, opposite, d, tau)
+                            if match:
+                                successful.remember(
+                                    row.occurrence, rows[mate].occurrence, c, slots)
                         if match:
                             found.append((mate, c, slots))
                             if len(found) == 2:
