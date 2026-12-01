@@ -51,7 +51,7 @@ class BoundaryAssociation:
                         adjacent_shift=row.anchor_shift)
         for key, value in expected.items():
             if key in boundary and not np.array_equal(boundary[key], value):
-                raise ValueError(f'{key} disagrees with boundary attribution')
+                raise ValueError(f'boundary.{key} disagrees with boundary attribution')
         if geometry is not None or site:
             key = (id(table), row.occurrence[0])
             if key not in self._reported:

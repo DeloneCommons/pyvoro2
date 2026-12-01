@@ -37,6 +37,7 @@ TEST_WHEEL_FILES = (
     'pyvoro2/_internal/lattice_box.py',
     'pyvoro2/_internal/contact_geometry.py',
     'pyvoro2/_internal/boundary_attribution.py',
+    'pyvoro2/_internal/boundary_association.py',
     'pyvoro2/_internal/boundary_properties.py',
     'pyvoro2/_internal/weight_transforms.py',
     'pyvoro2/_internal/spatial/__init__.py',
@@ -79,6 +80,7 @@ src/pyvoro2/contacts.py
 src/pyvoro2/_internal/lattice_box.py
 src/pyvoro2/_internal/contact_geometry.py
 src/pyvoro2/_internal/boundary_attribution.py
+src/pyvoro2/_internal/boundary_association.py
 src/pyvoro2/_internal/boundary_properties.py
 src/pyvoro2/_internal/weight_transforms.py
 src/pyvoro2/_internal/spatial/__init__.py

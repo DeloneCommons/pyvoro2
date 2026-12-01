@@ -64,7 +64,7 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     gid0 = int(c0['face_global_id'][idx0[0]])
     gid1 = int(c1['face_global_id'][idx1[0]])
     assert gid0 != gid1
-    check_representation(nt, cell, 3, 1e-8*np.sqrt(3))
+    check_representation(nt, cell, 3, 1e-8)
 
     # Edges: each local edge vector should match its global canonical representative
     # up to sign.
@@ -176,7 +176,7 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     assert len(idx0) == 1
     assert len(idx1) == 1
     assert int(c0['face_global_id'][idx0[0]]) != int(c1['face_global_id'][idx1[0]])
-    check_representation(nt, dom, 3, 1e-8*np.sqrt(3))
+    check_representation(nt, dom, 3, 1e-8)
 
     # Local edges must match the global canonical representative up to sign.
     tol = 1e-6

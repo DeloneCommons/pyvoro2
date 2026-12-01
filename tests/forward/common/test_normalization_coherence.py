@@ -76,7 +76,7 @@ def test_seed42_normalized_finite_mapping_or_explicit_refusal(dim, tol):
         assert 'normalization tolerance' in str(exc)
         assert not any('vertex_global_id' in c for c in result.cells)
     else:
-        check_representation(normalized, domain, dim, tol or 1e-8*np.sqrt(dim))
+        check_representation(normalized, domain, dim, tol or 1e-8)
     assert tuple(table.rows) == rows
 
 

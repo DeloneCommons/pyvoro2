@@ -329,7 +329,11 @@ def test_reflected_diagnostics_face_properties_and_normalization_consumers():
     second_faces = {tuple(f['adjacent_shift']): int(gid)
                     for f, gid in zip(second['faces'], second['face_global_id'])
                     if f['adjacent_cell'] == 41}
-    assert first_faces[(-1, 0, 0)] == second_faces[(1, 0, 0)]
+    # Distinct incident vertex IDs must remain separate despite reciprocity.
+    assert first_faces[(-1, 0, 0)] != second_faces[(1, 0, 0)]
+    from test_normalization_coherence import check_representation
+    check_representation(topology, cell, 3, 1e-8)
+    result.require_contacts().require_complete(reference='anchor', reciprocal=True)
 
 
 @pytest.mark.parametrize('power', [False, True])
