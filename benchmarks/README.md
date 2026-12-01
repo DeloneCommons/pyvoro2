@@ -114,3 +114,93 @@ These are fixed-site, fixed-observation, static fits. The harness does not
 provide or measure trajectory processing, reuse across molecular-dynamics
 frames, parallel tessellation, GPU/distributed execution, or scalable all-pairs
 observation construction.
+
+## Observed-boundary attribution (G1a)
+
+```bash
+python benchmarks/benchmark_contacts.py > contacts.json
+```
+
+This optional report measures three-run medians for plain and attributed compute
+on 64-site 2D/3D clouds, boxes/periodic domains, standard/asymmetric weight-first
+power, and BCC/FCC. It records occurrence/work counts, issues, serialized table
+size and a traced Python memory peak. It is not a permanent benchmark gate.
+
+A Linux x86_64 Python 3.12 run on 2026-11-30 measured 40–70 ms for attributed
+planar clouds (plain 1.4–2.2 ms), 404–424 ms for spatial boxes (plain 4.0 ms),
+and 694–726 ms for periodic spatial clouds (plain 9.3–9.4 ms). All ten ordinary
+cases had complete anchor/reciprocal coverage and no issues or local fallback.
+Reciprocal work ranged from 642 to 3,952 units on the clouds; maximum per row
+was three in 2D and four in 3D. BCC/FCC took about 34/41 ms with 520/512 work
+units (maximum 32/18 per row). These are local timings, not throughput promises.
+
+The 988-row periodic spatial table serialized to about 170 kB. Traced Python
+allocations for attributed compute peaked at 6.66 MB with 2.94 MB retained,
+including raw output and immutable evidence. Native allocations are not traced.
+Positive-denominator clearing reduced a separate same-input 64-site profile
+from 2.51 s to 0.71 s without changing predicates; exact polygon checks were the
+demonstrated hot path.
+
+For rows `(M,0,0),(M-1,1/M,0),(0,0,1)`, `M=524288`, native frame preparation
+admits the basis with an ill-conditioning warning. The exact translation-box
+stress exhausts 100,000 prefix extensions in about 0.67 s before any leaf. It
+reports incomplete search, not an empty candidate set. No native tessellation
+is executed on that stress basis. Independent reciprocal/local allowances and
+bounded ambiguity behavior are tested separately in the scientific regressions.
+
+## G1a acceptance correction: successful reciprocal reuse
+
+`benchmark_contact_reuse.py` compares deterministic periodic spatial power
+clouds (64, 256, 1,024 generators) and a synthetic 128-site molecular motif: 64
+heteronuclear diatomics with a 1.13 bond length, radii 1.7/1.52, in a periodic
+16-unit cube. It does not claim an experimental molecular structure. All cases
+use seed 351, one untimed warmup, three timed attributed and bare-compute calls,
+and a separate instrumented call for predicate counts and cache storage.
+Raw vertices, faces and adjacency are disabled; the attributed call retains the
+common immutable evidence needed by `return_contacts=True`.
+
+```bash
+python benchmarks/benchmark_contact_reuse.py cloud64
+python benchmarks/benchmark_contact_reuse.py cloud256
+python benchmarks/benchmark_contact_reuse.py cloud1024
+python benchmarks/benchmark_contact_reuse.py molecular128
+```
+
+A quiet sequential paired run on 2026-12-01 used Linux x86_64, CPython 3.12.14
+and NumPy 2.5.5. The audited environment's 63 Python files were byte-checked
+against `680bd6b836a572d7d567a0dc573667aaf9d17704`; the corrected production
+attribution code was `e0e3497`; the later face-property reset correction does
+not execute in these compute workloads. Both loaded
+an identical native extension, SHA-256
+`526037667f008d4f542de379043ed758635f6799c631a67204fde2f7662ed6a1`.
+There was no concurrent build, notebook execution or test run. These are local
+measurements with no wall-clock gate or universal speed guarantee.
+
+| Workload | Audited samples (s) | Corrected samples (s) | Median before → after (s) | Reduction |
+|---|---|---|---|---:|
+| cloud64 | 0.758572, 0.746012, 0.755523 | 0.477927, 0.475886, 0.491443 | 0.755523 → 0.477927 | 36.7% |
+| cloud256 | 2.935457, 2.946214, 2.996380 | 1.964395, 2.058308, 2.085047 | 2.946214 → 2.058308 | 30.1% |
+| cloud1024 | 11.628617, 12.456883, 12.562978 | 8.939666, 9.159733, 8.975066 | 12.456883 → 8.975066 | 28.0% |
+| molecular128 | 1.486603, 1.610897, 1.560044 | 1.046309, 1.172964, 1.084014 | 1.560044 → 1.084014 | 30.5% |
+
+| Workload | Rows | Directed before → after | Whole-match before → after | Reciprocal/local work | Cache entries / bytes | Peak RSS before → after (KiB) | Bare-compute median after (s) |
+|---|---:|---|---|---|---|---|---:|
+| cloud64 | 990 | 1,980 → 990 | 990 → 495 | 3,968 / 0 | 495 / 122,360 | 42,076 → 42,228 | 0.007308 |
+| cloud256 | 3,960 | 7,920 → 3,960 | 3,960 → 1,980 | 15,840 / 0 | 1,980 / 489,200 | 63,168 → 62,840 | 0.023241 |
+| cloud1024 | 15,886 | 31,772 → 15,886 | 15,886 → 7,943 | 63,544 / 0 | 7,943 / 1,961,528 | 141,616 → 144,452 | 0.085656 |
+| molecular128 | 2,070 | 4,140 → 2,070 | 2,070 → 1,035 | 8,280 / 0 | 1,035 / 254,368 | 49,584 → 49,892 | 0.011040 |
+
+Every public row field, both reference graphs, completeness outcomes and all
+search-work counts matched in each pair. The directed and whole-match counts
+halved; independent endpoint enumeration and accounting were retained. All four
+workloads had complete reciprocal coverage and no issues or local fallback.
+Cache bytes count dictionary, key, shift and slot-map tuple containers, excluding
+shared occurrence tuples and integer objects; process peak RSS includes native
+allocations and interpreter state and is a coarser measurement. The cache exists
+only during attribution and holds at most twice the occurrence count.
+
+Even after reuse, attributed compute remains substantially more expensive than
+bare compute. Repeated inverse realization is not universally inexpensive;
+broader throughput work remains workload-driven future work. Near-symmetric
+support-distance failures and exact planar degeneracies remain documented
+limitations, separate from search completeness and source completeness.

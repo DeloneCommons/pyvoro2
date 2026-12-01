@@ -20,6 +20,11 @@ import pyvoro2.inverse.separator as separator
 PACKAGE_ROOT = Path(__file__).resolve().parents[2] / 'src' / 'pyvoro2'
 INTERNAL_ROOT = PACKAGE_ROOT / '_internal'
 INTERNAL_MODULES = (
+    'pyvoro2._internal.lattice_box',
+    'pyvoro2._internal.contact_geometry',
+    'pyvoro2._internal.boundary_attribution',
+    'pyvoro2._internal.boundary_association',
+    'pyvoro2._internal.boundary_properties',
     'pyvoro2._internal.cell_output',
     'pyvoro2._internal.inputs',
     'pyvoro2._internal.power_input',
@@ -27,11 +32,11 @@ INTERNAL_MODULES = (
     'pyvoro2._internal.weight_transforms',
     'pyvoro2._internal.spatial.domain_geometry',
     'pyvoro2._internal.spatial.domain_utils',
-    'pyvoro2._internal.spatial.face_shifts',
     'pyvoro2._internal.planar.domain_geometry',
-    'pyvoro2._internal.planar.edge_shifts',
 )
 OBSOLETE_MODULES = (
+    'pyvoro2._internal.planar.edge_shifts',
+    'pyvoro2._internal.spatial.face_shifts',
     'pyvoro2._cell_output',
     'pyvoro2._inputs',
     'pyvoro2._power_input',

@@ -90,36 +90,38 @@ def test_translated_compiled_active_state_retains_requested_image(kind):
     assert result.realized.boundary_measure[0] == pytest.approx(1.)
 
 
-def _corrupt_reference(cells, ref, corruption, boundary_key):
-    if corruption == 'missing_shift':
-        for cell in cells:
-            for boundary in cell[boundary_key]:
-                if cell['id'] == 0 and boundary['adjacent_cell'] == 1:
-                    del boundary['adjacent_shift']
-    elif corruption == 'inactive_shift':
-        for cell in cells:
-            for boundary in cell[boundary_key]:
-                if cell['id'] == 0 and boundary['adjacent_cell'] == 1:
-                    boundary['adjacent_shift'] = (
-                        [0, 1] + [0] * (ref.submitted.shape[1] - 2))
-    elif corruption == 'missing_anchor':
-        present = ref.anchor_present.copy()
-        present[1] = False
-        ref = replace(ref, anchor_present=present)
+def _corrupt_contacts(result, corruption):
+    from pyvoro2._internal.native_evidence import _ArraySnapshot
+    from pyvoro2._internal.boundary_attribution import attribute
+
+    table = result.require_contacts()
+    if corruption == 'missing_identity':
+        rows = tuple(replace(r, adjacent_cell=None, anchor_shift=None,
+                             effective_shift=None, reciprocal=None,
+                             issues=('unknown_label',))
+                     if r.adjacent_cell is not None else r for r in table)
+        return replace(result, contacts=replace(table, rows=rows))
+    evidence = table._evidence
+    arrays = list(evidence._reference_arrays)
+    slot = 4 if corruption == 'missing_anchor' else 0
+    values = arrays[slot].view().copy()
+    if corruption == 'missing_anchor':
+        values[1] = False
     else:
-        anchors = ref.anchors.copy()
-        anchors[1, 0] += .125
-        ref = replace(ref, anchors=anchors)
-    return ref
+        values[1, 0] += .125
+    arrays[slot] = _ArraySnapshot.capture(values)
+    evidence = replace(evidence, _reference_arrays=tuple(arrays))
+    return replace(result, contacts=attribute(evidence))
 
 
 @pytest.mark.parametrize('kind', ['planar', 'orthorhombic'])
-@pytest.mark.parametrize('corruption,reason', [
-    ('nonintegral', 'nonintegral'), ('missing_anchor', 'anchor'),
-    ('missing_shift', 'adjacent_shift'), ('inactive_shift', 'inactive'),
+@pytest.mark.parametrize('corruption', [
+    'nonintegral', 'missing_anchor', 'missing_identity',
 ])
+@pytest.mark.parametrize('contact_tol', [None, 1e-6])
+@pytest.mark.parametrize('policy', ['none', 'diagnose'])
 def test_matching_fails_instead_of_classifying_incompatible_evidence(
-    monkeypatch, kind, corruption, reason,
+    monkeypatch, kind, corruption, contact_tol, policy,
 ):
     import pyvoro2.inverse.separator.realize as realize
 
@@ -127,18 +129,16 @@ def test_matching_fails_instead_of_classifying_incompatible_evidence(
     points = np.full((2, dim), .25)
     points[:, 0] = [.125, 3.375]
     obs = resolve_separator_observations(points, [(0, 1, .5)], domain=domain)
-    name = '_compute_planar_cells' if dim == 2 else '_compute_3d_cells'
+    name = 'compute2d' if dim == 2 else 'compute3d'
     actual = getattr(realize, name)
 
     def compute(*args, **kwargs):
-        cells, diag, periodic, ref = actual(*args, **kwargs)
-        ref = _corrupt_reference(
-            cells, ref, corruption, 'edges' if dim == 2 else 'faces')
-        return cells, diag, periodic, ref
+        return _corrupt_contacts(actual(*args, **kwargs), corruption)
 
     monkeypatch.setattr(realize, name, compute)
-    with pytest.raises(ValueError, match=rf'observed pair \([01], [01]\).*{reason}'):
-        match_realized_pairs(points, domain=domain, constraints=obs, weights=[0., 0.])
+    with pytest.raises(ValueError, match='incomplete effective'):
+        match_realized_pairs(points, domain=domain, constraints=obs, weights=[0., 0.],
+                             contact_tol=contact_tol, tessellation_check=policy)
 
 
 @pytest.mark.parametrize('kind', ['planar', 'orthorhombic'])
@@ -152,7 +152,7 @@ def test_active_correspondence_failure_precedes_history_or_final_publication(
     domain, dim = _domain(kind)
     points = np.full((2, dim), .25)
     points[:, 0] = [.125, 3.375]
-    name = '_compute_planar_cells' if dim == 2 else '_compute_3d_cells'
+    name = 'compute2d' if dim == 2 else 'compute3d'
     actual = getattr(realize, name)
     count = 0
     recorded = []
@@ -161,11 +161,10 @@ def test_active_correspondence_failure_precedes_history_or_final_publication(
     def compute(*args, **kwargs):
         nonlocal count
         count += 1
-        cells, diag, periodic, ref = actual(*args, **kwargs)
+        result = actual(*args, **kwargs)
         if count == fail_on_call:
-            ref = _corrupt_reference(cells, ref, 'nonintegral',
-                                     'edges' if dim == 2 else 'faces')
-        return cells, diag, periodic, ref
+            result = _corrupt_contacts(result, 'nonintegral')
+        return result
 
     def record_iteration(*args, **kwargs):
         recorded.append(kwargs['iteration'])
@@ -179,7 +178,7 @@ def test_active_correspondence_failure_precedes_history_or_final_publication(
     monkeypatch.setattr(
         active._AcceptedActiveSetState, 'to_result', forbidden_publication)
     initial = np.array([True])
-    with pytest.raises(ValueError, match='observed pair .*nonintegral'):
+    with pytest.raises(ValueError, match='incomplete effective'):
         solve_self_consistent_power_weights(
             points, [(0, 1, .5)], domain=domain, active0=initial,
             options=ActiveSetOptions(max_iter=3), return_history=True)
@@ -189,37 +188,47 @@ def test_active_correspondence_failure_precedes_history_or_final_publication(
 
 
 def test_wide_matching_maps_preserve_measure_keys_and_reverse_union():
-    from types import SimpleNamespace
-    from pyvoro2._internal.realization_reference import capture_reference
+    from pyvoro2.planar import compute
+    from pyvoro2._internal.native_evidence import _ArraySnapshot
+    from pyvoro2._internal.boundary_attribution import attribute
     from pyvoro2.inverse.separator.realize import _collect_boundary_maps
 
     maximum = 2**63 - 1
     points = np.array([[.125, .25], [.375, .25]])
-    cells = [
-        {'id': 0, 'site': points[0], 'vertices': [[0., 0.], [0., 1.]],
-         'edges': [{'adjacent_cell': 1, 'adjacent_shift': (0, 0), 'length': 1.}]},
-        {'id': 1, 'site': points[1], 'vertices': [[0., 0.], [0., 1.]],
-         'edges': [{'adjacent_cell': 0, 'adjacent_shift': (0, 0), 'length': 1.}]},
-    ]
-    ref = capture_reference(SimpleNamespace(
-        native_points=points,
-        remap_shifts=np.array([[-maximum, 0], [maximum, 0]], dtype=np.int64),
-        periodic_axes=(True, False)), cells, lattice=np.eye(2))
-    _, shifts, measures = _collect_boundary_maps(
-        cells, boundary_key='edges', shift_dim=2, return_boundary_measure=True,
-        measure_field='length', periodic=True, reference=ref)
-    assert shifts[(0, 1)] == {(-2 * maximum, 0)}
-    assert shifts[(1, 0)] == {(2 * maximum, 0)}
+    result = compute(points, domain=_domain('planar')[0], return_contacts=True)
+    evidence = result.require_contacts()._evidence
+    arrays = list(evidence._reference_arrays)
+    arrays[1] = _ArraySnapshot.capture(np.array(
+        [[-maximum, 0], [maximum, 0]], dtype=np.int64))
+    evidence = replace(evidence, _reference_arrays=tuple(arrays))
+    result = replace(result, contacts=attribute(evidence))
+    _, shifts, measures = _collect_boundary_maps(result, return_boundary_measure=True)
+    assert shifts[(0, 1)] == {(-2 * maximum, 0), (-2 * maximum - 1, 0)}
+    assert shifts[(1, 0)] == {(2 * maximum, 0), (2 * maximum + 1, 0)}
     assert measures[(0, 1, (-2 * maximum, 0))] == 1.
     assert measures[(1, 0, (2 * maximum, 0))] == 1.
 
 
-def test_empty_boundary_maps_do_not_demand_missing_evidence():
+def test_native_empty_site_has_no_independent_boundary_coverage_requirement():
+    from pyvoro2.planar import Box, compute
     from pyvoro2.inverse.separator.realize import _collect_boundary_maps
-
+    result = compute([[.25, .5], [.75, .5]], domain=Box(((0., 1.),) * 2),
+                     mode='power', radii=[2., 0.], return_contacts=True,
+                     include_empty=True)
     empty, shifts, measures = _collect_boundary_maps(
-        [{'id': 0, 'empty': True, 'vertices': [], 'edges': []}],
-        boundary_key='edges', shift_dim=2, return_boundary_measure=True,
-        measure_field='length', periodic=True, reference=None)
-    assert empty == {0: True}
+        result, return_boundary_measure=True)
+    assert empty == {0: False, 1: True}
     assert shifts == measures == {}
+
+
+def test_raw_projection_mutation_does_not_change_inverse_identity():
+    from pyvoro2.planar import compute
+    from pyvoro2.inverse.separator.realize import _collect_boundary_maps
+    result = compute([[.25, .5], [.75, .5]], domain=_domain('planar')[0],
+                     return_contacts=True)
+    expected = _collect_boundary_maps(result, return_boundary_measure=True)
+    for cell in result.cells:
+        for boundary in cell['edges']:
+            boundary['adjacent_shift'] = (999, 999)
+            boundary['adjacent_cell'] = None
+    assert _collect_boundary_maps(result, return_boundary_measure=True) == expected

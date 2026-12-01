@@ -36,8 +36,12 @@ def find_face(cells, i, j, shift):
 def compute_and_check():
     """Check returned records and independent elementary geometry before drawing."""
     result = pv.compute(
-        FRACTIONAL @ VECTORS, domain=pv.PeriodicCell(vectors=VECTORS),
-        ids=IDS, return_vertices=True, return_faces=True, return_face_shifts=True,
+        FRACTIONAL @ VECTORS,
+        domain=pv.PeriodicCell(vectors=VECTORS),
+        ids=IDS,
+        return_vertices=True,
+        return_faces=True,
+        return_contacts=True,
     )
     cells = {c['id']: c for c in result.cells}
     assert len(result.cells) == 4 and set(cells) == set(IDS)

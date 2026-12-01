@@ -112,7 +112,7 @@ regime.
 
 ## Rectangular periodic cells and edge shifts
 
-For periodic rectangular domains, request `return_edge_shifts=True` when you
+For periodic rectangular domains, request `return_contacts=True` when you
 need the explicit periodic image of the neighboring site:
 
 ```python
@@ -121,18 +121,13 @@ cell = pv2.RectangularCell(
     periodic=(True, True),
 )
 
-result = pv2.compute(
-    pts,
-    domain=cell,
-    return_vertices=True,
-    return_edges=True,
-    return_edge_shifts=True,
-)
+result = pv2.compute(pts, domain=cell, return_vertices=True, return_edges=True, return_contacts=True)
 ```
 
-The planar wrapper reconstructs these edge shifts in Python and also repairs a
-legacy backend quirk where some fully periodic adjacencies can otherwise appear
-with negative neighbor ids.
+Use `result.require_contacts()` to inspect partial identities, reciprocal
+correspondence and explicit coverage in either reference. Native seed labels
+are interpreted by verified support geometry; no geometry or identity repair
+is performed. See the shared [observed-contact contract](periodic-contacts.md).
 
 ## `locate(...)` and `ghost_cells(...)`
 

@@ -70,7 +70,7 @@ def run_workflow(
         return_vertices=True,
         return_adjacency=False,
         return_faces=True,
-        return_face_shifts=True,
+        return_contacts=True,
         tessellation_check='diagnose',
     )
     boundaries_by_input = tessellation.require_boundaries()

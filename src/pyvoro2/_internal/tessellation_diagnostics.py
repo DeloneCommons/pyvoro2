@@ -133,3 +133,57 @@ def reset_owned_annotations(
     for record in records:
         for field in fields:
             record[field] = False
+
+
+def observed_contact_diagnostics(contacts, *, required, requested, cells,
+                                 boundary_key, mark):
+    """Consume G1a evidence without a second matcher or size-based omissions."""
+    if not requested:
+        return False, False, 0, 0, 0, True, ()
+    if contacts is None:
+        issue = ('CONTACTS_UNAVAILABLE', reciprocity_issue_severity(
+            required=required, missing_shifts=True),
+            'Boundary attribution is unavailable; request return_contacts=True')
+        return False, False, 0, 0, 0, False, (issue,)
+    rows = [r for r in contacts if r.wall is None]
+    unavailable = [r for r in rows if r.anchor_shift is None]
+    missing = [r for r in rows if r.anchor_shift is not None and r.reciprocal is None]
+    incompatible = [r for r in missing if 'incompatible_counterpart' in r.issues]
+    issues = []
+    for code, values, message in (
+        (
+            'CONTACT_IDENTITY_UNAVAILABLE',
+            unavailable,
+            'observed identities are unresolved',
+        ),
+        ('MISSING_RECIPROCAL', missing, 'observations lack verified reciprocity'),
+        ('RECIPROCAL_MISMATCH', incompatible, 'observed counterparts are incompatible'),
+    ):
+        if values:
+            issues.append(
+                (
+                    code,
+                    reciprocity_issue_severity(
+                        required=required,
+                        missing_shifts=code == 'CONTACT_IDENTITY_UNAVAILABLE',
+                    ),
+                    f'{len(values)} {message}',
+                    tuple(r.occurrence for r in values[:10]),
+                )
+            )
+    if mark:
+        from .boundary_association import BoundaryAssociation
+        association = BoundaryAssociation(contacts)
+        for cell in cells:
+            for boundary in cell.get(boundary_key, ()):
+                _, row = association.resolve(cell, boundary)
+                if row is None:
+                    raise ValueError('diagnostic marking requires attached attribution')
+                if row.wall is None:
+                    boundary['reciprocal_missing'] = row.reciprocal is None
+                    boundary['orphan'] = 'missing_counterpart' in row.issues
+                    boundary['reciprocal_mismatch'] = (
+                        'incompatible_counterpart' in row.issues
+                    )
+    return (not unavailable, True, len(rows), len(missing), len(incompatible),
+            not unavailable and not missing, tuple(issues))

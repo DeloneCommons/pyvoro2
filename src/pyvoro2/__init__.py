@@ -8,6 +8,7 @@ and power (Laguerre) tessellation library, including the planar
 from __future__ import annotations
 
 from .__about__ import __version__
+from .contacts import BoundaryAttribution, ContactBoundary, PhysicalWall
 from .result import TessellationResult
 from . import planar
 
@@ -49,6 +50,9 @@ __all__ = [
     'OrthorhombicCell',
     'PeriodicCell',
     'TessellationResult',
+    'BoundaryAttribution',
+    'ContactBoundary',
+    'PhysicalWall',
     'compute',
     'locate',
     'ghost_cells',

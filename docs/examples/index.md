@@ -39,7 +39,7 @@ construct shared vertices, edges and faces through normalization.
 Turn cell contacts into a graph while keeping the lattice-image shift of each
 neighbor. Inspect reciprocal contacts and build adjacency lists. For an
 undirected graph that also retains self-images, use the
-[Guide recipe](../guide/periodic-contacts.md#building-a-periodic-graph-in-practice).
+[Guide recipe](../guide/periodic-contacts.md#partial-results-and-strict-coverage).
 
 [Source notebook 02 (.ipynb)](https://github.com/DeloneCommons/pyvoro2/blob/main/notebooks/02_periodic_graph.ipynb)
 

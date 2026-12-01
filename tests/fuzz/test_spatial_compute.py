@@ -71,15 +71,16 @@ def test_fuzz_compute_orthorhombic_periodic_with_face_shifts(fuzz_settings):
         rng = rng_for_run(seed, 1000 + run)
         pts = _sample_points_in_bounds(rng, 40, bounds)
 
-        cells, diag = pv.compute(
-            pts,
-            domain=domain,
-            mode='standard',
-            output='cells',
-            return_faces=True,
-            return_vertices=True,
-            return_face_shifts=True,
-            return_diagnostics=True,
+        cells, diag = (lambda r: (r.cells, r.tessellation_diagnostics))(
+            pv.compute(
+                pts,
+                domain=domain,
+                mode='standard',
+                return_faces=True,
+                return_vertices=True,
+                return_contacts=True,
+                return_diagnostics=True,
+            )
         )
 
         assert diag.ok_volume
@@ -120,15 +121,16 @@ def test_fuzz_compute_periodic_triclinic_with_face_shifts(fuzz_settings):
         c = np.asarray(c, dtype=float)
         pts = frac[:, 0:1] * a + frac[:, 1:2] * b + frac[:, 2:3] * c
 
-        cells, diag = pv.compute(
-            pts,
-            domain=cell,
-            mode='standard',
-            output='cells',
-            return_faces=True,
-            return_vertices=True,
-            return_face_shifts=True,
-            return_diagnostics=True,
+        cells, diag = (lambda r: (r.cells, r.tessellation_diagnostics))(
+            pv.compute(
+                pts,
+                domain=cell,
+                mode='standard',
+                return_faces=True,
+                return_vertices=True,
+                return_contacts=True,
+                return_diagnostics=True,
+            )
         )
 
         assert diag.ok_volume

@@ -13,6 +13,21 @@ import pyvoro2.planar.api as api2d
 class FakeCore2D:
     last_call: tuple[str, tuple] | None = None
 
+    @staticmethod
+    def capture(cells, points, radii, evidence):
+        if evidence is None:
+            return
+        by_id = {c['id']: c for c in cells}
+        for i, point in enumerate(points):
+            c = by_id.get(i)
+            anchor = tuple(map(float, c['site'] if c else point))
+            vertices = tuple(tuple(float(x - a) for x, a in zip(v, anchor))
+                             for v in c['vertices']) if c else ()
+            boundaries = tuple((b['adjacent_cell'], tuple(b['vertices']))
+                               for b in c['edges']) if c else ()
+            evidence.append((i, anchor, None if radii is None else float(radii[i]),
+                             c is not None, vertices, boundaries))
+
     def compute_box_standard(
         self,
         points,
@@ -22,12 +37,13 @@ class FakeCore2D:
         periodic,
         init_mem,
         opts,
+        evidence=None,
     ):
         self.last_call = (
             'compute_box_standard',
             (bounds, blocks, periodic, init_mem, opts),
         )
-        return [
+        cells = [
             {
                 'id': 0,
                 'area': 0.5,
@@ -35,10 +51,10 @@ class FakeCore2D:
                 'vertices': [[0.0, 0.0], [0.5, 0.0], [0.5, 1.0], [0.0, 1.0]],
                 'adjacency': [[1, 3], [2, 0], [3, 1], [0, 2]],
                 'edges': [
-                    {'adjacent_cell': -1, 'vertices': [0, 1]},
+                    {'adjacent_cell': -3, 'vertices': [0, 1]},
                     {'adjacent_cell': 1, 'vertices': [1, 2]},
-                    {'adjacent_cell': -2, 'vertices': [2, 3]},
-                    {'adjacent_cell': 1, 'vertices': [3, 0]},
+                    {'adjacent_cell': -4, 'vertices': [2, 3]},
+                    {'adjacent_cell': 1 if periodic[0] else -1, 'vertices': [3, 0]},
                 ],
             },
             {
@@ -48,13 +64,15 @@ class FakeCore2D:
                 'vertices': [[0.5, 0.0], [1.0, 0.0], [1.0, 1.0], [0.5, 1.0]],
                 'adjacency': [[1, 3], [2, 0], [3, 1], [0, 2]],
                 'edges': [
-                    {'adjacent_cell': -1, 'vertices': [0, 1]},
-                    {'adjacent_cell': 0, 'vertices': [1, 2]},
-                    {'adjacent_cell': -2, 'vertices': [2, 3]},
+                    {'adjacent_cell': -3, 'vertices': [0, 1]},
+                    {'adjacent_cell': 0 if periodic[0] else -2, 'vertices': [1, 2]},
+                    {'adjacent_cell': -4, 'vertices': [2, 3]},
                     {'adjacent_cell': 0, 'vertices': [3, 0]},
                 ],
             },
         ]
+        self.capture(cells, points, None, evidence)
+        return cells
 
     def compute_box_power(
         self,
@@ -66,9 +84,10 @@ class FakeCore2D:
         periodic,
         init_mem,
         opts,
+        evidence=None,
     ):
         self.last_call = ('compute_box_power', (radii.copy(), bounds, blocks, periodic))
-        return [
+        cells = [
             {
                 'id': 1,
                 'area': 1.0,
@@ -78,6 +97,8 @@ class FakeCore2D:
                 'edges': [],
             }
         ]
+        self.capture(cells, points, radii, evidence)
+        return cells
 
     def locate_box_standard(
         self,
@@ -191,14 +212,8 @@ def fake_core(monkeypatch) -> FakeCore2D:
 
 def test_planar_compute_remaps_ids_and_adds_edge_shifts(fake_core) -> None:
     pts = np.array([[0.1, 0.5], [0.9, 0.5]], dtype=float)
-    out = pv2.compute(
-        pts,
-        domain=pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, False)),
-        ids=[10, 20],
-        return_edge_shifts=True,
-        edge_shift_search=1,
-        output='cells',
-    )
+    out = (pv2.compute(pts, domain=pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)),
+           periodic=(True, False)), ids=[10, 20], return_contacts=True)).cells
 
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
@@ -280,14 +295,10 @@ def test_planar_ghost_cells_remap_neighbor_ids(fake_core, external) -> None:
     assert out[0]['edges'][3]['adjacent_cell'] == 2147483647
 
 
-def test_planar_return_edge_shifts_requires_periodicity(fake_core) -> None:
-    pts = np.array([[0.0, 0.0], [1.0, 0.0]], dtype=float)
-    with pytest.raises(ValueError, match='periodic domains'):
-        pv2.compute(
-            pts,
-            domain=pv2.Box(((0.0, 2.0), (0.0, 1.0))),
-            return_edge_shifts=True,
-        )
+def test_planar_contacts_also_support_nonperiodic_compute(fake_core) -> None:
+    pts = np.array([[.1, .5], [.9, .5]])
+    result = pv2.compute(pts, domain=pv2.Box(((0., 1.),) * 2), return_contacts=True)
+    assert result.require_contacts().is_complete(reference='anchor', reciprocal=True)
 
 
 def test_planar_compute_return_diagnostics(fake_core) -> None:
@@ -369,7 +380,7 @@ def test_planar_compute_normalize_topology_periodic_returns_result(
     assert result.has_normalized_vertices is True
     assert result.has_normalized_topology is True
     assert result.has_boundaries is False
-    assert result.has_periodic_shifts is False
+    assert result.has_periodic_shifts is True
     assert result.global_edges is not None
     diag = pv2.validate_normalized_topology(
         result.require_normalized_topology(),
@@ -399,45 +410,27 @@ def test_planar_compute_periodic_diagnostics_strip_internal_geometry(
 
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
-    assert fake_core.last_call[1][-1] == (True, False, True)
+    assert fake_core.last_call[1][-1] == (False, False, False)
 
     assert isinstance(result, pv2.TessellationResult)
     assert 'vertices' not in result.cells[0]
     assert 'adjacency' not in result.cells[0]
     assert 'edges' not in result.cells[0]
     assert result.has_boundaries is False
-    assert result.has_periodic_shifts is False
+    assert result.has_periodic_shifts is True
     diag = result.require_tessellation_diagnostics()
     assert diag.reciprocity_checked is True
     assert diag.ok_reciprocity is True
 
 
 def test_planar_compute_tessellation_check_raise(fake_core) -> None:
+    actual = fake_core.compute_box_standard
+
     def broken_compute_box_standard(*args, **kwargs):
-        fake_core.last_call = ('compute_box_standard', tuple())
-        return [
-            {
-                'id': 0,
-                'area': 0.25,
-                'site': [0.1, 0.5],
-                'vertices': [[0.0, 0.0], [0.5, 0.0], [0.5, 1.0], [0.0, 1.0]],
-                'adjacency': [[1, 3], [2, 0], [3, 1], [0, 2]],
-                'edges': [
-                    {'adjacent_cell': -1, 'vertices': [0, 1]},
-                    {'adjacent_cell': -1, 'vertices': [1, 2]},
-                    {'adjacent_cell': -1, 'vertices': [2, 3]},
-                    {'adjacent_cell': -1, 'vertices': [3, 0]},
-                ],
-            },
-            {
-                'id': 1,
-                'area': 0.0,
-                'site': [0.9, 0.5],
-                'vertices': [],
-                'adjacency': [],
-                'edges': [],
-            },
-        ]
+        cells = actual(*args, **kwargs)
+        cells[0]['area'] = .25
+        cells[1]['area'] = 0.
+        return cells
 
     fake_core.compute_box_standard = broken_compute_box_standard
 

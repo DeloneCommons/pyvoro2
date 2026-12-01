@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Sequence
+from fractions import Fraction as F
 
 import numpy as np
 
@@ -244,3 +245,171 @@ def quantized_key_matches(
     with np.errstate(all='ignore'):
         delta = np.abs(first - second)
     return bool(np.all(np.isfinite(delta)) and np.all(delta <= tol))
+
+
+def attributed_boundary_identity(boundary, *, dim, name):
+    """Consume only established anchor identity, with checked export width.
+
+    This product needs neither effective transport nor whole-result reciprocity.
+    Walls have a separate descriptor; zero here is only their non-image sentinel.
+    """
+    from ..contacts import ContactBoundary
+
+    row = boundary.get('attribution')
+    if not isinstance(row, ContactBoundary):
+        raise ValueError(
+            f'{name} requires attribution; compute with return_contacts=True')
+    if row.wall is not None:
+        adjacent, shift = row.native_label, (0,) * dim
+    elif row.adjacent_cell is None or row.anchor_shift is None:
+        raise ValueError(f'{name} has unavailable anchor identity: {row.issues}')
+    else:
+        adjacent = row.adjacent_cell
+        shift = require_shift(row.anchor_shift, name=name + '.adjacent_shift', dim=dim)
+    if 'adjacent_cell' in boundary:
+        raw = require_adjacent_cell_id(boundary['adjacent_cell'],
+                                       name=name + '.adjacent_cell')
+        if raw != adjacent:
+            raise ValueError(f'{name}.adjacent_cell disagrees with attribution')
+    if boundary.get('adjacent_shift') is not None:
+        raw = require_shift(boundary['adjacent_shift'],
+                            name=name + '.adjacent_shift', dim=dim)
+        if raw != shift:
+            raise ValueError(f'{name}.adjacent_shift disagrees with attribution')
+    return adjacent, shift
+
+
+def validate_vertex_representation(prepared, global_vertices, mappings, domain, tol):
+    """Refuse finite mappings exceeding the requested Cartesian tolerance.
+
+    Compare represented coordinates and lattice translations exactly, including
+    remapping/quantization roundoff. This checks this representation only; it
+    neither reconciles different vertex IDs nor assembles a global complex.
+    """
+    lattice = (domain.vectors if hasattr(domain, 'vectors') else
+               np.diag([hi-lo for lo, hi in domain.bounds]))
+    lattice = tuple(tuple(F(float(x)) for x in row) for row in lattice)
+    pool = tuple(tuple(F(float(x)) for x in row) for row in global_vertices)
+    tolerance = F(tol)
+    for cell in prepared:
+        gids, shifts = mappings[cell['position']]
+        for raw, gid, shift in zip(cell['vertices'], gids, shifts):
+            for axis, value in enumerate(raw):
+                represented = pool[gid][axis] + sum(
+                    int(s)*row[axis] for s, row in zip(shift, lattice))
+                if abs(F(float(value))-represented) > tolerance:
+                    raise ValueError(
+                        'finite vertex representation exceeds normalization tolerance')
+
+
+def boundary_translation(first, second):
+    """Translation from a stored boundary to a local cyclic/reversed mapping."""
+    if len(first) != len(second):
+        return None
+    if not first:
+        return ()
+    for cycle in (second, second[::-1]):
+        for start in range(len(cycle)):
+            ordered = cycle[start:] + cycle[:start]
+            offset = tuple(a-b for a, b in zip(first[0][1], ordered[0][1]))
+            if all(a[0] == b[0] and tuple(x-y for x, y in zip(a[1], b[1])) == offset
+                   for a, b in zip(first, ordered)):
+                return offset
+    return None
+
+
+def normalized_boundary_records(normalized, domain, dim):
+    """Check this product's index/shift maps without requiring shared neighbors.
+
+    This is a local representation check, not an arbitrary-object certification
+    or a replay of construction's exact finite reconstruction tolerance.
+    """
+    from .boundary_association import BoundaryAssociation
+    from ..contacts import canonical_key
+
+    kind = 'edges' if dim == 2 else 'faces'
+    id_key = 'edge_global_id' if dim == 2 else 'face_global_id'
+    global_boundaries = getattr(normalized, 'global_'+kind, None)
+    pool = coerce_normalization_vertices(normalized.global_vertices,
+                                         name='global_vertices', dim=dim)
+    association = BoundaryAssociation(domain=domain)
+    records = []
+    seen_cells, seen_occurrences = set(), set()
+    for cell in normalized.cells:
+        cid = require_cell_id(cell['id'], name='cell.id')
+        if cid in seen_cells:
+            raise ValueError('normalized cell IDs must be unique')
+        seen_cells.add(cid)
+        vertices = coerce_normalization_vertices(cell.get('vertices', []),
+                                                 name='cell.vertices', dim=dim)
+        gids = require_global_vertex_ids(
+            cell.get('vertex_global_id'), name='cell.vertex_global_id',
+            n_vertices=len(vertices), n_global_vertices=len(pool))
+        shifts = require_shift_rows(cell.get('vertex_shift'), name='cell.vertex_shift',
+                                    rows=len(vertices), dim=dim)
+        boundaries = cell.get(kind) or []
+        if global_boundaries is not None:
+            boundary_ids = require_global_vertex_ids(
+                cell.get(id_key), name='cell.'+id_key, n_vertices=len(boundaries),
+                n_global_vertices=len(global_boundaries))
+        for index, boundary in enumerate(boundaries):
+            slots = require_local_vertex_indices(
+                boundary.get('vertices', []), name=kind+'.vertices',
+                n_vertices=len(vertices), length=2 if dim == 2 else None)
+            table, row = association.resolve(cell, boundary,
+                                             geometry=vertices[list(slots)])
+            if row is not None:
+                occurrence = id(table), row.occurrence
+                if occurrence in seen_occurrences:
+                    raise ValueError('duplicate original boundary occurrence')
+                seen_occurrences.add(occurrence)
+            mapped = [(gids[k], shifts[k]) for k in slots]
+            if global_boundaries is not None:
+                stored = global_boundaries[boundary_ids[index]]
+                stored_ids = require_global_vertex_ids(
+                    stored['vertices'], name='global boundary.vertices',
+                    n_vertices=len(stored['vertices']), n_global_vertices=len(pool))
+                stored_shifts = require_shift_rows(
+                    stored['vertex_shifts'], name='global boundary.vertex_shifts',
+                    rows=len(stored_ids), dim=dim)
+                stored_mapping = list(zip(stored_ids, stored_shifts))
+                if boundary_translation(mapped, stored_mapping) is None:
+                    raise ValueError(
+                        f'cell {cid} {kind}[{index}] disagrees with '
+                        'its global boundary map')
+                if row is not None:
+                    adjacent, shift = attributed_boundary_identity(
+                        boundary, dim=dim, name=kind)
+                    first, second = stored['cells']
+                    owners = [require_adjacent_cell_id(
+                        owner, name=f'global boundary.cells[{i}]')
+                        for i, owner in enumerate((first, second))]
+                    image = require_shift_rows(stored['cell_shifts'],
+                                               name='global boundary.cell_shifts',
+                                               rows=2, dim=dim)
+                    relative = tuple(b-a for a, b in zip(*image))
+                    if canonical_key(cid, adjacent, shift) != canonical_key(
+                            owners[0], owners[1], relative):
+                        raise ValueError(
+                            'global boundary identity disagrees with attribution')
+            records.append(dict(cell=cid, index=index, table=table, row=row,
+                                vertices=mapped))
+    return records
+
+
+def reciprocal_boundary_records(records):
+    """Use mutual original-occurrence pointers, never a deduplicated graph key."""
+    by_occurrence = {(id(r['table']), r['row'].occurrence): r
+                     for r in records if r['row'] is not None}
+    pairs, unavailable = [], []
+    for record in records:
+        row = record['row']
+        if row is not None and row.wall is not None:
+            continue
+        mate = (by_occurrence.get((id(record['table']), row.reciprocal))
+                if row is not None else None)
+        if mate is None or mate['row'].reciprocal != row.occurrence:
+            unavailable.append((record['cell'], record['index']))
+        else:
+            pairs.append((record, mate))
+    return pairs, unavailable

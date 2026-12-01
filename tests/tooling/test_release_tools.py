@@ -33,14 +33,18 @@ TEST_WHEEL_FILES = (
     'pyvoro2/_internal/cell_output.py',
     'pyvoro2/_internal/inputs.py',
     'pyvoro2/_internal/power_input.py',
+    'pyvoro2/contacts.py',
+    'pyvoro2/_internal/lattice_box.py',
+    'pyvoro2/_internal/contact_geometry.py',
+    'pyvoro2/_internal/boundary_attribution.py',
+    'pyvoro2/_internal/boundary_association.py',
+    'pyvoro2/_internal/boundary_properties.py',
     'pyvoro2/_internal/weight_transforms.py',
     'pyvoro2/_internal/spatial/__init__.py',
     'pyvoro2/_internal/spatial/domain_geometry.py',
     'pyvoro2/_internal/spatial/domain_utils.py',
-    'pyvoro2/_internal/spatial/face_shifts.py',
     'pyvoro2/_internal/planar/__init__.py',
     'pyvoro2/_internal/planar/domain_geometry.py',
-    'pyvoro2/_internal/planar/edge_shifts.py',
     'pyvoro2/inverse/__init__.py',
     'pyvoro2/inverse/separator/__init__.py',
     'pyvoro2/inverse/separator/solver.py',
@@ -72,14 +76,18 @@ src/pyvoro2/_internal/__init__.py
 src/pyvoro2/_internal/cell_output.py
 src/pyvoro2/_internal/inputs.py
 src/pyvoro2/_internal/power_input.py
+src/pyvoro2/contacts.py
+src/pyvoro2/_internal/lattice_box.py
+src/pyvoro2/_internal/contact_geometry.py
+src/pyvoro2/_internal/boundary_attribution.py
+src/pyvoro2/_internal/boundary_association.py
+src/pyvoro2/_internal/boundary_properties.py
 src/pyvoro2/_internal/weight_transforms.py
 src/pyvoro2/_internal/spatial/__init__.py
 src/pyvoro2/_internal/spatial/domain_geometry.py
 src/pyvoro2/_internal/spatial/domain_utils.py
-src/pyvoro2/_internal/spatial/face_shifts.py
 src/pyvoro2/_internal/planar/__init__.py
 src/pyvoro2/_internal/planar/domain_geometry.py
-src/pyvoro2/_internal/planar/edge_shifts.py
 src/pyvoro2/inverse/__init__.py
 src/pyvoro2/inverse/separator/__init__.py
 src/pyvoro2/inverse/separator/solver.py
@@ -380,10 +388,8 @@ def test_distribution_content_checks_require_internal_hierarchy(
         'pyvoro2/_internal/spatial/__init__.py',
         'pyvoro2/_internal/spatial/domain_geometry.py',
         'pyvoro2/_internal/spatial/domain_utils.py',
-        'pyvoro2/_internal/spatial/face_shifts.py',
         'pyvoro2/_internal/planar/__init__.py',
         'pyvoro2/_internal/planar/domain_geometry.py',
-        'pyvoro2/_internal/planar/edge_shifts.py',
     }
     assert required_internal <= dist_tool.REQUIRED_WHEEL_FILES
     assert {

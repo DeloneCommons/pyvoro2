@@ -88,7 +88,7 @@ remains experimental.
 
 ### Validation and visualization
 
-[Tessellation diagnostics](periodic-contacts.md#diagnostics-catching-subtle-issues-early)
+[Tessellation diagnostics](periodic-contacts.md#consumers-and-migration)
 
 [Capabilities and numerical limits](capabilities.md)
 

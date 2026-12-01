@@ -104,7 +104,7 @@ print('predicted fraction with penalty:', fit_penalized.predicted_fraction[0])
 **Output**
 
 ```text
-predicted fraction with penalty: 0.11117712562281495
+predicted fraction with penalty: 0.11754589450491082
 ```
 ## 3) Compute structured cells and match requested images
 
@@ -113,18 +113,7 @@ empty state, and boundary collections are aligned with the input IDs rather
 than raw backend order. Requested separator rows are then checked without
 silently replacing their periodic images.
 ```python
-tessellation = pv.compute(
-    points,
-    domain=cell,
-    ids=site_ids,
-    mode='power',
-    weights=state.mathematical_weights,
-    include_empty=True,
-    return_vertices=True,
-    return_adjacency=False,
-    return_faces=True,
-    return_face_shifts=True,
-)
+tessellation = pv.compute(points, domain=cell, ids=site_ids, mode='power', weights=state.mathematical_weights, include_empty=True, return_vertices=True, return_adjacency=False, return_faces=True, return_contacts=True)
 boundaries = tessellation.require_boundaries()
 site_records = [
     {
@@ -165,7 +154,7 @@ same requested shift: [ True  True False]
 another shift: [False False  True]
 boundary measure: [1. 1. 1.]
 tessellation ok: True
-ID-labelled fit records: ({'constraint_index': 0, 'site_i': 205, 'site_j': 101, 'shift': (-1, 0, 0), 'measurement': 'fraction', 'target': 0.5, 'predicted': 0.5, 'predicted_fraction': 0.5, 'predicted_position': 0.09999999999999999, 'residual': 0.0, 'alpha': 12.500000000000002, 'beta': 0.5, 'z_obs': 0.0, 'z_fit': 0.0, 'algebraic_residual': 0.0, 'edge_weight': 156.25000000000006}, {'constraint_index': 1, 'site_i': 205, 'site_j': 101, 'shift': (0, 0, 0), 'measurement': 'fraction', 'target': 0.5, 'predicted': 0.5, 'predicted_fraction': 0.5, 'predicted_position': 0.4, 'residual': 0.0, 'alpha': 0.7812499999999999, 'beta': 0.5, 'z_obs': 0.0, 'z_fit': 0.0, 'algebraic_residual': 0.0, 'edge_weight': 0.6103515624999998}, {'constraint_index': 2, 'site_i': 205, 'site_j': 101, 'shift': (1, 0, 0), 'measurement': 'fraction', 'target': 0.5, 'predicted': 0.5, 'predicted_fraction': 0.5, 'predicted_position': 0.8999999999999999, 'residual': 0.0, 'alpha': 0.154320987654321, 'beta': 0.5, 'z_obs': 0.0, 'z_fit': 0.0, 'algebraic_residual': 0.0, 'edge_weight': 0.023814967230605097})
+ID-labelled fit records: ({'constraint_index': 0, 'row_id': 'pyvoro2-separator-row-v1:544b11c1272cfaf1c3845db4d3ee9094d4acbcfd6ec36f61fb90f965570ee94d:0:65d561b6a9614364fe77e5abeaf8e45b1a69cd0058cb69b6c5405c26e7af40fd', 'site_i': 205, 'site_j': 101, 'shift': (-1, 0, 0), 'measurement': 'fraction', 'target': 0.5, 'predicted': 0.5, 'predicted_fraction': 0.5, 'predicted_position': 0.09999999999999999, 'residual': 0.0, 'alpha': 12.500000000000002, 'beta': 0.5, 'z_obs': 0.0, 'z_fit': 0.0, 'algebraic_residual': 0.0, 'edge_weight': 156.25000000000006}, {'constraint_index': 1, 'row_id': 'pyvoro2-separator-row-v1:544b11c1272cfaf1c3845db4d3ee9094d4acbcfd6ec36f61fb90f965570ee94d:1:108acac900832b11886b2ed36c5f3f2aa240aa6787036fcaf9ef908beb390b69', 'site_i': 205, 'site_j': 101, 'shift': (0, 0, 0), 'measurement': 'fraction', 'target': 0.5, 'predicted': 0.5, 'predicted_fraction': 0.5, 'predicted_position': 0.4, 'residual': 0.0, 'alpha': 0.7812499999999999, 'beta': 0.5, 'z_obs': 0.0, 'z_fit': 0.0, 'algebraic_residual': 0.0, 'edge_weight': 0.6103515624999998}, {'constraint_index': 2, 'row_id': 'pyvoro2-separator-row-v1:544b11c1272cfaf1c3845db4d3ee9094d4acbcfd6ec36f61fb90f965570ee94d:2:74e1038a4873ccbcbbfdbcbfc3357d5671f7c051d6d21b721d01e966c9885f7b', 'site_i': 205, 'site_j': 101, 'shift': (1, 0, 0), 'measurement': 'fraction', 'target': 0.5, 'predicted': 0.5, 'predicted_fraction': 0.5, 'predicted_position': 0.9, 'residual': 0.0, 'alpha': 0.15432098765432098, 'beta': 0.5, 'z_obs': 0.0, 'z_fit': 0.0, 'algebraic_residual': 0.0, 'edge_weight': 0.023814967230605086})
 ```
 ## 4) Self-consistent active-set refinement
 

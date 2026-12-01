@@ -141,8 +141,11 @@ In 3D cell records these are commonly:
 - `adjacent_cell`;
 - `adjacent_shift=(n_a,n_b,n_c)`.
 
-Enable image labels with `return_face_shifts=True`. The planar namespace exposes
-analogous edge-shift information for rectangular periodic domains.
+Use `return_contacts=True` in either namespace, then inspect
+`result.require_contacts()`. The immutable table provides partial anchor and
+effective identities, independent reciprocal evidence and explicit completeness
+queries. Raw `adjacent_shift` projects anchor identity only.
+See [observed contacts](periodic-contacts.md).
 
 The shift is essential for crystal graphs, transport networks, and periodic
 separator observations. Different images of the same site are not separate

@@ -1,26 +1,13 @@
 <!-- This file is generated from the matching notebook. -->
 <!-- Regenerate with: python tools/export_notebooks.py -->
 [Open the original notebook on GitHub](https://github.com/DeloneCommons/pyvoro2/blob/main/notebooks/02_periodic_graph.ipynb)
-# Periodic tessellation and neighbor graphs
+# Periodic tessellation and observed neighbor graphs
 
-In non-periodic geometry, a Voronoi tessellation naturally defines a **neighbor graph**:
-two sites are neighbors if their cells share a face.
-
-In a **periodic** domain, there is an additional subtlety:
-
-- every site has infinitely many periodic images,
-- a face between sites *i* and *j* is formed with a **specific image** of *j*.
-
-If you want a graph that is correct for crystals, you typically need that image information.
-pyvoro2 can annotate each face with an integer lattice shift:
-
-- `adjacent_cell`: neighbor id
-- `adjacent_shift = (na, nb, nc)`: which periodic image produced the face
-
-This notebook shows a minimal workflow:
-1. compute a periodic tessellation as a `TessellationResult`,
-2. inspect its metadata and extract graph edges `(i, j, shift)` from `result.cells`,
-3. canonicalize edges into an undirected contact list.
+An observed periodic contact needs a neighbor ID and an image coefficient.
+`return_contacts=True` adds one immutable table to `TessellationResult` in both
+2D and 3D. It preserves directed occurrences, partial identities and independent
+reciprocal correspondence. This notebook checks observed coverage explicitly,
+then extracts graph keys without inventing zero shifts or discarding self-images.
 ```python
 import numpy as np
 import pyvoro2 as pv
@@ -35,14 +22,7 @@ cell = pv.PeriodicCell(
     origin=(0.0, 0.0, 0.0),
 )
 
-result = pv.compute(
-    points,
-    domain=cell,
-    return_faces=True,
-    return_vertices=True,
-    return_face_shifts=True,  # <-- adds `adjacent_shift` to each face
-    face_shift_search=2,
-)
+result = pv.compute(points, domain=cell, return_faces=True, return_vertices=True, return_contacts=True)
 
 # The structured result records which optional geometry was requested.
 assert result.dimension == 3 and result.mode == 'standard'
@@ -54,52 +34,32 @@ len(result.cells)
 ```text
 30
 ```
-## Inspecting face shifts
+## Inspecting directed evidence
 
-For a well-formed periodic tessellation, face shifts should be **reciprocal**:
-if cell *i* has a face to neighbor *j* with shift *s*, then cell *j* should have the
-corresponding face back to *i* with shift `-s`.
-
-Let's inspect one example face. The result stays primary; we descend into `result.cells` only for
-the raw face records needed by the graph algorithm.
+Anchor coefficients refer to stored native generators. Effective coefficients
+transport these labels into the operation's source-indexed numerical image
+family in the original basis. They do not certify source/native Cartesian
+equality. A one-sided identity can be valid without a reciprocal polygon.
 ```python
-# Pick a cell and show its first non-boundary face
-c0 = next(c for c in result.cells if int(c['id']) == 0)
-f0 = next(f for f in c0['faces'] if int(f.get('adjacent_cell', -1)) >= 0)
-
-(i, j, shift) = (int(c0['id']), int(f0['adjacent_cell']), tuple(int(x) for x in f0['adjacent_shift']))
-(i, j, shift)
+contacts = result.require_contacts()
+row = next(r for r in contacts.for_cell(0) if r.adjacent_cell is not None)
+(row.occurrence, row.adjacent_cell, row.anchor_shift,
+ row.effective_shift, row.reciprocal, row.issues)
 ```
 **Output**
 
 ```text
-(0, 8, (0, 0, -1))
+((0, 0), 8, (0, 0, -1), (0, 0, -1), (8, 6), ())
 ```
-## Extracting a periodic neighbor graph
+## Extracting the observed neighbor graph
 
-A simple representation for periodic adjacency is a list of **directed** edges:
-
-- `(i, j, shift)`
-
-meaning: *cell i* touches the image of *cell j* translated by `shift`.
-
-Depending on your application, you may want to:
-- keep the graph directed (useful for some algorithms), or
-- canonicalize contacts into an **undirected** set by storing only one orientation.
-
-Below we build both.
+Require complete effective identity accounting before treating missing keys as
+not observed. Reciprocity is a separate optional requirement. No missing key
+certifies mathematical absence in the original source diagram.
 ```python
-# 1) Directed edges from faces
-directed = []
-for c in result.cells:
-    i = int(c['id'])
-    for f in c.get('faces', []):
-        j = int(f.get('adjacent_cell', -1))
-        if j < 0:
-            continue
-        s = tuple(int(x) for x in f.get('adjacent_shift', (0, 0, 0)))
-        directed.append((i, j, s))
-
+contacts.require_complete(reference='effective', reciprocal=False)
+directed = [(r.occurrence[0], r.adjacent_cell, r.effective_shift)
+            for r in contacts if r.wall is None]
 print('n_directed:', len(directed))
 print('sample:', directed[:5])
 ```
@@ -110,26 +70,20 @@ n_directed: 436
 sample: [(0, 8, (0, 0, -1)), (0, 20, (0, 0, 0)), (0, 6, (0, 0, 0)), (0, 19, (0, 0, 0)), (0, 10, (0, 0, 0))]
 ```
 ```python
-# 2) Canonicalize into an undirected contact set
-#
-# We choose a convention:
-# - store edges with i < j
-# - if we flip direction, also flip the shift (reciprocity)
-undirected = set()
-for (i, j, s) in directed:
-    if i < j:
-        undirected.add((i, j, s))
-    elif j < i:
-        undirected.add((j, i, (-s[0], -s[1], -s[2])))
-
+# Lexicographic reversal canonicalization preserves nonzero self-images.
+# Only identities are deduplicated; geometry and measures remain directed rows.
+undirected = contacts.keys(reference='effective')
+verified = contacts.keys(reference='effective', reciprocal=True)
 print('n_undirected:', len(undirected))
-print('sample:', list(sorted(undirected))[:5])
+print('n_verified:', len(verified))
+print('sample:', undirected[:5])
 ```
 **Output**
 
 ```text
 n_undirected: 218
-sample: [(0, 3, (0, 0, 0)), (0, 6, (0, 0, 0)), (0, 8, (0, 0, -1)), (0, 10, (0, 0, 0)), (0, 14, (0, 0, 0))]
+n_verified: 218
+sample: ((0, 3, (0, 0, 0)), (0, 6, (0, 0, 0)), (0, 8, (0, 0, -1)), (0, 10, (0, 0, 0)), (0, 14, (0, 0, 0)))
 ```
 ## Building an adjacency list
 
@@ -159,10 +113,14 @@ adj[0][:10]
  (14, (0, 0, 0)),
  (3, (0, 0, 0))]
 ```
-## Notes
+## Limits and partial evidence
 
-- `result.ids` preserves the site IDs in original input order; raw cell-list position is not an ID contract.
-- For `OrthorhombicCell` with only partial periodicity, shifts on non-periodic axes are always zero.
-- If you plan to compute a graph repeatedly (e.g., for many frames), consider:
-  - keeping your inputs in a consistent wrapped form, and
-  - using `tessellation_check='warn'` or `'diagnose'` during development.
+- `result.ids` preserves input ID order; raw list positions are not IDs.
+- Inactive-axis coefficients are zero. Nonzero self-images are retained.
+- Inspect `contacts.incomplete(reference='effective')` when coverage fails.
+- Invalid or exactly degenerate rows block strict coverage independently of
+  attributable positive rows. Native-empty sites with no boundaries do not.
+- Measures are directed segment lengths or vector-area magnitudes; graph
+  deduplication does not combine them.
+- Complete observed accounting cannot recover a facet omitted by the native
+  producer. Global incidence assembly and typed ghost attribution are separate.

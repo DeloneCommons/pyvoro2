@@ -273,18 +273,7 @@ cell_u = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 pts_u = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 radii_u = np.array([1.0, 2.0], dtype=float)
 
-hidden_result = compute(
-    pts_u,
-    domain=cell_u,
-    mode='power',
-    radii=radii_u,
-    include_empty=True,
-    return_vertices=True,
-    return_faces=True,
-    return_adjacency=False,
-    return_face_shifts=True,
-    face_shift_search=1,
-)
+hidden_result = compute(pts_u, domain=cell_u, mode='power', radii=radii_u, include_empty=True, return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True)
 
 [(int(c['id']), c.get('empty', False), float(c.get('volume', 0.0))) for c in hidden_result.cells]
 ```
@@ -306,18 +295,7 @@ Diagnostics are attached to the structured result and obtained with
 cell_u = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_u = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-diagnosed_result = compute(
-    pts_u,
-    domain=cell_u,
-    mode='standard',
-    return_vertices=True,
-    return_faces=True,
-    return_adjacency=False,
-    return_face_shifts=True,
-    face_shift_search=1,
-    tessellation_check='diagnose',
-    return_diagnostics=True,
-)
+diagnosed_result = compute(pts_u, domain=cell_u, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True, tessellation_check='diagnose', return_diagnostics=True)
 
 diagnostics = diagnosed_result.require_tessellation_diagnostics()
 
@@ -334,10 +312,12 @@ face01 = c0['faces'][idx]
 ((True, 1.0, 0),
  {'adjacent_cell': 1,
   'vertices': [1, 6, 4, 5],
+  'attribution': ContactBoundary(occurrence=(0, 2), native_label=1, vertex_indices=(1, 6, 4, 5), adjacent_cell=1, anchor_shift=(-1, 0, 0), effective_shift=(-1, 0, 0), reciprocal=(1, 3), slot_map=(0, 3, 2, 1), wall=None, measure=1.0, issues=(), search_work=(7, 0)),
+  'native_label': 1,
   'adjacent_shift': (-1, 0, 0),
   'orphan': False,
-  'reciprocal_mismatch': False,
-  'reciprocal_missing': False})
+  'reciprocal_missing': False,
+  'reciprocal_mismatch': False})
 ```
 ## Normalization: global vertices / edges / faces
 
@@ -347,24 +327,27 @@ consistent across cells.
 
 `normalize_topology(...)` can mutate cell dicts (unless `copy_cells=True`) and adds global-id arrays
 such as `vertex_global_id` and `face_global_id`.
+
+
+Merging requires matching normalized vertex IDs and relative lattice shifts. Reciprocal contacts can
+remain separate normalized faces when those representations differ; this is not G1b global-complex
+certification. Normalization refuses coordinate reconstructions beyond its requested tolerance.
+
+Ordinary strict validation accepts separate coherent boundaries and checks their local mappings.
+Shared vertex sets and cross-face image transport are optional requirements: select
+`check_face_vertex_sets=True` and `check_vertex_face_shift=True` to request them. An unavailable
+shared representation can then fail strict validation without invalidating the local geometry.
+Unchecked diagnostic counts/statuses are `None`; strict mode raises for errors in the selected
+checks and does not enable extra checks or certify a global periodic complex.
 ```python
-from pyvoro2 import normalize_topology
+from pyvoro2 import normalize_topology, validate_normalized_topology
 
 cell_n = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_n = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-topology_result = compute(
-    pts_n,
-    domain=cell_n,
-    mode='standard',
-    return_vertices=True,
-    return_faces=True,
-    return_adjacency=False,
-    return_face_shifts=True,
-    face_shift_search=1,
-)
+topology_result = compute(pts_n, domain=cell_n, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True)
 
-# This section operates repeatedly on raw records, so give that view a local name.
+# Keep a raw-record view to inspect the structured in-place result.
 topology_cells = topology_result.cells
 
 # Pick the periodic wrap face (0 -> 1 across x-wrap)
@@ -376,7 +359,10 @@ idx = next(
 )
 
 # Mutate in place so the original cell dictionaries gain global id fields.
-nt = normalize_topology(topology_cells, domain=cell_n, copy_cells=False)
+nt = normalize_topology(topology_result, domain=cell_n, copy_cells=False)
+normalization_diagnostics = validate_normalized_topology(nt, cell_n, level='strict')
+assert normalization_diagnostics.ok
+assert normalization_diagnostics.ok_face_vertex_sets is None
 
 n_global = (len(nt.global_vertices), len(nt.global_edges), len(nt.global_faces))
 
@@ -386,12 +372,12 @@ print(f'Global counts for vertices, edges, and faces: {n_global}')
 print('\nGlobal face data:')
 pprint(nt.global_faces[fid0])
 print('\nUpdated cell:')
-pprint(c0)
+pprint({key: value for key, value in c0.items() if not key.startswith('_')})
 ```
 **Output**
 
 ```text
-Global counts for vertices, edges, and faces: (16, 24, 6)
+Global counts for vertices, edges, and faces: (16, 24, 12)
 
 Global face data:
 {'cell_shifts': ((0, 0, 0), (-1, 0, 0)),
@@ -413,24 +399,102 @@ Updated cell:
            (4, 5),
            (4, 6),
            (6, 7)],
- 'face_global_id': [0, 1, 2, 3, 0, 1],
+ 'face_global_id': [0, 1, 2, 3, 4, 5],
  'faces': [{'adjacent_cell': 0,
             'adjacent_shift': (0, -1, 0),
+            'attribution': ContactBoundary(occurrence=(0, 0),
+                                           native_label=0,
+                                           vertex_indices=(1, 2, 7, 6),
+                                           adjacent_cell=0,
+                                           anchor_shift=(0, -1, 0),
+                                           effective_shift=(0, -1, 0),
+                                           reciprocal=(0, 4),
+                                           slot_map=(1, 0, 3, 2),
+                                           wall=None,
+                                           measure=0.5000000000000001,
+                                           issues=(),
+                                           search_work=(6, 0)),
+            'native_label': 0,
             'vertices': [1, 2, 7, 6]},
            {'adjacent_cell': 0,
             'adjacent_shift': (0, 0, 1),
+            'attribution': ContactBoundary(occurrence=(0, 1),
+                                           native_label=0,
+                                           vertex_indices=(1, 5, 3, 2),
+                                           adjacent_cell=0,
+                                           anchor_shift=(0, 0, 1),
+                                           effective_shift=(0, 0, 1),
+                                           reciprocal=(0, 5),
+                                           slot_map=(1, 0, 3, 2),
+                                           wall=None,
+                                           measure=0.5000000000000002,
+                                           issues=(),
+                                           search_work=(6, 0)),
+            'native_label': 0,
             'vertices': [1, 5, 3, 2]},
            {'adjacent_cell': 1,
             'adjacent_shift': (-1, 0, 0),
+            'attribution': ContactBoundary(occurrence=(0, 2),
+                                           native_label=1,
+                                           vertex_indices=(1, 6, 4, 5),
+                                           adjacent_cell=1,
+                                           anchor_shift=(-1, 0, 0),
+                                           effective_shift=(-1, 0, 0),
+                                           reciprocal=(1, 3),
+                                           slot_map=(0, 3, 2, 1),
+                                           wall=None,
+                                           measure=1.0,
+                                           issues=(),
+                                           search_work=(7, 0)),
+            'native_label': 1,
             'vertices': [1, 6, 4, 5]},
            {'adjacent_cell': 1,
             'adjacent_shift': (0, 0, 0),
+            'attribution': ContactBoundary(occurrence=(0, 3),
+                                           native_label=1,
+                                           vertex_indices=(2, 3, 0, 7),
+                                           adjacent_cell=1,
+                                           anchor_shift=(0, 0, 0),
+                                           effective_shift=(0, 0, 0),
+                                           reciprocal=(1, 1),
+                                           slot_map=(0, 3, 2, 1),
+                                           wall=None,
+                                           measure=0.9999999999999999,
+                                           issues=(),
+                                           search_work=(7, 0)),
+            'native_label': 1,
             'vertices': [2, 3, 0, 7]},
            {'adjacent_cell': 0,
             'adjacent_shift': (0, 1, 0),
+            'attribution': ContactBoundary(occurrence=(0, 4),
+                                           native_label=0,
+                                           vertex_indices=(3, 5, 4, 0),
+                                           adjacent_cell=0,
+                                           anchor_shift=(0, 1, 0),
+                                           effective_shift=(0, 1, 0),
+                                           reciprocal=(0, 0),
+                                           slot_map=(1, 0, 3, 2),
+                                           wall=None,
+                                           measure=0.5000000000000001,
+                                           issues=(),
+                                           search_work=(6, 0)),
+            'native_label': 0,
             'vertices': [3, 5, 4, 0]},
            {'adjacent_cell': 0,
             'adjacent_shift': (0, 0, -1),
+            'attribution': ContactBoundary(occurrence=(0, 5),
+                                           native_label=0,
+                                           vertex_indices=(4, 6, 7, 0),
+                                           adjacent_cell=0,
+                                           anchor_shift=(0, 0, -1),
+                                           effective_shift=(0, 0, -1),
+                                           reciprocal=(0, 1),
+                                           slot_map=(1, 0, 3, 2),
+                                           wall=None,
+                                           measure=0.5000000000000002,
+                                           issues=(),
+                                           search_work=(6, 0)),
+            'native_label': 0,
             'vertices': [4, 6, 7, 0]}],
  'id': 0,
  'site': [0.1, 0.5, 0.5],
@@ -463,18 +527,7 @@ from pyvoro2 import annotate_face_properties
 cell_f = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_f = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-face_result = compute(
-    pts_f,
-    domain=cell_f,
-    mode='standard',
-    return_vertices=True,
-    return_faces=True,
-    return_adjacency=False,
-    return_face_shifts=True,
-    face_shift_search=1,
-    tessellation_check='diagnose',
-    return_diagnostics=True,
-)
+face_result = compute(pts_f, domain=cell_f, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True, tessellation_check='diagnose', return_diagnostics=True)
 
 face_diagnostics = face_result.require_tessellation_diagnostics()
 face_cells = face_result.cells
@@ -485,7 +538,7 @@ idx = next(
     if int(f['adjacent_cell']) == 1 and tuple(int(x) for x in f['adjacent_shift']) == (-1, 0, 0)
 )
 
-annotate_face_properties(face_cells, domain=cell_f, diagnostics=face_diagnostics)
+annotate_face_properties(face_result, domain=cell_f, diagnostics=face_diagnostics)
 f = c0['faces'][idx]
 {
     'centroid': f.get('centroid'),
@@ -500,7 +553,7 @@ f = c0['faces'][idx]
 
 ```text
 {'centroid': [-1.3877787807814457e-16, 0.5, 0.5],
- 'normal': [-1.0, -0.0, -0.0],
+ 'normal': [-1.0, 0.0, 0.0],
  'intersection': [-1.3877787807814457e-16, 0.5, 0.5],
  'intersection_inside': True,
  'intersection_centroid_dist': 0.0,

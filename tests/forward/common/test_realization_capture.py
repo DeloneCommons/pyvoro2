@@ -25,7 +25,7 @@ def test_public_compute_duplicate_warning_points_to_caller(dim):
 
 @pytest.mark.parametrize('dim', [2, 3])
 @pytest.mark.parametrize('box', [False, True])
-def test_nonperiodic_matching_needs_no_reference_capture(monkeypatch, dim, box):
+def test_nonperiodic_matching_uses_common_native_evidence(monkeypatch, dim, box):
     import pyvoro2.api as spatial
     import pyvoro2.planar.api as planar
     from pyvoro2 import Box, OrthorhombicCell
@@ -42,14 +42,10 @@ def test_nonperiodic_matching_needs_no_reference_capture(monkeypatch, dim, box):
     points = np.full((2, dim), .25)
     points[:, 0] = [.25, .75]
 
-    def forbidden_capture(*args, **kwargs):
-        pytest.fail('nonperiodic matching must not capture periodic evidence')
-
-    monkeypatch.setattr(api, 'capture_reference', forbidden_capture)
-    cells, reference = api._compute_for_matching(
+    cells, reference = api._compute_with_native_evidence(
         points, domain=domain, output='cells')
     assert len(cells) == 2
-    assert reference is None
+    assert reference.reference.anchor_present.tolist() == [True, True]
     obs = resolve_separator_observations(points, [(0, 1, .5)], domain=domain)
     result = match_realized_pairs(
         points, domain=domain, constraints=obs, weights=[0., 0.],
@@ -107,7 +103,8 @@ def test_matching_capture_uses_one_preparation_and_native_call(monkeypatch, kind
     kwargs = dict(domain=domain, mode=mode, ids=[30, 10], output='cells')
     if mode == 'power':
         kwargs['weights'] = [0., 0.]
-    output, ref = api._compute_for_matching(points, **kwargs)
+    output, ref = api._compute_with_native_evidence(points, **kwargs)
+    ref = ref.reference
     assert len(preparations) == len(calls) == 1
     assert len(frame_calls) == (1 if kind == 'triclinic' else 0)
     assert {c['id'] for c in output} == {10, 30}
@@ -126,12 +123,12 @@ def test_matching_capture_uses_one_preparation_and_native_call(monkeypatch, kind
     points[:] = 0
     assert not np.any(ref.anchors == 99)
     assert not ref.anchors.flags.writeable
-    assert 'capture_reference' not in inspect.signature(api.compute).parameters
+    assert 'capture_native_evidence' not in inspect.signature(api.compute).parameters
 
     def forbidden_capture(*args, **kwargs):
         pytest.fail('ordinary compute must not capture realization evidence')
 
-    monkeypatch.setattr(api, 'capture_reference', forbidden_capture)
+    monkeypatch.setattr(api, 'capture_native_evidence', forbidden_capture)
     # A separate ordinary invocation must still use the same public schema.
     points = np.full((2, dim), .25)
     points[:, 0] = [.125, 3.375]
@@ -142,7 +139,7 @@ def test_matching_capture_uses_one_preparation_and_native_call(monkeypatch, kind
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-def test_hidden_cell_is_not_native_anchor_evidence(dim):
+def test_hidden_cell_retains_genuine_native_anchor(dim):
     import pyvoro2.api as spatial
     import pyvoro2.planar.api as planar
     from pyvoro2 import OrthorhombicCell
@@ -155,10 +152,11 @@ def test_hidden_cell_is_not_native_anchor_evidence(dim):
     domain = (RectangularCell if dim == 2 else OrthorhombicCell)(((0., 1.),) * dim)
     points = np.full((2, dim), .25)
     points[:, 0] = [.125, .375]
-    cells, ref = api._compute_for_matching(
+    cells, ref = api._compute_with_native_evidence(
         points, domain=domain, mode='power', weights=[0., 10.],
         include_empty=True, output='cells')
-    assert ref.anchor_present.tolist() == [False, True]
+    ref = ref.reference
+    assert ref.anchor_present.tolist() == [True, True]
     assert next(c for c in cells if c['id'] == 0)['empty']
     obs = resolve_separator_observations(points, [(0, 1, .5)], domain=domain)
     result = match_realized_pairs(
@@ -169,7 +167,7 @@ def test_hidden_cell_is_not_native_anchor_evidence(dim):
 
 
 @pytest.mark.parametrize('kind', ['planar', 'orthorhombic', 'triclinic'])
-@pytest.mark.parametrize('shear', [0., float(1/3)])
+@pytest.mark.parametrize('shear', [0., float(1 / 3)])
 def test_same_operation_native_endpoint_readback(monkeypatch, kind, shear):
     import pyvoro2.api as spatial
     import pyvoro2.planar.api as planar
@@ -179,7 +177,7 @@ def test_same_operation_native_endpoint_readback(monkeypatch, kind, shear):
 
     dim = 2 if kind == 'planar' else 3
     api = planar if dim == 2 else spatial
-    period = 105/1024
+    period = 105 / 1024
     basis = np.eye(dim)
     basis[1, 1] = period
     if kind == 'triclinic':
@@ -190,7 +188,7 @@ def test_same_operation_native_endpoint_readback(monkeypatch, kind, shear):
         domain = (RectangularCell if dim == 2 else OrthorhombicCell)(bounds)
     submitted = np.full((2, dim), .25)
     submitted[:, 0] = [.5, .125]
-    submitted[:, 1] = [period/4, np.nextafter(period, 0.)]
+    submitted[:, 1] = [period / 4, np.nextafter(period, 0.)]
     actual_prepare = api.prepare_generators
 
     def prepare(*args, **kwargs):
@@ -208,15 +206,16 @@ def test_same_operation_native_endpoint_readback(monkeypatch, kind, shear):
         # submission before insertion. Normal preparation was bypassed above.
         message = r'insertion points\[1\] axis 1.*unchanged'
         with pytest.raises(ValueError, match=message):
-            api._compute_for_matching(
+            api._compute_with_native_evidence(
                 submitted, domain=domain, mode='power', weights=[0., 0.],
                 blocks=(1,) * dim, output='cells')
         # Keep the actual same-operation anchor/readback assertions below for
         # an admitted pair, without changing the planar/rectangular witnesses.
         submitted[1, 1] = 3 * period / 4
-    _, ref = api._compute_for_matching(
+    _, ref = api._compute_with_native_evidence(
         submitted, domain=domain, mode='power', weights=[0., 0.],
         blocks=(1,) * dim, output='cells')
+    ref = ref.reference
     # Do not pin a compiler-dependent transition: establish its exact relative
     # membership independently from this invocation's genuine stored anchors.
     residual = [F(float(submitted[1, k])) - F(float(submitted[0, k]))

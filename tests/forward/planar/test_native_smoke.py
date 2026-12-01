@@ -204,26 +204,19 @@ def test_planar_ghost_cells_power_with_ghost_radius_smoke() -> None:
     assert 'area' in cells[0]
 
 
-def test_planar_ghost_cells_periodic_edge_shifts_smoke() -> None:
-    pts = np.array([[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]], dtype=float)
-    queries = np.array([[1.15, 0.2]], dtype=float)
-    domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, True))
-    cells = pv2.ghost_cells(
-        pts,
-        queries,
-        domain=domain,
-        return_vertices=True,
-        return_edges=True,
-        return_edge_shifts=True,
-    )
-
-    assert len(cells) == 1
-    assert cells[0]['query_index'] == 0
-    assert any(
-        'adjacent_shift' in edge
-        for edge in (cells[0].get('edges') or [])
-        if int(edge.get('adjacent_cell', -1)) >= 0
-    )
+def test_planar_ghost_geometry_survives_attribution_retirement():
+    pts = np.array([[.2, .2], [.8, .2], [.5, .8]])
+    queries = [[1.15, .2]]
+    domain = pv2.RectangularCell(((0., 1.),) * 2, periodic=(True, True))
+    cells = pv2.ghost_cells(pts, queries, domain=domain)
+    assert len(cells) == 1 and cells[0]['query_index'] == 0
+    assert cells[0]['edges']
+    assert all('adjacent_shift' not in e for e in cells[0]['edges'])
+    # The documented interim workflow runs one independently augmented set.
+    result = pv2.compute(np.vstack((pts, queries)), domain=domain,
+                         ids=[10, 11, 12, 99], return_contacts=True)
+    assert result.require_contacts().for_cell(99)
+    assert result.require_contacts().is_complete(reference='anchor')
 
 
 @pytest.mark.parametrize('mode', ['standard', 'power'])
@@ -254,28 +247,28 @@ def test_planar_locate_no_snap_seams(mode, positions, positive):
 
 @pytest.mark.parametrize('periodic', [(True, False), (True, True)])
 @pytest.mark.parametrize(('rp', 'rg', 'area'), [
-    (0, None, .5), (.25, .25, .5), (0, .25, 2/3), (.5, 1, 1), (.5, 0, 0),
+    (0, None, .5), (.25, .25, .5), (0, .25, 2 / 3), (.5, 1, 1), (.5, 0, 0),
 ])
 def test_planar_independent_ghost_power_slabs(periodic, rp, rg, area):
-    domain = pv2.RectangularCell(((0, 1),)*2, periodic=periodic)
+    domain = pv2.RectangularCell(((0, 1),) * 2, periodic=periodic)
     kwargs = {} if rg is None else dict(mode='power', radii=[rp], ghost_radius=rg)
-    for queries in ([[3/8, .5], [7/8, .5]], [[7/8, .5], [3/8, .5]]):
+    for queries in ([[3 / 8, .5], [7 / 8, .5]], [[7 / 8, .5], [3 / 8, .5]]):
         cells = pv2.ghost_cells(
-            [[1/8, .5]], queries, domain=domain,
+            [[1 / 8, .5]], queries, domain=domain,
             blocks=(1, 1), init_mem=1, **kwargs)
         for query, cell in zip(queries, cells, strict=True):
             assert cell['area'] == pytest.approx(area, abs=2e-14, rel=0)
             assert cell['empty'] == (area == 0)
             if area:
-                a = query[0] - 1/8
-                delta = 0 if rg is None else rg*rg-rp*rp
-                lo = max(-.5, -a/2-delta/(2*a))
-                hi = min(.5, (1-a)/2+delta/(2*(1-a)))
+                a = query[0] - 1 / 8
+                delta = 0 if rg is None else rg * rg - rp * rp
+                lo = max(-.5, -a / 2 - delta / (2 * a))
+                hi = min(.5, (1 - a) / 2 + delta / (2 * (1 - a)))
                 expected = [[lo, -.5], [lo, .5], [hi, -.5], [hi, .5]]
                 vertices = np.asarray(cell['vertices']) - cell['site']
                 assert len(vertices) == 4
                 for vertex in expected:
-                    assert np.min(np.max(abs(vertices-vertex), axis=1)) < 2e-14
+                    assert np.min(np.max(abs(vertices - vertex), axis=1)) < 2e-14
 
 
 @pytest.mark.parametrize(('rp', 'rg', 'area', 'left'), [
@@ -284,7 +277,7 @@ def test_planar_independent_ghost_power_slabs(periodic, rp, rg, area):
 def test_planar_finite_ghost_power_supports(rp, rg, area, left):
     kwargs = {} if rg is None else dict(mode='power', radii=[rp], ghost_radius=rg)
     cells = pv2.ghost_cells(
-        [[0, 0]], [[.5, 0]]*2, domain=pv2.Box(((-1, 1),)*2),
+        [[0, 0]], [[.5, 0]] * 2, domain=pv2.Box(((-1, 1),) * 2),
         blocks=(1, 1), init_mem=1, **kwargs)
     assert len(cells) == 2
     for cell in cells:

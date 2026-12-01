@@ -8,6 +8,7 @@ from typing import Any, Literal, Sequence
 
 import numpy as np
 
+from .contacts import BoundaryAttribution
 from ._internal.power_input import ResolvedPowerInput
 from ._internal.validation import require_string_choice
 from ._internal.weight_transforms import weights_to_radii
@@ -123,8 +124,7 @@ class TessellationResult:
     metadata against the aligned fields rather than repairing inconsistent
     input. It does not normalize arbitrary backend-style dictionaries,
     recompute derived geometry, or geometrically verify the records. The private
-    keyword-only ``_boundaries_available`` and
-    ``_periodic_shifts_available`` parameters carry construction capability
+    keyword-only ``_boundaries_available`` parameter carries raw capability
     state; the shared builder supplies them for normal integration use. Deep
     copies and same-version pickle round trips preserve the existing snapshot
     state while restoring read-only owned arrays and capability state, even
@@ -145,12 +145,8 @@ class TessellationResult:
     tessellation_diagnostics: object | None = None
     normalized_vertices: object | None = None
     normalized_topology: object | None = None
+    contacts: BoundaryAttribution | None = None
     _boundaries_available: bool = field(
-        default=False,
-        repr=False,
-        kw_only=True,
-    )
-    _periodic_shifts_available: bool = field(
         default=False,
         repr=False,
         kw_only=True,
@@ -258,25 +254,32 @@ class TessellationResult:
                         'representation_shift'
                     )
 
+        if self.contacts is not None:
+            if not isinstance(self.contacts, BoundaryAttribution):
+                raise ValueError('contacts must be a BoundaryAttribution')
+            evidence = self.contacts._evidence
+            captured_power = evidence.power_input
+            if (self.contacts.dimension != self.dimension
+                    or evidence.external_ids != tuple(int(i) for i in ids)
+                    or evidence.domain != self.domain or evidence.mode != self.mode
+                    or not np.array_equal(evidence.source_points, sites)
+                    or not np.array_equal(captured_power.backend_radii, backend_radii)
+                    or not np.array_equal(captured_power.input_weights, input_weights)
+                    or captured_power.representation_shift != shift):
+                raise ValueError('contacts do not belong to this result')
+
         for name, value in (
             ('boundaries_available', self._boundaries_available),
-            ('periodic_shifts_available', self._periodic_shifts_available),
         ):
             if not isinstance(value, (bool, np.bool_)):
                 raise ValueError(f'{name} must be boolean')
         boundaries_available = bool(self._boundaries_available)
-        periodic_shifts_available = bool(self._periodic_shifts_available)
-        if periodic_shifts_available and not boundaries_available:
-            raise ValueError(
-                'periodic shifts cannot be available without boundaries'
-            )
 
         raw_measures, raw_empty_mask = _aligned_raw_state(
             dimension=self.dimension,
             ids=ids,
             cells=self.cells,
             boundaries_available=boundaries_available,
-            periodic_shifts_available=periodic_shifts_available,
         )
         if not np.array_equal(measures, raw_measures):
             raise ValueError(
@@ -296,9 +299,6 @@ class TessellationResult:
         object.__setattr__(self, 'representation_shift', shift)
         object.__setattr__(
             self, '_boundaries_available', boundaries_available
-        )
-        object.__setattr__(
-            self, '_periodic_shifts_available', periodic_shifts_available
         )
 
     @property
@@ -360,9 +360,22 @@ class TessellationResult:
 
     @property
     def has_periodic_shifts(self) -> bool:
-        """Whether boundary records carry requested periodic image shifts."""
+        """Whether a periodic result has complete authoritative anchor identities."""
 
-        return self._periodic_shifts_available
+        return (self.contacts is not None
+                and any(self.contacts._evidence._periodic_axes)
+                and self.contacts.is_complete(reference='anchor'))
+
+    @property
+    def has_contacts(self) -> bool:
+        """Whether the optional immutable attribution product was computed."""
+        return self.contacts is not None
+
+    def require_contacts(self) -> BoundaryAttribution:
+        """Return partial observed evidence; coverage is a separate explicit gate."""
+        if self.contacts is None:
+            raise ValueError('contacts are not available; request return_contacts=True')
+        return self.contacts
 
     def require_tessellation_diagnostics(self) -> object:
         """Return tessellation diagnostics or raise if none were computed."""
@@ -398,9 +411,9 @@ class TessellationResult:
         """Return boundary collections aligned with original input order.
 
         Hidden sites always have empty boundary collections, whether their raw
-        records were omitted or contain an explicitly empty collection. When
-        :attr:`has_periodic_shifts` is true, returned edge or face records
-        contain ``adjacent_shift`` annotations.
+        records were omitted or contain an explicitly empty collection. This
+        method establishes raw geometry availability only. Identity coverage is
+        checked on :meth:`require_contacts`, independently of mutable annotations.
 
         Raises:
             ValueError: If boundary geometry was not available, or if later
@@ -446,7 +459,6 @@ class TessellationResult:
                 cell_id=cell_id,
                 boundary_key=self.boundary_kind,
                 is_empty=is_empty,
-                periodic_shifts_available=self._periodic_shifts_available,
             )
             aligned[position] = boundaries
 
@@ -481,8 +493,8 @@ class TessellationResult:
             'tessellation_diagnostics': self.tessellation_diagnostics,
             'normalized_vertices': self.normalized_vertices,
             'normalized_topology': self.normalized_topology,
+            'contacts': self.contacts,
             '_boundaries_available': self._boundaries_available,
-            '_periodic_shifts_available': self._periodic_shifts_available,
         }
 
     def __deepcopy__(self, memo: dict[int, Any]) -> TessellationResult:
@@ -593,7 +605,6 @@ def _validate_boundary_records(
     cell_id: int,
     boundary_key: str,
     is_empty: bool,
-    periodic_shifts_available: bool,
 ) -> None:
     """Validate one raw boundary collection without copying it."""
 
@@ -611,16 +622,6 @@ def _validate_boundary_records(
                 f'raw cell ID {cell_id} {boundary_key} records must be '
                 'dictionaries'
             )
-        if periodic_shifts_available and 'adjacent_shift' not in boundary:
-            raise ValueError(
-                f'raw cell ID {cell_id} has a {boundary_key} record '
-                'without adjacent_shift'
-            )
-        if not periodic_shifts_available and 'adjacent_shift' in boundary:
-            raise ValueError(
-                f'raw cell ID {cell_id} has adjacent_shift but periodic '
-                'shifts are unavailable'
-            )
 
 
 def _aligned_raw_state(
@@ -629,7 +630,6 @@ def _aligned_raw_state(
     ids: np.ndarray,
     cells: list[dict[str, Any]],
     boundaries_available: bool,
-    periodic_shifts_available: bool,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Validate raw records and derive ID-aligned measures and empty state."""
 
@@ -675,7 +675,6 @@ def _aligned_raw_state(
                 cell_id=cell_id,
                 boundary_key=boundary_key,
                 is_empty=is_empty,
-                periodic_shifts_available=periodic_shifts_available,
             )
         elif boundary_key in cell:
             raise ValueError(
@@ -703,7 +702,7 @@ def _build_tessellation_result(
     normalized_vertices: object | None = None,
     normalized_topology: object | None = None,
     boundaries_available: bool,
-    periodic_shifts_available: bool,
+    contacts: BoundaryAttribution | None = None,
 ) -> TessellationResult:
     """Build a common result from final raw cells without further computation.
 
@@ -725,16 +724,10 @@ def _build_tessellation_result(
         raise ValueError('cells must be a list of dictionaries')
     for name, value in (
         ('boundaries_available', boundaries_available),
-        ('periodic_shifts_available', periodic_shifts_available),
     ):
         if not isinstance(value, (bool, np.bool_)):
             raise ValueError(f'{name} must be boolean')
     boundaries_available = bool(boundaries_available)
-    periodic_shifts_available = bool(periodic_shifts_available)
-    if periodic_shifts_available and not boundaries_available:
-        raise ValueError(
-            'periodic shifts cannot be available without boundaries'
-        )
 
     sites_array = np.asarray(sites)
     if sites_array.ndim != 2 or sites_array.shape[1] != dimension:
@@ -750,7 +743,6 @@ def _build_tessellation_result(
         ids=ids_array,
         cells=cells,
         boundaries_available=boundaries_available,
-        periodic_shifts_available=periodic_shifts_available,
     )
 
     return TessellationResult(
@@ -768,8 +760,8 @@ def _build_tessellation_result(
         tessellation_diagnostics=tessellation_diagnostics,
         normalized_vertices=normalized_vertices,
         normalized_topology=normalized_topology,
+        contacts=contacts,
         _boundaries_available=boundaries_available,
-        _periodic_shifts_available=periodic_shifts_available,
     )
 
 

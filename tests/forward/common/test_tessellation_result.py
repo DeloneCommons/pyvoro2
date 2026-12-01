@@ -51,9 +51,6 @@ def _build(
         cells=cells,
         power_input=power_input,
         boundaries_available=kwargs.pop('boundaries_available', False),
-        periodic_shifts_available=kwargs.pop(
-            'periodic_shifts_available', False
-        ),
         **kwargs,
     )
 
@@ -82,10 +79,11 @@ def test_public_imports_are_the_identical_class() -> None:
         'tessellation_diagnostics',
         'normalized_vertices',
         'normalized_topology',
+        'contacts',
     )
 
 
-def test_capability_state_is_preserved_by_replace() -> None:
+def test_raw_shift_metadata_does_not_advertise_authoritative_identity() -> None:
     domain = pv2.RectangularCell(
         ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)
     )
@@ -112,14 +110,13 @@ def test_capability_state_is_preserved_by_replace() -> None:
         cell_measures=np.array([1.0]),
         empty_mask=np.array([False]),
         _boundaries_available=True,
-        _periodic_shifts_available=True,
     )
 
     assert result.has_boundaries is True
-    assert result.has_periodic_shifts is True
+    assert result.has_periodic_shifts is False
     copied = replace(result)
     assert copied.has_boundaries is True
-    assert copied.has_periodic_shifts is True
+    assert copied.has_periodic_shifts is False
     assert copied.require_boundaries()[0] is cells[0]['edges']
 
 
@@ -308,7 +305,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_2D,
             'power',
             MATRIX_WEIGHTS,
-            'return_edge_shifts',
+            'return_contacts',
         ),
         (
             3,
@@ -329,7 +326,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_3D,
             'power',
             MATRIX_WEIGHTS,
-            'return_face_shifts',
+            'return_contacts',
         ),
         (
             3,
@@ -340,7 +337,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_3D,
             'standard',
             None,
-            'return_face_shifts',
+            'return_contacts',
         ),
         (
             3,
@@ -351,7 +348,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_3D,
             'power',
             MATRIX_WEIGHTS,
-            'return_face_shifts',
+            'return_contacts',
         ),
     ),
     ids=(
@@ -859,13 +856,8 @@ def test_periodic_shift_capability_is_explicit_and_boundaries_are_aligned() -> N
     domain = pv2.RectangularCell(
         ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)
     )
-    cells = pv2.compute(
-        points,
-        domain=domain,
-        ids=ids,
-        return_edge_shifts=True,
-        output='cells',
-    )
+    computed = pv2.compute(points, domain=domain, ids=ids, return_contacts=True)
+    cells = computed.cells
     cells.reverse()
     result = _build(
         dimension=2,
@@ -875,7 +867,7 @@ def test_periodic_shift_capability_is_explicit_and_boundaries_are_aligned() -> N
         ids=ids,
         cells=cells,
         boundaries_available=True,
-        periodic_shifts_available=True,
+        contacts=computed.contacts,
     )
     assert result.has_boundaries is True
     assert result.has_periodic_shifts is True
@@ -890,8 +882,8 @@ def test_periodic_shift_capability_is_explicit_and_boundaries_are_aligned() -> N
 
     first_edge = boundaries[0][0]
     saved_shift = first_edge.pop('adjacent_shift')
-    with pytest.raises(ValueError, match='without adjacent_shift'):
-        result.require_boundaries()
+    assert result.require_boundaries()
+    assert result.has_periodic_shifts  # raw mutation cannot alter evidence
     first_edge['adjacent_shift'] = saved_shift
 
     boundaries[0].append([])
@@ -973,15 +965,9 @@ def test_deepcopy_and_pickle_restore_read_only_arrays_and_capabilities() -> None
     domain = pv2.RectangularCell(
         ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)
     )
-    cells = pv2.compute(
-        sites,
-        domain=domain,
-        ids=ids,
-        mode='power',
-        weights=weights,
-        return_edge_shifts=True,
-        output='cells',
-    )
+    computed = pv2.compute(sites, domain=domain, ids=ids, mode='power',
+                           weights=weights, return_contacts=True)
+    cells = computed.cells
     result = _build(
         dimension=2,
         domain=domain,
@@ -993,7 +979,7 @@ def test_deepcopy_and_pickle_restore_read_only_arrays_and_capabilities() -> None
             mode='power', weights=weights, radii=None, n=2
         ),
         boundaries_available=True,
-        periodic_shifts_available=True,
+        contacts=computed.contacts,
     )
     measure_snapshot = result.cell_measures.copy()
     result.cells[0]['area'] = 999.0
@@ -1096,10 +1082,7 @@ def test_constructor_rejects_invalid_core_and_representation_metadata() -> None:
         ({'empty_mask': np.array([0])}, 'booleans'),
         ({'empty_mask': np.array([True])}, 'must match raw cells'),
         ({'backend_radii': np.array([1.0])}, 'standard mode'),
-        (
-            {'_periodic_shifts_available': True},
-            'without boundaries',
-        ),
+        ({'contacts': []}, 'BoundaryAttribution'),
         (
             {
                 'mode': 'power',

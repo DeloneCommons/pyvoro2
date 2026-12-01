@@ -65,24 +65,21 @@ def test_inverse_quickstart_analytic_separator_and_weight_gauge():
 
 def test_periodic_contact_recipe_preserves_self_images_and_multiple_shifts():
     recipe = _run_recipe('guide/periodic-contacts.md')
-    key = recipe['contact_key']
-    assert key(7, 7, (1, 0, 0)) == (7, 7, (-1, 0, 0))
-    assert key(7, 7, (-1, 0, 0)) == (7, 7, (-1, 0, 0))
-    assert key(3, 8, (1, 0, 0)) == key(8, 3, (-1, 0, 0))
-    assert key(3, 8, (0, 0, 0)) != key(3, 8, (1, 0, 0))
     # Two sites in the unit cube have two distinct x contacts and four
     # self-image pairs (two y/z pairs per site), hence six undirected edges.
-    assert recipe['contacts'] == {
+    assert set(recipe['keys']) == {
         (0, 1, (-1, 0, 0)), (0, 1, (0, 0, 0)),
         (0, 0, (0, -1, 0)), (0, 0, (0, 0, -1)),
         (1, 1, (0, -1, 0)), (1, 1, (0, 0, -1)),
     }
 
 
-def test_periodic_contact_recipe_requires_shift_data():
-    source = (DOCS / 'guide/periodic-contacts.md').read_text()
-    blocks = re.findall(r'^```python\n(.*?)^```', source, re.M | re.S)
-    # The extraction block must fail on absent shifts, not invent a zero image.
-    namespace = {'cells': [{'id': 0, 'faces': [{'adjacent_cell': 1}]}]}
-    with pytest.raises(KeyError, match='adjacent_shift'):
-        exec(compile(blocks[1], 'contact extraction', 'exec'), namespace)
+def test_periodic_contact_recipe_requires_complete_observed_identity():
+    from dataclasses import replace
+    recipe = _run_recipe('guide/periodic-contacts.md')
+    table = recipe['contacts']
+    unknown = replace(table.rows[0], adjacent_cell=None, anchor_shift=None,
+                      effective_shift=None, reciprocal=None, issues=('unknown_label',))
+    partial = replace(table, rows=(unknown,)+table.rows[1:])
+    with pytest.raises(ValueError, match='incomplete effective'):
+        partial.require_complete(reference='effective')

@@ -14,6 +14,7 @@ from ..._internal.validation import (
     require_bool,
     require_bool_mask,
     require_nonnegative_finite_real,
+    require_optional_nonnegative_finite_real,
     require_nonnegative_index,
     require_positive_finite_real,
     require_positive_index,
@@ -1096,6 +1097,7 @@ def _assemble_accepted_active_set_state(
     return_cells: bool,
     return_tessellation_diagnostics: bool,
     tessellation_check: str,
+    contact_tol: float | None,
     connectivity_check: str,
     unaccounted_pair_check: str,
     gauge_policy: str,
@@ -1137,6 +1139,7 @@ def _assemble_accepted_active_set_state(
             return_cells=return_cells,
             return_tessellation_diagnostics=return_tessellation_diagnostics,
             tessellation_check=tessellation_check,
+            contact_tol=contact_tol,
             unaccounted_pair_check=unaccounted_pair_check,
         )
         _bind_originating_observations(realized, constraints)
@@ -1281,6 +1284,7 @@ def solve_self_consistent_power_weights(
     return_boundary_measure: bool = False,
     return_tessellation_diagnostics: bool = False,
     tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'diagnose',
+    contact_tol: float | None = None,
     connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
     unaccounted_pair_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
 ) -> SelfConsistentPowerFitResult:
@@ -1326,6 +1330,8 @@ def solve_self_consistent_power_weights(
         name='tessellation_check',
         choices=('none', 'diagnose', 'warn', 'raise'),
     )
+    contact_tol = require_optional_nonnegative_finite_real(
+        contact_tol, name='contact_tol')
 
     image_search_value = require_nonnegative_index(
         image_search,
@@ -1488,6 +1494,7 @@ def solve_self_consistent_power_weights(
                     return_tessellation_diagnostics_value
                 ),
                 tessellation_check=tessellation_check,
+                contact_tol=contact_tol,
                 connectivity_check=connectivity_check,
                 unaccounted_pair_check=unaccounted_pair_check,
                 gauge_policy=gauge_policy,
@@ -1533,6 +1540,7 @@ def solve_self_consistent_power_weights(
             return_cells=False,
             return_tessellation_diagnostics=False,
             tessellation_check='none',
+            contact_tol=contact_tol,
             unaccounted_pair_check='diagnose',
         )
         _bind_originating_observations(diag, resolved)
@@ -1706,6 +1714,7 @@ def solve_self_consistent_power_weights(
         return_cells=return_cells_value,
         return_tessellation_diagnostics=return_tessellation_diagnostics_value,
         tessellation_check=tessellation_check,
+        contact_tol=contact_tol,
         connectivity_check=connectivity_check,
         unaccounted_pair_check=unaccounted_pair_check,
         gauge_policy=gauge_policy,

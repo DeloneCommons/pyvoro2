@@ -79,8 +79,7 @@ INTEGRATION_CASES = (
         'edges',
         shift_size=2,
         kwargs={
-            'return_edge_shifts': True,
-            'edge_shift_search': 2,
+            'return_contacts': True,
             'return_diagnostics': True,
             'tessellation_check': 'raise',
         },
@@ -123,8 +122,7 @@ INTEGRATION_CASES = (
         'faces',
         shift_size=3,
         kwargs={
-            'return_face_shifts': True,
-            'face_shift_search': 2,
+            'return_contacts': True,
             'return_diagnostics': True,
             'tessellation_check': 'raise',
         },
@@ -149,8 +147,7 @@ INTEGRATION_CASES = (
         'faces',
         shift_size=3,
         kwargs={
-            'return_face_shifts': True,
-            'face_shift_search': 2,
+            'return_contacts': True,
             'return_diagnostics': True,
             'tessellation_check': 'raise',
         },
@@ -170,7 +167,7 @@ PORTABLE_PERIODIC_SHIFT_CASES = (
         'area',
         'edges',
         shift_size=2,
-        kwargs={'return_edge_shifts': True},
+        kwargs={'return_contacts': True},
     ),
     ForwardCase(
         'spatial-portable-periodic-power',
@@ -182,7 +179,7 @@ PORTABLE_PERIODIC_SHIFT_CASES = (
         'volume',
         'faces',
         shift_size=3,
-        kwargs={'return_face_shifts': True},
+        kwargs={'return_contacts': True},
     ),
 )
 
@@ -241,7 +238,7 @@ def _boundary_signature(
         cell_id = int(cell['id'])
         for boundary in cell.get(boundary_key, ()):
             shift = None
-            if shift_size is not None:
+            if shift_size is not None and boundary['adjacent_shift'] is not None:
                 shift = tuple(int(value) for value in boundary['adjacent_shift'])
                 assert len(shift) == shift_size
             signature[(cell_id, int(boundary['adjacent_cell']), shift)] += 1
@@ -278,7 +275,7 @@ def _boundary_geometry_signature(
         )
         for boundary in cell.get(case.boundary_key, ()):
             shift = None
-            if case.shift_size is not None:
+            if case.shift_size is not None and boundary['adjacent_shift'] is not None:
                 shift = tuple(
                     int(value) for value in boundary['adjacent_shift']
                 )
@@ -748,7 +745,7 @@ def test_global_weight_gauge_preserves_complete_diagram(case: ForwardCase) -> No
                 'area',
                 'edges',
                 shift_size=2,
-                kwargs={'return_edge_shifts': True},
+                kwargs={'return_contacts': True},
             ),
             np.array([1.0, 4.0]),
             np.array([1.0, 2.0]),
@@ -764,7 +761,7 @@ def test_global_weight_gauge_preserves_complete_diagram(case: ForwardCase) -> No
                 'volume',
                 'faces',
                 shift_size=3,
-                kwargs={'return_face_shifts': True, 'face_shift_search': 1},
+                kwargs={'return_contacts': True},
             ),
             np.array([1.0, 4.0]),
             np.array([1.0, 2.0]),

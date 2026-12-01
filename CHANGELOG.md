@@ -8,12 +8,50 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Added
 
+- Unified observed-boundary attribution in 2D/3D standard and power compute:
+  `return_contacts`, `contact_tol`, immutable occurrence rows, anchor/effective
+  identities, reciprocal correspondence, directed measures and explicit coverage.
+  Exact reciprocal-first and complete one-sided search retain partial evidence.
+  Implementation awaits independent integrated G1a acceptance (ADR 0035).
+
 - Provisional 3D `PeriodicCell.cart_to_fractional`, `fractional_to_cart`,
   `wrap_fractional` and `wrap_cart`: exact decisions on validated binary64
   operands, nearest-even owned coordinate views, and optional checked int64
   user-basis shifts. Unreturned shifts are not int64-limited (A1, #155).
 
 ### Changed
+
+- Ordinary 2D/3D normalization validation, including `level='strict'`, accepts
+  coherent separate reciprocal representations and still rejects inconsistent
+  local boundary maps and consumed identities. Shared vertex-set/shift and
+  incidence checks now default to `False`; request the existing `check_*`
+  options explicitly for stronger correspondence. Unchecked/inapplicable
+  counts and statuses are `None`, not zero/True. Requested but unavailable
+  reciprocal correspondence fails honestly, using original occurrence evidence.
+  Image-qualified checks permit distinct periodic images of one vertex ID.
+  Strict mode continues to raise on errors, with warnings nonfatal. Normalization
+  construction and its exact finite-reconstruction checks are unchanged (I3-V).
+- Correct structured in-place normalization and stable raw occurrence association.
+  Attributed consumers reject stale/foreign consumed evidence; boundary-list
+  reordering remains supported. Normalization preserves separate incompatible
+  vertex/shift representations and refuses finite reconstruction beyond `tol`.
+- Reuse successful exact reciprocal relation evaluations within one operation,
+  preserving every search-work charge and completeness requirement. Annotate
+  same-direction occurrence multiplicity as `duplicate_directed_identity`.
+- Forward `contact_tol=None` through `match_realized_pairs` and all realizations
+  of `solve_self_consistent_power_weights`, without changing the default or
+  mandatory effective-coverage gate. Document near-symmetric support failures,
+  strict planar degeneracy and retained performance costs. Targeted corrections
+  await independent closure acceptance.
+
+- Diagnostics, normalization, properties and separator realization consume the
+  shared contact table. Inverse Boolean matching requires complete effective
+  observed accounting and refuses ambiguous directional scalar measures.
+- Remove old face/edge shift requests, fixed searches, validation/repair bypasses,
+  shift tolerances, planar ghost attribution, normalization shift bypasses and
+  diagnostic plane/line matching controls. Use the new structured contacts API;
+  raw `adjacent_shift` is anchor-only and unavailable identities are `None`.
+  See the observed-contact guide for migration and attributed-query workflow.
 
 - Backend-primary remapping now requires exact `2*eps < D` on every active
   periodic axis, including empty batches, retaining existing scale-relative

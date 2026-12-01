@@ -153,7 +153,11 @@ def test_fuzz_planar_compute_result_periodic_topology(
         assert isinstance(result, pv2.TessellationResult)
         assert result.require_tessellation_diagnostics().ok is True
         topo = result.require_normalized_topology()
-        diag = pv2.validate_normalized_topology(topo, domain, level='basic')
+        ordinary = pv2.validate_normalized_topology(topo, domain, level='strict')
+        assert ordinary.ok and ordinary.ok_vertex_edge_shift is None
+        assert ordinary.ok_edge_vertex_sets is None
+        diag = pv2.validate_normalized_topology(
+            topo, domain, check_vertex_edge_shift=True, check_edge_vertex_sets=True)
         assert diag.ok_vertex_edge_shift is True
         assert diag.ok_edge_vertex_sets is True
         assert result.global_vertices is not None
@@ -184,7 +188,6 @@ def test_fuzz_planar_ghost_cells_periodic_power_smoke(fuzz_settings) -> None:
             ghost_radius=ghost_radii,
             return_vertices=True,
             return_edges=True,
-            return_edge_shifts=True,
             include_empty=True,
         )
 

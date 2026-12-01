@@ -24,22 +24,24 @@ import warnings
 
 import numpy as np
 
+from ._internal.boundary_association import BoundaryAssociation, unpack_cells
+
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import (
     domain_length_scale,
     is_periodic_domain,
 )
 from ._internal.normalization import (
+    attributed_boundary_identity,
+    validate_vertex_representation,
     checked_add_shift_arrays,
     checked_shift_difference,
     coerce_normalization_vertices,
     quantize_coordinates,
     quantized_key_matches,
-    require_adjacent_cell_id,
     require_cell_id,
     require_global_vertex_ids,
     require_local_vertex_indices,
-    require_shift,
     require_shift_rows,
     validate_pairwise_shift_differences,
 )
@@ -105,7 +107,6 @@ def _prepare_vertex_cells(
     domain: Box | OrthorhombicCell | PeriodicCell,
     tol: float,
     periodic: bool,
-    require_face_shifts: bool,
 ) -> List[Dict[str, Any]]:
     """Validate all consumed raw records before constructing or mutating output."""
 
@@ -113,6 +114,7 @@ def _prepare_vertex_cells(
         raise ValueError('cells must be a list of dicts')
 
     prepared: List[Dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(cells):
         if not isinstance(cell, dict):
@@ -158,25 +160,10 @@ def _prepare_vertex_cells(
                         n_vertices=int(vertices.shape[0]),
                     )
                 )
-                if 'adjacent_cell' not in face:
-                    raise ValueError(f'{prefix}.adjacent_cell is required')
-                adjacent = require_adjacent_cell_id(
-                    face['adjacent_cell'],
-                    name=f'{prefix}.adjacent_cell',
-                )
-                if 'adjacent_shift' in face:
-                    adjacent_shift = require_shift(
-                        face['adjacent_shift'],
-                        name=f'{prefix}.adjacent_shift',
-                        dim=3,
-                    )
-                elif require_face_shifts:
-                    raise ValueError(
-                        'cells must include face adjacent_shift '
-                        '(compute with return_face_shifts=True)'
-                    )
-                else:
-                    adjacent_shift = (0, 0, 0)
+                association.resolve(cell, face,
+                                    geometry=vertices[list(vertices_local)])
+                adjacent, adjacent_shift = attributed_boundary_identity(
+                    face, dim=3, name=prefix)
                 face_data.append(
                     {
                         'record': face,
@@ -281,7 +268,6 @@ def normalize_vertices(
     *,
     domain: Box | OrthorhombicCell | PeriodicCell,
     tol: float | None = None,
-    require_face_shifts: bool = True,
     copy_cells: bool = True,
 ) -> NormalizedVertices:
     """Build a global vertex pool and per-cell vertex mappings.
@@ -289,12 +275,11 @@ def normalize_vertices(
     Args:
         cells: Output list from :func:`pyvoro2.compute`. Must include local
             vertices (`return_vertices=True`). For periodic domains, faces and
-            face shifts are required unless `require_face_shifts=False`.
+            reliable attributed anchor identities are required.
         domain: The domain used for the computation.
         tol: Quantization tolerance used for coordinate keys and residual
             verification. If None, defaults to 1e-8 * L where L is a domain
             length scale.
-        require_face_shifts: If True and domain is PeriodicCell, require
             face-level `adjacent_shift` entries to build robust topology keys.
         copy_cells: If True, return shallow copies of the cell dicts with
             added mapping fields. If False, mutate the input dictionaries.
@@ -305,10 +290,7 @@ def normalize_vertices(
     Raises:
         ValueError: if required fields are missing.
     """
-    require_face_shifts = require_bool(
-        require_face_shifts,
-        name='require_face_shifts',
-    )
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -337,7 +319,6 @@ def normalize_vertices(
         domain=domain,
         tol=tol,
         periodic=is_periodic,
-        require_face_shifts=require_face_shifts,
     )
 
     # Global storage
@@ -370,6 +351,9 @@ def normalize_vertices(
                 gids.append(gid)
                 shifts.append((0, 0, 0))
             mappings[item['position']] = (gids, shifts)
+
+        validate_vertex_representation(
+            prepared, global_vertices, mappings, domain, tol)
 
         out_cells = [dict(cell) for cell in cells] if copy_cells else cells
         for position, (gids, shifts) in mappings.items():
@@ -438,6 +422,9 @@ def normalize_vertices(
             gids.append(gid)
             shifts.append(s0)
         mappings[item['position']] = (gids, shifts)
+
+    validate_vertex_representation(
+        prepared, global_vertices, mappings, domain, tol)
 
     out_cells = [dict(cell) for cell in cells] if copy_cells else cells
     for position, (gids, shifts) in mappings.items():
@@ -549,6 +536,7 @@ def _prepare_topology_cells(
     nv: NormalizedVertices,
     *,
     periodic: bool,
+    domain,
 ) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
     """Validate every record consumed by edge/face topology construction."""
 
@@ -561,6 +549,7 @@ def _prepare_topology_cells(
         raise ValueError('normalized.cells must be a list of dicts')
 
     prepared: List[Dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(nv.cells):
         if not isinstance(cell, dict):
@@ -620,25 +609,10 @@ def _prepare_topology_cells(
                     n_vertices=int(vertices.shape[0]),
                 )
             )
-            if 'adjacent_cell' not in face:
-                raise ValueError(f'{face_prefix}.adjacent_cell is required')
-            adjacent = require_adjacent_cell_id(
-                face['adjacent_cell'],
-                name=f'{face_prefix}.adjacent_cell',
-            )
-            if 'adjacent_shift' in face:
-                adjacent_shift = require_shift(
-                    face['adjacent_shift'],
-                    name=f'{face_prefix}.adjacent_shift',
-                    dim=3,
-                )
-            elif periodic and adjacent >= 0:
-                raise ValueError(
-                    'Periodic domain face missing adjacent_shift; '
-                    'compute with return_face_shifts=True'
-                )
-            else:
-                adjacent_shift = (0, 0, 0)
+            association.resolve(cell, face,
+                                geometry=vertices[list(vertices_local)])
+            adjacent, adjacent_shift = attributed_boundary_identity(
+                face, dim=3, name=face_prefix)
             effective_shift = (
                 adjacent_shift
                 if periodic and adjacent >= 0
@@ -665,6 +639,7 @@ def _prepare_topology_cells(
             {
                 'position': cell_index,
                 'id': cid,
+                'vertices': vertices,
                 'gids': gids,
                 'vertex_shifts': vertex_shifts,
                 'faces': tuple(face_data),
@@ -712,7 +687,12 @@ def normalize_edges_faces(
     _global_vertices, prepared = _prepare_topology_cells(
         nv,
         periodic=domain_periodic,
+        domain=domain,
     )
+    validate_vertex_representation(
+        prepared, _global_vertices,
+        {item['position']: (item['gids'], item['vertex_shifts'])
+         for item in prepared}, domain, tol)
     annotations: Dict[int, Dict[str, Any]] = {}
 
     # Deterministic processing order
@@ -777,18 +757,8 @@ def normalize_edges_faces(
                 desc = [(gids[v], vsh[v]) for v in vids]
                 poly = _canon_polygon(desc)
 
-            if domain_periodic and adj >= 0:
-                # In periodic tessellations, a given (cell_id, neighbor_id,
-                # neighbor_shift) pair uniquely identifies a face (two convex
-                # polyhedra share at most one face). Use only the canonical
-                # cell-pair key for deduplication to avoid sensitivity to
-                # boundary-vertex remapping noise in polygon keys.
-                fkey: Tuple[Any, ...] = ('f',) + pair
-            else:
-                # For non-periodic domains *or* wall faces in partially periodic
-                # orthorhombic domains, adjacent_cell may be a shared wall id.
-                # Include the canonical polygon to distinguish distinct boundary faces.
-                fkey: Tuple[Any, ...] = ('f',) + pair + ('|',) + poly
+            # Different mapped vertex IDs are distinct finite representations.
+            fkey = (pair, poly)
             fid = face_key_to_id.get(fkey)
             if fid is None:
                 fid = len(global_faces)
@@ -807,23 +777,6 @@ def normalize_edges_faces(
                         'vertex_shifts': gv_sh,
                     }
                 )
-            else:
-                # Keep the stored polygon deterministic across both (cid->adj)
-                # and (adj->cid) occurrences by choosing the lexicographically
-                # smallest canonical polygon.
-                if poly:
-                    old = global_faces[fid]
-                    old_poly = tuple(
-                        (int(gid), int(sh[0]), int(sh[1]), int(sh[2]))
-                        for gid, sh in zip(
-                            old.get('vertices', []), old.get('vertex_shifts', [])
-                        )
-                    )
-                    if (not old_poly) or poly < old_poly:
-                        old['vertices'] = [int(t[0]) for t in poly]
-                        old['vertex_shifts'] = [
-                            (int(t[1]), int(t[2]), int(t[3])) for t in poly
-                        ]
             face_ids.append(fid)
         annotations[item['position']] = {
             'edges': [(int(u), int(v)) for u, v in edges_local],
@@ -848,16 +801,15 @@ def normalize_topology(
     *,
     domain: Box | OrthorhombicCell | PeriodicCell,
     tol: float | None = None,
-    require_face_shifts: bool = True,
     copy_cells: bool = True,
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then edges/faces."""
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     nv = normalize_vertices(
         cells,
         domain=domain,
         tol=tol,
-        require_face_shifts=require_face_shifts,
         copy_cells=True,
     )
     normalized = normalize_edges_faces(

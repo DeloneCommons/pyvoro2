@@ -42,6 +42,7 @@ observations.to_records(use_ids=True)
 
 ```text
 ({'constraint_index': 0,
+  'row_id': 'pyvoro2-separator-row-v1:d3c9bc941c7e7eed4ef2db983167722d42ea64acf690480f13035a09846e9b03:0:ed7855c29e7a07387dbf19bdee042c3ba16a35d6fba4e21ed82be26ff0dbdb45',
   'site_i': 100,
   'site_j': 101,
   'shift': (0, 0, 0),
@@ -54,6 +55,7 @@ observations.to_records(use_ids=True)
   'input_index': 0,
   'explicit_shift': False},
  {'constraint_index': 1,
+  'row_id': 'pyvoro2-separator-row-v1:d3c9bc941c7e7eed4ef2db983167722d42ea64acf690480f13035a09846e9b03:1:478c660a87df1ff03ec6a62c0817c4b1f4ee4dc23b23d39c545629974e46e61b',
   'site_i': 101,
   'site_j': 102,
   'shift': (0, 0, 0),
@@ -66,6 +68,7 @@ observations.to_records(use_ids=True)
   'input_index': 1,
   'explicit_shift': False},
  {'constraint_index': 2,
+  'row_id': 'pyvoro2-separator-row-v1:d3c9bc941c7e7eed4ef2db983167722d42ea64acf690480f13035a09846e9b03:2:2b43c457dc9ddf76d533c0ca6eb2a72c73ed1f4ed1b16685198f372e26537a47',
   'site_i': 100,
   'site_j': 102,
   'shift': (0, 0, 0),
@@ -189,7 +192,7 @@ text[:200]
 **Output**
 
 ```text
-'{\n  "connectivity": {\n    "active_effective_graph": {\n      "connected_components": [\n        [\n          100,\n          101,\n          102\n        ]\n      ],\n      "fully_connected": true,\n      "iso'
+'{\n  "availability": {\n    "realization": true,\n    "reason": null,\n    "records": true,\n    "weights": true\n  },\n  "connectivity": {\n    "active_effective_graph": {\n      "connected_components": [\n   '
 ```
 The numerical API stays array-oriented, while the report helpers make it
 easy to hand plain Python dictionaries or rows to downstream packages.

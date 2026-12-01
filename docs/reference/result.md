@@ -33,3 +33,7 @@ available normalized planar objects.
 
 ::: pyvoro2.result.TessellationResult
 :::
+
+## Observed-boundary attribution
+
+::: pyvoro2.contacts

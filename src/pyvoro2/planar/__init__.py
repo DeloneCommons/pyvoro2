@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..contacts import BoundaryAttribution, ContactBoundary, PhysicalWall
 from ..result import TessellationResult
 from ..duplicates import DuplicateError, DuplicatePair
 from ..edge_properties import annotate_edge_properties
@@ -34,6 +35,9 @@ __all__ = [
     'Box',
     'RectangularCell',
     'TessellationResult',
+    'BoundaryAttribution',
+    'ContactBoundary',
+    'PhysicalWall',
     'compute',
     'locate',
     'ghost_cells',

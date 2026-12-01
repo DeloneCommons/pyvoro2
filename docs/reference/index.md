@@ -22,7 +22,7 @@ own return contracts.
 | Input-aligned IDs, measures and empty state | `from pyvoro2 import TessellationResult` | [Shared result](result.md) |
 | Global 3D vertices, edges and faces | `pyvoro2.normalize_topology`, `pyvoro2.NormalizedTopology` | [Spatial normalization](normalize.md) |
 | Global 2D vertices and edges | `pyvoro2.planar.normalize_topology`, `pyvoro2.planar.NormalizedTopology`; `pyvoro2.planar.compute(normalize='topology')` | [Planar normalization](planar/normalize.md), [compute](planar/api.md) |
-| Image-qualified periodic contacts | `pyvoro2.compute(return_face_shifts=True)`; `pyvoro2.planar.compute(return_edge_shifts=True)` | [3D](api.md), [2D](planar/api.md), and [contact recipe](../guide/periodic-contacts.md) |
+| Image-qualified periodic contacts | `pyvoro2.compute(return_contacts=True)`; `pyvoro2.planar.compute(return_contacts=True)` | [3D](api.md), [2D](planar/api.md), and [contact recipe](../guide/periodic-contacts.md) |
 | Stable fixed-observation inverse fit | `from pyvoro2.inverse import SeparatorObservations, resolve_separator_observations, fit_weights_from_separators` | [High-level inverse API](inverse/index.md) |
 | Provisional models, realization and reports; experimental active-set loop | `import pyvoro2.inverse.separator as separator` | [Advanced separator API](inverse/separator.md) |
 | Planar edge properties and visualization | `pyvoro2.edge_properties`, `pyvoro2.viz2d` | [Edge properties](edge_properties.md), [visualization](viz2d.md) |

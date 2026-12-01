@@ -26,34 +26,23 @@ def test_validate_tessellation_strict_passes_for_simple_periodic_case() -> None:
     rng = np.random.default_rng(0)
     pts = rng.uniform(0.0, 8.0, size=(25, 3))
 
-    cells = pyvoro2.compute(
-        pts,
-        domain=dom,
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_face_shifts=True,
-    )
+    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
+                             return_faces=True, return_contacts=True)
 
-    diag = pyvoro2.validate_tessellation(cells, dom, level='strict')
+    diag = pyvoro2.validate_tessellation(result, dom, level='strict')
     assert diag.ok_volume
 
 
-def test_validate_tessellation_strict_detects_orphan_face_after_corruption() -> None:
+def test_raw_geometry_edits_do_not_rewrite_authoritative_reciprocity() -> None:
     dom = _make_periodic_domain(8.0)
     rng = np.random.default_rng(1)
     pts = rng.uniform(0.0, 8.0, size=(20, 3))
 
-    cells = pyvoro2.compute(
-        pts,
-        domain=dom,
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_face_shifts=True,
-    )
+    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
+                             return_faces=True, return_contacts=True)
+    cells = result.cells
     # Sanity: should pass initially.
-    pyvoro2.validate_tessellation(cells, dom, level='strict')
+    pyvoro2.validate_tessellation(result, dom, level='strict')
 
     # Corrupt: remove one interior face from the first non-empty cell.
     removed = False
@@ -70,7 +59,8 @@ def test_validate_tessellation_strict_detects_orphan_face_after_corruption() -> 
             break
     assert removed
 
-    with pytest.raises(pyvoro2.TessellationError):
+    assert pyvoro2.validate_tessellation(result, dom, level='strict').ok
+    with pytest.raises(pyvoro2.TessellationError, match='CONTACTS_UNAVAILABLE'):
         pyvoro2.validate_tessellation(cells, dom, level='strict')
 
 
@@ -80,18 +70,16 @@ def test_validate_tessellation_strict_passes_for_power_mode_periodic_case() -> N
     pts = rng.uniform(0.0, 8.0, size=(25, 3))
     radii = rng.uniform(0.1, 0.5, size=(25,))
 
-    cells = pyvoro2.compute(
+    result = pyvoro2.compute(
         pts,
         domain=dom,
         mode='power',
         radii=radii,
-        output='cells',
         return_vertices=True,
         return_faces=True,
-        return_face_shifts=True,
-        repair_face_shifts=True,
+        return_contacts=True,
     )
-    diag = pyvoro2.validate_tessellation(cells, dom, level='strict')
+    diag = pyvoro2.validate_tessellation(result, dom, level='strict')
     assert diag.ok_volume
 
 
@@ -100,16 +88,10 @@ def test_validate_tessellation_strict_passes_for_partial_periodic_case() -> None
     rng = np.random.default_rng(4)
     pts = rng.uniform(0.0, 8.0, size=(30, 3))
 
-    cells = pyvoro2.compute(
-        pts,
-        domain=dom,
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_face_shifts=True,
-    )
+    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
+                             return_faces=True, return_contacts=True)
 
-    diag = pyvoro2.validate_tessellation(cells, dom, level='strict')
+    diag = pyvoro2.validate_tessellation(result, dom, level='strict')
     assert diag.ok_volume
 
 
@@ -118,14 +100,9 @@ def test_validate_normalized_topology_strict_detects_vertex_shift_corruption() -
     rng = np.random.default_rng(2)
     pts = rng.uniform(0.0, 9.0, size=(30, 3))
 
-    cells = pyvoro2.compute(
-        pts,
-        domain=dom,
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_face_shifts=True,
-    )
+    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
+                             return_faces=True, return_contacts=True)
+    cells = result.cells
 
     nt = pyvoro2.normalize_topology(cells, domain=dom)
     diag = pyvoro2.validate_normalized_topology(nt, dom, level='strict')
@@ -149,14 +126,9 @@ def test_validate_normalized_topology_strict_detects_adjacent_shift_corruption()
     rng = np.random.default_rng(5)
     pts = rng.uniform(0.0, 9.0, size=(30, 3))
 
-    cells = pyvoro2.compute(
-        pts,
-        domain=dom,
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_face_shifts=True,
-    )
+    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
+                             return_faces=True, return_contacts=True)
+    cells = result.cells
 
     nt = pyvoro2.normalize_topology(cells, domain=dom)
     pyvoro2.validate_normalized_topology(nt, dom, level='strict')

@@ -9,17 +9,19 @@ import warnings
 
 import numpy as np
 
+from .._internal.boundary_association import BoundaryAssociation, unpack_cells
+
 from .._internal.normalization import (
+    attributed_boundary_identity,
+    validate_vertex_representation,
     checked_add_shift_arrays,
     checked_shift_difference,
     coerce_normalization_vertices,
     quantize_coordinates,
     quantized_key_matches,
-    require_adjacent_cell_id,
     require_cell_id,
     require_global_vertex_ids,
     require_local_vertex_indices,
-    require_shift,
     require_shift_rows,
     validate_pairwise_shift_differences,
 )
@@ -83,7 +85,6 @@ def _prepare_vertex_cells(
     domain: Domain2D,
     tol: float,
     periodic: bool,
-    require_edge_shifts: bool,
 ) -> list[dict[str, Any]]:
     """Validate all consumed raw records before constructing or mutating output."""
 
@@ -93,6 +94,7 @@ def _prepare_vertex_cells(
         raise ValueError('periodic planar normalization requires RectangularCell')
 
     prepared: list[dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(cells):
         if not isinstance(cell, dict):
@@ -139,25 +141,10 @@ def _prepare_vertex_cells(
                         length=2,
                     )
                 )
-                if 'adjacent_cell' not in edge:
-                    raise ValueError(f'{prefix}.adjacent_cell is required')
-                adjacent = require_adjacent_cell_id(
-                    edge['adjacent_cell'],
-                    name=f'{prefix}.adjacent_cell',
-                )
-                if 'adjacent_shift' in edge:
-                    adjacent_shift = require_shift(
-                        edge['adjacent_shift'],
-                        name=f'{prefix}.adjacent_shift',
-                        dim=2,
-                    )
-                elif require_edge_shifts:
-                    raise ValueError(
-                        'cells must include edge adjacent_shift '
-                        '(compute with return_edge_shifts=True)'
-                    )
-                else:
-                    adjacent_shift = (0, 0)
+                association.resolve(cell, edge,
+                                    geometry=vertices[list(vertices_local)])
+                adjacent, adjacent_shift = attributed_boundary_identity(
+                    edge, dim=2, name=prefix)
                 edge_data.append(
                     {
                         'vertices': vertices_local,
@@ -248,15 +235,11 @@ def normalize_vertices(
     *,
     domain: Domain2D,
     tol: float | None = None,
-    require_edge_shifts: bool = True,
     copy_cells: bool = True,
 ) -> NormalizedVertices:
     """Build a global planar vertex pool and per-cell vertex mappings."""
 
-    require_edge_shifts = require_bool(
-        require_edge_shifts,
-        name='require_edge_shifts',
-    )
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -283,7 +266,6 @@ def normalize_vertices(
         domain=domain,
         tol=tol,
         periodic=periodic,
-        require_edge_shifts=require_edge_shifts,
     )
     global_vertices: list[np.ndarray] = []
     key_to_gid: dict[tuple[Any, ...], int] = {}
@@ -313,6 +295,9 @@ def normalize_vertices(
                 gids.append(gid)
                 shifts.append((0, 0))
             mappings[item['position']] = (gids, shifts)
+
+        validate_vertex_representation(
+            prepared, global_vertices, mappings, domain, tol)
 
         out_cells = [dict(cell) for cell in cells] if copy_cells else cells
         for position, (gids, shifts) in mappings.items():
@@ -374,6 +359,9 @@ def normalize_vertices(
             gids.append(gid)
             shifts.append(s0)
         mappings[item['position']] = (gids, shifts)
+
+    validate_vertex_representation(
+        prepared, global_vertices, mappings, domain, tol)
 
     out_cells = [dict(cell) for cell in cells] if copy_cells else cells
     for position, (gids, shifts) in mappings.items():
@@ -437,6 +425,7 @@ def _prepare_topology_cells(
     nv: NormalizedVertices,
     *,
     periodic: bool,
+    domain,
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
     """Validate every record consumed by planar edge construction."""
 
@@ -449,6 +438,7 @@ def _prepare_topology_cells(
         raise ValueError('normalized.cells must be a list of dicts')
 
     prepared: list[dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(nv.cells):
         if not isinstance(cell, dict):
@@ -505,25 +495,10 @@ def _prepare_topology_cells(
                 n_vertices=int(vertices.shape[0]),
                 length=2,
             )
-            if 'adjacent_cell' not in edge:
-                raise ValueError(f'{edge_prefix}.adjacent_cell is required')
-            adjacent = require_adjacent_cell_id(
-                edge['adjacent_cell'],
-                name=f'{edge_prefix}.adjacent_cell',
-            )
-            if 'adjacent_shift' in edge:
-                adjacent_shift = require_shift(
-                    edge['adjacent_shift'],
-                    name=f'{edge_prefix}.adjacent_shift',
-                    dim=2,
-                )
-            elif periodic and adjacent >= 0:
-                raise ValueError(
-                    'Periodic domain edge missing adjacent_shift; compute '
-                    'with return_edge_shifts=True'
-                )
-            else:
-                adjacent_shift = (0, 0)
+            association.resolve(cell, edge,
+                                geometry=vertices[list(vertices_local)])
+            adjacent, adjacent_shift = attributed_boundary_identity(
+                edge, dim=2, name=edge_prefix)
             effective_shift = (
                 adjacent_shift
                 if periodic and adjacent >= 0
@@ -550,6 +525,7 @@ def _prepare_topology_cells(
             {
                 'position': cell_index,
                 'id': cid,
+                'vertices': vertices,
                 'gids': gids,
                 'vertex_shifts': vertex_shifts,
                 'edges': tuple(edge_data),
@@ -594,7 +570,12 @@ def normalize_edges(
     _global_vertices, prepared = _prepare_topology_cells(
         nv,
         periodic=periodic,
+        domain=domain,
     )
+    validate_vertex_representation(
+        prepared, _global_vertices,
+        {item['position']: (item['gids'], item['vertex_shifts'])
+         for item in prepared}, domain, tol)
     sorted_cells = sorted(prepared, key=lambda item: item['id'])
     annotations: dict[int, list[int]] = {}
 
@@ -616,6 +597,8 @@ def normalize_edges(
                 (gids[u], vsh[u]),
                 (gids[v], vsh[v]),
             )
+            pair = _canon_cell_pair(cid_here, adj, adj_shift)
+            ekey = (pair, ekey)
             eid = edge_key_to_id.get(ekey)
             if eid is None:
                 eid = len(global_edges)
@@ -651,17 +634,16 @@ def normalize_topology(
     *,
     domain: Domain2D,
     tol: float | None = None,
-    require_edge_shifts: bool = True,
     copy_cells: bool = True,
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then deduplicate edges."""
 
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     nv = normalize_vertices(
         cells,
         domain=domain,
         tol=tol,
-        require_edge_shifts=require_edge_shifts,
         copy_cells=True,
     )
     normalized = normalize_edges(

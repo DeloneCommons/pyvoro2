@@ -8,7 +8,8 @@ import warnings
 
 import numpy as np
 
-from .._internal.realization_reference import RealizationReference, capture_reference
+from .._internal.boundary_attribution import attribute, project_contacts
+from ..contacts import BoundaryAttribution
 from .._internal.native_evidence import NativeEvidence, capture_native_evidence
 
 from .._internal.cell_output import add_empty_cells_inplace, remap_ids_inplace
@@ -29,10 +30,8 @@ from .._internal.generator_preparation import (
 from .._internal.power_input import ResolvedPowerInput, resolve_power_input
 from .._internal.validation import (
     CPP_INT_MAX,
-    PY_SSIZE_T_MAX,
     require_bool,
     require_nonnegative_finite_real,
-    require_nonnegative_index,
     require_optional_bool,
     require_optional_nonnegative_finite_real,
     require_positive_finite_real,
@@ -41,7 +40,6 @@ from .._internal.validation import (
 )
 from ..result import TessellationResult, _build_tessellation_result
 from .._internal.planar.domain_geometry import geometry2d
-from .._internal.planar.edge_shifts import _add_periodic_edge_shifts_inplace
 from .diagnostics import (
     TessellationDiagnostics,
     TessellationError,
@@ -70,13 +68,11 @@ def _strip_internal_geometry_inplace(
     keep_vertices: bool,
     keep_adjacency: bool,
     keep_edges: bool,
-    keep_edge_shifts: bool,
 ) -> None:
     """Drop internal geometry fields that were requested only for analysis.
 
-    Periodic diagnostics may require temporary vertices/edges/edge shifts even
-    when the caller only wants a lightweight high-level answer. This helper
-    removes those internal extras before the final result is returned.
+    Normalization may require temporary raw vertices/edges even when those
+    fields are not requested in the returned dictionaries.
     """
 
     for cell in cells:
@@ -86,10 +82,8 @@ def _strip_internal_geometry_inplace(
             cell.pop('adjacency', None)
         if not keep_edges:
             cell.pop('edges', None)
+            cell.pop('_contacts', None)
             continue
-        if not keep_edge_shifts:
-            for edge in cell.get('edges') or []:
-                edge.pop('adjacent_shift', None)
 
 
 def _require_core2d():
@@ -196,7 +190,7 @@ def _finish_compute_output(
     normalized_vertices: object | None,
     normalized_topology: object | None,
     boundaries_available: bool,
-    periodic_shifts_available: bool,
+    contacts: BoundaryAttribution | None,
 ) -> (
     TessellationResult
     | list[dict[str, Any]]
@@ -222,7 +216,7 @@ def _finish_compute_output(
         normalized_vertices=normalized_vertices,
         normalized_topology=normalized_topology,
         boundaries_available=boundaries_available,
-        periodic_shifts_available=periodic_shifts_available,
+        contacts=contacts,
     )
 
 
@@ -244,12 +238,9 @@ def compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_edges: bool = True,
-    return_edge_shifts: bool = False,
-    edge_shift_search: int = 2,
+    return_contacts: bool = False,
+    contact_tol: float | None = None,
     include_empty: bool = False,
-    validate_edge_shifts: bool = True,
-    repair_edge_shifts: bool = False,
-    edge_shift_tol: float | None = None,
     return_diagnostics: bool = False,
     output: Literal['result', 'cells'] = _DEFAULT_OUTPUT,
     normalize: Literal['none', 'vertices', 'topology'] = 'none',
@@ -258,8 +249,6 @@ def compute(
     tessellation_require_reciprocity: bool | None = None,
     tessellation_area_tol_rel: float = 1e-8,
     tessellation_area_tol_abs: float = 1e-12,
-    tessellation_line_offset_tol: float | None = None,
-    tessellation_line_angle_tol: float | None = None,
 ) -> (
     list[dict[str, Any]]
     | tuple[list[dict[str, Any]], TessellationDiagnostics]
@@ -285,11 +274,12 @@ def compute(
     copies, so the raw ``cells`` field can stay lightweight even when internal
     geometry was needed for diagnostics or normalization.
 
-    For periodic domains, diagnostics and normalization automatically compute
-    temporary edge shifts and the required edge/vertex geometry internally,
-    even when those fields were not requested by the caller. Any such
-    temporary fields are stripped from the raw returned cells unless they were
-    explicitly requested.
+    ``return_contacts=True`` attaches the common immutable observed-boundary
+    table and requires structured output. ``contact_tol`` replaces the default
+    owner distance allowance (1e-10 times the enclosed local box diagonal).
+    Diagnostics and normalization request attribution implicitly. Private
+    evidence is captured even when raw geometry is disabled; raw geometry flags
+    still control returned dictionaries. Normalized copies retain their inputs.
 
     ``tessellation_check='diagnose'`` attaches the completed diagnostics without
     acting on failure. ``'warn'`` emits one summary warning when the final
@@ -346,12 +336,9 @@ def compute(
         return_vertices=return_vertices,
         return_adjacency=return_adjacency,
         return_edges=return_edges,
-        return_edge_shifts=return_edge_shifts,
-        edge_shift_search=edge_shift_search,
+        return_contacts=return_contacts,
+        contact_tol=contact_tol,
         include_empty=include_empty,
-        validate_edge_shifts=validate_edge_shifts,
-        repair_edge_shifts=repair_edge_shifts,
-        edge_shift_tol=edge_shift_tol,
         return_diagnostics=return_diagnostics,
         output=output,
         normalize=normalize,
@@ -360,15 +347,8 @@ def compute(
         tessellation_require_reciprocity=tessellation_require_reciprocity,
         tessellation_area_tol_rel=tessellation_area_tol_rel,
         tessellation_area_tol_abs=tessellation_area_tol_abs,
-        tessellation_line_offset_tol=tessellation_line_offset_tol,
-        tessellation_line_angle_tol=tessellation_line_angle_tol,
     )
     return result
-
-
-def _compute_for_matching(points, **kwargs):
-    """Compute once and retain only the private realization reference."""
-    return _compute(points, _capture_reference=True, **kwargs)
 
 
 def _compute_with_native_evidence(points, **kwargs):
@@ -394,12 +374,9 @@ def _compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_edges: bool = True,
-    return_edge_shifts: bool = False,
-    edge_shift_search: int = 2,
+    return_contacts: bool = False,
+    contact_tol: float | None = None,
     include_empty: bool = False,
-    validate_edge_shifts: bool = True,
-    repair_edge_shifts: bool = False,
-    edge_shift_tol: float | None = None,
     return_diagnostics: bool = False,
     output: Literal['result', 'cells'] = _DEFAULT_OUTPUT,
     normalize: Literal['none', 'vertices', 'topology'] = 'none',
@@ -408,19 +385,14 @@ def _compute(
     tessellation_require_reciprocity: bool | None = None,
     tessellation_area_tol_rel: float = 1e-8,
     tessellation_area_tol_abs: float = 1e-12,
-    tessellation_line_offset_tol: float | None = None,
-    tessellation_line_angle_tol: float | None = None,
-    _capture_reference: bool = False,
     _capture_native: bool = False,
-) -> tuple[Any, RealizationReference | NativeEvidence | None]:
+) -> tuple[Any, NativeEvidence | None]:
 
     resolved_output, normalize = _resolve_compute_output(
         output=output,
         normalize=normalize,
     )
     reference = None
-    native_records = [] if _capture_native else None
-    capture_args = () if native_records is None else (native_records,)
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
     duplicate_check = validate_duplicate_check_mode(  # type: ignore[assignment]
         duplicate_check
@@ -430,17 +402,21 @@ def _compute(
         name='tessellation_check',
         choices=('none', 'diagnose', 'warn', 'raise'),
     )
+    return_contacts_value = require_bool(return_contacts, name='return_contacts')
+    contact_tol_value = require_optional_nonnegative_finite_real(
+        contact_tol, name='contact_tol')
+    if return_contacts_value and resolved_output != 'result':
+        raise ValueError('return_contacts requires structured output="result"')
+    need_contacts = (
+        return_contacts_value or return_diagnostics or tessellation_check != 'none'
+    )
+    contacts = None
     duplicate_threshold_value, duplicate_wrap_value, duplicate_max_pairs_value = (
         validate_duplicate_options(
             threshold=duplicate_threshold,
             wrap=duplicate_wrap,
             max_pairs=duplicate_max_pairs,
         )
-    )
-    edge_shift_search_value = require_nonnegative_index(
-        edge_shift_search,
-        name='edge_shift_search',
-        maximum=PY_SSIZE_T_MAX,
     )
     user_return_vertices = require_bool(
         return_vertices,
@@ -451,19 +427,7 @@ def _compute(
         name='return_adjacency',
     )
     user_return_edges = require_bool(return_edges, name='return_edges')
-    user_return_edge_shifts = require_bool(
-        return_edge_shifts,
-        name='return_edge_shifts',
-    )
     include_empty_value = require_bool(include_empty, name='include_empty')
-    validate_edge_shifts_value = require_bool(
-        validate_edge_shifts,
-        name='validate_edge_shifts',
-    )
-    repair_edge_shifts_value = require_bool(
-        repair_edge_shifts,
-        name='repair_edge_shifts',
-    )
     return_diagnostics_value = require_bool(
         return_diagnostics,
         name='return_diagnostics',
@@ -471,10 +435,6 @@ def _compute(
     tessellation_require_reciprocity_value = require_optional_bool(
         tessellation_require_reciprocity,
         name='tessellation_require_reciprocity',
-    )
-    edge_shift_tol_value = require_optional_nonnegative_finite_real(
-        edge_shift_tol,
-        name='edge_shift_tol',
     )
     normalization_tol_value = (
         None
@@ -492,16 +452,6 @@ def _compute(
         tessellation_area_tol_abs,
         name='tessellation_area_tol_abs',
     )
-    line_offset_tol_value = require_optional_nonnegative_finite_real(
-        tessellation_line_offset_tol,
-        name='tessellation_line_offset_tol',
-    )
-    line_angle_tol_value = require_optional_nonnegative_finite_real(
-        tessellation_line_angle_tol,
-        name='tessellation_line_angle_tol',
-    )
-    if repair_edge_shifts_value:
-        validate_edge_shifts_value = True
     init_mem_value = require_positive_index(
         init_mem,
         name='init_mem',
@@ -549,43 +499,26 @@ def _compute(
     )
 
     periodic = bool(geom.has_any_periodic_axis)
+    need_contacts = (need_contacts or normalize == 'topology'
+                     or (periodic and normalize == 'vertices'))
+    capture_native = _capture_native or need_contacts
+    native_records = [] if capture_native else None
+    capture_args = () if native_records is None else (native_records,)
     need_diag = return_diagnostics_value or tessellation_check != 'none'
     need_norm_vertices = normalize in ('vertices', 'topology')
     need_norm_topology = normalize == 'topology'
 
-    need_periodic_diag_geometry = bool(need_diag and periodic)
     need_periodic_norm_geometry = bool(need_norm_vertices and periodic)
 
     internal_return_vertices = (
-        user_return_vertices or need_periodic_diag_geometry or need_norm_vertices
+        user_return_vertices or need_norm_vertices
     )
     internal_return_adjacency = user_return_adjacency
     internal_return_edges = (
         user_return_edges
-        or need_periodic_diag_geometry
         or need_norm_topology
         or need_periodic_norm_geometry
     )
-    internal_return_edge_shifts = (
-        user_return_edge_shifts
-        or need_periodic_diag_geometry
-        or need_periodic_norm_geometry
-    )
-
-    if user_return_edge_shifts:
-        if not periodic:
-            raise ValueError(
-                'return_edge_shifts is only supported for periodic domains '
-                '(RectangularCell with any periodic axis)'
-            )
-        if not user_return_edges:
-            raise ValueError('return_edge_shifts requires return_edges=True')
-        if not user_return_vertices:
-            raise ValueError('return_edge_shifts requires return_vertices=True')
-
-    if internal_return_edge_shifts:
-        if repair_edge_shifts_value:
-            validate_edge_shifts_value = True
 
     periodic_flags = geom.periodic_axes
     opts = (
@@ -623,15 +556,10 @@ def _compute(
         raise ValueError(f'unknown mode: {mode}')
     validate_compute_internal_ids(cells, n=n, mode=mode)
 
-    if _capture_native:
+    if capture_native:
         reference = capture_native_evidence(
             prepared, native_records, cells, domain=domain, mode=mode,
             power_input=power_input,
-            lattice=np.diag([hi - lo for lo, hi in bounds]),
-        )
-    elif _capture_reference and periodic:
-        reference = capture_reference(
-            prepared, cells,
             lattice=np.diag([hi - lo for lo, hi in bounds]),
         )
 
@@ -645,21 +573,12 @@ def _compute(
             boundary_key='edges',
         )
 
-    if internal_return_edge_shifts:
-        _add_periodic_edge_shifts_inplace(
-            cells,
-            lattice_vectors=geom.lattice_vectors_cart,
-            periodic_mask=geom.periodic_axes,
-            mode=mode,
-            radii=rr,
-            search=edge_shift_search_value,
-            tol=edge_shift_tol_value,
-            validate=validate_edge_shifts_value,
-            repair=repair_edge_shifts_value,
-        )
-
     if ids_user is not None:
         remap_ids_inplace(cells, ids_user, boundary_key='edges')
+
+    if need_contacts:
+        contacts = attribute(reference, contact_tol_value)
+        project_contacts(cells, contacts)
 
     diag: TessellationDiagnostics | None = None
     if need_diag:
@@ -672,17 +591,15 @@ def _compute(
         diag = _analyze_tessellation(
             cells,
             domain,
+            contacts=contacts,
             expected_ids=expected,
             mode=mode,
             area_tol_rel=area_tol_rel_value,
             area_tol_abs=area_tol_abs_value,
-            check_reciprocity=bool(periodic),
+            check_reciprocity=True,
             reciprocity_required=bool(
                 tessellation_require_reciprocity_value
             ),
-            check_line_mismatch=bool(periodic),
-            line_offset_tol=line_offset_tol_value,
-            line_angle_tol=line_angle_tol_value,
             mark_edges=bool(periodic),
         )
 
@@ -705,7 +622,7 @@ def _compute(
             cells,
             domain=domain,
             tol=normalization_tol_value,
-            require_edge_shifts=True,
+
             copy_cells=True,
         )
         if need_norm_topology:
@@ -721,7 +638,6 @@ def _compute(
         keep_vertices=user_return_vertices,
         keep_adjacency=user_return_adjacency,
         keep_edges=user_return_edges,
-        keep_edge_shifts=user_return_edge_shifts,
     )
 
     result = _finish_compute_output(
@@ -737,7 +653,7 @@ def _compute(
         normalized_vertices=normalized_vertices,
         normalized_topology=normalized_topology,
         boundaries_available=user_return_edges,
-        periodic_shifts_available=user_return_edge_shifts,
+        contacts=contacts,
     )
     return result, reference
 
@@ -899,12 +815,7 @@ def ghost_cells(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_edges: bool = True,
-    return_edge_shifts: bool = False,
-    edge_shift_search: int = 2,
     include_empty: bool = True,
-    validate_edge_shifts: bool = True,
-    repair_edge_shifts: bool = False,
-    edge_shift_tol: float | None = None,
 ) -> list[dict[str, Any]]:
     """Compute ghost Voronoi/Laguerre cells at planar query points.
 
@@ -928,9 +839,11 @@ def ghost_cells(
     and cell workspace are live at once, with the existing per-construction
     1 GiB known eager allocation cap. Legacy neighbor labels remain limited:
     negative/seed labels need not identify walls or owners, and the positive
-    INT_MAX marker can coincide with a legal external ID. Optional edge-shift
-    behavior is unchanged; initialized IDs do not certify complete ghost-image
-    attribution.
+    INT_MAX marker can coincide with a legal external ID. Ghost boundary
+    attribution is unavailable. For attributed queries, append one query with a
+    fresh legal ID and appropriate power operand to ordinary G1a compute; repeat
+    independently for other queries. This is an augmented tessellation, not a
+    promise of bitwise identity with ghost_cells.
     """
 
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
@@ -944,11 +857,6 @@ def ghost_cells(
             max_pairs=duplicate_max_pairs,
         )
     )
-    edge_shift_search_value = require_nonnegative_index(
-        edge_shift_search,
-        name='edge_shift_search',
-        maximum=PY_SSIZE_T_MAX,
-    )
     return_vertices_value = require_bool(
         return_vertices,
         name='return_vertices',
@@ -958,25 +866,7 @@ def ghost_cells(
         name='return_adjacency',
     )
     return_edges_value = require_bool(return_edges, name='return_edges')
-    return_edge_shifts_value = require_bool(
-        return_edge_shifts,
-        name='return_edge_shifts',
-    )
     include_empty_value = require_bool(include_empty, name='include_empty')
-    validate_edge_shifts_value = require_bool(
-        validate_edge_shifts,
-        name='validate_edge_shifts',
-    )
-    repair_edge_shifts_value = require_bool(
-        repair_edge_shifts,
-        name='repair_edge_shifts',
-    )
-    edge_shift_tol_value = require_optional_nonnegative_finite_real(
-        edge_shift_tol,
-        name='edge_shift_tol',
-    )
-    if repair_edge_shifts_value:
-        validate_edge_shifts_value = True
     init_mem_value = require_positive_index(
         init_mem,
         name='init_mem',
@@ -1045,17 +935,6 @@ def ghost_cells(
         block_size=block_size_value,
     )
 
-    if return_edge_shifts_value:
-        if not geom.has_any_periodic_axis:
-            raise ValueError(
-                'return_edge_shifts is only supported for periodic domains '
-                '(RectangularCell with any periodic axis)'
-            )
-        if not return_edges_value:
-            raise ValueError('return_edge_shifts requires return_edges=True')
-        if not return_vertices_value:
-            raise ValueError('return_edge_shifts requires return_vertices=True')
-
     periodic_flags = geom.periodic_axes
     opts = (
         return_vertices_value,
@@ -1092,21 +971,6 @@ def ghost_cells(
         )
     else:
         raise ValueError(f'unknown mode: {mode}')
-
-    if return_edge_shifts_value:
-        _add_periodic_edge_shifts_inplace(
-            cells,
-            lattice_vectors=geom.lattice_vectors_cart,
-            periodic_mask=geom.periodic_axes,
-            mode=mode,
-            radii=rr,
-            site_positions=prepared.primary_points_cart,
-            ghost_radii=gr if mode == 'power' else None,
-            search=edge_shift_search_value,
-            tol=edge_shift_tol_value,
-            validate=validate_edge_shifts_value,
-            repair=repair_edge_shifts_value,
-        )
 
     if not include_empty_value:
         cells = [cell for cell in cells if not bool(cell.get('empty', False))]

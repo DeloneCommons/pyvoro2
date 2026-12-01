@@ -3,7 +3,8 @@
 This document has three roles. It describes the **factual v0.6.3
 implementation**, which is the software baseline used by the separator-inverse
 manuscript, records the **v0.7.0 release architecture**, and explains
-the **v0.8 implementation retained by the reboot**.
+the **v0.8 implementation retained by the reboot** and its accepted successor
+contracts.
 
 !!! note "Current and historical documentation"
     The v0.6.3 section remains a historical manuscript baseline. The v0.7
@@ -19,7 +20,8 @@ transition from published v0.8.0. The factual implementation below remains the
 baseline. Historical v0.9 designs and ADRs 0018–0026 are not adopted, and
 the geometry-layering direction is selected by
 [ADR 0029](decisions/0029-image-qualified-geometry-and-optional-global-complex.md).
-Concrete geometry-layer APIs, implementation scope and release commitments remain
+ADR 0035 selects unified observed attribution; Package 2 is implemented here
+and awaits independent integrated acceptance. G1b and release commitments remain
 undecided. The independently reviewed F1-A1 user-lattice contract was accepted
 in [ADR 0030](decisions/0030-exact-user-lattice-and-native-admission.md).
 PR2 owns the curated historical inventory. Earlier future-facing prescriptions
@@ -203,8 +205,8 @@ ownership is:
 | Ownership | Modules | Reason |
 |---|---|---|
 | Dimension-neutral | `_internal.cell_output`, `_internal.inputs`, `_internal.power_input`, `_internal.validation`, `_internal.weight_transforms` | Raw-record post-processing is parameterized by measure and boundary keys; strict scalar/array validation and input coercion are parameterized by dimension; power-input resolution and weight/radius conversion have no dimension-specific geometry. |
-| Spatial/3D | `_internal.spatial.domain_geometry`, `_internal.spatial.domain_utils`, `_internal.spatial.face_shifts` | These helpers use the 3D domain classes, three-component lattice operations, or realized face geometry. |
-| Planar/2D | `_internal.planar.domain_geometry`, `_internal.planar.edge_shifts` | These helpers use the planar domain classes, two-component lattice operations, or realized edge geometry. |
+| Spatial/3D | `_internal.spatial.domain_geometry`, `_internal.spatial.domain_utils` | These helpers use the 3D domain classes, three-component lattice operations, or realized face geometry. |
+| Planar/2D | `_internal.planar.domain_geometry` | These helpers use the planar domain classes, two-component lattice operations, or realized edge geometry. |
 
 The obsolete root helper modules and private modules under `pyvoro2.planar`
 are absent rather than retained as forwarding shims. `_internal` is not public
@@ -370,20 +372,17 @@ image kernel and evaluates explicit fixed-shift affine differences once before
 rounding. Native preparation is not a source-geometry prerequisite. Canonical
 separator distances continue to derive from the rounded connector.
 
-Spatial and planar `compute` share private workers with a narrow matching entry.
-Periodic calls through that legacy entry capture `_internal.realization_reference`
-evidence from the
-actual invocation: submitted coordinates, nominal preparation coefficients,
+Spatial and planar `compute` share private workers and the accepted
+`_internal.realization_reference` transport. G1a replaces the former private
+matching entry with ordinary compute plus `return_contacts=True`. The common
+evidence retains submitted coordinates, nominal preparation coefficients,
 represented native lattice, stored native anchors and their presence mask.
-Capture precedes synthetic empty records, external IDs and Cartesian reporting.
-The matcher uses exact relative lattice membership and wide coefficient
-transport to convert its boundary maps and measure keys; raw cell labels remain
-unchanged. Correspondence failure propagates through existing active-state
-boundaries. This neither changes face/edge attribution nor establishes full
-native/source contact certification; see
+Exact relative lattice membership and wide coefficient transport establish
+effective identities. Unavailable effective identities prevent Boolean inverse
+realization decisions; they do not erase valid anchor identities. See
 [Accepted ADR 0033](decisions/0033-source-connectors-and-realization-reference.md).
 
-G1a package 1 also provides the private `_compute_with_native_evidence` entry
+G1a package 1 provides the private `_compute_with_native_evidence` entry
 in both APIs, sharing those workers, preparation and the single native call.
 It returns `(ordinary_result, NativeEvidence)` without changing public compute.
 The optional native sink reads each actual inserted ID, anchor and power radius
@@ -403,13 +402,52 @@ metadata is snapshotted. Numeric arrays retain immutable bytes, shape and dtype;
 array headers and disposable reference/power views. Neither re-enabled data
 writes nor dtype/shape changes can alter authoritative evidence. Raw output
 and input mutation cannot change it. A local vertex pool is shared by each cell's boundary indices;
-there are no per-occurrence polygon or raw-dictionary copies. Ordinary compute
-allocates no sink/snapshot and performs no extra local-geometry extraction.
+there are no per-occurrence polygon or raw-dictionary copies. Compute without
+an explicit or derived attribution request allocates no sink/snapshot and
+performs no extra local-geometry extraction.
 
-This is private native evidence, not the G1a attribution product. Existing
-realization capture and consumers remain in place until package 2, which will
-reuse the shared reference type/transport and implement unified attribution,
-public access and consumer migration under ADR 0035.
+### Unified observed attribution (G1a package 2)
+
+`return_contacts` and implicit consumer requests capture that evidence once,
+then `_internal.boundary_attribution` builds `contacts.BoundaryAttribution`.
+`_internal.lattice_box` performs exact bounded triangular enumeration with
+independent per-occurrence phase allowances. `_internal.contact_geometry`
+provides the shared directed predicate, owner tolerance and directed measures.
+Positive denominator clearing accelerates exact signs; it changes no threshold.
+Reciprocal mutual uniqueness precedes complete one-sided fallback. No occupied
+mate removes a local alternative. The table owns original occurrence rows,
+shared local pools, both references, correspondence and compact issues.
+An operation-local cache retains only successful combined directed/whole-match
+evaluations, keyed by canonical original occurrences and anchor coefficient.
+Reversal negates the coefficient and inverts a unique slot map. Retention is
+bounded by twice the occurrence count. Both endpoint searches still enumerate
+and charge all their own probes/prefixes; a hit establishes no completeness.
+Same-direction multiplicity adds `duplicate_directed_identity` without merging
+rows or invalidating an otherwise established Boolean identity.
+
+The existing `TessellationResult` carries the optional table and explicit
+capability methods. Raw boundary dictionaries are disposable projections;
+normalization, diagnostics, properties and separator realization consume the
+same evidence. Realization requires complete effective observed identities,
+including unrequested rows, while normalization requires only consumed anchor
+identities. `_internal.boundary_association` checks attached rows against the
+selected/originating table, using the existing immutable indexes. Raw cells with
+boundaries retain a reference to that same table, not a new snapshot. Geometry
+consumers reconstruct the producer's reporting order once per consumed owner;
+diagnostic marking does not validate unused geometry. Structured in-place
+normalization unwraps the raw list before staged processing.
+
+Normalization merges only identical canonical vertex-ID/shift representations.
+It retains separate boundaries when existing mappings differ, and exactly checks
+finite coordinate reconstruction against normalization tolerance. Reciprocal
+contact proof alone cannot replace another occurrence's normalized polygon.
+This is a local representation check, not global equivalence or G1b assembly.
+Realization and its existing active-set wrapper forward `contact_tol` to all
+relevant compute calls while retaining strict effective coverage. Obsolete
+face/edge matchers and private realization capture routes
+are removed. Typed ghost attribution, G1b and source completeness remain outside
+this implementation. The integrated audit confirmed the mathematical engine;
+the selected acceptance corrections await independent closure review.
 
 ### Central generator preparation and duplicate safety
 
@@ -545,7 +583,7 @@ and the common representation shift. It delegates the conversion itself to
 dependency.
 
 Both forward wrappers pass the resolved backend radii to every native power
-call and to periodic face/edge image-shift reconstruction. Issue #8 completed
+call; G1a attribution reads the actual stored radii from native evidence. Issue #8 completed
 the forward-input part of WP-02 without adding weights to `locate(...)` or
 `ghost_cells(...)` and without changing raw returns. It also left the common
 result object to issue #9. Issue #11 subsequently completed the physical
@@ -561,8 +599,8 @@ backend omitted from raw output. The result owns read-only construction-time
 snapshots of aligned numerical arrays while retaining the exact mutable
 raw-cell list.
 
-Capability flags for boundaries and periodic shifts are validated keyword-only
-construction state supplied explicitly by the builder, so replacement, empty
+Raw-boundary capability is validated construction state; periodic identity
+coverage is derived from the immutable contact table, so replacement, empty
 input, and all-hidden output preserve the distinction between unavailable
 geometry and requested geometry with no records. Direct construction validates
 the documented raw/aligned invariants without normalizing arbitrary

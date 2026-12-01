@@ -1,6 +1,7 @@
 import numpy as np
 
 from pyvoro2 import OrthorhombicCell, PeriodicCell, compute, normalize_topology
+from test_normalization_coherence import check_representation
 
 
 def _edge_vector_from_global(
@@ -32,17 +33,8 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = compute(
-        pts,
-        domain=cell,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=True,
-        face_shift_search=1,
-    )
+    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
+             return_faces=True, return_adjacency=False, return_contacts=True)).cells
 
     nt = normalize_topology(cells, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
@@ -54,7 +46,7 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     c0 = next(c for c in nt.cells if int(c['id']) == 0)
     c1 = next(c for c in nt.cells if int(c['id']) == 1)
 
-    # Faces: the boundary face between 0 and 1 across x-wrap should deduplicate.
+    # Equal contact identity cannot replace distinct incident-set vertex IDs.
     idx0 = [
         i
         for i, f in enumerate(c0['faces'])
@@ -71,7 +63,8 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     assert len(idx1) == 1
     gid0 = int(c0['face_global_id'][idx0[0]])
     gid1 = int(c1['face_global_id'][idx1[0]])
-    assert gid0 == gid1
+    assert gid0 != gid1
+    check_representation(nt, cell, 3, 1e-8)
 
     # Edges: each local edge vector should match its global canonical representative
     # up to sign.
@@ -88,17 +81,8 @@ def test_normalize_topology_copy_cells_false_mutates_input():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = compute(
-        pts,
-        domain=cell,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=True,
-        face_shift_search=1,
-    )
+    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
+             return_faces=True, return_adjacency=False, return_contacts=True)).cells
 
     c0 = next(c for c in cells if int(c['id']) == 0)
     assert 'vertex_global_id' not in c0
@@ -119,17 +103,8 @@ def test_normalize_topology_periodic_sheared_edges_and_faces():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.2, 1.0, 0.0), (0.1, 0.1, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = compute(
-        pts,
-        domain=cell,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=True,
-        face_shift_search=1,
-    )
+    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
+             return_faces=True, return_adjacency=False, return_contacts=True)).cells
 
     nt = normalize_topology(cells, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
@@ -175,17 +150,8 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     )
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = compute(
-        pts,
-        domain=dom,
-        mode='standard',
-        output='cells',
-        return_vertices=True,
-        return_faces=True,
-        return_adjacency=False,
-        return_face_shifts=True,
-        face_shift_search=1,
-    )
+    cells = (compute(pts, domain=dom, mode='standard', return_vertices=True,
+             return_faces=True, return_adjacency=False, return_contacts=True)).cells
 
     nt = normalize_topology(cells, domain=dom)
     gv = np.asarray(nt.global_vertices, dtype=float)
@@ -194,7 +160,7 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     c0 = next(c for c in nt.cells if int(c['id']) == 0)
     c1 = next(c for c in nt.cells if int(c['id']) == 1)
 
-    # Periodic faces across x-wrap should deduplicate.
+    # Preserve separate representations when their vertex IDs differ.
     idx0 = [
         i
         for i, f in enumerate(c0['faces'])
@@ -209,7 +175,8 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     ]
     assert len(idx0) == 1
     assert len(idx1) == 1
-    assert int(c0['face_global_id'][idx0[0]]) == int(c1['face_global_id'][idx1[0]])
+    assert int(c0['face_global_id'][idx0[0]]) != int(c1['face_global_id'][idx1[0]])
+    check_representation(nt, dom, 3, 1e-8)
 
     # Local edges must match the global canonical representative up to sign.
     tol = 1e-6

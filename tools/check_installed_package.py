@@ -16,17 +16,22 @@ from types import ModuleType
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_LICENSE_FILES = ('LICENSE', 'COPYING', 'NOTICE.md', 'LICENSE.voro++')
 INTERNAL_HELPER_MODULES = (
+    'pyvoro2._internal.lattice_box',
+    'pyvoro2._internal.contact_geometry',
+    'pyvoro2._internal.boundary_attribution',
+    'pyvoro2._internal.boundary_association',
+    'pyvoro2._internal.boundary_properties',
     'pyvoro2._internal.cell_output',
     'pyvoro2._internal.inputs',
     'pyvoro2._internal.power_input',
     'pyvoro2._internal.weight_transforms',
     'pyvoro2._internal.spatial.domain_geometry',
     'pyvoro2._internal.spatial.domain_utils',
-    'pyvoro2._internal.spatial.face_shifts',
     'pyvoro2._internal.planar.domain_geometry',
-    'pyvoro2._internal.planar.edge_shifts',
 )
 OBSOLETE_PRIVATE_MODULES = (
+    'pyvoro2._internal.planar.edge_shifts',
+    'pyvoro2._internal.spatial.face_shifts',
     'pyvoro2._cell_output',
     'pyvoro2._inputs',
     'pyvoro2._power_input',
@@ -285,14 +290,8 @@ def _run_workflows(
         [[0.12, 0.2], [0.75, 0.25], [0.35, 0.72], [0.88, 0.82]],
         dtype=float,
     )
-    periodic_result = pv2.compute(
-        periodic_points,
-        domain=pv2.RectangularCell(
-            ((0.0, 1.0), (0.0, 1.0)),
-            periodic=(True, True),
-        ),
-        return_edge_shifts=True,
-    )
+    periodic_result = pv2.compute(periodic_points, domain=pv2.RectangularCell(
+        ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)), return_contacts=True)
     if not periodic_result.has_periodic_shifts:
         raise InstalledPackageCheckError(
             'the periodic planar workflow did not expose image shifts'
