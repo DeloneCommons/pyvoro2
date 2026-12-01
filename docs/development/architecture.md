@@ -417,16 +417,37 @@ Positive denominator clearing accelerates exact signs; it changes no threshold.
 Reciprocal mutual uniqueness precedes complete one-sided fallback. No occupied
 mate removes a local alternative. The table owns original occurrence rows,
 shared local pools, both references, correspondence and compact issues.
+An operation-local cache retains only successful combined directed/whole-match
+evaluations, keyed by canonical original occurrences and anchor coefficient.
+Reversal negates the coefficient and inverts a unique slot map. Retention is
+bounded by twice the occurrence count. Both endpoint searches still enumerate
+and charge all their own probes/prefixes; a hit establishes no completeness.
+Same-direction multiplicity adds `duplicate_directed_identity` without merging
+rows or invalidating an otherwise established Boolean identity.
 
 The existing `TessellationResult` carries the optional table and explicit
 capability methods. Raw boundary dictionaries are disposable projections;
 normalization, diagnostics, properties and separator realization consume the
 same evidence. Realization requires complete effective observed identities,
 including unrequested rows, while normalization requires only consumed anchor
-identities. Merging occurrences requires verified reciprocal correspondence or
-finite normalized geometry agreement. Obsolete face/edge matchers and private realization capture routes
+identities. `_internal.boundary_association` checks attached rows against the
+selected/originating table, using the existing immutable indexes. Raw cells with
+boundaries retain a reference to that same table, not a new snapshot. Geometry
+consumers reconstruct the producer's reporting order once per consumed owner;
+diagnostic marking does not validate unused geometry. Structured in-place
+normalization unwraps the raw list before staged processing.
+
+Normalization merges only identical canonical vertex-ID/shift representations.
+It retains separate boundaries when existing mappings differ, and exactly checks
+finite coordinate reconstruction against normalization tolerance. Reciprocal
+contact proof alone cannot replace another occurrence's normalized polygon.
+This is a local representation check, not global equivalence or G1b assembly.
+Realization and its existing active-set wrapper forward `contact_tol` to all
+relevant compute calls while retaining strict effective coverage. Obsolete
+face/edge matchers and private realization capture routes
 are removed. Typed ghost attribution, G1b and source completeness remain outside
-this implementation, which awaits independent integrated acceptance.
+this implementation. The integrated audit confirmed the mathematical engine;
+the selected acceptance corrections await independent closure review.
 
 ### Central generator preparation and duplicate safety
 

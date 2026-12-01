@@ -191,13 +191,25 @@ describe actual supported surfaces throughout development. No v0.9 release
 date or scope follows from this policy.
 
 G1a package 2 implements unified attribution and partial-result semantics on
-this branch, pending independent integrated acceptance. `return_contacts` and
+this branch. The integrated audit confirmed the mathematical engine and selected
+targeted consumer, normalization and exact-reuse corrections; their independent
+closure review remains pending. `return_contacts` and
 `contact_tol` replace all former face/edge shift request, fixed-search, bypass,
 repair and shift-tolerance options without aliases. Explicit contacts require
 structured output. Planar ghost shift options and normalization identity
 bypasses are removed. Diagnostics no longer expose a second plane/line matching
 tolerance policy; edge properties no longer discard tiny lengths. See the
 [complete migration and reference meanings](../guide/periodic-contacts.md).
+
+`match_realized_pairs` and `solve_self_consistent_power_weights` now expose the
+keyword-only `contact_tol=None` override used by compute. The active-set wrapper
+forwards it to every intermediate and final realization. Default, exact-zero and
+explicit finite nonnegative distance semantics remain identical to compute, and
+complete effective observed identity coverage remains mandatory. Raw attributed
+consumers support boundary reordering but reject stale consumed geometry or
+foreign evidence. Normalization may retain reciprocal occurrences separately
+when their vertex IDs or lattice shifts differ, and refuses finite-coordinate
+reconstructions beyond its own tolerance; it does not certify G1b topology.
 
 ## What counts as a breaking change
 

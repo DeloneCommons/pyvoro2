@@ -107,9 +107,14 @@ G1a and validated inverse state, not G1b.
    The independent audit accepted the native evidence needed by G1a.
 3. **Package 2 — implemented, acceptance pending:** the common reciprocal-first
    and complete one-sided engine, exact transport, immutable public table and
-   consumer migration replace obsolete attribution paths. Scientific, API,
-   performance and integrated review must establish acceptance separately;
-   implementation does not announce a release commitment.
+   consumer migration replace obsolete attribution paths. Independent integrated
+   review of `680bd6b` concluded "ready after targeted corrections" and confirmed
+   the core engine. PR #175 addresses stable consumer association, structured
+   in-place normalization, coherent finite mappings, exact reciprocal reuse,
+   duplicate issue information and realization tolerance forwarding. Focused
+   independent closure acceptance remains pending; implementation does not
+   announce a release commitment. Near-symmetric tolerance failures, exact planar
+   degeneracy and material exact-arithmetic cost remain documented limits.
 4. Queue I0/I1 and subsequent I2; reprioritize for concrete correctness or
    consumer needs. G1b remains separately selected optional work, including
    partial assembly as its eventual contract permits.
@@ -495,5 +500,7 @@ post-1.0 research possibilities, not gates for this plan.
 | 2026-11-29 | F2-A2 independent audit at `0e076d9` and targeted I1 closure review at `d68bf2c` (PR #172): independent ghost lifecycle and initialized identity, R1/I1 shared insertion admission, documented limits; G1a-D0 follows integration. No new ADR, change to Draft 0.4 sequencing or release scope. |
 | 2026-11-29 | Draft revision 0.5: G1a-D0 completed, ADR 0035 selects unified partial attribution and both references; two implementation packages, including the narrow upstream insertion correction; pre-v0.9.0 API freedom and no legacy-only attribution layer. No production implementation or release commitment. |
 
-Package 2 implementation status (2026-11-30): selected G1a behavior is implemented;
-independent integrated acceptance remains pending. G1b and I0/I1 scopes are unchanged.
+Package 2 correction status (2026-12-01): the integrated audit confirmed the
+mathematical engine and selected targeted acceptance corrections. Those changes
+are implemented, pending focused independent closure review. G1b and I0/I1 scopes
+are unchanged; no release acceptance follows from implementation.

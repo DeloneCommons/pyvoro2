@@ -836,6 +836,16 @@ backend-compatible representation route; supply exactly one. The common shift
 used to form radii is a geometric representation choice, not another fitted
 scientific variable.
 
+`match_realized_pairs(..., contact_tol=None)` exposes compute's existing contact
+tolerance in both dimensions and input styles. `None` keeps the local relative
+default; a finite nonnegative distance replaces it, and zero requests exact
+compatibility. Near-symmetric native geometry can fail the default support
+threshold even on ordinary-area faces. An explicit tolerance can restore
+compatibility for a particular scale, but cannot resolve exact degeneracy or
+authorize absence claims from incomplete effective attribution. Setting
+`tessellation_check='none'` does not bypass that mandatory coverage gate.
+See [practical contact limits](../periodic-contacts.md#practical-support-limits).
+
 This returns purely geometric diagnostics:
 
 - whether each pair is realized at all,
@@ -943,6 +953,11 @@ The solver is generic:
 
 `solve_self_consistent_power_weights(...)` returns both a final low-level fit and
 rich per-constraint diagnostics.
+
+Its optional `contact_tol=None` has the same meaning as in `match_realized_pairs`
+and reaches every intermediate path realization and final-state realization.
+The default and solver semantics are unchanged. Repeated exact attribution can
+remain a material part of active-set runtime.
 
 Useful fields include:
 

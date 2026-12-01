@@ -155,11 +155,18 @@ attribution accounting.
 
 Normalization consumes reliable anchor identities only where needed; it does
 not require effective transport or universal reciprocal completeness. Merged
-occurrences require verified reciprocal correspondence or agreement as
-normalized finite polygons/segments. The old
+occurrences must have the same normalized vertex IDs and relative lattice shifts,
+up to cyclic reversal and common translation. Verified reciprocal contacts can
+remain separate normalized faces/edges when those representations differ, even
+if their coordinates are very close. Contact tolerance never overrides
+normalization tolerance. Exact reconstruction checks refuse mappings outside the
+requested tolerance in any Cartesian component, including remapping roundoff.
+Such refusal leaves the contact table intact. The old
 `require_face_shifts=False` and `require_edge_shifts=False` bypasses are removed.
 Nonperiodic vertex-only normalization still works without contacts. These
 helpers are not G1b global-complex certification.
+Structured and raw inputs both support `copy_cells=False`, returning the original
+cell list with annotations; the default shallow-copy behavior remains available.
 
 Pass the result to `annotate_face_properties(result, domain)` or
 `annotate_edge_properties(result, domain)`, or pass the table explicitly as
@@ -168,11 +175,36 @@ outward orientation. Unknown images produce `other_site=None`; they do not
 substitute the unshifted neighbor. The obsolete edge length cutoff is removed;
 face `tol` remains an intersection-descriptor tolerance only.
 
+Attributed raw consumers follow the immutable row attached to each boundary,
+so reordering a face/edge list and adding custom annotations are supported.
+They check the originating table, row membership, owner and identity projections.
+Properties and normalization also check the raw geometry they consume against
+captured geometry under the actual reporting transform and reflection order.
+Changed geometry or foreign rows raise a consistency error instead of mixing
+current coordinates with historical identities or measures. Diagnostic marking
+uses the occurrence row without requiring unused vertex geometry; aggregate
+contact diagnostics remain table-based. An unrelated explicit `contacts=` table
+cannot override a structured result's originating table. To use edited raw
+geometry without attribution, remove its `attribution` row and historical image
+projections; local property helpers then compute local properties and leave
+`other_site=None`.
+
 Separator realization requires
 `require_complete(reference='effective', reciprocal=False)` before Boolean
 classification, including unrequested observed boundaries. One-sided positive
 identities count. Scalar measure requests refuse multiple same-direction
 occurrences rather than silently summing, averaging or overwriting them.
+Rows sharing a directed `(owner, adjacent, anchor_shift)` carry
+`duplicate_directed_identity`, whether their finite geometry agrees or conflicts.
+They remain distinct, retain their measures and established identities, and do
+not fail Boolean identity coverage solely because of multiplicity. Opposite
+observations, different images and physical walls are not such duplicates.
+
+`match_realized_pairs(..., contact_tol=None)` forwards the same override to
+spatial or planar compute, with weights or radii. The existing active-set
+`solve_self_consistent_power_weights(..., contact_tol=None)` forwards it to every
+path realization and the final accepted-state realization. Neither this option
+nor a permissive diagnostic policy bypasses complete effective accounting.
 
 Planar `ghost_cells` no longer performs edge attribution and no longer accepts
 the old shift/search/validation/repair/tolerance options. Ordinary independent
@@ -183,6 +215,44 @@ for each further query. Appending all independent queries together changes the
 problem. This augmented tessellation is not a promise of bitwise identity with
 `ghost_cells`; typed 2D/3D ghost attribution is future work.
 
-This implementation awaits independent integrated acceptance review. G1b global
+
+## Practical support limits
+
+The independent acceptance audit of PR #175 at `680bd6b` reported these
+near-symmetric FCC fixtures under the default engineering tolerance:
+
+| Cartesian jitter | Positive rows | Identified | Reciprocal |
+|---|---:|---:|---:|
+| `1e-8` | 439 | 373 | 158 |
+| `1e-6` | 448 | 445 | 426 |
+| `1e-4` | 448 | 448 | 448 |
+| `1e-3` | 448 | 448 | 448 |
+
+For all 69 unidentified positive rows in the first two fixtures, the audit
+completed the candidate search: candidates failed the declared plane-distance
+threshold despite valid projected polygons. Some were ordinary-area faces.
+This is a possible tolerance-compatibility limit of represented native geometry,
+not an enumeration failure. The default has not been widened. The audited
+`1e-8` jitter fixture recovered identity coverage with `contact_tol=1e-8` while
+retaining one-sided rows; the `1e-6` fixture recovered reciprocity with `1e-9`.
+Those values belong to those coordinate scales and fixtures, not a universal
+tolerance recommendation.
+
+The same audit's planar square-grid controls found 3, 19 and 84 exactly zero
+rows for 4, 16 and 64 sites, respectively. All 16, 69 and 256 positive rows were
+identified. Positive identities remain useful, but exact zero observations block
+strict coverage and therefore strict inverse Boolean realization. Increasing
+`contact_tol` cannot cure exact degeneracy. Diagnostic filtering cannot make
+incomplete observed accounting complete. Geometry repair and a different
+degeneracy policy remain separate scientific decisions.
+
+Exact relation reuse reduces repeated work, but attributed compute and repeated
+inverse realization remain materially more expensive than bare Voro++ compute.
+See the reproducible measurements in the repository's `benchmarks/README.md`.
+Tolerance compatibility, observed coverage, source completeness and practical
+throughput are separate properties.
+
+
+The targeted corrections await independent closure review. G1b global
 incidence, source-complete certification, omitted-facet reconstruction, automatic
 repair and new inverse solver semantics remain outside G1a.

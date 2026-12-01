@@ -327,6 +327,11 @@ consistent across cells.
 
 `normalize_topology(...)` can mutate cell dicts (unless `copy_cells=True`) and adds global-id arrays
 such as `vertex_global_id` and `face_global_id`.
+
+
+Merging requires matching normalized vertex IDs and relative lattice shifts. Reciprocal contacts can
+remain separate normalized faces when those representations differ; this is not G1b global-complex
+certification. Normalization refuses coordinate reconstructions beyond its requested tolerance.
 ```python
 from pyvoro2 import normalize_topology
 
@@ -335,7 +340,7 @@ pts_n = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
 topology_result = compute(pts_n, domain=cell_n, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True)
 
-# This section operates repeatedly on raw records, so give that view a local name.
+# Keep a raw-record view to inspect the structured in-place result.
 topology_cells = topology_result.cells
 
 # Pick the periodic wrap face (0 -> 1 across x-wrap)
@@ -347,7 +352,7 @@ idx = next(
 )
 
 # Mutate in place so the original cell dictionaries gain global id fields.
-nt = normalize_topology(topology_cells, domain=cell_n, copy_cells=False)
+nt = normalize_topology(topology_result, domain=cell_n, copy_cells=False)
 
 n_global = (len(nt.global_vertices), len(nt.global_edges), len(nt.global_faces))
 
@@ -357,12 +362,12 @@ print(f'Global counts for vertices, edges, and faces: {n_global}')
 print('\nGlobal face data:')
 pprint(nt.global_faces[fid0])
 print('\nUpdated cell:')
-pprint(c0)
+pprint({key: value for key, value in c0.items() if not key.startswith('_')})
 ```
 **Output**
 
 ```text
-Global counts for vertices, edges, and faces: (16, 24, 6)
+Global counts for vertices, edges, and faces: (16, 24, 12)
 
 Global face data:
 {'cell_shifts': ((0, 0, 0), (-1, 0, 0)),
@@ -384,7 +389,7 @@ Updated cell:
            (4, 5),
            (4, 6),
            (6, 7)],
- 'face_global_id': [0, 1, 2, 3, 0, 1],
+ 'face_global_id': [0, 1, 2, 3, 4, 5],
  'faces': [{'adjacent_cell': 0,
             'adjacent_shift': (0, -1, 0),
             'attribution': ContactBoundary(occurrence=(0, 0),

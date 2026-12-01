@@ -21,6 +21,19 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Correct structured in-place normalization and stable raw occurrence association.
+  Attributed consumers reject stale/foreign consumed evidence; boundary-list
+  reordering remains supported. Normalization preserves separate incompatible
+  vertex/shift representations and refuses finite reconstruction beyond `tol`.
+- Reuse successful exact reciprocal relation evaluations within one operation,
+  preserving every search-work charge and completeness requirement. Annotate
+  same-direction occurrence multiplicity as `duplicate_directed_identity`.
+- Forward `contact_tol=None` through `match_realized_pairs` and all realizations
+  of `solve_self_consistent_power_weights`, without changing the default or
+  mandatory effective-coverage gate. Document near-symmetric support failures,
+  strict planar degeneracy and retained performance costs. Targeted corrections
+  await independent closure acceptance.
+
 - Diagnostics, normalization, properties and separator realization consume the
   shared contact table. Inverse Boolean matching requires complete effective
   observed accounting and refuses ambiguous directional scalar measures.
