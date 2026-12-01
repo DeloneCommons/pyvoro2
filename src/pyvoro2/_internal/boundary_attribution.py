@@ -204,8 +204,8 @@ def attribute(evidence, contact_tol=None):
                     for c in enumerate_box(lattice, axes, bounds, work):
                         if i == j and not any(c):
                             continue
-                        # Probe/prefix charges and each endpoint's complete search
-                        # precede this lookup. A hit proves only this relation.
+                        # This candidate's probe/prefix charges precede lookup.
+                        # A hit proves only this relation, not search completeness.
                         match, slots = successful.get(
                             row.occurrence, rows[mate].occurrence, c)
                         if not match:
@@ -311,6 +311,17 @@ def attribute(evidence, contact_tol=None):
             if complete and len(found) == 1:
                 identified(index, *found[0])
         rows[index] = replace(rows[index], search_work=(work_counts[index], work.used))
+    directed_groups = {}
+    for index, row in enumerate(rows):
+        if row.wall is None and row.anchor_shift is not None:
+            key = row.occurrence[0], row.adjacent_cell, row.anchor_shift
+            directed_groups.setdefault(key, []).append(index)
+    for group in directed_groups.values():
+        if len(group) > 1:
+            for index in group:
+                row = rows[index]
+                rows[index] = replace(
+                    row, issues=row.issues + ('duplicate_directed_identity',))
     return BoundaryAttribution(tuple(rows), evidence)
 
 

@@ -355,6 +355,7 @@ def match_realized_pairs(
     constraints: SeparatorObservations,
     weights: np.ndarray | None = None,
     radii: np.ndarray | None = None,
+    contact_tol: float | None = None,
     return_boundary_measure: bool = False,
     return_cells: bool = False,
     return_tessellation_diagnostics: bool = False,
@@ -371,7 +372,9 @@ def match_realized_pairs(
     differ from diagnostic shifts. Missing required labels/anchors or nonintegral
     relative correspondence raise ``ValueError`` before classification. Supply
     exactly one of mathematical ``weights`` (preferred) or backend-compatible
-    ``radii``.
+    ``radii``. ``contact_tol`` forwards compute's finite nonnegative absolute
+    support-distance override; None retains the relative default and zero asks
+    for exact compatibility. It never bypasses complete effective accounting.
     """
 
     tessellation_check = require_string_choice(
@@ -412,7 +415,7 @@ def match_realized_pairs(
     compute = compute2d if dim == 2 else compute3d
     result = compute(
         pts, domain=domain, mode='power', weights=weights, radii=radii,
-        return_contacts=True, include_empty=True,
+        return_contacts=True, contact_tol=contact_tol, include_empty=True,
         return_diagnostics=return_tessellation_diagnostics_value,
         tessellation_check=tessellation_check,
     )

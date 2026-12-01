@@ -382,6 +382,7 @@ def test_inverse_entrypoint_signatures_and_defaults_are_characterized() -> None:
         ('constraints', REQUIRED),
         ('weights', None),
         ('radii', None),
+        ('contact_tol', None),
         ('return_boundary_measure', False),
         ('return_cells', False),
         ('return_tessellation_diagnostics', False),
@@ -416,6 +417,7 @@ def test_inverse_entrypoint_signatures_and_defaults_are_characterized() -> None:
         ('return_boundary_measure', False),
         ('return_tessellation_diagnostics', False),
         ('tessellation_check', 'diagnose'),
+        ('contact_tol', None),
         ('connectivity_check', 'warn'),
         ('unaccounted_pair_check', 'warn'),
     )

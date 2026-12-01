@@ -132,6 +132,36 @@ def test_normalization_keeps_distinct_representations_across_quantization_bins()
     table.require_complete(reference='anchor', reciprocal=True)
     normalized = pv.normalize_topology(result, domain=domain)
     from test_normalization_coherence import check_representation
-    check_representation(normalized, domain, 3, 1e-8*np.sqrt(3))
+    check_representation(normalized, domain, 3, 1e-8)
     assert len(table.keys(reference='anchor')) == 63
     assert len(normalized.global_faces) > 63
+
+
+def test_duplicate_issue_preserves_mixed_reciprocal_and_one_sided_coverage():
+    from pyvoro2 import planar
+    from pyvoro2.inverse.separator.realize import _collect_boundary_maps
+    evidence = square_evidence()
+    owner, neighbor = evidence.generators
+    original = next(b for b in owner.boundaries if b.native_label == 1)
+    a, b = [owner.local_vertices[k] for k in original.vertices]
+    extra = tuple(tuple(x+t*(y-x) for x, y in zip(a, b)) for t in (.125, .625))
+    duplicate = replace(original, ordinal=75, vertices=(len(owner.local_vertices),
+                                                        len(owner.local_vertices)+1))
+    owner = replace(owner, local_vertices=owner.local_vertices+extra,
+                    boundaries=owner.boundaries+(duplicate,))
+    table = attribute(replace(evidence, external_ids=(90, 8),
+                              generators=(owner, neighbor)))
+    forward = [r for r in table if r.occurrence[0] == 90 and r.adjacent_cell == 8]
+    reverse = next(r for r in table if r.adjacent_cell == 90)
+    assert sorted(r.measure for r in forward) == [.5, 1.]
+    assert sum(r.reciprocal is not None for r in forward) == 1
+    assert all('duplicate_directed_identity' in r.issues for r in forward)
+    assert reverse.reciprocal == (90, original.ordinal)
+    assert 'duplicate_directed_identity' not in reverse.issues
+    assert len(table.keys(reference='effective')) == 1
+    table.require_complete(reference='effective')
+    result = planar.compute([[.25, .5], [.75, .5]], domain=evidence.domain, ids=[90, 8])
+    result = replace(result, contacts=table)
+    _collect_boundary_maps(result, return_boundary_measure=False)
+    with pytest.raises(ValueError, match='multiple.*occurrences'):
+        _collect_boundary_maps(result, return_boundary_measure=True)

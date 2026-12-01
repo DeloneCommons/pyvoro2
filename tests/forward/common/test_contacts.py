@@ -193,3 +193,40 @@ def test_one_exhausted_relation_preserves_unrelated_completed_pairs(monkeypatch)
     unaffected = next(r for r in table.for_cell(2) if r.adjacent_cell == 3)
     assert unaffected.reciprocal is not None
     assert table[unaffected.reciprocal].reciprocal == unaffected.occurrence
+
+
+@pytest.mark.parametrize('different_geometry', [False, True])
+def test_same_direction_multiplicity_is_explicit_without_invalidating_identity(
+        different_geometry):
+    ev = square_evidence()
+    g, neighbor = ev.generators
+    original = next(b for b in g.boundaries if b.native_label == 1)
+    duplicate = replace(original, ordinal=99)
+    if different_geometry:
+        a, b = [g.local_vertices[k] for k in original.vertices]
+        extra = tuple(tuple(x+t*(y-x) for x, y in zip(a, b)) for t in (.25, .75))
+        duplicate = replace(duplicate, vertices=(len(g.local_vertices),
+                                                 len(g.local_vertices)+1))
+        g = replace(g, local_vertices=g.local_vertices+extra)
+    g = replace(g, boundaries=g.boundaries+(duplicate,))
+    neighbor = replace(neighbor, computed=False, boundaries=(), local_vertices=())
+    table = engine.attribute(replace(ev, generators=(g, neighbor)))
+    rows = [r for r in table if r.adjacent_cell == 1]
+    assert len(rows) == 2
+    assert all('duplicate_directed_identity' in r.issues for r in rows)
+    assert all('missing_counterpart' in r.issues for r in rows)
+    assert all(r.anchor_shift == (0, 0) for r in rows)
+    assert (rows[0].measure != rows[1].measure) is different_geometry
+    assert table.keys(reference='effective') == ((0, 1, (0, 0)),)
+    table.require_complete(reference='effective')
+    assert all('duplicate_directed_identity' not in r.issues for r in table if r.wall)
+
+
+def test_reversal_other_images_and_walls_are_not_directed_duplicates():
+    for dim in (2, 3):
+        api, domain, _ = setup_case(dim, 'rectangle', (True,)*dim)
+        _, ev = api._compute_with_native_evidence([[.5]*dim], domain=domain)
+        assert all('duplicate_directed_identity' not in row.issues
+                   for row in engine.attribute(ev))
+    assert all('duplicate_directed_identity' not in row.issues
+               for row in engine.attribute(square_evidence()))

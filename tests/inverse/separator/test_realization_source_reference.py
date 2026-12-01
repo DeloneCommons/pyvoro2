@@ -118,8 +118,10 @@ def _corrupt_contacts(result, corruption):
 @pytest.mark.parametrize('corruption', [
     'nonintegral', 'missing_anchor', 'missing_identity',
 ])
+@pytest.mark.parametrize('contact_tol', [None, 1e-6])
+@pytest.mark.parametrize('policy', ['none', 'diagnose'])
 def test_matching_fails_instead_of_classifying_incompatible_evidence(
-    monkeypatch, kind, corruption,
+    monkeypatch, kind, corruption, contact_tol, policy,
 ):
     import pyvoro2.inverse.separator.realize as realize
 
@@ -135,7 +137,8 @@ def test_matching_fails_instead_of_classifying_incompatible_evidence(
 
     monkeypatch.setattr(realize, name, compute)
     with pytest.raises(ValueError, match='incomplete effective'):
-        match_realized_pairs(points, domain=domain, constraints=obs, weights=[0., 0.])
+        match_realized_pairs(points, domain=domain, constraints=obs, weights=[0., 0.],
+                             contact_tol=contact_tol, tessellation_check=policy)
 
 
 @pytest.mark.parametrize('kind', ['planar', 'orthorhombic'])
