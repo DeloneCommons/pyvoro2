@@ -169,7 +169,8 @@ python benchmarks/benchmark_contact_reuse.py molecular128
 A quiet sequential paired run on 2026-12-01 used Linux x86_64, CPython 3.12.14
 and NumPy 2.5.5. The audited environment's 63 Python files were byte-checked
 against `680bd6b836a572d7d567a0dc573667aaf9d17704`; the corrected production
-code was `e0e3497` (subsequent commits only document this evidence). Both loaded
+attribution code was `e0e3497`; the later face-property reset correction does
+not execute in these compute workloads. Both loaded
 an identical native extension, SHA-256
 `526037667f008d4f542de379043ed758635f6799c631a67204fde2f7662ed6a1`.
 There was no concurrent build, notebook execution or test run. These are local

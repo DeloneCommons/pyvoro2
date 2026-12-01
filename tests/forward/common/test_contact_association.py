@@ -186,3 +186,25 @@ def test_face_intersection_refuses_changed_consumed_site():
     result.cells[0]['site'][0] += .01
     with pytest.raises(ValueError, match='consumed site geometry'):
         annotate(result, domain)
+
+
+def test_unattributed_degenerate_face_clears_previous_image_properties():
+    import pyvoro2 as pv
+    domain = pv.Box(((0., 1.),)*3)
+    result = pv.compute([[.25, .5, .5], [.75, .5, .5]], domain=domain,
+                        return_contacts=True)
+    rows = tuple(result.contacts.rows)
+    annotate_face_properties(result, domain)
+    face = next(f for f in result.cells[0]['faces']
+                if f['attribution'].adjacent_cell == 1)
+    assert face['other_site'] is not None and face['intersection'] is not None
+    del face['attribution']
+    del face['adjacent_shift']
+    face['vertices'] = face['vertices'][:2]
+    annotate_face_properties(result, domain)
+    assert face['area'] == 0.
+    for key in ('centroid', 'normal', 'other_site', 'intersection',
+                'intersection_inside', 'intersection_centroid_dist',
+                'intersection_edge_min_dist'):
+        assert face[key] is None
+    assert tuple(result.contacts.rows) == rows

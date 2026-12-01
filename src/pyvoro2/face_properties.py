@@ -162,15 +162,12 @@ def annotate_face_properties(
             vv = verts[idx]
             table, row = association.resolve(c, f, geometry=vv)
             if idx.size < 3:
-                # Degenerate face
-                f.setdefault('centroid', None)
-                f.setdefault('normal', None)
-                f.setdefault('area', 0.0)
-                f.setdefault('other_site', None)
-                f.setdefault('intersection', None)
-                f.setdefault('intersection_inside', None)
-                f.setdefault('intersection_centroid_dist', None)
-                f.setdefault('intersection_edge_min_dist', None)
+                # Reset prior descriptors when edited unattributed geometry
+                # becomes degenerate; no historical image claim can survive.
+                f.update(centroid=None, normal=None, area=0.0, other_site=None,
+                         intersection=None, intersection_inside=None,
+                         intersection_centroid_dist=None,
+                         intersection_edge_min_dist=None)
                 continue
 
             props = _poly_centroid_area_normal(vv)
