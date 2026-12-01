@@ -5,13 +5,15 @@ from ..contacts import ContactBoundary
 
 
 def unpack_cells(cells, contacts=None):
-    if hasattr(cells, 'require_contacts'):
+    structured = hasattr(cells, 'require_contacts')
+    if structured:
         if contacts is not None and contacts is not cells.contacts:
             raise ValueError('contacts disagree with originating result attribution')
         contacts, cells = cells.contacts, cells.cells
-        if any(c.get('_contacts') is not None and c['_contacts'] is not contacts
-               for c in cells):
-            raise ValueError('raw cell attribution disagrees with originating result')
+    if (structured or contacts is not None) and any(
+            c.get('_contacts') is not None and c['_contacts'] is not contacts
+            for c in cells):
+        raise ValueError('raw cell attribution disagrees with selected contacts')
     return cells, contacts
 
 

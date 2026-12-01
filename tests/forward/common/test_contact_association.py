@@ -93,7 +93,8 @@ def test_foreign_or_swapped_attached_rows_refuse(dim, consumer):
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-@pytest.mark.parametrize('consumer', ['properties', 'diagnostics'])
+@pytest.mark.parametrize('consumer', [
+    'properties', 'diagnostics', 'aggregate_diagnostics'])
 @pytest.mark.parametrize('structured', [False, True])
 def test_explicit_foreign_table_refuses(dim, consumer, structured):
     api, domain, points, result, _, annotate = fixture(dim)
@@ -101,7 +102,9 @@ def test_explicit_foreign_table_refuses(dim, consumer, structured):
     with pytest.raises(ValueError, match='attribution|contacts'):
         function = annotate if consumer == 'properties' else api.analyze_tessellation
         value = result if structured else result.cells
-        function(value, domain, contacts=other.contacts)
+        kwargs = ({'mark_edges' if dim == 2 else 'mark_faces': False}
+                  if consumer == 'aggregate_diagnostics' else {})
+        function(value, domain, contacts=other.contacts, **kwargs)
 
 
 @pytest.mark.parametrize('dim', [2, 3])
@@ -161,3 +164,25 @@ def test_diagnostic_marks_follow_occurrences_without_consuming_geometry(dim):
         for boundary in cell[kind]:
             assert boundary.get('orphan', False) is (
                 boundary['attribution'].occurrence == target.occurrence)
+
+
+def test_face_properties_ignore_unconsumed_wall_site():
+    import pyvoro2 as pv
+    domain = pv.Box(((0., 1.),)*3)
+    result = pv.compute([[.5]*3], domain=domain, return_contacts=True)
+    before = tuple(result.contacts.rows)
+    annotate_face_properties(result, domain)
+    faces = result.cells[0]['faces']
+    expected = copy.deepcopy([(f['area'], f['centroid'], f['normal']) for f in faces])
+    result.cells[0]['site'][0] += .01
+    annotate_face_properties(result, domain)
+    assert [(f['area'], f['centroid'], f['normal']) for f in faces] == expected
+    assert all(f['other_site'] is None and f['intersection'] is None for f in faces)
+    assert tuple(result.contacts.rows) == before
+
+
+def test_face_intersection_refuses_changed_consumed_site():
+    _, domain, _, result, _, annotate = fixture(3)
+    result.cells[0]['site'][0] += .01
+    with pytest.raises(ValueError, match='consumed site geometry'):
+        annotate(result, domain)

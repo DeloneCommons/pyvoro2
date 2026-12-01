@@ -160,7 +160,7 @@ def annotate_face_properties(
         for f in faces:
             idx = np.asarray(f.get('vertices', []), dtype=np.int64)
             vv = verts[idx]
-            table, row = association.resolve(c, f, geometry=vv, site=True)
+            table, row = association.resolve(c, f, geometry=vv)
             if idx.size < 3:
                 # Degenerate face
                 f.setdefault('centroid', None)
@@ -209,6 +209,7 @@ def annotate_face_properties(
                 f['intersection_edge_min_dist'] = None
                 continue
 
+            association.resolve(c, f, site=True)
             d = other - site
             denom = float(np.dot(n, d))
             if abs(denom) < float(tol):
