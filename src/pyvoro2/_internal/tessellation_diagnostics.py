@@ -172,11 +172,14 @@ def observed_contact_diagnostics(contacts, *, required, requested, cells,
                 )
             )
     if mark:
-        by_occurrence = {r.occurrence: r for r in rows}
+        from .boundary_association import BoundaryAssociation
+        association = BoundaryAssociation(contacts)
         for cell in cells:
-            for k, boundary in enumerate(cell.get(boundary_key, ())):
-                row = by_occurrence.get((cell['id'], k))
-                if row is not None:
+            for boundary in cell.get(boundary_key, ()):
+                _, row = association.resolve(cell, boundary)
+                if row is None:
+                    raise ValueError('diagnostic marking requires attached attribution')
+                if row.wall is None:
                     boundary['reciprocal_missing'] = row.reciprocal is None
                     boundary['orphan'] = 'missing_counterpart' in row.issues
                     boundary['reciprocal_mismatch'] = (

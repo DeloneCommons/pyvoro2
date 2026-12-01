@@ -281,6 +281,8 @@ def project_contacts(cells, contacts):
     for row in contacts:
         by_id.setdefault(row.occurrence[0], {})[row.occurrence[1]] = row
     for cell in cells:
+        if cell.get(kind):
+            cell['_contacts'] = contacts
         for ordinal, boundary in enumerate(cell.get(kind, ())):
             row = by_id[cell['id']][ordinal]
             boundary['attribution'] = row

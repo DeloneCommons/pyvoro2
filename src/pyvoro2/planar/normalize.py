@@ -9,6 +9,8 @@ import warnings
 
 import numpy as np
 
+from .._internal.boundary_association import BoundaryAssociation, unpack_cells
+
 from .._internal.normalization import (
     attributed_boundary_identity,
     boundary_merge_key,
@@ -92,6 +94,7 @@ def _prepare_vertex_cells(
         raise ValueError('periodic planar normalization requires RectangularCell')
 
     prepared: list[dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(cells):
         if not isinstance(cell, dict):
@@ -138,6 +141,8 @@ def _prepare_vertex_cells(
                         length=2,
                     )
                 )
+                association.resolve(cell, edge,
+                                    geometry=vertices[list(vertices_local)])
                 adjacent, adjacent_shift = attributed_boundary_identity(
                     edge, dim=2, name=prefix)
                 edge_data.append(
@@ -234,8 +239,7 @@ def normalize_vertices(
 ) -> NormalizedVertices:
     """Build a global planar vertex pool and per-cell vertex mappings."""
 
-    if hasattr(cells, 'require_contacts'):
-        cells = cells.cells
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -415,6 +419,7 @@ def _prepare_topology_cells(
     nv: NormalizedVertices,
     *,
     periodic: bool,
+    domain,
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
     """Validate every record consumed by planar edge construction."""
 
@@ -427,6 +432,7 @@ def _prepare_topology_cells(
         raise ValueError('normalized.cells must be a list of dicts')
 
     prepared: list[dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(nv.cells):
         if not isinstance(cell, dict):
@@ -483,6 +489,8 @@ def _prepare_topology_cells(
                 n_vertices=int(vertices.shape[0]),
                 length=2,
             )
+            association.resolve(cell, edge,
+                                geometry=vertices[list(vertices_local)])
             adjacent, adjacent_shift = attributed_boundary_identity(
                 edge, dim=2, name=edge_prefix)
             effective_shift = (
@@ -556,6 +564,7 @@ def normalize_edges(
     _global_vertices, prepared = _prepare_topology_cells(
         nv,
         periodic=periodic,
+        domain=domain,
     )
     sorted_cells = sorted(prepared, key=lambda item: item['id'])
     annotations: dict[int, list[int]] = {}
@@ -619,6 +628,7 @@ def normalize_topology(
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then deduplicate edges."""
 
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     nv = normalize_vertices(
         cells,

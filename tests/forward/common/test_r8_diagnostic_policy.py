@@ -15,6 +15,7 @@ import pyvoro2
 import pyvoro2.api as api3d
 import pyvoro2.planar as planar
 import pyvoro2.planar.api as api2d
+from pyvoro2._internal.boundary_attribution import project_contacts
 
 
 @dataclass(frozen=True)
@@ -404,6 +405,7 @@ def test_required_and_optional_unavailable_identity_policy(dim):
     partial = replace(table, rows=(replace(
         row, adjacent_cell=None, anchor_shift=None, effective_shift=None,
         reciprocal=None, issues=('local_incomplete',)),) + table.rows[1:])
+    project_contacts(result.cells, partial)
     for value, code in ((result.cells, 'CONTACTS_UNAVAILABLE'),
                         (replace(result, contacts=partial),
                          'CONTACT_IDENTITY_UNAVAILABLE')):
@@ -428,6 +430,7 @@ def test_required_and_optional_observed_reciprocity_policy(dim, reason, code):
     table = result.require_contacts()
     row = replace(table.rows[0], reciprocal=None, slot_map=None, issues=(reason,))
     result = replace(result, contacts=replace(table, rows=(row,) + table.rows[1:]))
+    project_contacts(result.cells, result.contacts)
     required = case.api.analyze_tessellation(result, case.periodic_domain)
     optional = case.api.validate_tessellation(
         result, case.periodic_domain, require_reciprocity=False)
@@ -445,6 +448,7 @@ def test_repeated_marked_analysis_clears_owned_annotations(dim):
     row = replace(table.rows[0], reciprocal=None, slot_map=None,
                   issues=('missing_counterpart',))
     broken = replace(result, contacts=replace(table, rows=(row,) + table.rows[1:]))
+    project_contacts(broken.cells, broken.contacts)
     first = case.api.analyze_tessellation(broken, case.periodic_domain)
     boundary = result.cells[0][case.boundary][0]
     assert boundary['orphan'] and boundary['reciprocal_missing']
@@ -452,6 +456,7 @@ def test_repeated_marked_analysis_clears_owned_annotations(dim):
     for cell in result.cells:
         for b in cell[case.boundary]:
             b['reciprocal_mismatch'] = True
+    project_contacts(result.cells, result.contacts)
     second = case.api.analyze_tessellation(result, case.periodic_domain)
     assert second.ok_reciprocity
     assert not any(b[field] for c in result.cells for b in c[case.boundary]

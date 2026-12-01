@@ -24,6 +24,8 @@ import warnings
 
 import numpy as np
 
+from ._internal.boundary_association import BoundaryAssociation, unpack_cells
+
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import (
     domain_length_scale,
@@ -112,6 +114,7 @@ def _prepare_vertex_cells(
         raise ValueError('cells must be a list of dicts')
 
     prepared: List[Dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(cells):
         if not isinstance(cell, dict):
@@ -157,6 +160,8 @@ def _prepare_vertex_cells(
                         n_vertices=int(vertices.shape[0]),
                     )
                 )
+                association.resolve(cell, face,
+                                    geometry=vertices[list(vertices_local)])
                 adjacent, adjacent_shift = attributed_boundary_identity(
                     face, dim=3, name=prefix)
                 face_data.append(
@@ -285,8 +290,7 @@ def normalize_vertices(
     Raises:
         ValueError: if required fields are missing.
     """
-    if hasattr(cells, 'require_contacts'):
-        cells = cells.cells
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -526,6 +530,7 @@ def _prepare_topology_cells(
     nv: NormalizedVertices,
     *,
     periodic: bool,
+    domain,
 ) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
     """Validate every record consumed by edge/face topology construction."""
 
@@ -538,6 +543,7 @@ def _prepare_topology_cells(
         raise ValueError('normalized.cells must be a list of dicts')
 
     prepared: List[Dict[str, Any]] = []
+    association = BoundaryAssociation(domain=domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(nv.cells):
         if not isinstance(cell, dict):
@@ -597,6 +603,8 @@ def _prepare_topology_cells(
                     n_vertices=int(vertices.shape[0]),
                 )
             )
+            association.resolve(cell, face,
+                                geometry=vertices[list(vertices_local)])
             adjacent, adjacent_shift = attributed_boundary_identity(
                 face, dim=3, name=face_prefix)
             effective_shift = (
@@ -673,6 +681,7 @@ def normalize_edges_faces(
     _global_vertices, prepared = _prepare_topology_cells(
         nv,
         periodic=domain_periodic,
+        domain=domain,
     )
     # Incident-set vertex IDs can differ at native degeneracies even when the
     # normalized finite polygons agree. Compare geometry independently of those
@@ -811,6 +820,7 @@ def normalize_topology(
     copy_cells: bool = True,
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then edges/faces."""
+    cells, _ = unpack_cells(cells)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     nv = normalize_vertices(
         cells,

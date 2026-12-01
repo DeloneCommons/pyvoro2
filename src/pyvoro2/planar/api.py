@@ -82,6 +82,7 @@ def _strip_internal_geometry_inplace(
             cell.pop('adjacency', None)
         if not keep_edges:
             cell.pop('edges', None)
+            cell.pop('_contacts', None)
             continue
 
 

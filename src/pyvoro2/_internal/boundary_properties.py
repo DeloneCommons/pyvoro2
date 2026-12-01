@@ -7,13 +7,6 @@ import numpy as np
 from .contact_geometry import area_vector, sub, vector
 
 
-def unpack_cells(cells, contacts):
-    if hasattr(cells, 'require_contacts'):
-        contacts = cells.contacts if contacts is None else contacts
-        cells = cells.cells
-    return cells, contacts
-
-
 def outward_normal(vertices):
     """Fixed native/reporting order, safely normalized without a size cutoff."""
     if not vertices or not all(math.isfinite(x) for p in vertices for x in p):

@@ -22,6 +22,8 @@ from typing import Any, Literal, Sequence
 
 import numpy as np
 
+from ._internal.boundary_association import unpack_cells
+
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.inputs import coerce_external_id_array
 from ._internal.tessellation_diagnostics import (
@@ -186,9 +188,7 @@ def _analyze_tessellation(
 ) -> TessellationDiagnostics:
     """Private analyzer with an explicit required/optional reciprocity policy."""
 
-    if hasattr(cells, 'require_contacts'):
-        contacts = cells.contacts if contacts is None else contacts
-        cells = cells.cells
+    cells, contacts = unpack_cells(cells, contacts)
     if mode is not None:
         mode = require_string_choice(
             mode,
