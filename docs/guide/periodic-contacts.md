@@ -168,6 +168,50 @@ helpers are not G1b global-complex certification.
 Structured and raw inputs both support `copy_cells=False`, returning the original
 cell list with annotations; the default shallow-copy behavior remains available.
 
+### Normalization validation
+
+Ordinary validation accepts separate, internally coherent normalized boundaries.
+It checks vertex ID/shift metadata, consumed attribution and each local boundary's
+assigned global mapping when topology is available. The constructor's exact
+finite-reconstruction check against `tol` remains unchanged. Normalized boundary
+counts need not equal canonical contact-key counts.
+
+```python
+normalized = pv.normalize_topology(result, domain=cell)
+diagnostics = pv.validate_normalized_topology(normalized, cell, level='strict')
+assert diagnostics.ok
+assert diagnostics.ok_face_vertex_sets is None  # not requested
+
+# Inspect a stronger requirement without raising on its failure:
+shared = pv.validate_normalized_topology(
+    normalized, cell, check_face_vertex_sets=True, check_vertex_face_shift=True,
+)
+print(shared.ok_face_vertex_sets, shared.ok_vertex_face_shift)
+# Add level='strict' to require these checks: NormalizationError is possible
+# even when the ordinary validation above succeeds.
+```
+
+For `pyvoro2.planar`, use the same calls with `check_edge_vertex_sets=True` and
+`check_vertex_edge_shift=True`. Both dimensions also offer
+`check_incidence=True` for image-qualified incidence sanity checks in fully
+periodic topology without walls. These three options now default to `False`.
+The Euler/polygon sanity check remains enabled and warning-level. Incidence
+retains its documented warning/error thresholds; it is not a G1b guarantee.
+
+`level='strict'` raises for error-level findings under the selected checks; it
+does not switch on additional requirements. Shared checks follow actual verified
+reciprocal occurrences. Failure to share normalized IDs/images, or unavailable
+reciprocity, is an unmet optional requirement rather than an internally broken
+representation. Different periodic images of one global vertex ID are valid.
+Unchecked/inapplicable counts and statuses are `None`. Requested but unavailable
+correspondence has status `False` and an explanatory issue, even with zero
+established mismatches. Overall `ok` is not a claim of shared correspondence or
+a globally coherent periodic complex. None of these checks certifies G1b global
+incidence, equivalence or winding. See the [3D](../reference/validation.md) and
+[2D](../reference/planar/validation.md) API references for counts and severities.
+
+### Other attributed consumers
+
 Pass the result to `annotate_face_properties(result, domain)` or
 `annotate_edge_properties(result, domain)`, or pass the table explicitly as
 `contacts=` with raw cells. They use the common directed measure and fixed

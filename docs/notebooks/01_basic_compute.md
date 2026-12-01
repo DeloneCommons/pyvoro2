@@ -332,8 +332,15 @@ such as `vertex_global_id` and `face_global_id`.
 Merging requires matching normalized vertex IDs and relative lattice shifts. Reciprocal contacts can
 remain separate normalized faces when those representations differ; this is not G1b global-complex
 certification. Normalization refuses coordinate reconstructions beyond its requested tolerance.
+
+Ordinary strict validation accepts separate coherent boundaries and checks their local mappings.
+Shared vertex sets and cross-face image transport are optional requirements: select
+`check_face_vertex_sets=True` and `check_vertex_face_shift=True` to request them. An unavailable
+shared representation can then fail strict validation without invalidating the local geometry.
+Unchecked diagnostic counts/statuses are `None`; strict mode raises for errors in the selected
+checks and does not enable extra checks or certify a global periodic complex.
 ```python
-from pyvoro2 import normalize_topology
+from pyvoro2 import normalize_topology, validate_normalized_topology
 
 cell_n = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_n = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
@@ -353,6 +360,9 @@ idx = next(
 
 # Mutate in place so the original cell dictionaries gain global id fields.
 nt = normalize_topology(topology_result, domain=cell_n, copy_cells=False)
+normalization_diagnostics = validate_normalized_topology(nt, cell_n, level='strict')
+assert normalization_diagnostics.ok
+assert normalization_diagnostics.ok_face_vertex_sets is None
 
 n_global = (len(nt.global_vertices), len(nt.global_edges), len(nt.global_faces))
 

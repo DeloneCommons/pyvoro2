@@ -210,6 +210,14 @@ consumers support boundary reordering but reject stale consumed geometry or
 foreign evidence. Normalization may retain reciprocal occurrences separately
 when their vertex IDs or lattice shifts differ, and refuses finite-coordinate
 reconstructions beyond its own tolerance; it does not certify G1b topology.
+Ordinary normalization validation accepts those separate representations.
+The existing shared vertex-set/shift and incidence options now default to
+`False`; callers needing those checks must select them explicitly. Their counts
+and descriptive statuses are `None` when unchecked or inapplicable. Strict
+validation raises on errors under the selected checks, without automatically
+requiring shared correspondence. This intentional pre-publication change removes
+the inherited unconditional shared-representation requirement; no compatibility
+mode is added. See the normalization validation reference for diagnostics.
 
 ## What counts as a breaking change
 

@@ -21,6 +21,16 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Ordinary 2D/3D normalization validation, including `level='strict'`, accepts
+  coherent separate reciprocal representations and still rejects inconsistent
+  local boundary maps and consumed identities. Shared vertex-set/shift and
+  incidence checks now default to `False`; request the existing `check_*`
+  options explicitly for stronger correspondence. Unchecked/inapplicable
+  counts and statuses are `None`, not zero/True. Requested but unavailable
+  reciprocal correspondence fails honestly, using original occurrence evidence.
+  Image-qualified checks permit distinct periodic images of one vertex ID.
+  Strict mode continues to raise on errors, with warnings nonfatal. Normalization
+  construction and its exact finite-reconstruction checks are unchanged (I3-V).
 - Correct structured in-place normalization and stable raw occurrence association.
   Attributed consumers reject stale/foreign consumed evidence; boundary-list
   reordering remains supported. Normalization preserves separate incompatible
