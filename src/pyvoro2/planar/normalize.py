@@ -13,7 +13,7 @@ from .._internal.boundary_association import BoundaryAssociation, unpack_cells
 
 from .._internal.normalization import (
     attributed_boundary_identity,
-    boundary_merge_key,
+    validate_vertex_representation,
     checked_add_shift_arrays,
     checked_shift_difference,
     coerce_normalization_vertices,
@@ -296,6 +296,9 @@ def normalize_vertices(
                 shifts.append((0, 0))
             mappings[item['position']] = (gids, shifts)
 
+        validate_vertex_representation(
+            prepared, global_vertices, mappings, domain, tol)
+
         out_cells = [dict(cell) for cell in cells] if copy_cells else cells
         for position, (gids, shifts) in mappings.items():
             out_cells[position]['vertex_global_id'] = gids
@@ -356,6 +359,9 @@ def normalize_vertices(
             gids.append(gid)
             shifts.append(s0)
         mappings[item['position']] = (gids, shifts)
+
+    validate_vertex_representation(
+        prepared, global_vertices, mappings, domain, tol)
 
     out_cells = [dict(cell) for cell in cells] if copy_cells else cells
     for position, (gids, shifts) in mappings.items():
@@ -512,7 +518,6 @@ def _prepare_topology_cells(
                     'vertices': vertices_local,
                     'adjacent': adjacent,
                     'shift': adjacent_shift,
-                    'attribution': edge['attribution'],
                 }
             )
 
@@ -520,6 +525,7 @@ def _prepare_topology_cells(
             {
                 'position': cell_index,
                 'id': cid,
+                'vertices': vertices,
                 'gids': gids,
                 'vertex_shifts': vertex_shifts,
                 'edges': tuple(edge_data),
@@ -566,6 +572,10 @@ def normalize_edges(
         periodic=periodic,
         domain=domain,
     )
+    validate_vertex_representation(
+        prepared, _global_vertices,
+        {item['position']: (item['gids'], item['vertex_shifts'])
+         for item in prepared}, domain, tol)
     sorted_cells = sorted(prepared, key=lambda item: item['id'])
     annotations: dict[int, list[int]] = {}
 
@@ -588,7 +598,7 @@ def normalize_edges(
                 (gids[v], vsh[v]),
             )
             pair = _canon_cell_pair(cid_here, adj, adj_shift)
-            ekey = boundary_merge_key(edge['attribution'], pair, ekey)
+            ekey = (pair, ekey)
             eid = edge_key_to_id.get(ekey)
             if eid is None:
                 eid = len(global_edges)

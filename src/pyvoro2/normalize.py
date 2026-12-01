@@ -33,7 +33,7 @@ from ._internal.spatial.domain_utils import (
 )
 from ._internal.normalization import (
     attributed_boundary_identity,
-    boundary_merge_key,
+    validate_vertex_representation,
     checked_add_shift_arrays,
     checked_shift_difference,
     coerce_normalization_vertices,
@@ -352,6 +352,9 @@ def normalize_vertices(
                 shifts.append((0, 0, 0))
             mappings[item['position']] = (gids, shifts)
 
+        validate_vertex_representation(
+            prepared, global_vertices, mappings, domain, tol)
+
         out_cells = [dict(cell) for cell in cells] if copy_cells else cells
         for position, (gids, shifts) in mappings.items():
             out_cells[position]['vertex_global_id'] = gids
@@ -419,6 +422,9 @@ def normalize_vertices(
             gids.append(gid)
             shifts.append(s0)
         mappings[item['position']] = (gids, shifts)
+
+    validate_vertex_representation(
+        prepared, global_vertices, mappings, domain, tol)
 
     out_cells = [dict(cell) for cell in cells] if copy_cells else cells
     for position, (gids, shifts) in mappings.items():
@@ -626,7 +632,6 @@ def _prepare_topology_cells(
                     'vertices': vertices_local,
                     'adjacent': adjacent,
                     'shift': adjacent_shift,
-                    'attribution': face['attribution'],
                 }
             )
 
@@ -634,6 +639,7 @@ def _prepare_topology_cells(
             {
                 'position': cell_index,
                 'id': cid,
+                'vertices': vertices,
                 'gids': gids,
                 'vertex_shifts': vertex_shifts,
                 'faces': tuple(face_data),
@@ -683,13 +689,10 @@ def normalize_edges_faces(
         periodic=domain_periodic,
         domain=domain,
     )
-    # Incident-set vertex IDs can differ at native degeneracies even when the
-    # normalized finite polygons agree. Compare geometry independently of those
-    # IDs; a graph key alone is never a face-merging criterion.
-    coordinate_keys = quantize_coordinates(
-        _global_vertices, tol=tol, name='normalized.global_vertices')
-    coordinate_numbers = {key: k for k, key in enumerate(sorted(set(coordinate_keys)))}
-    coordinate_ids = [coordinate_numbers[key] for key in coordinate_keys]
+    validate_vertex_representation(
+        prepared, _global_vertices,
+        {item['position']: (item['gids'], item['vertex_shifts'])
+         for item in prepared}, domain, tol)
     annotations: Dict[int, Dict[str, Any]] = {}
 
     # Deterministic processing order
@@ -754,10 +757,8 @@ def normalize_edges_faces(
                 desc = [(gids[v], vsh[v]) for v in vids]
                 poly = _canon_polygon(desc)
 
-            # Use verified correspondence or equal normalized finite geometry.
-            geometry_poly = _canon_polygon(
-                [(coordinate_ids[gids[v]], vsh[v]) for v in vids])
-            fkey = boundary_merge_key(face['attribution'], pair, geometry_poly)
+            # Different mapped vertex IDs are distinct finite representations.
+            fkey = (pair, poly)
             fid = face_key_to_id.get(fkey)
             if fid is None:
                 fid = len(global_faces)
@@ -776,23 +777,6 @@ def normalize_edges_faces(
                         'vertex_shifts': gv_sh,
                     }
                 )
-            else:
-                # Keep the stored polygon deterministic across both (cid->adj)
-                # and (adj->cid) occurrences by choosing the lexicographically
-                # smallest canonical polygon.
-                if poly:
-                    old = global_faces[fid]
-                    old_poly = tuple(
-                        (int(gid), int(sh[0]), int(sh[1]), int(sh[2]))
-                        for gid, sh in zip(
-                            old.get('vertices', []), old.get('vertex_shifts', [])
-                        )
-                    )
-                    if (not old_poly) or poly < old_poly:
-                        old['vertices'] = [int(t[0]) for t in poly]
-                        old['vertex_shifts'] = [
-                            (int(t[1]), int(t[2]), int(t[3])) for t in poly
-                        ]
             face_ids.append(fid)
         annotations[item['position']] = {
             'edges': [(int(u), int(v)) for u, v in edges_local],

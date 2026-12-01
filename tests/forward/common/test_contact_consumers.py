@@ -121,7 +121,7 @@ def test_plain_planar_vertex_normalization_does_not_request_attribution():
     assert not result.has_contacts
 
 
-def test_normalization_preserves_verified_pairs_across_quantization_bins():
+def test_normalization_keeps_distinct_representations_across_quantization_bins():
     import numpy as np
     import pyvoro2 as pv
     origin = np.array([-5.18173655127182e-10, 0., 0.])
@@ -131,10 +131,7 @@ def test_normalization_preserves_verified_pairs_across_quantization_bins():
     table = result.require_contacts()
     table.require_complete(reference='anchor', reciprocal=True)
     normalized = pv.normalize_topology(result, domain=domain)
-    by_id = {c['id']: c for c in normalized.cells}
-    for row in table:
-        owner, ordinal = row.occurrence
-        mate, opposite = row.reciprocal
-        assert (by_id[owner]['face_global_id'][ordinal]
-                == by_id[mate]['face_global_id'][opposite])
-    assert len(normalized.global_faces) == len(table.keys(reference='anchor')) == 63
+    from test_normalization_coherence import check_representation
+    check_representation(normalized, domain, 3, 1e-8*np.sqrt(3))
+    assert len(table.keys(reference='anchor')) == 63
+    assert len(normalized.global_faces) > 63

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Sequence
+from fractions import Fraction as F
 
 import numpy as np
 
@@ -278,8 +279,24 @@ def attributed_boundary_identity(boundary, *, dim, name):
     return adjacent, shift
 
 
-def boundary_merge_key(row, identity, geometry):
-    """Merge only justified correspondences or equal normalized finite geometry."""
-    if row.reciprocal is not None:
-        return ('reciprocal', identity, *sorted((row.occurrence, row.reciprocal)))
-    return ('geometry', identity, geometry)
+def validate_vertex_representation(prepared, global_vertices, mappings, domain, tol):
+    """Refuse finite mappings exceeding the requested Cartesian tolerance.
+
+    Compare represented coordinates and lattice translations exactly, including
+    remapping/quantization roundoff. This checks this representation only; it
+    neither reconciles different vertex IDs nor assembles a global complex.
+    """
+    lattice = (domain.vectors if hasattr(domain, 'vectors') else
+               np.diag([hi-lo for lo, hi in domain.bounds]))
+    lattice = tuple(tuple(F(float(x)) for x in row) for row in lattice)
+    pool = tuple(tuple(F(float(x)) for x in row) for row in global_vertices)
+    tolerance = F(tol)
+    for cell in prepared:
+        gids, shifts = mappings[cell['position']]
+        for raw, gid, shift in zip(cell['vertices'], gids, shifts):
+            for axis, value in enumerate(raw):
+                represented = pool[gid][axis] + sum(
+                    int(s)*row[axis] for s, row in zip(shift, lattice))
+                if abs(F(float(value))-represented) > tolerance:
+                    raise ValueError(
+                        'finite vertex representation exceeds normalization tolerance')
