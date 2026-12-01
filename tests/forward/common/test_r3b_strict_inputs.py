@@ -598,7 +598,7 @@ def test_normalization_example_limit_accepts_nonnegative_exact_integers(
             ),
             3,
             'faces',
-            'FACE_MISSING_ADJACENT_SHIFT',
+            'INVALID_NORMALIZED_REPRESENTATION',
         ),
         (
             planar,
@@ -608,7 +608,7 @@ def test_normalization_example_limit_accepts_nonnegative_exact_integers(
             ),
             2,
             'edges',
-            'EDGE_MISSING_ADJACENT_SHIFT',
+            'INVALID_NORMALIZED_REPRESENTATION',
         ),
     ],
 )
@@ -619,6 +619,8 @@ def test_zero_normalization_example_limit_retains_issues_without_examples(
     boundary_key: str,
     issue_code: str,
 ) -> None:
+    # These maps have no matching local vertex geometry. The ordinary check
+    # must report that error even without examples or shared correspondence.
     cell = {
         'id': 0,
         'vertex_global_id': [0],
@@ -637,6 +639,10 @@ def test_zero_normalization_example_limit_retains_issues_without_examples(
 
     issue = next(item for item in diagnostics.issues if item.code == issue_code)
     assert issue.examples == ()
+    assert not diagnostics.ok
+    with pytest.raises(api.NormalizationError):
+        api.validate_normalized_topology(normalized, domain, level='strict',
+                                         max_examples=0)
 
 
 @pytest.mark.parametrize(

@@ -485,6 +485,7 @@ def test_planar_warning_only_normalized_topology_is_nonfatal() -> None:
     )
     bad_polygon = copy.deepcopy(topology)
     bad_polygon.cells[0]['edges'].pop()
+    bad_polygon.cells[0]['edge_global_id'].pop()
 
     polygon_diag = planar.validate_normalized_topology(
         bad_polygon,
@@ -502,14 +503,16 @@ def test_planar_warning_only_normalized_topology_is_nonfatal() -> None:
     assert polygon_diag.ok_polygon is False
     assert polygon_diag.ok is True
 
-    low_incidence = copy.deepcopy(topology)
-    low_incidence.global_edges.clear()
+    # Separate but coherent representations need not meet shared incidence.
+    from test_normalization_validation_policy import witness
+    _, domain, _, low_incidence = witness(2, 2e-16)
     incidence_diag = planar.validate_normalized_topology(
         low_incidence,
-        case.periodic_domain,
+        domain,
         level='strict',
         check_vertex_edge_shift=False,
         check_edge_vertex_sets=False,
+        check_incidence=True,
         check_polygon=False,
     )
     incidence_issue = next(
@@ -546,7 +549,7 @@ def test_planar_normalized_error_findings_remain_fatal() -> None:
     shift_issue = next(
         issue
         for issue in shift_diag.issues
-        if issue.code == 'VERTEX_EDGE_SHIFT_MISMATCH'
+        if issue.code == 'INVALID_NORMALIZED_REPRESENTATION'
     )
     assert shift_issue.severity == 'error'
     assert shift_diag.ok is False
@@ -570,7 +573,7 @@ def test_planar_normalized_error_findings_remain_fatal() -> None:
     set_issue = next(
         issue
         for issue in set_diag.issues
-        if issue.code == 'EDGE_VERTEX_SET_MISMATCH'
+        if issue.code == 'INVALID_NORMALIZED_REPRESENTATION'
     )
     assert set_issue.severity == 'error'
     assert set_diag.ok is False
@@ -593,6 +596,7 @@ def _spatial_periodic_topology() -> tuple[object, object]:
 def test_spatial_warning_only_euler_mismatch_remains_nonfatal() -> None:
     domain, topology = _spatial_periodic_topology()
     topology.cells[0]['faces'].pop()
+    topology.cells[0]['face_global_id'].pop()
 
     diag = pyvoro2.validate_normalized_topology(
         topology,
@@ -636,7 +640,7 @@ def test_spatial_normalized_error_finding_remains_fatal() -> None:
     issue = next(
         issue
         for issue in diag.issues
-        if issue.code == 'VERTEX_FACE_SHIFT_MISMATCH'
+        if issue.code == 'INVALID_NORMALIZED_REPRESENTATION'
     )
     assert issue.severity == 'error'
     assert diag.ok is False
