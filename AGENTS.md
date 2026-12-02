@@ -14,9 +14,11 @@
   ADRs 0018–0026 and the former v0.9 release sequence do not govern the reboot.
   [ADR 0029](docs/development/decisions/0029-image-qualified-geometry-and-optional-global-complex.md)
   selects the geometry-layering direction; [ADR 0035](docs/development/decisions/0035-unified-observed-boundary-attribution.md)
-  selects the G1a design. Package 2's integrated audit selected targeted
-  acceptance corrections, now implemented pending independent closure review.
-  Release outcomes remain undecided.
+  selects the G1a design. Both packages, including the final consumer and
+  validator corrections, are independently accepted and integrated through
+  PRs #174/#175. Proposed post-G1a evidence/performance work in ADR 0036 and
+  the sequencing draft is separate from that acceptance. Release outcomes
+  remain undecided.
 - Before v0.9.0 publication, make justified, approved API changes directly;
   do not add compatibility-only layers or redundant safeguards/algorithms.
   See ADR 0035 and the API lifecycle. Existing scientific and native-safety

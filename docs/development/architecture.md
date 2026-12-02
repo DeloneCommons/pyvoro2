@@ -20,9 +20,12 @@ transition from published v0.8.0. The factual implementation below remains the
 baseline. Historical v0.9 designs and ADRs 0018–0026 are not adopted, and
 the geometry-layering direction is selected by
 [ADR 0029](decisions/0029-image-qualified-geometry-and-optional-global-complex.md).
-ADR 0035 selects unified observed attribution; Package 2 is implemented here
-and awaits independent integrated acceptance. G1b and release commitments remain
-undecided. The independently reviewed F1-A1 user-lattice contract was accepted
+ADR 0035 selects unified observed attribution; both packages are independently
+accepted and integrated through PRs #174/#175. Proposed selectable evidence and
+post-G1a performance work are recorded in
+[ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md), not
+implemented here. G1b and release commitments remain undecided. The
+independently reviewed F1-A1 user-lattice contract was accepted
 in [ADR 0030](decisions/0030-exact-user-lattice-and-native-admission.md).
 PR2 owns the curated historical inventory. Earlier future-facing prescriptions
 do not fix the architecture of possible new inverse models.
@@ -446,8 +449,8 @@ Realization and its existing active-set wrapper forward `contact_tol` to all
 relevant compute calls while retaining strict effective coverage. Obsolete
 face/edge matchers and private realization capture routes
 are removed. Typed ghost attribution, G1b and source completeness remain outside
-this implementation. The integrated audit confirmed the mathematical engine;
-the selected acceptance corrections await independent closure review.
+this implementation. The integrated audit and focused correction reviews
+completed G1a acceptance, including I3-V validation policy, through PR #175.
 
 ### Central generator preparation and duplicate safety
 

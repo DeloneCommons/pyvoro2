@@ -140,9 +140,9 @@ source/native equivalence, or qualify arbitrary uninserted `locate` queries.
 The [domain guide](../guide/domains.md#backend-primary-remapping-helpers),
 [duplicate reference](../reference/duplicates.md) and
 [operation restrictions](../guide/operations.md#current-locate-query-restriction)
-describe the current caller consequences. ADR 0035 now selects G1a reference,
-evidence and failure semantics; package 2 implements them pending integrated
-acceptance. Algorithms may change while those semantics are kept.
+describe the current caller consequences. ADR 0035 selects G1a reference,
+evidence and failure semantics; package 2 implements them with independent
+acceptance through PR #175. Algorithms may change while those semantics are kept.
 
 ## Bounded F2 query and insertion corrections
 
@@ -191,9 +191,9 @@ describe actual supported surfaces throughout development. No v0.9 release
 date or scope follows from this policy.
 
 G1a package 2 implements unified attribution and partial-result semantics on
-this branch. The integrated audit confirmed the mathematical engine and selected
-targeted consumer, normalization and exact-reuse corrections; their independent
-closure review remains pending. `return_contacts` and
+this branch. The integrated audit and independent closure reviews accepted the
+engine, consumer, normalization, exact-reuse and final validator corrections
+through PR #175. `return_contacts` and
 `contact_tol` replace all former face/edge shift request, fixed-search, bypass,
 repair and shift-tolerance options without aliases. Explicit contacts require
 structured output. Planar ghost shift options and normalization identity

@@ -12,7 +12,7 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   `return_contacts`, `contact_tol`, immutable occurrence rows, anchor/effective
   identities, reciprocal correspondence, directed measures and explicit coverage.
   Exact reciprocal-first and complete one-sided search retain partial evidence.
-  Implementation awaits independent integrated G1a acceptance (ADR 0035).
+  Independently accepted and integrated through PRs #174/#175 (ADR 0035).
 
 - Provisional 3D `PeriodicCell.cart_to_fractional`, `fractional_to_cart`,
   `wrap_fractional` and `wrap_cart`: exact decisions on validated binary64
@@ -42,7 +42,7 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   of `solve_self_consistent_power_weights`, without changing the default or
   mandatory effective-coverage gate. Document near-symmetric support failures,
   strict planar degeneracy and retained performance costs. Targeted corrections
-  await independent closure acceptance.
+  received independent closure acceptance in PR #175.
 
 - Diagnostics, normalization, properties and separator realization consume the
   shared contact table. Inverse Boolean matching requires complete effective

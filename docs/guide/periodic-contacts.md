@@ -297,6 +297,7 @@ Tolerance compatibility, observed coverage, source completeness and practical
 throughput are separate properties.
 
 
-The targeted corrections await independent closure review. G1b global
+The targeted corrections received independent closure acceptance in PR #175.
+G1b global
 incidence, source-complete certification, omitted-facet reconstruction, automatic
 repair and new inverse solver semantics remain outside G1a.
