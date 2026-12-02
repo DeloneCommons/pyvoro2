@@ -1,9 +1,10 @@
 # Functional research and implementation sequencing
 
-- **Status:** Draft — G0/P0 and G1a-D0 research complete; F1-A and bounded F2-A1/A2 accepted and integrated;
-  G1a design accepted in [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md), package 1 accepted; package 2 implemented pending independent integrated acceptance.
-  Release scope and other implementation gates remain separate
-- **Plan revision:** 0.5
+- **Status:** Draft — G0/P0 research, F1-A, bounded F2-A1/A2 and both G1a packages accepted and integrated;
+  post-G1a evidence/performance work and revised priorities proposed in
+  [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md).
+  Release scope and implementation scopes remain separate
+- **Plan revision:** 0.6 (proposed post-G1a sequence)
 - **Target release:** Not fixed; candidate work for the v0.8-based v0.9
   development line and, when justified, later releases
 - **Base release:** published v0.8.0; historical v0.9 attempt is evidence only
@@ -19,9 +20,11 @@ contacts. The post-G0 refinement in
 scientific/mathematical correctness, long-term architectural reliability and
 avoiding rework, implementation and verification cost, then earliest G1a
 delivery. Independently useful forward/query work and algebraic inverse work
-remain technically independent. The current queue below prioritizes bounded
-query corrections and G1a before inverse work, without reconstructing the historical v0.9
-qualification machinery or forcing a premature public API.
+remain technically independent. With G1a accepted, the proposed queue below
+prioritizes bounded contact-cost research, optional global-complex admission
+and vectorized graph-constraint work ahead of inverse-specific acceleration.
+It does not reconstruct the historical v0.9 qualification machinery or freeze
+public API spellings before the relevant research.
 
 Preserve experimental scope and apply the bounded pre-v0.9.0 API policy in
 [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md). No
@@ -77,11 +80,13 @@ a future global-complex algorithm has an unconditional correctness guarantee.
 | **F1-B — private computational basis** (R-L02b) | Deferred as a G1a prerequisite; profile demonstrated difficult useful workloads before selecting a reducer. | ADR 0035; no unconditional reduction, public reducer or native rebasing. |
 | **F1-C — integration, evidence and G1-ready foundation** (R-L02a, R-L03b, R-T02a, R-M01b) | C1 independent; selected C2/C3 in native package, C4 private search within G1a. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); no blanket foundation closure or general history/certification. |
 | **F2 — independent forward/query extensions** (R-Q01, R-G01a/b, R-G02a, R-M01a) | Bounded F2-A1/A2 accepted and integrated (PRs #171/#172). Retain weight-first queries and query-owner/ghost-image metadata as separately scoped work. | No further F2 prerequisite; selected ordinary insertion correction is in G1a package 1. Remote-query recovery remains separate. |
-| **G1a — derived image-qualified adjacency** | G1a-D0 completed; one optional reciprocal-first + complete one-sided partial attribution product across all current compute families, both references. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); package 1 native evidence/insertion correctness, package 2 common engine/API/consumer migration and integrated acceptance. |
-| **G1b — optional global periodic complex** | Candidate restricted face-first observed-complex assembly with oriented incidence/winding; no invented missing facets or zero shifts. | Requires a separate G1a→G1b admission review and explicit implementation approval; assess face cycles, reciprocal polygons, transport and V/E/F/C attachments. Contacts alone do not establish these. |
-| **I0 — inverse correctness first** (R-I05, R-I06) | Reproduce historical final-state, hard-feasibility, affine-residual and numeric-diagnostic failures on the *current* v0.8-based source, repair only confirmed defects with independent oracles. | Currently queued after G1a, with reprioritization allowed. Technically independent; necessary before expanding unstable result semantics. |
-| **I1 — algebraic inverse model/API** (R-I01–R-I03) | Independently review observation, mismatch, hard-bound and penalty spaces; row bounds/applicability and shape-parameter candidates, with source-row identity and zero-strength semantics. | Can design independently after relevant I0 baseline review. Each model/API change needs a separate contract and tests. |
+| **G1a — derived image-qualified adjacency** | **Accepted and integrated** through PRs #174/#175: one optional reciprocal-first + complete one-sided partial attribution product across all current compute families, both references. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); preserve accepted predicates, evidence and documented limits. Post-G1a acceleration does not reopen acceptance. |
+| **G1p — selectable evidence and shared contact performance** (proposed) | Bounded G1p-D0 research, followed only where justified by selectable-work G1p-P1 and backend-independent shared-kernel G1p-P2; producer lineage remains deferred. | [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md) is proposed; research selects scope and cost target before implementation. This is separate from inverse-specific tuning. |
+| **G1b — optional global periodic complex** | Prioritize admission research for restricted face-first observed-complex assembly with oriented incidence/winding; no invented missing facets or zero shifts. | Requires a separate G1a→G1b admission review and explicit implementation approval; assess face cycles, unique slots, transport, V/E/F/C attachments and a common 2D/3D architecture. Current G1a can supply the input; G1p is not an unconditional prerequisite. |
+| **I0 — inverse correctness first** (R-I05, R-I06) | Reproduce historical final-state, hard-feasibility, affine-residual and numeric-diagnostic failures on the *current* v0.8-based source, repair only confirmed defects with independent oracles. | Technically independent and available for urgent confirmed defects; relevant baseline review precedes expansion of unstable inverse semantics. |
+| **I1 — algebraic inverse model/API** (R-I01–R-I03) | Review independent term spaces and vectorized row bounds/applicability/shape parameters with stable source-row identity and zero semantics. Prioritize this expressivity over inverse-specific acceleration. | Can design independently after relevant I0 review. Observation-graph parameters do not require G1b; a separate descriptor consuming global incidence would. Each model/API change needs its own contract and tests. |
 | **I2 — realization-aware facade** (R-I04) | Design a normal high-level workflow over fitting, actual contacts/images, final-state and outer termination while retaining appropriate advanced/experimental controls. | Requires reliable G1a contact semantics and validated inverse state; does **not** require full G1b. |
+| **I-P — inverse-specific performance** (proposed) | Reduce repeated realization and unused output costs; evaluate query-scoped work, reuse and optional approximate intermediate policies. Queue behind G1b and I1 functional priorities. | Relevant I0/final-state contract and trustworthy selected contact evidence; no mathematical G1b dependency. Approximate intermediate policies require explicit separate semantics and validation. |
 | **U — upstream Voro++ triage** (R-O02a/b, R-O03) | Per-defect comparison against pinned upstream dev; selected upper-block insertion fix in package 1. A separate review of small upstream corrections is a candidate, not required work. | ADR 0028; no blanket backport or vendor migration. Other changes need concrete evidence and approval. |
 
 **Completed A3 integration:** R → S → P, followed by the accepted F1-A
@@ -105,19 +110,27 @@ G1a and validated inverse state, not G1b.
 2. **Package 1 — accepted:** native evidence, ordinary insertion correction
    and mandatory population checks are integrated at `a0865791` (PR #174).
    The independent audit accepted the native evidence needed by G1a.
-3. **Package 2 — implemented, acceptance pending:** the common reciprocal-first
+3. **Package 2 — accepted and integrated:** the common reciprocal-first
    and complete one-sided engine, exact transport, immutable public table and
    consumer migration replace obsolete attribution paths. Independent integrated
    review of `680bd6b` concluded "ready after targeted corrections" and confirmed
    the core engine. PR #175 addresses stable consumer association, structured
    in-place normalization, coherent finite mappings, exact reciprocal reuse,
-   duplicate issue information and realization tolerance forwarding. Focused
-   independent closure acceptance remains pending; implementation does not
-   announce a release commitment. Near-symmetric tolerance failures, exact planar
-   degeneracy and material exact-arithmetic cost remain documented limits.
-4. Queue I0/I1 and subsequent I2; reprioritize for concrete correctness or
-   consumer needs. G1b remains separately selected optional work, including
-   partial assembly as its eventual contract permits.
+   duplicate issue information and realization tolerance forwarding. Final I3-V
+   validator integration and independent acceptance completed at `9029ac86`
+   (tree `076cbdde`); required CI run `46762111430` passed. PR #175 was merged
+   into `dev` as `b73c0bd` on 2026-12-01 UTC. Near-symmetric tolerance failures,
+   exact planar degeneracy and material exact-arithmetic cost remain documented
+   limits. This accepts the scoped G1a work, not a release.
+4. **Proposed research priority:** G1p-D0 and the existing G1a→G1b admission
+   review can proceed together. Select only demonstrated shared optimizations;
+   defer native lineage implementation and assess common 2D/3D assembly
+   architecture without making either a prerequisite for starting G1b research.
+5. **Proposed functional priority:** restricted G1b, then I1 vectorized
+   graph-constraint capabilities with the relevant I0 baseline review; I1
+   algebraic design can proceed independently. Keep I2's actual dependency on
+   contact and inverse-state semantics. I-P follows these functional priorities.
+   Concrete correctness defects may be reprioritized at any time.
 
 The research note linked by ADR 0035 preserves mathematical and empirical
 justification and acceptance groups. Issue-level scopes and review track
@@ -126,6 +139,184 @@ compatibility engine or new release gate is required. No optional G1a
 geometry capture for plain compute. Preserve the observed/source-completeness
 distinction. Existing F2 admission, remote-query recovery and richer query
 metadata remain distinct responsibilities.
+
+## Post-G1a research and performance work (proposed)
+
+[ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md)
+proposes information products with explicit evidence requirements and an
+independent error policy. Its explanatory levels 0–3 do not prescribe a public
+numeric selector, a confidence score or a mandatory execution sequence.
+The following work packages have concrete research exits; they are not a
+commitment to implement every candidate. Use the existing plan and benchmark
+locations rather than creating a parallel qualification framework.
+
+### G1p-D0 — consumer requirements and bounded cost study
+
+**Goal:** select the smallest useful contact operation and the first worthwhile
+performance change on accepted G1a, while supplying G1b's admission review.
+
+Study four actual use cases: local forward cells; contact keys/Boolean
+realization; reciprocal interface geometry and measures; global assembly.
+Record each consumer's required reference, coverage, positive/negative claims,
+geometry, measures and optional returned diagnostics. Inspect implicit consumers
+as well as explicit `return_contacts`; omitting a returned field does not prove
+its construction was skipped.
+
+Reuse `benchmarks/benchmark_contacts.py` and
+`benchmarks/benchmark_contact_reuse.py`. Pin source and native binaries and
+refresh representative 2D/3D standard/power, finite/periodic and molecular-like
+workloads. Separate preparation, native computation/capture, row construction,
+enumeration, directed predicates, whole-boundary matching and output cost.
+Report elapsed time, memory, candidate/prefix counts, expensive fallbacks and
+coverage; include repeated consumer calls where relevant. These are bounded
+measurements, not a cross-platform timing gate or a claim that synthetic motifs
+are experimental molecular structures.
+
+On identical immutable evidence, compare current reciprocal-first attribution
+with complete one-sided identity and selective joint resolution. Preserve
+joint resolution for locally ambiguous or resource-incomplete rows, searching
+both endpoints and all eligible alternatives. Measure end-to-end benefit and
+the slow tail; a wider one-sided search can erase the saving. Assess compact
+native-origin/hint feasibility and the upper bound on removable cost, focusing
+on fully periodic triclinic 3D rather than simpler rectangular cases. Contrast
+rectangular and planar paths and identify dependencies on current vendor image
+storage, worklists and seed handling. Source analysis and cost estimates are
+sufficient for this research exit; a new native prototype or implementation is
+not required. Record a separate future decision candidate only under the
+criteria in ADR 0036.
+
+Retain a small discriminating control set: nonnearest contacts, multiple images
+and self-images, seed-zero ambiguity, true walls, reflected/skew frames,
+off-site power generators, unequal subdivisions, ambiguous slots, tolerance
+failures, exact zero rows and exhausted searches. Use the missing-source-facet
+control to prevent strengthening observed claims. Reuse existing analytic cases
+and the G0 archive; this research is not another full acceptance matrix.
+
+**Exit:** a consumer/claim matrix; reproducible measured cost breakdown and
+coverage comparison; recommendation for P1, P2, both or neither; a bounded
+change scope and its success criteria; and unresolved API/native risks. Existing
+one-sided research and recorded benchmark figures are inputs, not fresh results.
+Do not select a new default or relax predicates merely to improve timing.
+
+### G1p-P1 — selectable evidence work, conditional on D0
+
+**Goal:** avoid producing unused contact evidence while preserving the claims
+each selected consumer requires. Decide the small public request surface,
+default, interaction with implicit consumers, capture/upgrade lifetime and
+migration before implementation. Keep one occurrence table and shared
+predicates. Measures may be optional to materialize, but exact degeneracy and
+positive-contact checks remain necessary.
+
+**Exit:** on identical capture, reference and predicate policy, account per
+occurrence for every baseline-established identity and effective-shift outcome,
+including difficult cases. Preserve those results for the same supported scope;
+any proposed loss requires an explicit separate decision, not an aggregate
+coverage percentage. Additional complete local or joint evidence may resolve
+a previously unknown row; ambiguity or exhaustion alone cannot establish
+identity or absence. Explain coverage gains and remaining partial outcomes.
+Stronger products retain their reciprocal/slot semantics, and existing full
+consumers retain their required fields. Algorithm-specific work counters
+are observations, not the public equivalence criterion. Demonstrate a useful
+time/memory reduction for the intended consumer without adding contact capture
+to plain compute. If selection adds complexity without benefit, defer it.
+
+### G1p-P2 — backend-independent shared kernels, conditional on D0
+
+**Goal:** accelerate the measured shared hot path. Candidate scopes are cached
+integer face preparation, fewer allocations, sound numerical filters with exact
+fallback, or batched C++ exact predicates/matching. Choose the smallest useful
+change; P2 may precede P1 if it benefits every existing consumer without a
+public semantic change. Profile marshaling and overflow/fallback behavior.
+
+Keep accelerated kernels independent of Voro++ container internals, consuming
+existing owned evidence. C++ bindings may accelerate these kernels without
+modifying the vendor. Native/binding changes require their focused build and
+safety checks; do not import full legacy replay or artifacts.
+
+**Deferred — compact native owner/image lineage.** D0 studies feasibility and
+potential benefit only; lineage is not part of P1/P2 implementation and does
+not block G1b, I0/I1/I2 or I-P. Reconsider after backend-independent optimization
+only in a separately approved scope under ADR 0036: a substantial measured
+full-call gain (preferably more than roughly 2x, including necessary capture
+and verification), a coherent triclinic 3D approach and acceptable portability
+across domain families and future backend changes. A fast rectangular-only
+path is insufficient motivation. This is a practical cost/complexity decision,
+not a standing CI timing gate. A future general oblique/triclinic backend is
+not a prerequisite or selected implementation. Any vendor change remains
+subject to ADR 0028 and separate review.
+
+**Exit:** measured end-to-end benefit, bounded memory/native overhead, semantic
+parity for the selected claims and independent edge-case evidence. Specify any
+new dependency or supported-domain limitation before adoption. Retain the
+Python reference where useful for comparison, without maintaining a separate
+public compatibility engine. F1-B reduction remains deferred unless the study
+demonstrates that complete enumeration, rather than geometry predicates,
+dominates a useful workload. No universal acceleration factor is promised.
+
+### G1b admission and implementation priority
+
+Start the existing admission review using accepted G1a, independently of
+whether P1/P2 are selected. Its deliverable is the supported assembly contract,
+input eligibility, coherent partial-result rules and the implementation scope.
+Require unique slot maps where the assembly needs them, compatible integer
+equivalence transport and oriented V/E/F/C attachments. Check the periodic cube
+oracle (one vertex, three winding edges, three faces, one cell), finite and
+partially periodic cases, triclinic/reflected cases, incompatible cycles and
+missing-source-facet controls. Separate legitimate incidence winding from a
+contradictory identification of the same lifted occurrence.
+
+ADR 0029 initially targets restricted 3D assembly. As part of admission,
+assess a common dimension-aware 2D/3D occurrence and element model, with shared
+integer transport, oriented incidence, winding, partial-result and ownership
+semantics and only necessary dimension-specific geometry/assembly algorithms.
+Compare a joint planar/spatial implementation with a restricted 3D-first
+implementation, including the incremental cost and evidence needed for planar
+assembly. Use planar finite, partially/fully periodic, self-image and
+nonzero-winding controls, including ambiguous/degenerate edges. Decide scope
+explicitly before implementation; do not promise 2D parity, arbitrary
+degeneracies or new backend/domain families in advance. Shared IDs, geometry
+representation and partial components need their own consistency rules. Pairwise tolerance matches
+and current normalization are not that proof. Distinguish a consistent abstract
+quotient/incidence structure from agreement of the original lifted coordinates
+or a selected global coordinate representation. Choose and state any metric
+consistency requirement separately at admission; pairwise tolerances do not
+automatically supply a global reconstruction error bound or injective embedding.
+Assembly cost must be measured;
+neither instantaneous completion nor recovery of omitted facets follows from
+finishing face matching. After admission, select a bounded G1b implementation.
+
+### I1 graph-constraint work and later I-P
+
+Use the existing I1/R-I01–R-I03 track for scalar/exact-row-vector bounds,
+strengths, applicability masks, independent term spaces and selected row-wise
+shape parameters. Current NumPy vectorization and an observation multigraph do
+not implement all those public parameter semantics. Preserve source-row IDs,
+duplicate observations, orientations and image references through reordering,
+subsetting, removal/re-entry and refitting. Define units, scalar broadcast,
+allowed shapes, zero-confidence/zero-strength and inactive-row behavior; compare
+batched behavior with independent scalar/analytic cases. Review relevant I0
+correctness witnesses before broadening model/result semantics.
+
+This algebraic work is independent of G1b. A future graph descriptor that
+actually consumes global incidence would depend on G1b; an observation-row or
+contact-key consumer would not. Queue priority is not a new dependency.
+
+I-P is a separate, later optimization scope over repeated inverse realization.
+Candidate targets include unrequested raw projections/measures, scoped queries,
+safe reuse and an explicitly approximate intermediate policy if useful. Keep
+the current complete-effective-coverage behavior until a different contract is
+selected. A negative query needs enough coverage to exclude all eligible
+observations; an unknown cannot remove an active row. Candidate/native views
+must be explicit rather than weakening established identities globally.
+
+**I-P exit:** representative end-to-end fitting improvement, coherent returned
+weights/active rows/components/final diagnostics and a documented status policy.
+An approximate trajectory needs final verification and defined continuation or
+refusal when it disagrees; a successful final check does not prove the same
+trajectory or solution as strict checking at every iteration. I-P is not a
+prerequisite for G1b or I1; I2 still requires G1a and validated inverse state,
+not G1b. No convergence or small-weight-error guarantee follows from rare
+contact disagreements.
 
 ## G0 — required research deliverable before choosing geometry implementation
 
@@ -315,14 +506,14 @@ nearest-image tie decision, with B1 integration only if warranted. C2/C3
 require only the actual insertion/operand/occurrence evidence and ownership
 needed by the selected product, including ordinary insertion correctness;
 do not infer universal native qualification or complete insertion histories.
-C4's mandatory analysis is complete: implement the G1a-specific exact
-Cartesian-box translation enumerator in package 2, not a standalone public
-search primitive.
+C4's mandatory analysis and G1a-specific exact Cartesian-box translation
+enumerator are complete in package 2. There is no standalone public search
+primitive or general source-certification claim.
 
 ### Stage reviews and G1 admission
 
-F1→G1a design admission is complete; review actual native capture and
-insertion correctness before the engine. Integrated acceptance tests the
+F1→G1a design admission, native capture/insertion review and integrated G1a
+acceptance are complete. The integrated acceptance covered the
 selected directed and reciprocal predicates, candidate completeness and
 explicit exhaustion, both references and partial-result consumer behavior
 across the entire 2D/3D matrix. Reuse the G0-P1 star and omitted-source-facet
@@ -414,11 +605,13 @@ insertion history, or source/image completeness. The subsequent G1a-D0 study est
 rectangular dropped-insertion defect and selected the bounded correction in
 ADR 0035; this does not reopen the accepted F2 scopes.
 
-## Inverse development after G1a in the current queue
+## Inverse correctness and expressivity in the post-G1a queue
 
-I0/I1 remain technically independent of G1a. Their placement after G1a is a
-revisitable priority choice, not a reason to ignore a newly confirmed serious
-inverse defect or a claim that the historical problems have been fixed.
+I0/I1 remain technically independent of geometric globalization. The proposed
+functional priority for G1b and I1 over I-P is revisitable, not a reason to
+ignore a newly confirmed serious inverse defect or a claim that historical
+problems have been fixed. I0 review can proceed alongside geometry research;
+its relevant findings govern any I1 expansion.
 
 Separate **algebraic inverse contracts** (observation graph, row policies,
 penalties and final fitted state) from **geometric realization** (actual
@@ -467,14 +660,20 @@ a stable API does **not** promise universal active-set convergence.
 
 ## Next explicit decisions
 
-1. Implement and independently review package 1, including the narrow upstream
-   insertion backport and mandatory primary presence. Preserve ADRs 0030–0034
-   and accepted F2 safety; no general native hardening prerequisite.
-2. Complete independent integrated acceptance of package 2 under [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md) without treating implementation as acceptance.
-3. Keep B1, C1, local-projection refinement, broader F2 metadata/queries,
-   and other per-defect upstream work independently scoped. Revisit only
-   for justified need; G1b requires its own scientific contract.
-4. Queue I0/I1 and I2 after G1a; allow reprioritization for concrete defects.
+1. Review [proposed ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md)
+   and this post-G1a sequence: product/evidence/error separation, bounded
+   cost research and G1b/I1 priority over inverse-specific acceleration.
+2. Select the G1p-D0 research scope and run the G1a→G1b admission study using
+   accepted G1a, including the common 2D/3D architecture question. Decide
+   backend-independent P1/P2 only from the resulting cost/coverage evidence;
+   no automatic C++ rewrite. Native lineage remains deferred, with feasibility
+   assessment only and a separate future implementation decision.
+3. Select G1b's bounded assembly contract and I1's useful row-vector semantics,
+   with the relevant I0 baseline review. Preserve I2's independence from G1b
+   and keep I-P separately scoped and lower in the queue.
+4. Keep B1, C1, local-projection refinement, broader F2 metadata/queries,
+   and other per-defect upstream work independent. Reprioritize confirmed
+   correctness defects when needed.
 5. Only after feasibility and downstream needs are clearer, choose actual
    v0.9 release scope, milestone and deferred work.
 
@@ -499,8 +698,9 @@ post-1.0 research possibilities, not gates for this plan.
 | 2026-11-28 | F2-A1 independent acceptance review at `c056c9b3` (PR #171): no Blocking or Important production finding, documentation-only closure; retain conservative early-exit refusal and measured overhead as accepted limits. F2-A2 (#170) follows integration. No change to Draft 0.4 sequencing, other capability decisions or release scope. |
 | 2026-11-29 | F2-A2 independent audit at `0e076d9` and targeted I1 closure review at `d68bf2c` (PR #172): independent ghost lifecycle and initialized identity, R1/I1 shared insertion admission, documented limits; G1a-D0 follows integration. No new ADR, change to Draft 0.4 sequencing or release scope. |
 | 2026-11-29 | Draft revision 0.5: G1a-D0 completed, ADR 0035 selects unified partial attribution and both references; two implementation packages, including the narrow upstream insertion correction; pre-v0.9.0 API freedom and no legacy-only attribution layer. No production implementation or release commitment. |
+| 2026-12-02 | Proposed revision 0.6: record G1a acceptance/integration through PR #175; propose ADR 0036, bounded G1p research and conditional selectable-work/shared optimization, prioritize G1b and I1 expressivity ahead of separate inverse performance I-P, preserve actual dependencies and release boundaries. Clarify deferred native lineage and common 2D/3D architecture assessment at G1b admission. |
 
-Package 2 correction status (2026-12-01): the integrated audit confirmed the
-mathematical engine and selected targeted acceptance corrections. Those changes
-are implemented, pending focused independent closure review. G1b and I0/I1 scopes
-are unchanged; no release acceptance follows from implementation.
+Package 2 closure: [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175)
+received independent acceptance at `9029ac86` and was integrated into `dev` as
+`b73c0bd`. Its scoped G1a acceptance does not approve G1b, new inverse semantics
+or a release. The post-G1a proposals above are separate review items.

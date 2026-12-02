@@ -1,11 +1,17 @@
 # 0035 — Unified observed boundary attribution
 
-- **Status:** Accepted design — maintainer-approved, implementation pending
+- **Status:** Accepted — both implementation packages independently accepted and integrated (PRs #174/#175)
 - **Date:** 2026-11-29
 - **Investigated revision:** [0c67d025](https://github.com/DeloneCommons/pyvoro2/commit/0c67d025a2bf4492a9bfdb4268306517a1579371)
 - **Scope:** G1a-D0 closure; necessary F1-C2/C3/C4; bounded ordinary insertion correction; attribution migration and pre-v0.9.0 API policy
 - **Research:** [G1a-D0 evidence and derivations](https://github.com/DeloneCommons/pyvoro2/blob/dev/notes/maintainer-review/contracts/g1a-d0.md)
 - **Related:** [ADR 0029](0029-image-qualified-geometry-and-optional-global-complex.md), [ADRs 0030–0034](index.md), [ADR 0028](0028-upstream-voro-vendor-policy.md), [functional sequencing](../plans/functional-sequencing.md), [API lifecycle](../api-lifecycle.md)
+
+Implementation closure: PR #175 was accepted at `9029ac86` (tree `076cbdde`)
+and merged into `dev` as `b73c0bd`. The text below records the accepted G1a
+contract. [Proposed ADR 0036](0036-selectable-contact-evidence-and-verification.md)
+examines selectable evidence and execution cost; it does not yet replace this
+record's reciprocal-first algorithm or current public semantics.
 
 ## Context
 
@@ -289,9 +295,9 @@ Two implementation packages:
    independent acceptance across the entire matrix, including G0 negative
    controls, completes G1a. No feature split by dimension or mandatory G1b.
 
-The linked research record supplies acceptance material. This approved
-design is not evidence that either package has landed or that v0.9.0
-release scope is selected.
+The linked research record supplies design and acceptance material. Both
+packages have since landed through PRs #174/#175; that scoped acceptance does
+not select v0.9.0 release scope.
 
 ## Alternatives and consequences
 

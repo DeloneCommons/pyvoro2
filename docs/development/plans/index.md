@@ -36,11 +36,13 @@ and maintainer approval.
 ## Draft workstreams
 
 - [Functional research and implementation sequencing](functional-sequencing.md)
-  — Draft 0.4: G0/P0 complete; bounded F1-A/F2-A1 accepted; F2-A2 including
-  shared insertion admission reviewed for integration. G1a-D0 contract
-  selection follows, with only its necessary B/C prerequisites.
-  Inverse work is queued after G1a, with reprioritization allowed; G1b remains
-  optional. **Not** an activated v0.9 release scope.
+  — Proposed revision 0.6: G0/P0, F1-A, bounded F2-A1/A2 and both G1a packages
+  are accepted and integrated. Proposes bounded contact-cost research and
+  selectable evidence under [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md),
+  with optional G1b and I1 vectorized graph constraints prioritized ahead of
+  separate inverse-specific acceleration. Actual dependencies remain explicit;
+  confirmed correctness defects can be reprioritized. **Not** an activated
+  v0.9 release scope or approval to implement every candidate.
   [ADR 0028](../decisions/0028-upstream-voro-vendor-policy.md) governs the
   transitional Voro++ patch-triage policy.
 - [Documentation refresh](documentation-refresh.md) — **Draft** workstream with agreed initial DOC-W1–W4 (README, Zensical, navigation, landing page), an evolving intermediate backlog, and reserved DOC-W99 for the final audit. It is not an activated v0.9 release plan or gate. The [maintainer-review notebook](https://github.com/DeloneCommons/pyvoro2/tree/dev/notes/maintainer-review) holds research and candidate details.

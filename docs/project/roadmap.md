@@ -39,15 +39,25 @@ inserted-generator preparation. Remaining numerical limits are explicit.
 Bounded locate admission (F2-A1, [PR #171](https://github.com/DeloneCommons/pyvoro2/pull/171))
 is accepted and integrated. Ghost independence, initialized identity and shared
 insertion admission (F2-A2, [PR #172](https://github.com/DeloneCommons/pyvoro2/pull/172))
-have passed independent scientific/native-safety review and targeted closure
-review. G1a-D0 selected ADR 0035; native package 1 is accepted at PR #174.
-Package 2 implements unified observed attribution and consumer migration,
-with independent integrated acceptance still pending.
-Broader query extensions
-remain separate. Inverse work is currently queued after G1a, with reprioritization
-allowed. Image-qualified observed contacts remain distinct from optional
-global assembly. This queue is **not** a mathematical dependency between all
-tracks, a release commitment or approval of a production globalization algorithm.
+are accepted and integrated. Both G1a packages are independently accepted and
+integrated through [PR #174](https://github.com/DeloneCommons/pyvoro2/pull/174)
+and [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175), implementing
+ADR 0035's unified observed attribution and consumer migration.
+
+The post-G1a sequencing proposal and
+[proposed ADR 0036](../development/decisions/0036-selectable-contact-evidence-and-verification.md)
+separate requested information, evidence and error policy. They prioritize
+bounded contact-cost research, optional global-complex admission and I1
+vectorized graph-constraint work ahead of inverse-specific acceleration.
+Shared backend-independent performance changes depend on measured benefit;
+C++ kernels remain a candidate, while native image lineage implementation is
+deferred pending a separate substantial-benefit and portability decision.
+Global-complex admission includes assessment of a common 2D/3D architecture,
+without committing to both implementations. Broader queries and correctness
+work remain independent. Contact identity, reciprocal geometry and global assembly serve
+different consumers; I2 still does not require G1b. This proposed queue is
+**not** a dependency between all tracks, a release commitment or approval of
+a production globalization algorithm.
 [ADR 0028](../development/decisions/0028-upstream-voro-vendor-policy.md)
 defines temporary, per-defect maintenance of the vendored Voro++ while upstream
 `dev` evolves; it does not authorize blanket patching or immediate migration.
