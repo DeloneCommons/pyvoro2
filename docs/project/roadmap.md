@@ -49,9 +49,12 @@ The post-G1a sequencing proposal and
 separate requested information, evidence and error policy. They prioritize
 bounded contact-cost research, optional global-complex admission and I1
 vectorized graph-constraint work ahead of inverse-specific acceleration.
-Shared performance changes depend on measured benefit; neither C++ nor native
-image lineage is preselected. Broader queries and correctness work remain
-independent. Contact identity, reciprocal geometry and global assembly serve
+Shared backend-independent performance changes depend on measured benefit;
+C++ kernels remain a candidate, while native image lineage implementation is
+deferred pending a separate substantial-benefit and portability decision.
+Global-complex admission includes assessment of a common 2D/3D architecture,
+without committing to both implementations. Broader queries and correctness
+work remain independent. Contact identity, reciprocal geometry and global assembly serve
 different consumers; I2 still does not require G1b. This proposed queue is
 **not** a dependency between all tracks, a release commitment or approval of
 a production globalization algorithm.

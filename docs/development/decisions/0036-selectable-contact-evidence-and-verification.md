@@ -159,8 +159,15 @@ disagreement between original lifted coordinates. Agreement with a selected
 global coordinate representation and its error bound are additional metric
 claims, to be selected and verified explicitly in G1b admission. Neither
 abstract consistency nor local tolerance matches imply a globally injective
-embedding or source completeness. ADR 0029's initial G1b scope is restricted 3D;
-2D/API parity requires an explicit scope decision.
+embedding or source completeness. ADR 0029's initial G1b scope is restricted 3D.
+The G1b admission study must also assess a common 2D/3D architecture: use
+shared dimension-aware element/occurrence identities, translated incidence,
+orientation and evidence semantics where justified, with dimension-specific
+geometry and assembly predicates. Compare the cost and scientific scope of
+including planar assembly with a restricted 3D-first implementation. Avoid
+freezing a 3D-only public model merely because the existing prototype is 3D.
+This is a design question, not approval of 2D implementation, arbitrary
+degeneracies or new domain families.
 
 ### API direction and what remains open
 
@@ -222,12 +229,33 @@ The protected archive contains two relevant mechanisms:
   replay to identify one image class. Shifts-only use could omit independent
   ideal-cell reconstruction. This was not a stock exported per-face shift.
 
-Those facts motivate compact producer metadata or hints, not importing replay,
-full cut histories or old N/E/S runtime certification. Rectangular image
-tracking is simpler than triclinic lazy-image lineage, additional worklist
-wraps and unit-cell seed provenance. Any native spike must account for all
-supported paths, retained-token association and unchanged clipping behavior.
-A limited prototype must report its limited domain honestly.
+Those facts motivate studying compact producer metadata or hints, not importing
+replay, full cut histories or old N/E/S runtime certification. Rectangular
+image tracking is simpler than triclinic lazy-image lineage, additional
+worklist wraps and unit-cell seed provenance. G1p-D0 should assess feasibility
+and the removable share of end-to-end cost, targeting fully periodic triclinic
+3D as the decisive difficult case rather than extrapolating from rectangular
+or planar success. Existing NativeEvidence already supports the selected
+observed-attribution contract and is sufficient to study selectable evidence
+and global assembly without additional producer metadata.
+
+Defer production native owner/image lineage to a separate future decision;
+it is not a deliverable of G1p-P1/P2 or a prerequisite for G1b or inverse work.
+Reconsider it only after backend-independent optimization, if representative
+end-to-end measurements (including capture, conversion and required checks)
+show a substantial benefit over the optimized alternative, with more than
+roughly twofold speedup as a practical preference for accepting vendor-specific
+complexity, not a universal timing gate. Require a coherent approach including
+triclinic 3D and assess portability across the supported domain matrix.
+A rectangular-only speedup is not sufficient justification for adding several
+container-specific mechanisms. A future generalized oblique/triclinic backend
+with arbitrary periodic-axis masks is a possible separate project, not an
+approved dependency; avoid changes that unnecessarily couple contact evidence
+to the present image/block implementation. Any separately approved native
+prototype must check retained-occurrence association, seeds, image copies,
+additional wraps and unchanged clipping behavior; report its supported scope
+honestly. Additional metadata may remain optional and private in the shared
+evidence model, without changing ordinary contact-key semantics.
 
 Compare three implementation directions against the same requested claims:
 
@@ -243,11 +271,12 @@ Compare three implementation directions against the same requested claims:
    into C++. Preserve overflow, ambiguity and incomplete outcomes. Measure
    binding conversion and exact-arithmetic cost; changing implementation
    language alone is not a speedup argument.
-3. **Capture compact native generating information.** Investigate only if it
-   removes a measured reconstruction cost or serves a distinct useful product.
-   A producer hint may order candidates; accepting the first compatible hint
-   does not establish uniqueness under G1a. Proving producer identity and
-   proving observed geometric identity require separate comparisons.
+3. **Assess compact native generating information (research only for now).**
+   Estimate the achievable saving and feasibility in triclinic 3D; defer its
+   production implementation under the criteria above. A producer hint may
+   order candidates; accepting the first compatible hint does not establish
+   uniqueness under G1a. Proving producer identity and proving observed
+   geometric identity require separate comparisons.
 
 The earlier [one-sided research probe](https://github.com/DeloneCommons/pyvoro2/blob/b73c0bd122862d96e0843cba1e8f21690e207e61/notes/maintainer-review/contracts/g1a-d0.md#3-bounded-experiments)
 resolved 4,300 selected nonwall rows with 4,392 candidates, but used pre-final
@@ -276,7 +305,7 @@ The principal rework risks and responses are:
 | A cheap path loses useful joint resolution | Require complete local or joint evidence and compare coverage, not just positive-key agreement. |
 | Lazy upgrades retain too much data or use stale raw geometry | Make capture/lifetime explicit; measure memory and preserve operation-local ownership. |
 | Tolerance gluing or ambiguous slots produce invalid topology | Keep G1b's separate admission and coherent-attachment checks, including winding and partial-scope rules. |
-| Native changes become a large backend project | Bound metadata and domain scope; use focused native regressions and keep the unmodified arithmetic where possible. Stop or defer if broad replay/qualification is needed. |
+| Native changes become a large backend project | Defer producer lineage; prefer backend-independent kernels. Revisit only with substantial measured full-call benefit, a coherent triclinic 3D approach and acceptable portability/maintenance cost; separate native approval and focused regressions are required. |
 | Fast inverse changes the active-set path | Schedule it separately; compare returned weights, components, active rows and final realization, not only contact timing. |
 
 The [sequencing proposal](../plans/functional-sequencing.md#post-g1a-research-and-performance-work-proposed)
