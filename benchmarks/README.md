@@ -1,5 +1,17 @@
 # Numerical algorithm benchmarks
 
+## Exact observed-attribution acceleration (G1p-P2)
+
+[Implementation report and reproducible evidence](g1p-p2.md) describes the
+Python exact-kernel change under [#177](https://github.com/DeloneCommons/pyvoro2/issues/177).
+`validate_contact_acceleration.py` compares all fields, original occurrence
+order, graph/coverage views and work counts on identical captures while running
+the existing regressions. `benchmark_contact_acceleration.py` measures paired
+ordinary, capture-only, retained-capture attribution and complete public
+full/graph calls using the D0 fixtures. Both load the actual baseline checkout
+in a private test namespace; no reference engine is shipped in production.
+Timing is local engineering evidence, not a standing CI gate.
+
 ## Certified periodic-image benchmark
 
 `benchmark_periodic_images.py` reports deterministic exact candidate counts,

@@ -416,7 +416,14 @@ then `_internal.boundary_attribution` builds `contacts.BoundaryAttribution`.
 `_internal.lattice_box` performs exact bounded triangular enumeration with
 independent per-occurrence phase allowances. `_internal.contact_geometry`
 provides the shared directed predicate, owner tolerance and directed measures.
-Positive denominator clearing accelerates exact signs; it changes no threshold.
+Aligned integer owner coordinates support incremental affine rank and an exact
+oriented projection chart. Directed residuals and translated whole-boundary
+distances compare integer squares with the floor of the exact rational bound;
+this preserves inclusive thresholds. Segment/vector-area magnitudes use exact
+integer square-root and midpoint decisions for binary64 nearest-even rounding,
+retaining unavailable positive measures separately from zero. The owner-scale
+outward tolerance construction is unchanged. See the
+[G1p-P2 implementation and validation evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p2.md).
 Reciprocal mutual uniqueness precedes complete one-sided fallback. No occupied
 mate removes a local alternative. The table owns original occurrence rows,
 shared local pools, both references, correspondence and compact issues.

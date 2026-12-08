@@ -1,0 +1,143 @@
+WARNING: The directory '/home/agent/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+Obtaining file:///workspace/pyvoro2
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Installing backend dependencies: started
+  Installing backend dependencies: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Collecting numpy<3,>=1.23 (from pyvoro2==0.9.0.dev0)
+  Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (6.6 kB)
+Collecting pytest (from pyvoro2==0.9.0.dev0)
+  Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+Collecting scipy>=1.8 (from pyvoro2==0.9.0.dev0)
+  Downloading scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (62 kB)
+Collecting flake8 (from pyvoro2==0.9.0.dev0)
+  Downloading flake8-7.5.0-py2.py3-none-any.whl.metadata (3.8 kB)
+Collecting build (from pyvoro2==0.9.0.dev0)
+  Downloading build-1.6.1-py3-none-any.whl.metadata (5.6 kB)
+Collecting twine (from pyvoro2==0.9.0.dev0)
+  Downloading twine-7.0.0-py3-none-any.whl.metadata (3.5 kB)
+Collecting packaging>=24.0 (from build->pyvoro2==0.9.0.dev0)
+  Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+Collecting pyproject_hooks (from build->pyvoro2==0.9.0.dev0)
+  Downloading pyproject_hooks-1.3.3-py3-none-any.whl.metadata (1.3 kB)
+Collecting mccabe<0.8.0,>=0.7.0 (from flake8->pyvoro2==0.9.0.dev0)
+  Downloading mccabe-0.7.0-py2.py3-none-any.whl.metadata (5.0 kB)
+Collecting pycodestyle<2.16.0,>=2.15.0 (from flake8->pyvoro2==0.9.0.dev0)
+  Downloading pycodestyle-2.15.0-py2.py3-none-any.whl.metadata (4.5 kB)
+Collecting pyflakes<4.2.0,>=4.1.0 (from flake8->pyvoro2==0.9.0.dev0)
+  Downloading pyflakes-4.1.0-py2.py3-none-any.whl.metadata (3.7 kB)
+Collecting iniconfig>=2 (from pytest->pyvoro2==0.9.0.dev0)
+  Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+Collecting pluggy<2,>=1.6 (from pytest->pyvoro2==0.9.0.dev0)
+  Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+Collecting pygments>=2.15 (from pytest->pyvoro2==0.9.0.dev0)
+  Downloading pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)
+Collecting readme-renderer>=35.0 (from twine->pyvoro2==0.9.0.dev0)
+  Downloading readme_renderer-46.0-py3-none-any.whl.metadata (3.0 kB)
+Collecting requests>=2.20 (from twine->pyvoro2==0.9.0.dev0)
+  Downloading requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)
+Collecting requests-toolbelt!=0.9.0,>=0.8.0 (from twine->pyvoro2==0.9.0.dev0)
+  Downloading requests_toolbelt-1.0.0-py2.py3-none-any.whl.metadata (14 kB)
+Collecting urllib3>=1.26.0 (from twine->pyvoro2==0.9.0.dev0)
+  Downloading urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+Collecting keyring>=21.2.0 (from twine->pyvoro2==0.9.0.dev0)
+  Downloading keyring-25.7.0-py3-none-any.whl.metadata (21 kB)
+Collecting rfc3986>=1.4.0 (from twine->pyvoro2==0.9.0.dev0)
+  Downloading rfc3986-2.0.0-py2.py3-none-any.whl.metadata (6.6 kB)
+Collecting rich>=14.3.3 (from twine->pyvoro2==0.9.0.dev0)
+  Downloading rich-15.0.0-py3-none-any.whl.metadata (18 kB)
+Collecting id (from twine->pyvoro2==0.9.0.dev0)
+  Downloading id-1.6.1-py3-none-any.whl.metadata (5.1 kB)
+Collecting SecretStorage>=3.2 (from keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading secretstorage-3.5.0-py3-none-any.whl.metadata (4.0 kB)
+Collecting jeepney>=0.4.2 (from keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading jeepney-0.9.0-py3-none-any.whl.metadata (1.2 kB)
+Collecting jaraco.classes (from keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading jaraco.classes-3.4.0-py3-none-any.whl.metadata (2.6 kB)
+Collecting jaraco.functools (from keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading jaraco_functools-4.6.0-py3-none-any.whl.metadata (2.9 kB)
+Collecting jaraco.context (from keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading jaraco_context-6.1.2-py3-none-any.whl.metadata (4.2 kB)
+Collecting nh3>=0.2.14 (from readme-renderer>=35.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading nh3-0.3.8-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (2.0 kB)
+Collecting docutils>=0.21.2 (from readme-renderer>=35.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading docutils-0.23.1-py3-none-any.whl.metadata (15 kB)
+Collecting charset_normalizer<4,>=2 (from requests>=2.20->twine->pyvoro2==0.9.0.dev0)
+  Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (43 kB)
+Collecting idna<4,>=2.5 (from requests>=2.20->twine->pyvoro2==0.9.0.dev0)
+  Downloading idna-3.21-py3-none-any.whl.metadata (7.2 kB)
+Collecting certifi>=2023.5.7 (from requests>=2.20->twine->pyvoro2==0.9.0.dev0)
+  Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+Collecting markdown-it-py>=2.2.0 (from rich>=14.3.3->twine->pyvoro2==0.9.0.dev0)
+  Downloading markdown_it_py-4.3.0-py3-none-any.whl.metadata (7.9 kB)
+Collecting mdurl~=0.1 (from markdown-it-py>=2.2.0->rich>=14.3.3->twine->pyvoro2==0.9.0.dev0)
+  Downloading mdurl-0.1.2-py3-none-any.whl.metadata (1.6 kB)
+Collecting cryptography>=2.0 (from SecretStorage>=3.2->keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl.metadata (4.5 kB)
+Collecting more-itertools (from jaraco.classes->keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading more_itertools-11.2.1-py3-none-any.whl.metadata (42 kB)
+Collecting cffi>=2.0.0 (from cryptography>=2.0->SecretStorage>=3.2->keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (2.5 kB)
+Collecting pycparser (from cffi>=2.0.0->cryptography>=2.0->SecretStorage>=3.2->keyring>=21.2.0->twine->pyvoro2==0.9.0.dev0)
+  Downloading pycparser-3.12-py3-none-any.whl.metadata (9.7 kB)
+Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (15.7 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 15.7/15.7 MB 37.9 MB/s eta 0:00:00
+Downloading scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (35.3 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 35.3/35.3 MB 34.2 MB/s eta 0:00:00
+Downloading build-1.6.1-py3-none-any.whl (31 kB)
+Downloading flake8-7.5.0-py2.py3-none-any.whl (57 kB)
+Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+Downloading twine-7.0.0-py3-none-any.whl (43 kB)
+Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Downloading keyring-25.7.0-py3-none-any.whl (39 kB)
+Downloading mccabe-0.7.0-py2.py3-none-any.whl (7.3 kB)
+Downloading packaging-26.4-py3-none-any.whl (140 kB)
+Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+Downloading pycodestyle-2.15.0-py2.py3-none-any.whl (31 kB)
+Downloading pyflakes-4.1.0-py2.py3-none-any.whl (66 kB)
+Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 54.3 MB/s eta 0:00:00
+Downloading readme_renderer-46.0-py3-none-any.whl (14 kB)
+Downloading requests-2.34.2-py3-none-any.whl (73 kB)
+Downloading requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Downloading rfc3986-2.0.0-py2.py3-none-any.whl (31 kB)
+Downloading rich-15.0.0-py3-none-any.whl (310 kB)
+Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+Downloading id-1.6.1-py3-none-any.whl (14 kB)
+Downloading pyproject_hooks-1.3.3-py3-none-any.whl (10 kB)
+Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+Downloading docutils-0.23.1-py3-none-any.whl (634 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 635.0/635.0 kB 102.2 MB/s eta 0:00:00
+Downloading idna-3.21-py3-none-any.whl (69 kB)
+Downloading jeepney-0.9.0-py3-none-any.whl (49 kB)
+Downloading markdown_it_py-4.3.0-py3-none-any.whl (96 kB)
+Downloading nh3-0.3.8-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (837 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 837.4/837.4 kB 96.2 MB/s eta 0:00:00
+Downloading secretstorage-3.5.0-py3-none-any.whl (15 kB)
+Downloading jaraco.classes-3.4.0-py3-none-any.whl (6.8 kB)
+Downloading jaraco_context-6.1.2-py3-none-any.whl (7.9 kB)
+Downloading jaraco_functools-4.6.0-py3-none-any.whl (11 kB)
+Downloading cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl (4.9 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.9/4.9 MB 32.2 MB/s eta 0:00:00
+Downloading mdurl-0.1.2-py3-none-any.whl (10.0 kB)
+Downloading more_itertools-11.2.1-py3-none-any.whl (74 kB)
+Downloading cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (221 kB)
+Downloading pycparser-3.12-py3-none-any.whl (62 kB)
+Building wheels for collected packages: pyvoro2
+  Building editable for pyvoro2 (pyproject.toml): started
+  Building editable for pyvoro2 (pyproject.toml): finished with status 'done'
+  Created wheel for pyvoro2: filename=pyvoro2-0.9.0.dev0-cp312-cp312-linux_x86_64.whl size=484583 sha256=f07cc5b73e1af33a3bcf78b10b05415fc544246521a073258b81893f3d89fabe
+  Stored in directory: /tmp/pip-ephem-wheel-cache-r48oeg6o/wheels/b6/f6/df/5bd5a40027d1382c47f5cf462165a8ad1ddcada657d449200d
+Successfully built pyvoro2
+Installing collected packages: urllib3, rfc3986, pyproject_hooks, pygments, pyflakes, pycparser, pycodestyle, pluggy, packaging, numpy, nh3, more-itertools, mdurl, mccabe, jeepney, jaraco.context, iniconfig, idna, docutils, charset_normalizer, certifi, scipy, requests, readme-renderer, pyvoro2, pytest, markdown-it-py, jaraco.functools, jaraco.classes, id, flake8, cffi, build, rich, requests-toolbelt, cryptography, SecretStorage, keyring, twine
+Successfully installed SecretStorage-3.5.0 build-1.6.1 certifi-2026.11.20 cffi-2.1.1 charset_normalizer-3.5.3 cryptography-51.0.1 docutils-0.23.1 flake8-7.5.0 id-1.6.1 idna-3.21 iniconfig-2.3.1 jaraco.classes-3.4.0 jaraco.context-6.1.2 jaraco.functools-4.6.0 jeepney-0.9.0 keyring-25.7.0 markdown-it-py-4.3.0 mccabe-0.7.0 mdurl-0.1.2 more-itertools-11.2.1 nh3-0.3.8 numpy-2.5.5 packaging-26.4 pluggy-1.7.0 pycodestyle-2.15.0 pycparser-3.12 pyflakes-4.1.0 pygments-2.21.0 pyproject_hooks-1.3.3 pytest-9.2.0 pyvoro2-0.9.0.dev0 readme-renderer-46.0 requests-2.34.2 requests-toolbelt-1.0.0 rfc3986-2.0.0 rich-15.0.0 scipy-1.18.1 twine-7.0.0 urllib3-2.8.0
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: python -m pip install --upgrade pip
