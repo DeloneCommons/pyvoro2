@@ -1,5 +1,19 @@
 # Numerical algorithm benchmarks
 
+## Selectable contact evidence (G1p-P1)
+
+[Implementation report and reproducible evidence](g1p-p1.md) records the
+selected product API, immutable deferred derivation, consumer migration and
+validation under [#179](https://github.com/DeloneCommons/pyvoro2/issues/179).
+`validate_contact_products.py` compares full and selected products with the
+actual accepted P2 source on identical captures. `benchmark_contact_products.py`
+records paired product/consumer timings, separate work instrumentation and
+Python allocation measurements. Independent acceptance remains pending.
+
+The P2 report and measurements below are historical and unchanged. Run its
+original acceleration scripts from the accepted P2 checkout; use the product
+scripts for the current API.
+
 ## Exact observed-attribution acceleration (G1p-P2)
 
 [Implementation report and reproducible evidence](g1p-p2.md) describes the

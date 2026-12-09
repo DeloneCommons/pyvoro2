@@ -5,9 +5,9 @@ one freshly built pair of native extensions. No source transformation or donor
 binary is involved. Historical P2 measurement files remain unchanged.
 """
 import importlib
+import importlib.util
 from pathlib import Path
 import sys
-import types
 
 from contact_comparison import ROOT, digest, git, provenance
 
@@ -40,11 +40,17 @@ def load_p2(path):
         if Path(module.__file__).resolve() != (ROOT/'src/pyvoro2'/name).resolve():
             raise ValueError(f'candidate source imported from elsewhere: {name}')
     package_name = 'pyvoro2._g1p_p2'
-    package = types.ModuleType(package_name)
-    package.__path__ = [str(path/'src/pyvoro2')]
+    # Execute the real package initializer too: it establishes the public
+    # planar import order needed by inverse consumers, even for spatial-only
+    # benchmark selections. A synthetic empty package depended on case order.
+    spec = importlib.util.spec_from_file_location(
+        package_name, path/'src/pyvoro2/__init__.py',
+        submodule_search_locations=[str(path/'src/pyvoro2')])
+    package = importlib.util.module_from_spec(spec)
     sys.modules[package_name] = package
     for name in ('_core', '_core2d'):
         sys.modules[package_name+'.'+name] = importlib.import_module('pyvoro2.'+name)
+    spec.loader.exec_module(package)
     return importlib.import_module(package_name+'._internal.boundary_attribution')
 
 
