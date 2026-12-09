@@ -154,13 +154,18 @@ redesign. Subsequent G1p-D1 research is complete; its
 [published report and evidence](https://github.com/DeloneCommons/pyvoro2/issues/181#issuecomment-7554193578)
 support only the narrow operation-local exact preparation/reuse package selected
 in [#181](https://github.com/DeloneCommons/pyvoro2/issues/181). The
-[P3 implementation candidate and evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p3.md)
-await independent acceptance and preserve this contract, including
-immutable evidence, consumer requirements and resource policies. Further local
-search scheduling, compiled filters/engines and generalized persistent caches
-remain deferred or unjustified. After P3 implementation and independent
-acceptance, stop this shared-contact optimization campaign and proceed to G1b
-admission/design; this practical priority is not a mathematical prerequisite.
+[P3 implementation evidence](https://github.com/DeloneCommons/pyvoro2/blob/9fd17c197532b7958b9681f744a0dbe8b61c90c0/benchmarks/g1p-p3.md)
+and [published independent acceptance](https://github.com/DeloneCommons/pyvoro2/pull/184#issuecomment-7562745932)
+are distinct from D1's historical measurements. P3 was independently accepted at
+`9fd17c197532b7958b9681f744a0dbe8b61c90c0`, tree
+`fa7bd6b6d03ae514bf65642c07051d0bf59125e3`, and integrated through PR #184 as
+`3cfbb945879427945c24edaa2a53fa69f579abff`. The audit found no Blocking, Important
+or Minor production findings and confirmed exact scientific equivalence,
+unchanged scheduling/logical resource accounting, meaningful acceleration and
+reduced peak Python allocation. Issue #181 is closed; the selected shared-contact
+performance campaign is complete. Further local search scheduling, compiled
+filters/engines and generalized persistent caches remain deferred or unjustified;
+no further optimization package is selected.
 
 NL-D0 is also completed research, with its
 [report and evidence](https://github.com/DeloneCommons/pyvoro2/issues/182#issuecomment-7554215503)
@@ -168,14 +173,22 @@ preserved under [proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/
 Native owner/image lineage is a distinct producer-provenance claim, not a
 lower-precision established identity. Keep backend-independent attribution and
 geometric verification separate. Neither native implementation, a vendor patchset
-nor a public API is selected. The sequencing plan retains earlier and later
-placement options for a maintainer decision after G1b admission; no mandatory
-native-lineage dependency is introduced. A new native-lineage ADR is unnecessary
-until a production contract and scope are selected.
+nor a public API is selected. Following completed G1b-D0 admission research, the
+maintainer prefers considering separately scoped native-lineage implementation
+after G1b and before realization-heavy inverse development. Concrete I0
+correctness and algebraic I1 work remain technically independent; no inverse
+track or G1b acquires a mandatory native-lineage dependency. Production scope,
+API, supported producer families and native safety still require separate
+approval. A new native-lineage ADR is unnecessary at this point.
 
-Future G1b admission remains separate: mutually unique pairs and unique slots
-alone do not establish coherent global equivalence, integer transport, winding,
-metric consistency or source completeness. Assess common 2D/3D occurrence and
-incidence semantics without presuming approval beyond ADR 0029's restricted
-initial 3D assembly scope. Native lineage, candidate-only products and source
-certification require their own consumer/scientific decisions.
+G1b-D0 establishes that the current immutable evidence suffices for
+established-reciprocal assembly without an evidence extension or additional native computation.
+The [admission disposition](../plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction)
+and ADR 0029's dated addition select a common initial established-input 2D/3D
+architecture with a clean future native-provider boundary. Mutual pairs and
+unique slots still require additional local admission and global consistency
+checks. Reciprocal attachment relations are mathematical prerequisites; this
+ADR's public reciprocal product is only one possible provider. Abstract incidence,
+metric agreement, injective embedding and source completeness remain distinct.
+Detailed public result, metric and failure-policy choices and the implementation
+issue remain unapproved. No G1b API is added to this contact-evidence contract.

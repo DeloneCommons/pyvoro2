@@ -20,18 +20,24 @@
   independently accepted at `9a111307`; final PR #180 HEAD `e2352632` adds
   only the minor container-compatibility correction and focused tests, and
   squash `5b34f8f0` integrates it. Historical evidence retains its original pins.
-- G1p-D1 and NL-D0 research are complete. [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181)
-  alone authorizes the narrow Python exact preparation/reuse package P3;
-  its implementation candidate and evidence are in
-  [the P3 report](benchmarks/g1p-p3.md); independent acceptance remains pending. After P3 and
-  independent acceptance, stop the shared-contact performance campaign and
-  proceed to G1b admission/design, then an explicit maintainer sequencing
-  decision. This priority adds no mathematical prerequisite for G1b.
-  [Issue #182](https://github.com/DeloneCommons/pyvoro2/issues/182) preserves
-  native-lineage research; implementation, public contract and priority remain
-  open. Follow the [sequencing plan](docs/development/plans/functional-sequencing.md)
-  for admission questions and deferred work. No release scope or milestone is
-  activated.
+- P3 is independently accepted at `9fd17c197532b7958b9681f744a0dbe8b61c90c0`
+  (tree `fa7bd6b6d03ae514bf65642c07051d0bf59125e3`) and integrated through
+  PR #184 as `3cfbb945879427945c24edaa2a53fa69f579abff`. The
+  [acceptance report and evidence](https://github.com/DeloneCommons/pyvoro2/pull/184#issuecomment-7562745932)
+  record no Blocking, Important or Minor production findings. Issue #181 is
+  closed; the selected shared-contact performance campaign is complete. Do not
+  select another optimization package from the completed D1 research.
+- G1b-D0 admission research is complete. The selected direction is
+  established-input G1b first, with one common initial 2D/3D assembly architecture and a clean
+  input boundary for a later native-origin provider. See ADR 0029's dated
+  disposition and [sequencing revision 0.10](docs/development/plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction).
+  Detailed public result, metric and failure-policy choices and the implementation
+  issue remain unapproved. [Proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/182)
+  remains open: prefer separately scoped native-lineage implementation after G1b
+  and before realization-heavy inverse development. Concrete I0 correctness and
+  algebraic I1 work remain technically independent; native lineage is no mandatory
+  dependency of G1b or any inverse track. No production G1b/native-lineage work,
+  release scope or milestone is authorized by this documentation disposition.
 - Before v0.9.0 publication, make justified, approved API changes directly;
   do not add compatibility-only layers or redundant safeguards/algorithms.
   See ADR 0035 and the API lifecycle. Existing scientific and native-safety

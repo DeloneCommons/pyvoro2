@@ -1,8 +1,18 @@
 # G1p-P3: exact operation-local contact preparation
 
-Implementation candidate for [#181](https://github.com/DeloneCommons/pyvoro2/issues/181).
-Independent acceptance is pending. No public API, numerical policy, native code,
-search schedule, release scope or milestone changes.
+Implementation evidence for [#181](https://github.com/DeloneCommons/pyvoro2/issues/181).
+No public API, numerical policy, native code, search schedule, release scope or
+milestone changes.
+
+**Acceptance disposition (2026-12-10):** independently accepted at
+`9fd17c197532b7958b9681f744a0dbe8b61c90c0`, tree
+`fa7bd6b6d03ae514bf65642c07051d0bf59125e3`, and integrated through PR #184 as
+`3cfbb945879427945c24edaa2a53fa69f579abff`. The
+[published independent report and evidence](https://github.com/DeloneCommons/pyvoro2/pull/184#issuecomment-7562745932)
+record no Blocking, Important or Minor production findings. Issue #181 is closed
+and the selected shared-contact performance campaign is complete. Measurements
+below retain their original implementation provenance; they are distinct from
+D1 research and the later independent acceptance measurements.
 
 ## Source and runtime
 
@@ -262,6 +272,7 @@ input files; fixtures can regenerate them. No archived pickle is loaded by the
 comparison drivers. Complete row values are also recorded as compressed JSON.
 
 
-This completes only P3's preparation/reuse package for review. #182 is unaffected;
-no merge, independent acceptance, G1b implementation or release activation is
-performed. After independent acceptance, the selected optimization campaign stops.
+The original implementation delivery covered only P3's preparation/reuse package
+and did not itself perform independent acceptance or integration. The later
+acceptance disposition is recorded above. G1b/native-lineage implementation and
+release scope remain separate.

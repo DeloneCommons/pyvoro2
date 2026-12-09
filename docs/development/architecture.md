@@ -24,13 +24,33 @@ ADR 0035 selects unified observed attribution; both packages are independently
 accepted and integrated through PRs #174/#175. Selectable evidence under
 [ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md) is
 independently accepted and integrated through PR #180. The
-[sequencing plan](plans/functional-sequencing.md) records completed D1/NL-D0
-research, P3's implementation candidate awaiting independent acceptance (#181), and native-lineage scope and
-priority still open under #182. G1b and release commitments remain undecided. The
+[sequencing plan](plans/functional-sequencing.md) records P3's independent acceptance
+and integration through #184, closure of #181 and completion of the selected
+shared-contact performance campaign. G1b-D0 admission research is complete;
+the common initial established-input 2D/3D architecture is selected in ADR 0029's
+dated disposition. Detailed public contracts, implementation approval and release
+commitments remain separate. The
 independently reviewed F1-A1 user-lattice contract was accepted
 in [ADR 0030](decisions/0030-exact-user-lattice-and-native-admission.md).
 PR2 owns the curated historical inventory. Earlier future-facing prescriptions
 do not fix the architecture of possible new inverse models.
+
+### Selected G1b target
+
+G1b-D0 supports an oriented periodic incidence quotient presented by local
+cellular charts and translated attachment occurrences. Current immutable
+established-reciprocal evidence suffices; additional local admission and global
+consistency checks are required. The selected common initial 2D/3D direction
+preserves ADR 0029's restrictions, original observations and ordered attachment
+multiplicity. Abstract incidence, metric agreement, globally injective embedding
+and source completeness remain distinct claims. This is a target architecture,
+not an implemented product or finalized API.
+
+Preserve a clean input boundary for a later native-origin provider with explicit
+input-origin guarantees. Prefer considering separately scoped native lineage
+after G1b and before realization-heavy inverse development; #182 remains open.
+Concrete I0 correctness and algebraic I1 work remain independent. See the
+[admission evidence and open decisions](plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction).
 
 ## Architectural principles
 
@@ -436,8 +456,8 @@ with lazy rational owner coordinates, exact extents and reduced boundary scales.
 Whole matching aligns only the necessary boundary/connector denominators.
 A raw-eligibility counterpart index preserves encounter order and every charged
 invalid probe. These records are operation-local and never retained by captures
-or products. See the [P3 implementation candidate and evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p3.md);
-independent acceptance is pending.
+or products. See the [P3 implementation evidence](https://github.com/DeloneCommons/pyvoro2/blob/9fd17c197532b7958b9681f744a0dbe8b61c90c0/benchmarks/g1p-p3.md)
+and [independent acceptance and integration](https://github.com/DeloneCommons/pyvoro2/pull/184#issuecomment-7562745932).
 Reciprocal mutual uniqueness precedes complete one-sided fallback. No occupied
 mate removes a local alternative. The table owns original occurrence rows,
 shared local pools, both references, correspondence and compact issues.
