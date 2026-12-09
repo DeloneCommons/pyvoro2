@@ -1,0 +1,110 @@
+{
+  "base": "27d4b7a01d092d2a8c47b534ff1a16c826a553cd",
+  "production_commit": "c5159eb0d1d85ca873eac94c5ace3fd875316a59",
+  "timing_tool_commit": "475193c8fef493387f1d106bdcde7630c0930bd6",
+  "final_audit_tool_commit": "e36679e021a81878a1533cc5ac64450c4943152e",
+  "commands": [
+    {
+      "command": "CC=gcc CXX=g++ CMAKE_BUILD_PARALLEL_LEVEL=2 /workspace/work/g1p-p1/venv/bin/python -m pip install -e \".[all]\"",
+      "exit_code": 0,
+      "log": "build.log.gz"
+    },
+    {
+      "command": "/workspace/work/g1p-p1/venv/bin/python -m pytest -q",
+      "exit_code": 0,
+      "passed": 4903,
+      "skipped": 13,
+      "log": "suite-final.log.gz",
+      "note": "Before six additional product tests; no subsequent production changes."
+    },
+    {
+      "command": "/workspace/work/g1p-p1/venv/bin/python -m pytest -q tests/forward/common/test_contact_products.py",
+      "exit_code": 0,
+      "passed": 87,
+      "log": "products-final.log.gz",
+      "note": "Includes the six additional lifetime/inverse/local-scalar controls."
+    },
+    {
+      "command": "/workspace/work/g1p-p1/venv/bin/python -m pytest -q tests/integration/test_documentation_examples.py tests/integration/test_public_workflows.py",
+      "exit_code": 0,
+      "passed": 11,
+      "log": "examples-final.log.gz"
+    },
+    {
+      "command": "IPYTHONDIR=/workspace/work/g1p-p1/ipython /workspace/work/g1p-p1/venv/bin/python benchmarks/validate_contact_products.py --baseline /workspace/work/g1p-p1/p2 --output /workspace/work/g1p-p1/differential.json",
+      "exit_code": 0,
+      "passed": 4692,
+      "skipped": 13,
+      "comparisons": 1084,
+      "occurrences": 49377,
+      "log": "differential.log.gz",
+      "record": "differential.json.gz"
+    },
+    {
+      "command": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONHASHSEED=0 taskset -c 3 /workspace/work/g1p-p1/venv/bin/python benchmarks/benchmark_contact_products.py --baseline /workspace/work/g1p-p1/p2 --output /workspace/work/g1p-p1/timings --repeat 5",
+      "exit_code": 0,
+      "cases": 6,
+      "boolean_inverse": true,
+      "log": "timings.log.gz"
+    },
+    {
+      "command": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONHASHSEED=0 taskset -c 3 /workspace/work/g1p-p1/venv/bin/python benchmarks/benchmark_contact_products.py --baseline /workspace/work/g1p-p1/p2 --output /workspace/work/g1p-p1/timings-recheck --repeat 9 --case spatial-box --case nearfcc",
+      "exit_code": 1,
+      "completed_cases": 2,
+      "log": "timings-recheck.log.gz",
+      "note": "Both requested fixture timings/comparisons completed. Subsequent inverse import failed because the private P2 package initializer had not run. Fixed in e36679e; no production change. Raw completed records are in recheck/."
+    },
+    {
+      "command": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONHASHSEED=0 taskset -c 3 /workspace/work/g1p-p1/venv/bin/python - [direct inverse control below]",
+      "exit_code": 0,
+      "log": "loader-check.log.gz",
+      "record": "loader-check.json",
+      "stdin": "import json\nfrom pathlib import Path\nimport sys\nsys.path.insert(0, str(Path(\"benchmarks\").resolve()))\nfrom benchmark_contact_products import inverse_case\nfrom contact_product_comparison import load_p2, product_provenance\npath = Path(\"/workspace/work/g1p-p1/p2\")\nbaseline = load_p2(path)\nreport = inverse_case(baseline, 1)\nreport[\"provenance\"] = product_provenance(path)\nPath(\"/workspace/work/g1p-p1/loader-check.json\").write_text(json.dumps(report, indent=2)+\"\\n\")\nprint(\"Direct inverse import and comparison passed; no preceding benchmark case.\")\n",
+      "note": "Fresh process, actual unmodified package initializer, no preceding fixture. A correctness/import control, not used for performance claims."
+    },
+    {
+      "command": "/workspace/work/g1p-p1/venv/bin/flake8 src tests tools benchmarks examples",
+      "exit_code": 0,
+      "log": "lint-final.log.gz"
+    },
+    {
+      "command": "/workspace/work/g1p-p1/venv/bin/python tools/export_notebooks.py --check",
+      "exit_code": 0,
+      "log": "exports-final.log.gz"
+    },
+    {
+      "command": "IPYTHONDIR=/workspace/work/g1p-p1/ipython /workspace/work/g1p-p1/venv/bin/python tools/check_notebooks.py",
+      "exit_code": 0,
+      "validated_notebooks": 8,
+      "log": "notebook-check.log.gz"
+    },
+    {
+      "command": "/workspace/work/g1p-p1/venv/bin/zensical build --clean --strict",
+      "exit_code": 0,
+      "log": "docs.log.gz"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    },
+    {
+      "command": "git ls-remote origin refs/heads/dev",
+      "exit_code": 0,
+      "revision": "27d4b7a01d092d2a8c47b534ff1a16c826a553cd"
+    }
+  ],
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n",
+  "local_limits": "Linux Python 3.12 only. Thirteen skips: two optional pyvoro comparisons and eleven dimension/container-inapplicable parameters. Normal PR CI owns supported-version, sanitizer and distribution validation.",
+  "remote_ci": "Actual status is reported in the PR; local checks do not imply remote success or independent acceptance.",
+  "source_note": "No production changes after c5159eb. Report/evidence commits identify the final PR HEAD; raw evidence preserves the revision actually executed. Native/vendor/build/dependency sources are byte-identical to accepted P2.",
+  "supporting_uploads": {
+    "pyvoro2-G1p-D0.md": {
+      "bytes": 54930,
+      "sha256": "799a595eb145257bb2b68960ebb0e5735ccb80d9a62af9753603a5a842acd89f"
+    },
+    "pyvoro2-G1p-D0-evidence.zip": {
+      "bytes": 752426,
+      "sha256": "e2ed3a3e6e9e389927c8fc5f6cb8889e8e2620ce9c36dd8cd751735b88394be6"
+    }
+  }
+}
