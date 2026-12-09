@@ -30,12 +30,29 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def candidate_kernel_paths():
+    """Require the imported Python kernels to come from this checkout."""
+    paths = {}
+    for name in sorted(CHANGED_KERNELS):
+        module = importlib.import_module('pyvoro2._internal.' + Path(name).stem)
+        actual = Path(module.__file__).resolve()
+        expected = (ROOT/name).resolve()
+        if actual != expected:
+            raise RuntimeError(
+                f'Candidate kernel {module.__name__} imported from {actual}; '
+                f'expected {expected}. Use the candidate checkout Python sources '
+                '(for example, an editable installation).')
+        paths[name] = actual
+    return paths
+
+
 def load_baseline(path):
     """Load actual base source, without copying or source-transforming its engine.
 
     Only the two changed modules may differ. Public callers, capture, native
     sources, enumerator and transport must match for this paired experiment.
     """
+    candidate_kernel_paths()
     path = Path(path).resolve()
     files = git(ROOT, 'ls-files', 'src', 'cpp', 'vendor', 'CMakeLists.txt',
                 'pyproject.toml').splitlines()
@@ -88,6 +105,7 @@ def compare(first, second, evidence):
 
 
 def provenance(baseline):
+    kernels = candidate_kernel_paths()
     native_sources = git(ROOT, 'ls-files', 'cpp', 'vendor', 'CMakeLists.txt',
                          'pyproject.toml').splitlines()
     cpuinfo = Path('/proc/cpuinfo')
@@ -107,4 +125,5 @@ def provenance(baseline):
                 for m in (spatial, planar)},
         native_sources={name: digest(ROOT/name) for name in native_sources},
         kernels={name: dict(base=digest(Path(baseline)/name),
-                            candidate=digest(ROOT/name)) for name in CHANGED_KERNELS})
+                            candidate=digest(path), candidate_path=str(path))
+                 for name, path in kernels.items()})
