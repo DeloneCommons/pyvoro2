@@ -113,7 +113,7 @@ empty state, and boundary collections are aligned with the input IDs rather
 than raw backend order. Requested separator rows are then checked without
 silently replacing their periodic images.
 ```python
-tessellation = pv.compute(points, domain=cell, ids=site_ids, mode='power', weights=state.mathematical_weights, include_empty=True, return_vertices=True, return_adjacency=False, return_faces=True, return_contacts=True)
+tessellation = pv.compute(points, domain=cell, ids=site_ids, mode='power', weights=state.mathematical_weights, include_empty=True, return_vertices=True, return_adjacency=False, return_faces=True, contacts='reciprocal', boundary_measures=True)
 boundaries = tessellation.require_boundaries()
 site_records = [
     {

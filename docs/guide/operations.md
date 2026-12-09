@@ -230,7 +230,7 @@ If your goal is a periodic neighbor graph, this image information is essential.
 Request it with:
 
 ```python
-result = pyvoro2.compute(points, domain=cell, return_faces=True, return_vertices=True, return_contacts=True)
+result = pyvoro2.compute(points, domain=cell, return_faces=True, return_vertices=True, contacts="reciprocal", boundary_measures=True)
 ```
 
 `result.require_contacts()` returns authoritative partial evidence; require

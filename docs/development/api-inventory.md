@@ -1904,3 +1904,10 @@ extensions with their established names and loading behavior.
 
 This inventory records the v0.8 baseline. The development G1a API changes and
 removed controls are documented in the [observed-contact migration](../guide/periodic-contacts.md).
+
+
+G1p-P1 (#179) replaces the development `return_contacts` keyword with selectable
+`contacts` and independent `boundary_measures`, adds explicit result/table
+`derive_contacts`, read-only table `products`, `slots` coverage gates, and optional
+`contacts` on normalization helpers. See the [API lifecycle](api-lifecycle.md#g1p-p1-selected-product-migration)
+and [migration guide](../guide/periodic-contacts.md). Independent acceptance is pending.

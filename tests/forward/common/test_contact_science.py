@@ -76,7 +76,7 @@ def test_analytic_crystal_images_and_measures(structure, sign):
     points = ([[0., 0., 0.], [.5, .5, .5]] if structure == 'bcc' else
               [[0., 0., 0.], [.5, .5, 0.], [.5, 0., .5], [0., .5, .5]])
     result = pv.compute(np.array(points) @ basis, domain=pv.PeriodicCell(basis),
-                        return_contacts=True)
+                        contacts='reciprocal', boundary_measures=True)
     table = result.require_contacts()
     table.require_complete(reference='effective', reciprocal=True)
     for i, point in enumerate(points):
@@ -111,7 +111,7 @@ def test_weighted_cross_observed_completeness_does_not_certify_source_facets():
             domain=domain,
             mode='power',
             radii=[2.0 ** (exponent // 2)] * 2 + [0.0, 0.0],
-            return_contacts=True,
+            contacts='reciprocal', boundary_measures=True,
         )
         table = result.require_contacts()
         table.require_complete(reference='effective')
@@ -143,11 +143,12 @@ def test_source_translation_covariance_and_raw_mutation():
     pts = np.array([[.25, .25, .25], [.75, .5, .5]]) @ basis
     domain = pv.PeriodicCell(basis)
     lifts = np.array([[2**20, -3, 7], [0, 5, -2]])
-    a = pv.compute(pts, domain=domain, return_contacts=True).require_contacts()
+    a = pv.compute(pts, domain=domain, contacts='reciprocal',
+                   boundary_measures=True).require_contacts()
     b = pv.compute(
         pts + lifts @ basis,
         domain=domain,
-        return_contacts=True).require_contacts()
+        contacts='reciprocal', boundary_measures=True).require_contacts()
     for r, s in zip(a, b):
         assert r.anchor_shift == s.anchor_shift
         assert s.effective_shift == tuple(
@@ -164,7 +165,7 @@ def test_translated_periodic_square_keeps_exact_degenerate_observations():
     result = pp.compute(points + [[1., 0.], [0., -2.], [3., 1.], [-1., 1.]],
                         domain=pp.RectangularCell(
                             ((0., 1.),) * 2, periodic=(True, True)),
-                        return_contacts=True)
+                        contacts='reciprocal', boundary_measures=True)
     table = result.require_contacts()
     degenerate = [r for r in table if 'degenerate_geometry' in r.issues]
     assert degenerate

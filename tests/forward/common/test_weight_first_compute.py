@@ -79,7 +79,7 @@ INTEGRATION_CASES = (
         'edges',
         shift_size=2,
         kwargs={
-            'return_contacts': True,
+            'contacts': 'reciprocal', 'boundary_measures': True,
             'return_diagnostics': True,
             'tessellation_check': 'raise',
         },
@@ -122,7 +122,7 @@ INTEGRATION_CASES = (
         'faces',
         shift_size=3,
         kwargs={
-            'return_contacts': True,
+            'contacts': 'reciprocal', 'boundary_measures': True,
             'return_diagnostics': True,
             'tessellation_check': 'raise',
         },
@@ -147,7 +147,7 @@ INTEGRATION_CASES = (
         'faces',
         shift_size=3,
         kwargs={
-            'return_contacts': True,
+            'contacts': 'reciprocal', 'boundary_measures': True,
             'return_diagnostics': True,
             'tessellation_check': 'raise',
         },
@@ -167,7 +167,7 @@ PORTABLE_PERIODIC_SHIFT_CASES = (
         'area',
         'edges',
         shift_size=2,
-        kwargs={'return_contacts': True},
+        kwargs={'contacts': 'reciprocal', 'boundary_measures': True},
     ),
     ForwardCase(
         'spatial-portable-periodic-power',
@@ -179,7 +179,7 @@ PORTABLE_PERIODIC_SHIFT_CASES = (
         'volume',
         'faces',
         shift_size=3,
-        kwargs={'return_contacts': True},
+        kwargs={'contacts': 'reciprocal', 'boundary_measures': True},
     ),
 )
 
@@ -745,7 +745,7 @@ def test_global_weight_gauge_preserves_complete_diagram(case: ForwardCase) -> No
                 'area',
                 'edges',
                 shift_size=2,
-                kwargs={'return_contacts': True},
+                kwargs={'contacts': 'reciprocal', 'boundary_measures': True},
             ),
             np.array([1.0, 4.0]),
             np.array([1.0, 2.0]),
@@ -761,7 +761,7 @@ def test_global_weight_gauge_preserves_complete_diagram(case: ForwardCase) -> No
                 'volume',
                 'faces',
                 shift_size=3,
-                kwargs={'return_contacts': True},
+                kwargs={'contacts': 'reciprocal', 'boundary_measures': True},
             ),
             np.array([1.0, 4.0]),
             np.array([1.0, 2.0]),

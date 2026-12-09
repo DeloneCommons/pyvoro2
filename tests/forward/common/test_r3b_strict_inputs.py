@@ -81,7 +81,8 @@ def _normalization_case(
             else pyvoro2.Box(((0, 2), (0, 1), (0, 1)))
         )
         cells = (api.compute(points, domain=domain, return_vertices=True,
-                 return_faces=True, return_contacts=True)).cells
+                 return_faces=True, contacts='reciprocal',
+                             boundary_measures=True)).cells
         return api, cells, domain, 'faces'
 
     api = planar
@@ -95,7 +96,7 @@ def _normalization_case(
         else planar.Box(((0, 2), (0, 1)))
     )
     cells = (api.compute(points, domain=domain, return_vertices=True,
-             return_edges=True, return_contacts=True)).cells
+             return_edges=True, contacts='reciprocal', boundary_measures=True)).cells
     return api, cells, domain, 'edges'
 
 
@@ -751,7 +752,7 @@ def test_periodic_power_normalization_preserves_empty_cells(dim: int) -> None:
                 include_empty=True,
                 return_vertices=True,
                 return_faces=True,
-                return_contacts=True,
+                contacts='reciprocal', boundary_measures=True,
             )
         ).cells
         normalized = pyvoro2.normalize_topology(cells, domain=domain)

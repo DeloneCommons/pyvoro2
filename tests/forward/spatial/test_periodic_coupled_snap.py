@@ -135,7 +135,8 @@ def test_integer_lattice_compute_has_source_analytic_id_volumes(a, kind, output)
         domain=pv.PeriodicCell(a, origin=ORIGIN),
         ids=IDS,
         output=output,
-        return_contacts=(output == 'result'),
+        contacts='reciprocal' if output == 'result' else None,
+        boundary_measures=(output == 'result'),
         tessellation_check='raise',
         **power_options(kind),
     )

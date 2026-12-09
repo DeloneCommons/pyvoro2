@@ -20,7 +20,8 @@ def test_normalize_vertices_periodic_reconstructs_local_vertices_cubic():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, return_contacts=True)).cells
+             return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)).cells
 
     nv = normalize_vertices(cells, domain=cell)
     gv = np.asarray(nv.global_vertices, dtype=float)
@@ -49,7 +50,8 @@ def test_normalize_vertices_periodic_reconstructs_local_vertices_sheared():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, return_contacts=True)).cells
+             return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)).cells
 
     nv = normalize_vertices(cells, domain=cell)
     gv = np.asarray(nv.global_vertices, dtype=float)
@@ -75,7 +77,8 @@ def test_normalize_vertices_orthorhombic_partial_periodic_reconstructs_local_ver
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     cells = (compute(pts, domain=dom, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, return_contacts=True)).cells
+             return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)).cells
 
     nv = normalize_vertices(cells, domain=dom)
     gv = np.asarray(nv.global_vertices, dtype=float)

@@ -34,7 +34,8 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, return_contacts=True)).cells
+             return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)).cells
 
     nt = normalize_topology(cells, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
@@ -82,7 +83,8 @@ def test_normalize_topology_copy_cells_false_mutates_input():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, return_contacts=True)).cells
+             return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)).cells
 
     c0 = next(c for c in cells if int(c['id']) == 0)
     assert 'vertex_global_id' not in c0
@@ -104,7 +106,8 @@ def test_normalize_topology_periodic_sheared_edges_and_faces():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, return_contacts=True)).cells
+             return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)).cells
 
     nt = normalize_topology(cells, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
@@ -151,7 +154,8 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     cells = (compute(pts, domain=dom, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, return_contacts=True)).cells
+             return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)).cells
 
     nt = normalize_topology(cells, domain=dom)
     gv = np.asarray(nt.global_vertices, dtype=float)

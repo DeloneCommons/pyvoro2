@@ -5,8 +5,9 @@ from math import isfinite
 
 from .contact_geometry import (
     OwnerGeometry, directed, dot, integral_vectors, observed_measure,
-    plane_valid, sqrt_upper, sub, vector,
+    observed_measure_squared, plane_valid, sqrt_upper, sub, vector,
 )
+from .native_evidence import ContactCapture
 from .lattice_box import SearchIncomplete, WorkAllowance, enumerate_box
 from .validation import require_optional_nonnegative_finite_real
 from ..contacts import BoundaryAttribution, ContactBoundary, PhysicalWall
@@ -128,14 +129,32 @@ def _local_box(points, difference, delta, tau):
     return tuple((x - a - radius, x - a + radius) for x, a in zip(q, difference))
 
 
-def attribute(evidence, contact_tol=None):
+def attribute(evidence, contact_tol=None, *,
+              products=frozenset({'identity', 'reciprocal', 'measures'}),
+              _capture=None, _previous=None):
     """Consume already-owned evidence; never mutate it or rerun native compute."""
     contact_tol = require_optional_nonnegative_finite_real(
         contact_tol, name='contact_tol')
+    capture = _capture or ContactCapture(evidence, contact_tol)
+    measures = 'measures' in products
+    if 'identity' not in products:
+        rows = tuple(ContactBoundary(
+            (evidence.external_ids[i], b.ordinal), b.native_label, b.vertices,
+            g.local_vertices, measure=(value := observed_measure(tuple(
+                g.local_vertices[k] for k in b.vertices))),
+            issues=('measure_unavailable',) if value is None else ())
+            for i, g in enumerate(evidence.generators) for b in g.boundaries)
+        return BoundaryAttribution(rows, capture, products)
+    if _previous is not None and products - _previous.products == {'measures'}:
+        rows = tuple(replace(
+            row, measure=(value := observed_measure(row.local_vertices)),
+            issues=_measure_issues(row.issues, value)) for row in _previous)
+        return BoundaryAttribution(rows, capture, products)
     reference = evidence.reference
     anchors = tuple(vector(a) for a in reference.anchors)
     lattice = tuple(vector(row) for row in reference.lattice)
     axes = reference.periodic_axes
+    finite_identity = not any(axes) and 'reciprocal' not in products
     owners = tuple(OwnerGeometry(g.local_vertices, contact_tol)
                    for g in evidence.generators)
     powers = tuple(F(0) if g.radius is None else F(g.radius)**2
@@ -145,11 +164,20 @@ def attribute(evidence, contact_tol=None):
     for i, g in enumerate(evidence.generators):
         for boundary in g.boundaries:
             points = tuple(g.local_vertices[k] for k in boundary.vertices)
-            measure = observed_measure(points)
+            if measures:
+                occurrence = evidence.external_ids[i], boundary.ordinal
+                measure = (_previous[occurrence].measure
+                           if _previous is not None and 'measures' in _previous.products
+                           else observed_measure(points))
+                zero = measure == 0
+            else:
+                measure = None
+                squared = observed_measure_squared(points)
+                zero = squared is not None and squared[0] == 0
             issues = []
             if not all(isfinite(x) for p in points for x in p):
                 issues.append('invalid_geometry')
-            elif len(points) < len(axes) or measure == 0:
+            elif len(points) < len(axes) or zero:
                 issues.append('degenerate_geometry')
             elif len(set(points)) != len(points):
                 issues.append('invalid_geometry')
@@ -163,7 +191,7 @@ def attribute(evidence, contact_tol=None):
                                  and hasattr(evidence.domain, 'bounds'))
                 issues.append('invalid_wall' if is_wall_label else 'unknown_label')
             geometry_issues = bool(issues)
-            if measure is None:
+            if measures and measure is None:
                 issues.append('measure_unavailable')
             row = ContactBoundary((evidence.external_ids[i], boundary.ordinal),
                                   boundary.native_label, boundary.vertices,
@@ -185,7 +213,7 @@ def attribute(evidence, contact_tol=None):
         work = WorkAllowance(_WORK_LIMIT)
         found, complete, present = [], True, False
         try:
-            for j in eligible[index]:
+            for j in (() if finite_identity else eligible[index]):
                 for mate in by_owner[j]:
                     if mate == index or i not in _eligible(
                             evidence, j, rows[mate].native_label):
@@ -274,7 +302,9 @@ def attribute(evidence, contact_tol=None):
             i, points = data[index]
             found, complete = [], True
             issues = list(row.issues)
-            if len(relations[index]) > 1:
+            if finite_identity:
+                pass
+            elif len(relations[index]) > 1:
                 issues.append('reciprocal_ambiguous')
             elif not completed[index]:
                 pass  # The exhausted endpoint already carries its reason.
@@ -290,10 +320,16 @@ def attribute(evidence, contact_tol=None):
                     work.charge()
                     difference = sub(anchors[j], anchors[i])
                     delta = powers[i] - powers[j]
-                    bounds = _local_box(points, difference, delta, owners[i].tau)
-                    if bounds is None:
-                        continue
-                    for c in enumerate_box(lattice, axes, bounds, work):
+                    if finite_identity:
+                        # One owner probe proves the complete singleton c=0
+                        # universe. There are no integer-prefix extensions.
+                        candidates = ((0,) * len(axes),)
+                    else:
+                        bounds = _local_box(points, difference, delta, owners[i].tau)
+                        if bounds is None:
+                            continue
+                        candidates = enumerate_box(lattice, axes, bounds, work)
+                    for c in candidates:
                         if i == j and not any(c):
                             continue
                         d = tuple(a + b for a, b in zip(difference,
@@ -327,26 +363,69 @@ def attribute(evidence, contact_tol=None):
                 row = rows[index]
                 rows[index] = replace(
                     row, issues=row.issues + ('duplicate_directed_identity',))
-    return BoundaryAttribution(tuple(rows), evidence)
+    if 'reciprocal' not in products:
+        # Joint search is private identity evidence. An omitted correspondence
+        # product is not a missing public mate. Keep actual exhaustion reasons.
+        omitted = {'missing_counterpart', 'incompatible_counterpart',
+                   'reciprocal_ambiguous'}
+        rows = [replace(row, reciprocal=None, slot_map=None,
+                        issues=tuple(x for x in row.issues if x not in omitted))
+                for row in rows]
+    if _previous is not None:
+        rows = [_preserve_identity(old, new)
+                for old, new in zip(_previous.rows, rows)]
+    return BoundaryAttribution(tuple(rows), capture, products)
 
 
-def project_contacts(cells, contacts):
-    """Disposable raw annotations referring to the authoritative immutable rows.
+def _measure_issues(issues, value):
+    # P2 places the independent scalar failure after geometry classification
+    # and before search/reference issues. Preserve that order on deferred work.
+    geometry = {'invalid_geometry', 'degenerate_geometry', 'invalid_owner_geometry',
+                'invalid_wall', 'unknown_label'}
+    split = next((i for i, issue in enumerate(issues) if issue not in geometry),
+                 len(issues))
+    return issues[:split] + (('measure_unavailable',)
+                             if value is None else ()) + issues[split:]
 
-    Call after external ID remapping/reporting. Original occurrence ordinals do
-    not depend on later raw mutation; no identity is recovered from annotations.
+
+def _preserve_identity(old, new):
+    if old.occurrence != new.occurrence:
+        raise RuntimeError('contact derivation changed original occurrence membership')
+    for name in ('adjacent_cell', 'anchor_shift', 'effective_shift', 'wall'):
+        established, derived = getattr(old, name), getattr(new, name)
+        if established is not None:
+            if derived is not None and established != derived:
+                raise RuntimeError(
+                    f'contact derivation conflicts with established {name}')
+            if derived is None:
+                new = replace(new, **{name: established})
+    return new
+
+
+def project_contacts(cells, contacts=None, *, capture=None):
+    """Attach stable capture-time occurrences and the requested projection only.
+
+    This is the compute-time projection, before raw lists become mutable. Explicit
+    annotation helpers subsequently validate original membership, never ordinals.
     """
-    kind = 'edges' if contacts.dimension == 2 else 'faces'
-    by_id = {}
-    for row in contacts:
-        by_id.setdefault(row.occurrence[0], {})[row.occurrence[1]] = row
+    capture = contacts._capture if contacts is not None else capture
+    evidence = capture.evidence
+    kind = 'edges' if len(evidence._periodic_axes) == 2 else 'faces'
+    by_id = dict(zip(evidence.external_ids, evidence.generators))
     for cell in cells:
         if cell.get(kind):
-            cell['_contacts'] = contacts
+            cell['_contact_capture'] = capture
+            cell.pop('_selected_contacts', None)
+            if contacts is not None:
+                cell['_contacts'] = contacts
         for ordinal, boundary in enumerate(cell.get(kind, ())):
-            row = by_id[cell['id']][ordinal]
-            boundary['attribution'] = row
-            boundary['native_label'] = row.native_label
+            occurrence = cell['id'], ordinal
+            native = by_id[cell['id']].boundaries[ordinal]
+            boundary['_contact_occurrence'] = occurrence
+            boundary['native_label'] = native.native_label
+            row = contacts[occurrence] if contacts is not None else None
+            if row is not None:
+                boundary['attribution'] = row
             boundary['adjacent_cell'] = (row.native_label if row.wall else
-                                         row.adjacent_cell)
-            boundary['adjacent_shift'] = row.anchor_shift
+                                         row.adjacent_cell) if row else None
+            boundary['adjacent_shift'] = row.anchor_shift if row else None

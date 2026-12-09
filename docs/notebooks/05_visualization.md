@@ -1049,7 +1049,7 @@ cell = pv.PeriodicCell(
 
 points_p = rng.random((20, 3))  # arbitrary Cartesian points
 
-periodic_result = pv.compute(points_p, domain=cell, return_vertices=True, return_faces=True, return_contacts=True)
+periodic_result = pv.compute(points_p, domain=cell, return_vertices=True, return_faces=True, contacts='reciprocal', boundary_measures=True)
 assert periodic_result.has_boundaries and periodic_result.has_periodic_shifts
 
 view_tessellation(

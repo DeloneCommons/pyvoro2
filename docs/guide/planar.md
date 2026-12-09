@@ -112,7 +112,7 @@ regime.
 
 ## Rectangular periodic cells and edge shifts
 
-For periodic rectangular domains, request `return_contacts=True` when you
+For periodic rectangular domains, request `contacts="reciprocal", boundary_measures=True` when you
 need the explicit periodic image of the neighboring site:
 
 ```python
@@ -121,7 +121,7 @@ cell = pv2.RectangularCell(
     periodic=(True, True),
 )
 
-result = pv2.compute(pts, domain=cell, return_vertices=True, return_edges=True, return_contacts=True)
+result = pv2.compute(pts, domain=cell, return_vertices=True, return_edges=True, contacts="reciprocal", boundary_measures=True)
 ```
 
 Use `result.require_contacts()` to inspect partial identities, reciprocal

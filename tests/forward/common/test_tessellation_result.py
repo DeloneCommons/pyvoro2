@@ -305,7 +305,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_2D,
             'power',
             MATRIX_WEIGHTS,
-            'return_contacts',
+            'boundary_measures',
         ),
         (
             3,
@@ -326,7 +326,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_3D,
             'power',
             MATRIX_WEIGHTS,
-            'return_contacts',
+            'boundary_measures',
         ),
         (
             3,
@@ -337,7 +337,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_3D,
             'standard',
             None,
-            'return_contacts',
+            'boundary_measures',
         ),
         (
             3,
@@ -348,7 +348,7 @@ def test_periodic_results_keep_original_input_sites_and_ids(
             MATRIX_POINTS_3D,
             'power',
             MATRIX_WEIGHTS,
-            'return_contacts',
+            'boundary_measures',
         ),
     ),
     ids=(
@@ -856,7 +856,8 @@ def test_periodic_shift_capability_is_explicit_and_boundaries_are_aligned() -> N
     domain = pv2.RectangularCell(
         ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)
     )
-    computed = pv2.compute(points, domain=domain, ids=ids, return_contacts=True)
+    computed = pv2.compute(points, domain=domain, ids=ids,
+                           contacts='reciprocal', boundary_measures=True)
     cells = computed.cells
     cells.reverse()
     result = _build(
@@ -966,7 +967,8 @@ def test_deepcopy_and_pickle_restore_read_only_arrays_and_capabilities() -> None
         ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)
     )
     computed = pv2.compute(sites, domain=domain, ids=ids, mode='power',
-                           weights=weights, return_contacts=True)
+                           weights=weights, contacts='reciprocal',
+                           boundary_measures=True)
     cells = computed.cells
     result = _build(
         dimension=2,

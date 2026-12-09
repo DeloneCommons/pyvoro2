@@ -247,7 +247,7 @@ def quantized_key_matches(
     return bool(np.all(np.isfinite(delta)) and np.all(delta <= tol))
 
 
-def attributed_boundary_identity(boundary, *, dim, name):
+def attributed_boundary_identity(boundary, *, dim, name, row=None):
     """Consume only established anchor identity, with checked export width.
 
     This product needs neither effective transport nor whole-result reciprocity.
@@ -255,10 +255,9 @@ def attributed_boundary_identity(boundary, *, dim, name):
     """
     from ..contacts import ContactBoundary
 
-    row = boundary.get('attribution')
     if not isinstance(row, ContactBoundary):
         raise ValueError(
-            f'{name} requires attribution; compute with return_contacts=True')
+            f'{name} requires attribution; compute or derive contacts="identity"')
     if row.wall is not None:
         adjacent, shift = row.native_label, (0,) * dim
     elif row.adjacent_cell is None or row.anchor_shift is None:
@@ -266,16 +265,6 @@ def attributed_boundary_identity(boundary, *, dim, name):
     else:
         adjacent = row.adjacent_cell
         shift = require_shift(row.anchor_shift, name=name + '.adjacent_shift', dim=dim)
-    if 'adjacent_cell' in boundary:
-        raw = require_adjacent_cell_id(boundary['adjacent_cell'],
-                                       name=name + '.adjacent_cell')
-        if raw != adjacent:
-            raise ValueError(f'{name}.adjacent_cell disagrees with attribution')
-    if boundary.get('adjacent_shift') is not None:
-        raw = require_shift(boundary['adjacent_shift'],
-                            name=name + '.adjacent_shift', dim=dim)
-        if raw != shift:
-            raise ValueError(f'{name}.adjacent_shift disagrees with attribution')
     return adjacent, shift
 
 
@@ -379,7 +368,7 @@ def normalized_boundary_records(normalized, domain, dim):
                         'its global boundary map')
                 if row is not None:
                     adjacent, shift = attributed_boundary_identity(
-                        boundary, dim=dim, name=kind)
+                        boundary, dim=dim, name=kind, row=row)
                     first, second = stored['cells']
                     owners = [require_adjacent_cell_id(
                         owner, name=f'global boundary.cells[{i}]')
@@ -407,7 +396,8 @@ def reciprocal_boundary_records(records):
         if row is not None and row.wall is not None:
             continue
         mate = (by_occurrence.get((id(record['table']), row.reciprocal))
-                if row is not None else None)
+                if row is not None and 'reciprocal' in record['table'].products
+                else None)
         if mate is None or mate['row'].reciprocal != row.occurrence:
             unavailable.append((record['cell'], record['index']))
         else:

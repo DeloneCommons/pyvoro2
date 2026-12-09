@@ -40,7 +40,8 @@ def test_inverse_scalar_duplicate_refuses_without_merging_occurrences():
     from pyvoro2.inverse.separator.realize import _collect_boundary_maps
     from pyvoro2 import planar
     result = planar.compute([[.25, .5], [.75, .5]],
-                            domain=planar.Box(((0, 1),) * 2), return_contacts=True)
+                            domain=planar.Box(((0, 1),) * 2), contacts='reciprocal',
+                            boundary_measures=True)
     table = result.require_contacts()
     contact = next(r for r in table if r.adjacent_cell == 1)
     duplicate = replace(contact, occurrence=(0, 99))
@@ -59,7 +60,7 @@ def test_property_outward_orientation_for_offsite_power_and_unknown_neighbor(dim
     domain = api.Box(((-4., 4.),) * dim)
     points = [[0.] * dim, [2.] + [0.] * (dim - 1)]
     result = api.compute(points, domain=domain, mode='power', radii=[0., 4.],
-                         return_contacts=True)
+                         contacts='reciprocal', boundary_measures=True)
     function = annotate_edge_properties if dim == 2 else annotate_face_properties
     function(result, domain)
     kind = 'edges' if dim == 2 else 'faces'
@@ -74,7 +75,8 @@ def test_property_outward_orientation_for_offsite_power_and_unknown_neighbor(dim
 def test_normalization_requires_only_consumed_anchor_identities():
     from pyvoro2.planar import compute, RectangularCell, normalize_vertices
     domain = RectangularCell(((0., 1.),) * 2, periodic=(True, True))
-    result = compute([[.5, .5]], domain=domain, return_contacts=True)
+    result = compute([[.5, .5]], domain=domain,
+                     contacts='reciprocal', boundary_measures=True)
     table = result.require_contacts()
     modified = replace(
         table,
@@ -97,7 +99,8 @@ def test_nonperiodic_local_vertices_remain_valid_with_partial_attribution(dim, s
     api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     domain = api.Box(((0., 1.),)*dim)
     points = np.random.default_rng(seed).random((4, dim))
-    result = api.compute(points, domain=domain, return_contacts=True, contact_tol=0)
+    result = api.compute(points, domain=domain, contacts='reciprocal',
+                         boundary_measures=True, contact_tol=0)
     assert not result.require_contacts().is_complete(reference='anchor')
     vertices = api.normalize_vertices(result, domain=domain)
     assert api.validate_normalized_topology(vertices, domain).ok
@@ -127,7 +130,8 @@ def test_normalization_keeps_distinct_representations_across_quantization_bins()
     origin = np.array([-5.18173655127182e-10, 0., 0.])
     domain = pv.PeriodicCell(np.eye(3), origin=origin)
     points = np.random.default_rng(42).random((8, 3))+origin
-    result = pv.compute(points, domain=domain, return_contacts=True)
+    result = pv.compute(points, domain=domain,
+                        contacts='reciprocal', boundary_measures=True)
     table = result.require_contacts()
     table.require_complete(reference='anchor', reciprocal=True)
     normalized = pv.normalize_topology(result, domain=domain)

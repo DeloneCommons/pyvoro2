@@ -415,7 +415,10 @@ def match_realized_pairs(
     compute = compute2d if dim == 2 else compute3d
     result = compute(
         pts, domain=domain, mode='power', weights=weights, radii=radii,
-        return_contacts=True, contact_tol=contact_tol, include_empty=True,
+        contacts='identity', boundary_measures=return_boundary_measure_value,
+        contact_tol=contact_tol, include_empty=True,
+        return_vertices=return_cells_value, return_adjacency=return_cells_value,
+        **{'return_edges' if dim == 2 else 'return_faces': return_cells_value},
         return_diagnostics=return_tessellation_diagnostics_value,
         tessellation_check=tessellation_check,
     )

@@ -20,7 +20,7 @@ def test_orthorhombic_slab_face_shifts_have_zero_z_shift():
     )
 
     cells = (compute(pts, domain=domain, mode='standard', return_vertices=True,
-             return_faces=True, return_contacts=True)).cells
+             return_faces=True, contacts='reciprocal', boundary_measures=True)).cells
 
     # All shifts must have sz=0 in a slab.
     # At least one interior face should use a non-zero (sx,sy) shift.

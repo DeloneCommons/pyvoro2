@@ -17,7 +17,7 @@ def witness(dim, tol=None, staged=False):
     domain = (api.PeriodicCell(np.eye(3), origin=origin) if dim == 3 else
               api.RectangularCell(((0., 1.),)*2, periodic=(True, True)))
     result = api.compute(np.random.default_rng(42).random((8, dim))+origin,
-                         domain=domain, return_contacts=True)
+                         domain=domain, contacts='reciprocal', boundary_measures=True)
     result.contacts.require_complete(reference='anchor', reciprocal=True)
     if staged:
         vertices = api.normalize_vertices(result, domain=domain, tol=tol)
@@ -74,7 +74,8 @@ def analytic_self_images(dim):
     api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     domain = (api.PeriodicCell(np.eye(3)) if dim == 3 else
               api.RectangularCell(((0., 1.),)*2, periodic=(True, True)))
-    result = api.compute([[.5]*dim], domain=domain, return_contacts=True)
+    result = api.compute([[.5]*dim], domain=domain,
+                         contacts='reciprocal', boundary_measures=True)
     vertices = api.normalize_vertices(result, domain=domain)
     # The unit square/cube has one quotient vertex with distinct corner images.
     # This analytic staged input changes no raw geometry or contact evidence.
@@ -147,10 +148,21 @@ def test_same_directed_identity_cannot_supply_a_reciprocal_pointer(dim):
     duplicate = replace(original['attribution'], occurrence=(0, 100),
                         reciprocal=None, slot_map=None,
                         issues=('duplicate_directed_identity',))
-    table = replace(result.contacts, rows=result.contacts.rows+(duplicate,))
+    # Make the duplicate an actual captured occurrence, rather than forging a
+    # public row outside its original observation (which association rejects).
+    from pyvoro2._internal.native_evidence import NativeBoundary
+    evidence = result.contacts._evidence
+    generator = evidence.generators[0]
+    evidence = replace(evidence, generators=(replace(
+        generator, boundaries=generator.boundaries + (NativeBoundary(
+            100, duplicate.vertex_indices, duplicate.native_label),)),))
+    capture = replace(result.contacts._capture, evidence=evidence)
+    table = replace(result.contacts, rows=result.contacts.rows+(duplicate,),
+                    _capture=capture)
     project_contacts(normalized.cells, table)
     boundary = copy.copy(original)
     boundary['attribution'] = duplicate
+    boundary['_contact_occurrence'] = duplicate.occurrence
     cell[kind].append(boundary)
     key = 'edge_global_id' if dim == 2 else 'face_global_id'
     cell[key].append(cell[key][0])
@@ -173,7 +185,8 @@ def test_same_directed_identity_cannot_supply_a_reciprocal_pointer(dim):
 def test_inapplicable_periodic_checks_do_not_report_verified_correspondence(dim):
     api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     domain = api.Box(((0., 1.),)*dim)
-    result = api.compute([[.5]*dim], domain=domain, return_contacts=True)
+    result = api.compute([[.5]*dim], domain=domain,
+                         contacts='reciprocal', boundary_measures=True)
     normalized = api.normalize_topology(result, domain=domain)
     noun = 'edge' if dim == 2 else 'face'
     diag = api.validate_normalized_topology(normalized, domain, level='strict',

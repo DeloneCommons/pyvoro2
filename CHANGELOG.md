@@ -21,6 +21,17 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Select contact evidence with `contacts=None | "retain" | "identity" |
+  "reciprocal"` and request directed scalars independently with
+  `boundary_measures=True` in both dimensions (#179). This replaces the
+  pre-v0.9 `return_contacts=True` with `contacts="reciprocal",
+  boundary_measures=True`, without an alias. Results/tables explicitly derive
+  immutable same-capture upgrades, expose requested `products`, and check
+  optional unique slots. Consumers request their required products; retained
+  raw occurrences remain associated with later derivatives. Finite identity
+  validates only image zero; periodic identity retains the accepted schedule.
+  Independent P1 acceptance is pending.
+
 - Accelerate full observed-boundary attribution with exact integer owner rank,
   projection, directed support, whole-boundary distance and measure rounding
   kernels (#177). Preserve the G1a API, original occurrence rows, directed

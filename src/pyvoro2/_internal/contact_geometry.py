@@ -169,12 +169,8 @@ def directed(owner, boundary, connector, delta):
     return plane_valid(owner, boundary, d, (dot(d, d) + delta) / 2)
 
 
-def observed_measure(vertices):
-    """Safely rounded vector-area magnitude or segment length; no tiny cutoff.
-
-    A positive value outside binary64's representable positive range is None.
-    Exactly zero remains zero, independently of attribution validity.
-    """
+def observed_measure_squared(vertices):
+    """Exact numerator/denominator for degeneracy, without scalar rounding."""
     if not vertices or not all(isfinite(x) for p in vertices for x in p):
         return None
     scale, points = integral_vectors(vertices)
@@ -189,12 +185,20 @@ def observed_measure(vertices):
         direction = tuple(map(sum, zip(*components)))
         scale = 2 * scale**2
     numerator = dot(direction, direction)
+    return numerator, scale**2
+
+
+def observed_measure(vertices):
+    """Correctly rounded local magnitude; positive out-of-range is unavailable."""
+    squared = observed_measure_squared(vertices)
+    if squared is None:
+        return None
+    numerator, denominator = squared
     if not numerator:
         return 0.0
     # Round sqrt(square) directly at exact binary64 midpoints. The outward
     # enclosure used for tolerances/search boxes must not round measurements:
     # even its 80 guard bits can cross a midpoint (including overflow).
-    denominator = scale**2
     exponent = numerator.bit_length() - denominator.bit_length()
     if (numerator < (denominator << exponent) if exponent >= 0 else
             (numerator << -exponent) < denominator):

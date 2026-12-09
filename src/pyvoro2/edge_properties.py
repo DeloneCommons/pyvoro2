@@ -5,8 +5,7 @@ from typing import Any
 import numpy as np
 
 from ._internal.boundary_association import BoundaryAssociation, unpack_cells
-from ._internal.boundary_properties import reported_other, row_normal
-from ._internal.contact_geometry import observed_measure
+from ._internal.boundary_properties import local_measure, reported_other, row_normal
 from .planar.domains import Box, RectangularCell
 
 
@@ -35,9 +34,8 @@ def annotate_edge_properties(
                 edge.update(midpoint=None, tangent=None, normal=None,
                             length=None, other_site=None)
                 continue
-            length = row.measure if row is not None else observed_measure(
-                tuple(map(tuple, pair)))
-            normal = row_normal(table, row, pair)
+            length = local_measure(table, row, pair)
+            normal = row_normal(table, row, pair, capture=cell.get('_contact_capture'))
             edge['length'] = length
             edge['midpoint'] = (pair[0] / 2 + pair[1] / 2).tolist()
             edge['normal'] = None if normal is None else normal.tolist()

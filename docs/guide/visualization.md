@@ -31,7 +31,7 @@ from pyvoro2.viz2d import plot_tessellation
 pts = np.array([[0.2, 0.2], [0.8, 0.25], [0.4, 0.8]], dtype=float)
 domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, True))
 
-result = pv2.compute(pts, domain=domain, return_vertices=True, return_edges=True, return_contacts=True)
+result = pv2.compute(pts, domain=domain, return_vertices=True, return_edges=True, contacts="reciprocal", boundary_measures=True)
 
 fig, ax = plot_tessellation(result.cells, domain=domain, show_sites=True)
 ```

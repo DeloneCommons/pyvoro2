@@ -37,3 +37,11 @@ available normalized planar objects.
 ## Observed-boundary attribution
 
 ::: pyvoro2.contacts
+
+
+## Contact products
+
+The common `TessellationResult.derive_contacts(product=None, *, measures=False)`
+returns a `BoundaryAttribution` on retained immutable evidence. `require_contacts`
+only checks availability; `has_contacts` includes measures-only tables.
+See [product selection, coverage and migration](../guide/periodic-contacts.md).

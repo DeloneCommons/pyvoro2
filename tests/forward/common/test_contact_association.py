@@ -21,7 +21,8 @@ def fixture(dim, reflected=False):
     else:
         domain = api.Box(((0, 2), (0, 1), (0, 1.5))[:dim])
         points = np.array([[.3, .4, .3], [1.2, .7, .9], [1.7, .2, .6]])[:, :dim]
-    result = api.compute(points, domain=domain, return_contacts=True)
+    result = api.compute(points, domain=domain,
+                         contacts='reciprocal', boundary_measures=True)
     kind = 'edges' if dim == 2 else 'faces'
     annotate = annotate_edge_properties if dim == 2 else annotate_face_properties
     return api, domain, points, result, kind, annotate
@@ -33,7 +34,8 @@ def fixture(dim, reflected=False):
 def test_normalization_copy_and_inplace_ownership(dim, structured, copy_cells):
     api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     domain = api.Box(((0., 1.),) * dim)
-    result = api.compute([[.5] * dim], domain=domain, return_contacts=True)
+    result = api.compute([[.5] * dim], domain=domain,
+                         contacts='reciprocal', boundary_measures=True)
     before = tuple(result.contacts.rows)
     normalized = api.normalize_topology(result if structured else result.cells,
                                         domain=domain, copy_cells=copy_cells)
@@ -77,7 +79,8 @@ def test_properties_follow_reordered_occurrences(dim, reflected, copy_method):
 @pytest.mark.parametrize('consumer', ['properties', 'normalization', 'diagnostics'])
 def test_foreign_or_swapped_attached_rows_refuse(dim, consumer):
     api, domain, points, result, kind, annotate = fixture(dim)
-    other = api.compute(points + .01, domain=domain, return_contacts=True)
+    other = api.compute(points + .01, domain=domain,
+                        contacts='reciprocal', boundary_measures=True)
     cell = result.cells[0]
     original = cell[kind][0]['attribution']
     for wrong in (cell[kind][1]['attribution'], other.cells[0][kind][0]['attribution']):
@@ -98,7 +101,8 @@ def test_foreign_or_swapped_attached_rows_refuse(dim, consumer):
 @pytest.mark.parametrize('structured', [False, True])
 def test_explicit_foreign_table_refuses(dim, consumer, structured):
     api, domain, points, result, _, annotate = fixture(dim)
-    other = api.compute(points, domain=domain, return_contacts=True)
+    other = api.compute(points, domain=domain,
+                        contacts='reciprocal', boundary_measures=True)
     with pytest.raises(ValueError, match='attribution|contacts'):
         function = annotate if consumer == 'properties' else api.analyze_tessellation
         value = result if structured else result.cells
@@ -169,7 +173,8 @@ def test_diagnostic_marks_follow_occurrences_without_consuming_geometry(dim):
 def test_face_properties_ignore_unconsumed_wall_site():
     import pyvoro2 as pv
     domain = pv.Box(((0., 1.),)*3)
-    result = pv.compute([[.5]*3], domain=domain, return_contacts=True)
+    result = pv.compute([[.5]*3], domain=domain,
+                        contacts='reciprocal', boundary_measures=True)
     before = tuple(result.contacts.rows)
     annotate_face_properties(result, domain)
     faces = result.cells[0]['faces']
@@ -192,7 +197,7 @@ def test_unattributed_degenerate_face_clears_previous_image_properties():
     import pyvoro2 as pv
     domain = pv.Box(((0., 1.),)*3)
     result = pv.compute([[.25, .5, .5], [.75, .5, .5]], domain=domain,
-                        return_contacts=True)
+                        contacts='reciprocal', boundary_measures=True)
     rows = tuple(result.contacts.rows)
     annotate_face_properties(result, domain)
     face = next(f for f in result.cells[0]['faces']

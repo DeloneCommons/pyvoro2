@@ -41,7 +41,7 @@ def compute_and_check():
         ids=IDS,
         return_vertices=True,
         return_faces=True,
-        return_contacts=True,
+        contacts='identity',
     )
     cells = {c['id']: c for c in result.cells}
     assert len(result.cells) == 4 and set(cells) == set(IDS)

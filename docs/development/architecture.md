@@ -377,7 +377,7 @@ separator distances continue to derive from the rounded connector.
 
 Spatial and planar `compute` share private workers and the accepted
 `_internal.realization_reference` transport. G1a replaces the former private
-matching entry with ordinary compute plus `return_contacts=True`. The common
+matching entry with ordinary compute plus `contacts="identity"`. The common
 evidence retains submitted coordinates, nominal preparation coefficients,
 represented native lattice, stored native anchors and their presence mask.
 Exact relative lattice membership and wide coefficient transport establish
@@ -411,8 +411,13 @@ performs no extra local-geometry extraction.
 
 ### Unified observed attribution (G1a package 2)
 
-`return_contacts` and implicit consumer requests capture that evidence once,
-then `_internal.boundary_attribution` builds `contacts.BoundaryAttribution`.
+Explicit retained/materialized products and implicit consumers capture evidence
+once. `ContactCapture` binds the immutable evidence and tolerance policy to all
+raw occurrence associations and table derivatives. Pure retain stops there;
+`_internal.boundary_attribution` materializes the requested `BoundaryAttribution`
+products. Measures-only bypasses owner preparation/search; finite identity tests
+image zero directly; periodic identity shares the accepted reciprocal-first
+schedule. Availability/coverage checks never launch computation.
 `_internal.lattice_box` performs exact bounded triangular enumeration with
 independent per-occurrence phase allowances. `_internal.contact_geometry`
 provides the shared directed predicate, owner tolerance and directed measures.

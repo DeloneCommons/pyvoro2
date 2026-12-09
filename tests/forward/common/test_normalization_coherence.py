@@ -65,7 +65,8 @@ def test_seed42_normalized_finite_mapping_or_explicit_refusal(dim, tol):
         origin = np.zeros(2)
         domain = api.RectangularCell(((0., 1.),)*2, periodic=(True, True))
     points = np.random.default_rng(42).random((8, dim)) + origin
-    result = api.compute(points, domain=domain, return_contacts=True)
+    result = api.compute(points, domain=domain,
+                         contacts='reciprocal', boundary_measures=True)
     table = result.require_contacts()
     table.require_complete(reference='anchor', reciprocal=True)
     rows = tuple(table.rows)
@@ -91,7 +92,7 @@ def test_ordinary_normalized_representation(dim, periodic):
     else:
         domain = api.Box(bounds)
     result = api.compute([[.25]+[.5]*(dim-1), [.75]+[.5]*(dim-1)],
-                         domain=domain, return_contacts=True)
+                         domain=domain, contacts='reciprocal', boundary_measures=True)
     normalized = api.normalize_topology(result, domain=domain, tol=1e-8)
     check_representation(normalized, domain, dim, 1e-8)
 
@@ -100,7 +101,8 @@ def test_ordinary_normalized_representation(dim, periodic):
 def test_staged_topology_checks_the_finite_vertex_mapping(dim):
     api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     domain = api.Box(((0., 1.),)*dim)
-    result = api.compute([[.5]*dim], domain=domain, return_contacts=True)
+    result = api.compute([[.5]*dim], domain=domain,
+                         contacts='reciprocal', boundary_measures=True)
     vertices = api.normalize_vertices(result, domain=domain)
     vertices.global_vertices[0][0] += 1e-5
     function = api.normalize_edges if dim == 2 else api.normalize_edges_faces

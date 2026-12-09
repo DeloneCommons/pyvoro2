@@ -64,7 +64,7 @@ slab = OrthorhombicCell(((0, 10), (0, 10), (0, 30)), periodic=(True, True, False
 Notes:
 
 - Internally this uses the standard Voro++ rectangular container with per-axis periodic flags.
-- `return_contacts=True` is supported for every periodic mask, including all-inactive masks.
+- `contacts="reciprocal", boundary_measures=True` is supported for every periodic mask, including all-inactive masks.
 - For non-periodic axes, admitted out-of-domain locate queries return no owner.
   Extreme queries can instead be refused by conservative
   [query admission](operations.md#current-locate-query-restriction).

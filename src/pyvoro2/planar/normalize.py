@@ -9,7 +9,9 @@ import warnings
 
 import numpy as np
 
-from .._internal.boundary_association import BoundaryAssociation, unpack_cells
+from .._internal.boundary_association import (
+    BoundaryAssociation, unpack_cells, _select_contacts,
+)
 
 from .._internal.normalization import (
     attributed_boundary_identity,
@@ -85,6 +87,7 @@ def _prepare_vertex_cells(
     domain: Domain2D,
     tol: float,
     periodic: bool,
+    contacts=None,
 ) -> list[dict[str, Any]]:
     """Validate all consumed raw records before constructing or mutating output."""
 
@@ -94,7 +97,7 @@ def _prepare_vertex_cells(
         raise ValueError('periodic planar normalization requires RectangularCell')
 
     prepared: list[dict[str, Any]] = []
-    association = BoundaryAssociation(domain=domain)
+    association = BoundaryAssociation(contacts, domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(cells):
         if not isinstance(cell, dict):
@@ -141,10 +144,10 @@ def _prepare_vertex_cells(
                         length=2,
                     )
                 )
-                association.resolve(cell, edge,
-                                    geometry=vertices[list(vertices_local)])
+                _, row = association.resolve(cell, edge,
+                                             geometry=vertices[list(vertices_local)])
                 adjacent, adjacent_shift = attributed_boundary_identity(
-                    edge, dim=2, name=prefix)
+                    edge, dim=2, name=prefix, row=row)
                 edge_data.append(
                     {
                         'vertices': vertices_local,
@@ -236,10 +239,11 @@ def normalize_vertices(
     domain: Domain2D,
     tol: float | None = None,
     copy_cells: bool = True,
+    contacts=None,
 ) -> NormalizedVertices:
     """Build a global planar vertex pool and per-cell vertex mappings."""
 
-    cells, _ = unpack_cells(cells)
+    cells, contacts = unpack_cells(cells, contacts)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -266,6 +270,7 @@ def normalize_vertices(
         domain=domain,
         tol=tol,
         periodic=periodic,
+        contacts=contacts,
     )
     global_vertices: list[np.ndarray] = []
     key_to_gid: dict[tuple[Any, ...], int] = {}
@@ -300,6 +305,7 @@ def normalize_vertices(
             prepared, global_vertices, mappings, domain, tol)
 
         out_cells = [dict(cell) for cell in cells] if copy_cells else cells
+        _select_contacts(out_cells, contacts)
         for position, (gids, shifts) in mappings.items():
             out_cells[position]['vertex_global_id'] = gids
             out_cells[position]['vertex_shift'] = shifts
@@ -364,6 +370,7 @@ def normalize_vertices(
         prepared, global_vertices, mappings, domain, tol)
 
     out_cells = [dict(cell) for cell in cells] if copy_cells else cells
+    _select_contacts(out_cells, contacts)
     for position, (gids, shifts) in mappings.items():
         out_cells[position]['vertex_global_id'] = gids
         out_cells[position]['vertex_shift'] = shifts
@@ -426,6 +433,7 @@ def _prepare_topology_cells(
     *,
     periodic: bool,
     domain,
+    contacts=None,
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
     """Validate every record consumed by planar edge construction."""
 
@@ -438,7 +446,7 @@ def _prepare_topology_cells(
         raise ValueError('normalized.cells must be a list of dicts')
 
     prepared: list[dict[str, Any]] = []
-    association = BoundaryAssociation(domain=domain)
+    association = BoundaryAssociation(contacts, domain)
     seen_ids: set[int] = set()
     for cell_index, cell in enumerate(nv.cells):
         if not isinstance(cell, dict):
@@ -495,10 +503,10 @@ def _prepare_topology_cells(
                 n_vertices=int(vertices.shape[0]),
                 length=2,
             )
-            association.resolve(cell, edge,
-                                geometry=vertices[list(vertices_local)])
+            _, row = association.resolve(cell, edge,
+                                         geometry=vertices[list(vertices_local)])
             adjacent, adjacent_shift = attributed_boundary_identity(
-                edge, dim=2, name=edge_prefix)
+                edge, dim=2, name=edge_prefix, row=row)
             effective_shift = (
                 adjacent_shift
                 if periodic and adjacent >= 0
@@ -540,6 +548,7 @@ def normalize_edges(
     domain: Domain2D,
     tol: float | None = None,
     copy_cells: bool = True,
+    contacts=None,
 ) -> NormalizedTopology:
     """Build a global edge pool based on an existing planar normalization."""
 
@@ -570,6 +579,7 @@ def normalize_edges(
     _global_vertices, prepared = _prepare_topology_cells(
         nv,
         periodic=periodic,
+        contacts=contacts,
         domain=domain,
     )
     validate_vertex_representation(
@@ -619,6 +629,7 @@ def normalize_edges(
         annotations[item['position']] = edge_ids
 
     cells = [dict(cell) for cell in nv.cells] if copy_cells else nv.cells
+    _select_contacts(cells, contacts)
     for position, edge_ids in annotations.items():
         cells[position]['edge_global_id'] = edge_ids
 
@@ -635,22 +646,25 @@ def normalize_topology(
     domain: Domain2D,
     tol: float | None = None,
     copy_cells: bool = True,
+    contacts=None,
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then deduplicate edges."""
 
-    cells, _ = unpack_cells(cells)
+    cells, contacts = unpack_cells(cells, contacts)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     nv = normalize_vertices(
         cells,
         domain=domain,
         tol=tol,
         copy_cells=True,
+        contacts=contacts,
     )
     normalized = normalize_edges(
         nv,
         domain=domain,
         tol=tol,
         copy_cells=False,
+        contacts=contacts,
     )
     if copy_cells:
         return normalized
@@ -660,6 +674,7 @@ def normalize_topology(
         'vertex_shift',
         'edge_global_id',
     )
+    _select_contacts(cells, contacts)
     for source, result in zip(cells, normalized.cells):
         for field in annotation_fields:
             source[field] = result[field]

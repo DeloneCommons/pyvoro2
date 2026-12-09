@@ -4,7 +4,7 @@
 # Periodic tessellation and observed neighbor graphs
 
 An observed periodic contact needs a neighbor ID and an image coefficient.
-`return_contacts=True` adds one immutable table to `TessellationResult` in both
+`contacts='reciprocal', boundary_measures=True` adds one immutable table to `TessellationResult` in both
 2D and 3D. It preserves directed occurrences, partial identities and independent
 reciprocal correspondence. This notebook checks observed coverage explicitly,
 then extracts graph keys without inventing zero shifts or discarding self-images.
@@ -22,7 +22,7 @@ cell = pv.PeriodicCell(
     origin=(0.0, 0.0, 0.0),
 )
 
-result = pv.compute(points, domain=cell, return_faces=True, return_vertices=True, return_contacts=True)
+result = pv.compute(points, domain=cell, return_faces=True, return_vertices=True, contacts='reciprocal', boundary_measures=True)
 
 # The structured result records which optional geometry was requested.
 assert result.dimension == 3 and result.mode == 'standard'

@@ -219,6 +219,20 @@ requiring shared correspondence. This intentional pre-publication change removes
 the inherited unconditional shared-representation requirement; no compatibility
 mode is added. See the normalization validation reference for diagnostics.
 
+## G1p-P1 selected product migration
+
+[Issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179) selects the direct
+replacement of `return_contacts` with `contacts=None | "retain" | "identity" |
+"reciprocal"` and independent `boundary_measures=False` in both compute APIs.
+The former full request is `contacts="reciprocal", boundary_measures=True`.
+Result/table `derive_contacts(product=None, *, measures=False)` explicitly adds
+products on immutable same-operation evidence. Table `products` and `slots=`
+coverage gates make requested information explicit. Normalization helpers accept
+an optional authoritative `contacts=` derivative. No compatibility alias is kept.
+These provisional development APIs follow the same bounded policy as G1a.
+[ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md) records
+the selected contract; independent acceptance remains pending.
+
 ## What counts as a breaking change
 
 Examples include:

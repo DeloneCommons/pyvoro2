@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from .contact_geometry import area_vector, sub, vector
+from .contact_geometry import area_vector, observed_measure, sub, vector
 
 
 def outward_normal(vertices):
@@ -44,9 +44,17 @@ def reported_other(contacts, row):
     return np.array(result) if all(map(math.isfinite, result)) else None
 
 
-def row_normal(contacts, row, raw_vertices):
-    if contacts is None or row is None:
+def row_normal(contacts, row, raw_vertices, *, capture=None):
+    if row is None:
         return outward_normal(tuple(map(tuple, raw_vertices)))
     normal = outward_normal(row.local_vertices)
-    return None if normal is None else normal @ np.asarray(
-        contacts._evidence.reporting_matrix)
+    evidence = contacts._evidence if contacts is not None else capture.evidence
+    return None if normal is None else normal @ np.asarray(evidence.reporting_matrix)
+
+
+def local_measure(table, row, raw_vertices):
+    if row is not None:
+        if table is not None and 'measures' in table.products:
+            return row.measure
+        return observed_measure(row.local_vertices)
+    return observed_measure(tuple(map(tuple, raw_vertices)))

@@ -273,7 +273,7 @@ cell_u = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 pts_u = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 radii_u = np.array([1.0, 2.0], dtype=float)
 
-hidden_result = compute(pts_u, domain=cell_u, mode='power', radii=radii_u, include_empty=True, return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True)
+hidden_result = compute(pts_u, domain=cell_u, mode='power', radii=radii_u, include_empty=True, return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True)
 
 [(int(c['id']), c.get('empty', False), float(c.get('volume', 0.0))) for c in hidden_result.cells]
 ```
@@ -295,7 +295,7 @@ Diagnostics are attached to the structured result and obtained with
 cell_u = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_u = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-diagnosed_result = compute(pts_u, domain=cell_u, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True, tessellation_check='diagnose', return_diagnostics=True)
+diagnosed_result = compute(pts_u, domain=cell_u, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True, tessellation_check='diagnose', return_diagnostics=True)
 
 diagnostics = diagnosed_result.require_tessellation_diagnostics()
 
@@ -312,8 +312,9 @@ face01 = c0['faces'][idx]
 ((True, 1.0, 0),
  {'adjacent_cell': 1,
   'vertices': [1, 6, 4, 5],
-  'attribution': ContactBoundary(occurrence=(0, 2), native_label=1, vertex_indices=(1, 6, 4, 5), adjacent_cell=1, anchor_shift=(-1, 0, 0), effective_shift=(-1, 0, 0), reciprocal=(1, 3), slot_map=(0, 3, 2, 1), wall=None, measure=1.0, issues=(), search_work=(7, 0)),
+  '_contact_occurrence': (0, 2),
   'native_label': 1,
+  'attribution': ContactBoundary(occurrence=(0, 2), native_label=1, vertex_indices=(1, 6, 4, 5), adjacent_cell=1, anchor_shift=(-1, 0, 0), effective_shift=(-1, 0, 0), reciprocal=(1, 3), slot_map=(0, 3, 2, 1), wall=None, measure=1.0, issues=(), search_work=(7, 0)),
   'adjacent_shift': (-1, 0, 0),
   'orphan': False,
   'reciprocal_missing': False,
@@ -345,7 +346,7 @@ from pyvoro2 import normalize_topology, validate_normalized_topology
 cell_n = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_n = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-topology_result = compute(pts_n, domain=cell_n, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True)
+topology_result = compute(pts_n, domain=cell_n, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True)
 
 # Keep a raw-record view to inspect the structured in-place result.
 topology_cells = topology_result.cells
@@ -400,7 +401,8 @@ Updated cell:
            (4, 6),
            (6, 7)],
  'face_global_id': [0, 1, 2, 3, 4, 5],
- 'faces': [{'adjacent_cell': 0,
+ 'faces': [{'_contact_occurrence': (0, 0),
+            'adjacent_cell': 0,
             'adjacent_shift': (0, -1, 0),
             'attribution': ContactBoundary(occurrence=(0, 0),
                                            native_label=0,
@@ -416,7 +418,8 @@ Updated cell:
                                            search_work=(6, 0)),
             'native_label': 0,
             'vertices': [1, 2, 7, 6]},
-           {'adjacent_cell': 0,
+           {'_contact_occurrence': (0, 1),
+            'adjacent_cell': 0,
             'adjacent_shift': (0, 0, 1),
             'attribution': ContactBoundary(occurrence=(0, 1),
                                            native_label=0,
@@ -432,7 +435,8 @@ Updated cell:
                                            search_work=(6, 0)),
             'native_label': 0,
             'vertices': [1, 5, 3, 2]},
-           {'adjacent_cell': 1,
+           {'_contact_occurrence': (0, 2),
+            'adjacent_cell': 1,
             'adjacent_shift': (-1, 0, 0),
             'attribution': ContactBoundary(occurrence=(0, 2),
                                            native_label=1,
@@ -448,7 +452,8 @@ Updated cell:
                                            search_work=(7, 0)),
             'native_label': 1,
             'vertices': [1, 6, 4, 5]},
-           {'adjacent_cell': 1,
+           {'_contact_occurrence': (0, 3),
+            'adjacent_cell': 1,
             'adjacent_shift': (0, 0, 0),
             'attribution': ContactBoundary(occurrence=(0, 3),
                                            native_label=1,
@@ -464,7 +469,8 @@ Updated cell:
                                            search_work=(7, 0)),
             'native_label': 1,
             'vertices': [2, 3, 0, 7]},
-           {'adjacent_cell': 0,
+           {'_contact_occurrence': (0, 4),
+            'adjacent_cell': 0,
             'adjacent_shift': (0, 1, 0),
             'attribution': ContactBoundary(occurrence=(0, 4),
                                            native_label=0,
@@ -480,7 +486,8 @@ Updated cell:
                                            search_work=(6, 0)),
             'native_label': 0,
             'vertices': [3, 5, 4, 0]},
-           {'adjacent_cell': 0,
+           {'_contact_occurrence': (0, 5),
+            'adjacent_cell': 0,
             'adjacent_shift': (0, 0, -1),
             'attribution': ContactBoundary(occurrence=(0, 5),
                                            native_label=0,
@@ -527,7 +534,7 @@ from pyvoro2 import annotate_face_properties
 cell_f = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_f = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-face_result = compute(pts_f, domain=cell_f, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, return_contacts=True, tessellation_check='diagnose', return_diagnostics=True)
+face_result = compute(pts_f, domain=cell_f, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True, tessellation_check='diagnose', return_diagnostics=True)
 
 face_diagnostics = face_result.require_tessellation_diagnostics()
 face_cells = face_result.cells

@@ -140,10 +140,10 @@ def observed_contact_diagnostics(contacts, *, required, requested, cells,
     """Consume G1a evidence without a second matcher or size-based omissions."""
     if not requested:
         return False, False, 0, 0, 0, True, ()
-    if contacts is None:
+    if contacts is None or 'reciprocal' not in contacts.products:
         issue = ('CONTACTS_UNAVAILABLE', reciprocity_issue_severity(
             required=required, missing_shifts=True),
-            'Boundary attribution is unavailable; request return_contacts=True')
+            'Reciprocal attribution is unavailable; request contacts="reciprocal"')
         return False, False, 0, 0, 0, False, (issue,)
     rows = [r for r in contacts if r.wall is None]
     unavailable = [r for r in rows if r.anchor_shift is None]

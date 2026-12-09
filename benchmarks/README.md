@@ -216,3 +216,14 @@ bare compute. Repeated inverse realization is not universally inexpensive;
 broader throughput work remains workload-driven future work. Near-symmetric
 support-distance failures and exact planar degeneracies remain documented
 limitations, separate from search completeness and source completeness.
+
+
+## G1p-P1 selectable products
+
+[Issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179) selects the
+product/lifetime/consumer API. See [g1p-p1.md](g1p-p1.md) for implementation,
+per-occurrence validation, quiet samples, work instrumentation and memory.
+Use `validate_contact_products.py` and `benchmark_contact_products.py` with a
+clean accepted P2 checkout at `27d4b7a01d092d2a8c47b534ff1a16c826a553cd`.
+The older acceleration harness/report describes the P2 change and must be run
+from that historical source; its archived measurements are unchanged.
