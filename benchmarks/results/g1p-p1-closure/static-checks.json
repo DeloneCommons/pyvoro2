@@ -1,0 +1,68 @@
+[
+  {
+    "command": [
+      "/workspace/work/g1p-p1/venv/bin/flake8",
+      "src",
+      "tests",
+      "tools",
+      "benchmarks",
+      "examples"
+    ],
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "/workspace/work/g1p-p1/venv/bin/python",
+      "tools/export_notebooks.py",
+      "--check"
+    ],
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "git",
+      "diff",
+      "--exit-code",
+      "a7bbe5c",
+      "--",
+      "src",
+      "tests",
+      "benchmarks/contact_product_comparison.py"
+    ],
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "git",
+      "diff",
+      "--exit-code",
+      "8f76941",
+      "--",
+      "cpp",
+      "vendor",
+      "CMakeLists.txt",
+      "pyproject.toml",
+      "benchmarks/g1p-p1.md",
+      "benchmarks/results/g1p-p1"
+    ],
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+]

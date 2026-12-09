@@ -1,0 +1,4227 @@
+{
+  "provenance": {
+    "base": "27d4b7a01d092d2a8c47b534ff1a16c826a553cd",
+    "head": "a7bbe5c671226b718b697b9b8f52f970860eea9f",
+    "status": "",
+    "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "package": "/workspace/pyvoro2/src/pyvoro2/__init__.py",
+    "thread_env": {
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "MKL_NUM_THREADS": null,
+      "PYTHONHASHSEED": null
+    },
+    "native": {
+      "pyvoro2._core": {
+        "path": "/workspace/work/g1p-p1/venv/lib/python3.12/site-packages/pyvoro2/_core.cpython-312-x86_64-linux-gnu.so",
+        "sha256": "526037667f008d4f542de379043ed758635f6799c631a67204fde2f7662ed6a1"
+      },
+      "pyvoro2._core2d": {
+        "path": "/workspace/work/g1p-p1/venv/lib/python3.12/site-packages/pyvoro2/_core2d.cpython-312-x86_64-linux-gnu.so",
+        "sha256": "65eda67ee0e694bd6b91efbe6524fa91262a1aaaf1f91aceffec4ec63e35aae6"
+      }
+    },
+    "native_sources": {
+      "CMakeLists.txt": "25047249d4d3cc04f2bae7ab1341b1166808649c88f189b57c9df4335f9e63c0",
+      "cpp/bindings.cpp": "c099a50c93182d9c4ab310e92f4a79868a3be96663dd54a70893ce5d7fd3a4c6",
+      "cpp/bindings2d.cpp": "65d8f3d06cf3668ac69448853ab1a4d76256268017aa73500f88dab90e886025",
+      "cpp/native_capture.hpp": "a14de58b169eedc9bd343b6ca2288fe0a35caa5a70a873b54d8b5e1c4c792dee",
+      "cpp/native_population.hpp": "9435fd6717ead32a4c09b2ab793117d865c487a7feede1a4a9ac60eab4ed407f",
+      "cpp/native_preconditions.hpp": "b600d6feca311cd9d715f235d10310ef250d7e4aac96ea901964c65a5afafd34",
+      "pyproject.toml": "2cb4395685797ebc68b7338ff5076f02f7a88ac95865d400bcf7fab3d599eae4",
+      "vendor/voro++/2d/examples/Makefile": "54e51cdc6ef85553f336c00d8293d8efc5fe9b409985866b0abb3c099ba1eace",
+      "vendor/voro++/2d/examples/basic/Makefile": "d1bac290332ef8ed24b7bdd54b55cdd10be71e2a5e5cb3965630d6b20790f2b9",
+      "vendor/voro++/2d/examples/basic/doe_diagram.cc": "dda4bb15995267ae86646a53fadd6bf016d862cffb49359a59f9ce307dc27c43",
+      "vendor/voro++/2d/examples/basic/doe_diagram.pov": "1dc1d380c5b30f7993c0221ccb15c643e1ea653169c11c169d6b54eb8c45d36b",
+      "vendor/voro++/2d/examples/basic/import_2d.cc": "dda4bb15995267ae86646a53fadd6bf016d862cffb49359a59f9ce307dc27c43",
+      "vendor/voro++/2d/examples/basic/random_points_2d.cc": "5e8d45dcc116363babe9ef210b9327d57bc2db20a9a53d71aa043fddd13a4e58",
+      "vendor/voro++/2d/examples/basic/single_cell_2d.cc": "764577efc9495b0624aa3fe42348d2c82476d5d8d519d67218bc4ad9b1328b97",
+      "vendor/voro++/2d/examples/boundary/Makefile": "3322f2df539c49ccb1597806e7bfa6b1ec8df5877103d6aa9db8543b4f1dfa46",
+      "vendor/voro++/2d/examples/boundary/annulus.cc": "4a72c8bbd78af594968b89e8de87d515581f1acb22553b8c008e312a077e5509",
+      "vendor/voro++/2d/examples/boundary/comb.cc": "da9f6f10bfaf3f1bdfe9321602fb37871b9ca9baf0678b6d4cb8cee968131215",
+      "vendor/voro++/2d/examples/boundary/container_bd.cc": "85a05d5c39e06ba3b7bcbb28b880f9f4f33365441cbc1b0c94390865b365ff59",
+      "vendor/voro++/2d/examples/boundary/nonconvex_cell.cc": "cee48a4ff22cabae9e1853cdba50ce54ff9d529958435e7bd2ea1aade3b60e68",
+      "vendor/voro++/2d/examples/extra/Makefile": "bd0c64c9b6dd58d8ff611d36ab92b84eb45958f178016c9fa9a1f983aa54d3ab",
+      "vendor/voro++/2d/examples/extra/intersect.cc": "858fc837a6977fde2414a12f30aab3d6d31cc8435a3ae708e418be24cdd91a3d",
+      "vendor/voro++/2d/examples/extra/lloyd.cc": "a9fc4824fef08a41f3327fdfc791660e26b5830732dc56e05c39a08e74922614",
+      "vendor/voro++/2d/examples/extra/lloyd_movie.pl": "d367ee4adad7b92f2286d0a8184e8e7baace5c2445abc404661b82e92a588c98",
+      "vendor/voro++/2d/examples/timing/timing_test_2d.cc": "538a7c588a1a4572adc81ba15eb660ab49cc54553c8431418636ea512f9e159e",
+      "vendor/voro++/2d/examples/walls/Makefile": "b4b4631268b7553bce700903d92cc17a47f1335fe21af185defa99698d0e9bd0",
+      "vendor/voro++/2d/examples/walls/circle.cc": "189fbc21fdb3cd0bdb3e7b9090f46c57052009f248f35eee58aae1d342ce701b",
+      "vendor/voro++/2d/examples/walls/polygon.cc": "bdb8d194fad503b10838a7bb8abd887db4e8049bbb1fbe26dcfb0ebafbbfece5",
+      "vendor/voro++/2d/scripts/network.pl": "5825e338d93a94709f173036502c274683e37eff212bb0287a1fa456f740b371",
+      "vendor/voro++/2d/scripts/sum.pl": "5f859f80352d9d11ed43cd5052e8d8bfd5e562887d6a49b1f66e2036c52a7b3f",
+      "vendor/voro++/2d/src/Doxyfile": "9d46a1853796a25d9da6299c4e3acbd41945fa9af40ea5b6bfaa23d0ed99b51a",
+      "vendor/voro++/2d/src/Makefile": "3085aa74f513ee954c581e2ea0c4f68354f9d72317b3047a5ba7157dc465d9a3",
+      "vendor/voro++/2d/src/Makefile.dep": "705afc4822ffa33d9019ec12756619b9e1e9887c8de7ad3307f935658df261aa",
+      "vendor/voro++/2d/src/c_loops_2d.cc": "c7d829126a89676264c6920d761945cc02483513fc4bc242ce123d73a947b075",
+      "vendor/voro++/2d/src/c_loops_2d.hh": "df48b427d10f24afbba8e961bff77795a0bcd1e10d05f40d9c2d605211e4066d",
+      "vendor/voro++/2d/src/cell_2d.cc": "c51bd184e5d4afcabb59e4348921064014add8a4d6ec20c870dcc93e36d661e8",
+      "vendor/voro++/2d/src/cell_2d.hh": "0a7937e92552f8a555f266f3e8df5af9afc8f9c7c5fc06419db86ddb031fcc59",
+      "vendor/voro++/2d/src/cell_nc_2d.cc": "98288de609dcb2f49776b66aa1f3045b523ff774bac95ffd1e8f82496595cf23",
+      "vendor/voro++/2d/src/cell_nc_2d.hh": "4970f203fdb227d3f91f43f2f941d30531e8c26515d7241008e225c49ad0fa92",
+      "vendor/voro++/2d/src/common.cc": "c3cb0d5d1f474703a8f6cc2aac20b3d17d41f24cc2f607a4f97ca8b870d9c10c",
+      "vendor/voro++/2d/src/common.hh": "ddafe0f230b3a0297f2d1713d083c83a2d16041c4e5d37d22b7c46af23b106cf",
+      "vendor/voro++/2d/src/config.hh": "2229beebd7701c1d733068629f0b35cee84ace950c2a24e2a51e507e331c9439",
+      "vendor/voro++/2d/src/container_2d.cc": "e6d762160df7fc41a187537682d959b72acf902138fa9dae305b92b20504065c",
+      "vendor/voro++/2d/src/container_2d.hh": "14697a07ca0617db2a02d79298f9a261993af6652feb827609c098dd650a4b35",
+      "vendor/voro++/2d/src/container_2d_old.cc": "e920f70a63d7e07f94ace17d665b49c36d268214a4fb5a868e07c228d700b797",
+      "vendor/voro++/2d/src/container_2d_old.hh": "7d9471ca61b75e2a0c1990067f7f34293864e47b42b05cad5f37aea516ad5a40",
+      "vendor/voro++/2d/src/cq_test.cc": "25c4003c2acb2f74fc3274fd028b1101e9cc30510cbea378505d58740b809322",
+      "vendor/voro++/2d/src/ctr_boundary_2d.cc": "f3f75fea4f4c8cf0d8f37c1c65536855a80eb6dc90db05bce183aa16e4edd09d",
+      "vendor/voro++/2d/src/ctr_boundary_2d.hh": "a6952c29a4d3c473b8d57382262c6444807261a9ea8df40ca495db520a387331",
+      "vendor/voro++/2d/src/ctr_quad_2d.cc": "409937f075113240039955bb383aee6da90da65cb85f06349aa1ba716553c709",
+      "vendor/voro++/2d/src/ctr_quad_2d.hh": "b8055ce67f13216733e9e0662682477b49f19dbc02797b95d2948984154e2746",
+      "vendor/voro++/2d/src/quad_march.cc": "e623de7e5059c9095df1f39358390803cd38d0600a55568ca3f9781bdc677e5a",
+      "vendor/voro++/2d/src/quad_march.hh": "15a5acadbde4cbcbf8ce4af4a47eb3636d9e3d81c99da4cb2853a814f7ad9dbd",
+      "vendor/voro++/2d/src/rad_option.hh": "c03cc718d21a445ac89332302863ee177a5a7889d13776d807e0404ba013c50d",
+      "vendor/voro++/2d/src/v_base_2d.cc": "1e213e453601b4fd985aa3749b2a13dffef9cd0f371351f3a7f8e39da5449cf2",
+      "vendor/voro++/2d/src/v_base_2d.hh": "facfd844969e6831cc1514ffe0ad5d1b30279631fbad3d5e18116a84e78c4a29",
+      "vendor/voro++/2d/src/v_base_wl_2d.cc": "225abdba42f5df17ae393101195a5e18acb7531339cb83f793bc762ef4edd89d",
+      "vendor/voro++/2d/src/v_compute_2d.cc": "26685538dc125fcf0f45994961b5cddc8b85c4c2854286825331afb738a37d72",
+      "vendor/voro++/2d/src/v_compute_2d.hh": "3cab484b8855b371ac98c62d70f001a4c971eb099e753ee916406b447c7be716",
+      "vendor/voro++/2d/src/v_connect.cc": "0e7d53cd8aba405435beaf329b34ddc606e941ceb60992e1838f8ee6f6f1e356",
+      "vendor/voro++/2d/src/v_connect.hh": "463528bdf87f5bbeca835ac250454cc42ada04a626cd25c2d9db9ff6481cb230",
+      "vendor/voro++/2d/src/voro++_2d.cc": "5be61682966b79ca757654afb110a79557609616197bc0decdfb9fd20d3f85a6",
+      "vendor/voro++/2d/src/voro++_2d.hh": "bbce49e1cc041c2d13a62334bc0ed9244f9f974d943776fc7f3c53536603b312",
+      "vendor/voro++/2d/src/wall_2d.cc": "a4e39befeb8f55ea5f34ac17c01ddef238bdef444b8cdacf821090b50b1fab26",
+      "vendor/voro++/2d/src/wall_2d.hh": "d8aaf695348d73d76fc7b17062df7ad1e46af7f469782d5eda2b0f8c0a1cd157",
+      "vendor/voro++/2d/src/worklist_2d.hh": "bfd3c9f9940346c6ccfe3a3296c543180c05f2912282a5eb1bf036a78586af9b",
+      "vendor/voro++/2d/src/worklist_gen.pl": "bde9b147b98b7f6333ecd8767283fccc92a6ed4dffab7acb3f1802c0712f2f25",
+      "vendor/voro++/LICENSE": "48830a8a187c5b4c702d958fb71551c04de7fd8672b8b954127473353e0e7a77",
+      "vendor/voro++/PATCHES.md": "4678aaccb3c3e657e668e4b36df2b79a808d692f337fc0ef2876ec67a984d72a",
+      "vendor/voro++/src/Doxyfile": "7b6e2e61a41602d63ff4974ccc6aeece0032fda909ce54e6a4d51a5531c126c6",
+      "vendor/voro++/src/Makefile": "96b9d37cb467b41f3e44c3183f78dec4bad1a62359dcffc6b2060c2bf8bf16cf",
+      "vendor/voro++/src/Makefile.dep": "2d2b520de9f63a66642f61487af1986050668408b0b6c8d7f15082ea5297fd6a",
+      "vendor/voro++/src/README": "618902ee1c322a5dedc1c6fe966d59d792ced1134e868d4f1554459674a0e28b",
+      "vendor/voro++/src/c_loops.cc": "074cd6b2af763b174277b6097a5d4d2bb5131024426dd33872b400ae472cf339",
+      "vendor/voro++/src/c_loops.hh": "1f49e2320ac4673ade41859c296d7a4d7ab102240276bfc3745a0b9ad1886055",
+      "vendor/voro++/src/cell.cc": "b42484c475f4e97545b6d776ead5a8ebda770162d88092e67259125d21907a90",
+      "vendor/voro++/src/cell.hh": "14e25caa0639678097735074407257165f323af620596b165480cddf24b7942a",
+      "vendor/voro++/src/cmd_line.cc": "afd713c68cb2329a8afde6a89e6753a55c5e42294de7dc09b003dd68b557d7a3",
+      "vendor/voro++/src/common.cc": "a710e249fb5bce07287ab7991807278f02cd98206ba7d66ffc23c0b88297568c",
+      "vendor/voro++/src/common.hh": "9067b0c2fe7978fbda18f92d5354c902e65ba5779615a9e693af0d3491e2e64a",
+      "vendor/voro++/src/config.hh": "fb0fb1710af1d75eb2b7e3a4f369ac6d65bc88b1b719bd2eb529a73e5aef7980",
+      "vendor/voro++/src/container.cc": "2cc68a102bc79faefd8bc16bc83e6b6546d066a1af2621990b8328c746fbe2f8",
+      "vendor/voro++/src/container.hh": "d9a84e03361575cf5838d202ef7f3885431b20c945d019f05f7eabecf2d4c615",
+      "vendor/voro++/src/container_prd.cc": "e138e8d805d2851a092c9b9742a442937eb0af246c8532beabbb8ab0366110de",
+      "vendor/voro++/src/container_prd.hh": "09589d811508117601b004305b1fa50c5321b93976d2b98688a600133ef16fbd",
+      "vendor/voro++/src/pre_container.cc": "3275c50d79e2b8f20003e715c7ba4eb071488f21d9e809e0523e8128ac07fec7",
+      "vendor/voro++/src/pre_container.hh": "382a1a3c963185379e6b6cbf0f47dfc19ebc196f29821da52dc81995a4ce2b0c",
+      "vendor/voro++/src/rad_option.hh": "89af3caed78f9735d5c508c129ab78c195b75e6a12c68a1eb40907635e8a8b2d",
+      "vendor/voro++/src/unitcell.cc": "a8aae912e0605eb3475a70cb92be1d50b0a0875ebff90fbd15ac4d7ef2e3bba6",
+      "vendor/voro++/src/unitcell.hh": "027aa0bc8408783d8061b2262ca99959faebe654a55a993f75f6f5080be6892e",
+      "vendor/voro++/src/v_base.cc": "8447f8f07999a5b5bcbde61d8785f771589019a80821afcb42f7bb3a6c340918",
+      "vendor/voro++/src/v_base.hh": "711de975afcd19b42f05c3deb0d563840749fc8d4b8e1571ec9fbc59ee7a6259",
+      "vendor/voro++/src/v_base_wl.cc": "fed9b01ccad4af20f6ac964ea1a30ba6ed66386510dda9856bd338ca3cfbaec8",
+      "vendor/voro++/src/v_compute.cc": "20758307946a374fe25f5f371b12d53f928f9411739aeb46be96d355c6c2886c",
+      "vendor/voro++/src/v_compute.hh": "06a754be2dce02b05c89393b537b59b96355c6d68562454c8ab6784e765f9951",
+      "vendor/voro++/src/voro++.cc": "546abadf39883f124b6e7d4cce3b05d4fcfa4c73913cb0d3ef59b2b180acbc49",
+      "vendor/voro++/src/voro++.hh": "f8ea6a0724cbcb954e606c3964989d164e794763615ea739234ee972653bb268",
+      "vendor/voro++/src/wall.cc": "0f2d5a09ccdc714a6b683c177d125cda5895d5fbf79bcfbdfc4453616aa04dc3",
+      "vendor/voro++/src/wall.hh": "3958a15f165868bf1cab93b31d598a2c84cbda0110151b7814c832530ed51ced",
+      "vendor/voro++/src/worklist.hh": "1dc960e9ffabca3e0ef6705aee6361bd06d305f0d2dd8c7910e73d083b8916bc",
+      "vendor/voro++/src/worklist_gen.pl": "f2a7b0a4b24d4612ed90344aec54871a9b8fc6c919701a29c19029f997bbd60b"
+    },
+    "kernels": {
+      "src/pyvoro2/_internal/boundary_attribution.py": {
+        "base": "2710ff45ebcde2bf899c79d2d1cfcb2fad89df1a69a128c36a1f743876bbd2a6",
+        "candidate": "e947498b9027f1c3ad89554fa10aef68b42874eee03378f63d845d7d2211d0f0",
+        "candidate_path": "/workspace/pyvoro2/src/pyvoro2/_internal/boundary_attribution.py"
+      },
+      "src/pyvoro2/_internal/contact_geometry.py": {
+        "base": "7aa38f3ad820f87f1c058c2c8a1fe9ffe15ebc31a2873c1485a9d29a97701265",
+        "candidate": "2691fdaa7b1609230be206536b6ece0dbd79f1ea282c69d9130911aea1a86f9e",
+        "candidate_path": "/workspace/pyvoro2/src/pyvoro2/_internal/contact_geometry.py"
+      }
+    },
+    "changed_python": {
+      "_internal/boundary_association.py": {
+        "base": "461ca47505cf62d8a003a29b13c09c76cd928e9a6bc83ccc48f0d5e0dd86c519",
+        "candidate": "d4d87392d5de740f7fa2e8a9351caa575fcca38d29b37e3f2e096fad9488ee7c"
+      },
+      "_internal/boundary_attribution.py": {
+        "base": "2710ff45ebcde2bf899c79d2d1cfcb2fad89df1a69a128c36a1f743876bbd2a6",
+        "candidate": "e947498b9027f1c3ad89554fa10aef68b42874eee03378f63d845d7d2211d0f0"
+      },
+      "_internal/boundary_properties.py": {
+        "base": "1c3341522e1cdac9bf874d2ab31d2bcc553e0542f45edd5a071323598b7179ce",
+        "candidate": "3b697b25c58a5d506b74d04169905c903ad7033b1b4397960e69830a74b2300b"
+      },
+      "_internal/contact_geometry.py": {
+        "base": "7aa38f3ad820f87f1c058c2c8a1fe9ffe15ebc31a2873c1485a9d29a97701265",
+        "candidate": "2691fdaa7b1609230be206536b6ece0dbd79f1ea282c69d9130911aea1a86f9e"
+      },
+      "_internal/native_evidence.py": {
+        "base": "2f3d2f85321bdbd3187621d27829d3c4c2e141c1b5aab622aeea9d5223aef51b",
+        "candidate": "e23663705c0285df5755c8a99598ab42fb5802de00e9656a9ba2b33349eeaea0"
+      },
+      "_internal/normalization.py": {
+        "base": "1a87dbc413eaa192c8ce10d7a446e0429898c04ab70bf0e6ed5407b6beaf2919",
+        "candidate": "71813344fcdfae83b4a448f9f4aa63d33cb4055018272b76e82a48a76087254c"
+      },
+      "_internal/tessellation_diagnostics.py": {
+        "base": "901782b0cda3294dd2a5e40481251407f91d3b7d96e3efcbd875a0c6c01b589f",
+        "candidate": "3c51ebf463d1b29cfbfa36c85e67692d7cbb6aa428cd0173266c64f9a38c3a3c"
+      },
+      "api.py": {
+        "base": "68ee05c20b33d09850b91c56c422aa19bf2e73c5736ccd21c802516ce6858c86",
+        "candidate": "8b8c51d552001921ca8d3179a5d88123f09ac93d1b4a008532aab3e5991eae3e"
+      },
+      "contacts.py": {
+        "base": "3ea9ff1e34f425e22b18753b262b28661313b031f75e6172ded8871b29c8bc28",
+        "candidate": "70ed9a04818da59a19e6634023aba066f765d1d2406fb69104aee4b6cd53e3be"
+      },
+      "diagnostics.py": {
+        "base": "16187bbc4e79b77c8f25d63f5504a2918318d7121205c35fe3bec238f97ac062",
+        "candidate": "4ca95467a5e0db580509464ae6360a7c001dcca5b4e2b28984451dc5bb055df7"
+      },
+      "edge_properties.py": {
+        "base": "a2fbde2766983042a7c6a2195f77b2771631d8ed1189a4de42263ef8159b26e6",
+        "candidate": "8b0cba97622699d3d40a69b18ff3302ff6c0f82e5c2a1bfa8d7ddbdd27112545"
+      },
+      "face_properties.py": {
+        "base": "59b3edcddfedebcd099f24564b196a6a18f91b18f24b5d965f687b4dead6bbbe",
+        "candidate": "c11b32f3223f226f7eeb95ad1b446daef04fc33e02d3d9b532e5e654593ff8dd"
+      },
+      "inverse/separator/realize.py": {
+        "base": "e10a287408a358a434df1d60c1ee8f65a16a2b512b5191c2135e2896c37082fe",
+        "candidate": "704b965e8d8b06974d17c090afb6f19ed9efc14c33609d36cf09e1c0bab9fda4"
+      },
+      "normalize.py": {
+        "base": "e98b233e7e1df30155b93ae3375ba8ca6c05bccea802476966f513a5b76b6980",
+        "candidate": "fab5e532c392add2cd336cbbe71f80191055fedd7d847a22bd9ea05b793d2f93"
+      },
+      "planar/api.py": {
+        "base": "9be742fac6e20f4bd9d4cc6b944deb454814eb67ae8b874e7cbb93cca9b1ea32",
+        "candidate": "e82fe849722a071849e4a22fe9a6c177fbd6638dbf59fdbfe38ecb3efcd752de"
+      },
+      "planar/diagnostics.py": {
+        "base": "4ccb16b381209b2c3ad250bc1ff1e05ee89fd386a261ee6f05d59a1e9c5ae053",
+        "candidate": "63734a6bfb81716ebec1595d2483b2707b1082205d0a67f3c472b437f3204559"
+      },
+      "planar/normalize.py": {
+        "base": "9a20395cd272352c87eaf93daac0e132b186d970b37efdaca6a115eb4a005eb6",
+        "candidate": "a50554b7a7a269a00dda6d69eb55630cd0ff11c68227ca3025be5da1424a4c42"
+      },
+      "planar/validation.py": {
+        "base": "445dee58287afacc80d5f33421c64975048fea5b2d71431f34953bcc3b2c40a0",
+        "candidate": "2f3d2a9199986524d7c4f63da47f4205d6ffc25e8d395c3aa60618ac3cc12546"
+      },
+      "result.py": {
+        "base": "58b3f6f8d75b91603f158f1e5293d967a7117a64a98b6264d16c796471e49075",
+        "candidate": "07cc97222dc75fec9cb1ddfc6aca443a7a13559d17accdd168442e848656e40c"
+      },
+      "validation.py": {
+        "base": "b9b840277bc4368dfb196589abe21a4dcd7027ceddf354a1c7f44211979ffe93",
+        "candidate": "978d65310d84bacc880fb6849fa094af5ffbd4fff73136b2963137037b1d7d95"
+      }
+    }
+  },
+  "pytest_arguments": [
+    "-q",
+    "tests/forward/common/test_contacts.py",
+    "tests/forward/common/test_contact_science.py",
+    "tests/forward/common/test_contact_integer_controls.py",
+    "tests/forward/common/test_contact_reuse.py",
+    "tests/forward/common/test_realization_capture.py",
+    "tests/forward/common/test_realization_reference.py"
+  ],
+  "exit_code": 0,
+  "comparisons": 332,
+  "occurrence_comparisons": 15391,
+  "calls": [
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-2-box-mask0]",
+      "rows": 13,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "feea3ab10f115368a8630c0f4c98da5d9cced37a149b1d5bb184683b7482f4b5"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-box-mask1]",
+      "rows": 21,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "94de65d4ea627ec57efb64bb7f0892fec62641dcd46b3b963d26fb99232b8a04"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-2-rectangle-mask2]",
+      "rows": 13,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "feea3ab10f115368a8630c0f4c98da5d9cced37a149b1d5bb184683b7482f4b5"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-2-rectangle-mask3]",
+      "rows": 15,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "3015bbaa80719abd6552e5f0df6aebbe44cfc496004a8bb5fe8d0e7fe89a8189"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-2-rectangle-mask4]",
+      "rows": 15,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "ffed52c8c9e232a6ffcc11eba06073869d7585246c640a39d162a28ae913eccb"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-2-rectangle-mask5]",
+      "rows": 18,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "d02f015951367e3e74f5bf177d6785ab5ef3ea86c7d01c9dc90b73e88bd3a4f0"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask6]",
+      "rows": 21,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "94de65d4ea627ec57efb64bb7f0892fec62641dcd46b3b963d26fb99232b8a04"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask7]",
+      "rows": 26,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "9e1a10935dc0ae9b50106ce3324599dc601249b5c6f8894514551d36ba2f7846"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask8]",
+      "rows": 27,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "8efb8c2f3f5c91cba026e186f366095530dcec6f6325fa9d92f04f6e9bfc08f5"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask9]",
+      "rows": 38,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "31b1a8ce502696c754626c2747b18d46a7075fe4505e6ca3745738e02da577c1"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask10]",
+      "rows": 27,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "d380b12662a4d66d5822345a7e5cafd9733fc7809e69eca07f46b0f36095ddf6"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask11]",
+      "rows": 31,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "44170c49bb453a538fda6d4d880b65ceaefd5db01b00674d4a54b91e29a9227f"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask12]",
+      "rows": 34,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "e72eb2e4aba0081b39a15cf38cf2cedf682cdc864c26ce4cbede20cc6c188d30"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-rectangle-mask13]",
+      "rows": 46,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "925c10398116e1512d39175eff14c724ee2c8c310f1a88de35555d0783e69e17"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-periodic--1]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "1745e007dbbc84cd7ff4b84f94f0b8d0806195a380a6782fd480cfd051ee6ccf"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[standard-3-periodic-1]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "1745e007dbbc84cd7ff4b84f94f0b8d0806195a380a6782fd480cfd051ee6ccf"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-2-box-mask0]",
+      "rows": 13,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "ea8ee51cdfed2ed54f2cd206724830ec8467dd392fc4d41d0fdcc0f7afa5701e"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-box-mask1]",
+      "rows": 21,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "d8457be4aceeb12cf33b9e0d5bec3a26b76773d6bf1ec24d66630fafe26cb2ad"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-2-rectangle-mask2]",
+      "rows": 13,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "ea8ee51cdfed2ed54f2cd206724830ec8467dd392fc4d41d0fdcc0f7afa5701e"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-2-rectangle-mask3]",
+      "rows": 15,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "ca8b4f4e01e31bf11913ad437151fc542caeaf5d46b7bcc94dc767e9f36db47a"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-2-rectangle-mask4]",
+      "rows": 15,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "0c03b12922bed816b86b7812af563e7cc39f6d13912b5ddc66f2124339c630a8"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-2-rectangle-mask5]",
+      "rows": 18,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "5d1e99a503a8e344c3ce3050b55e033eb5df63afd478ed46ff9a3837b34d9e90"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask6]",
+      "rows": 21,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "d8457be4aceeb12cf33b9e0d5bec3a26b76773d6bf1ec24d66630fafe26cb2ad"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask7]",
+      "rows": 26,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "c21a392b20e0b76c81a778bbf54eb0241cd1eb204c008ac1a8b0a85332ea2edd"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask8]",
+      "rows": 27,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "bb014393213bae827ac2ab5bccdb872d58981360a87659781eb5bf6df869dd58"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask9]",
+      "rows": 38,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "a32168f54c2935d19bd348e160b7d8f290117eeeee3188a2b69a3ef08a867f1c"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask10]",
+      "rows": 27,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "0c020642803069045cff8dc75b04e13b0487e8d0650b1f1b993e9baa4ac745a7"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask11]",
+      "rows": 31,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "2289f03c95df81b43a3e2b85d8a65cf229faba441b6e4ac33c6154eb608621a6"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask12]",
+      "rows": 36,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "1141b2b7ee27e5c735b4c25a0d64bd9b3f8de0c360c0cae9ccfc3ec35427df47"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-rectangle-mask13]",
+      "rows": 46,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "c10d2c9aa77338426618bc552faba6cc2eda1b9238275c5eefbb57da6f6bd905"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-periodic--1]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "498522e8c5f6c7c45435496498bf4baa86019b6d90bcd8cbd223b4760494235e"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[weights-3-periodic-1]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "498522e8c5f6c7c45435496498bf4baa86019b6d90bcd8cbd223b4760494235e"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-2-box-mask0]",
+      "rows": 13,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "32a11954d2a43459d55c0c90e3b866f7fd3168c93f9fa1689098df6ad2c72fb8"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-box-mask1]",
+      "rows": 21,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "97c06638eb900025fcb051c6da2d912607456df6ba279d58d249c8b8bde077a8"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-2-rectangle-mask2]",
+      "rows": 13,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "32a11954d2a43459d55c0c90e3b866f7fd3168c93f9fa1689098df6ad2c72fb8"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-2-rectangle-mask3]",
+      "rows": 15,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "5c9f3cf2edd9a55946dc789c29f5e06a6940329d34804612ed1ca9476a9afeed"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-2-rectangle-mask4]",
+      "rows": 15,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "a54907c48466af206a04c006c1ee7cb4620ab584e817c793289157b569d97cc5"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-2-rectangle-mask5]",
+      "rows": 18,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "eb6514df931b0f2ee9586901506c8da2f4e1f7e032345b1dc538c76bcf5c1758"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask6]",
+      "rows": 21,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "97c06638eb900025fcb051c6da2d912607456df6ba279d58d249c8b8bde077a8"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask7]",
+      "rows": 26,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "fd33d9a6538eb6d2dd98ec12879d91fddc9e5ae301708cd2cb38f1d28dff0d5e"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask8]",
+      "rows": 27,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "a7873c16556de3a65b5a588c71b82787f66ca91b728416c32b2526a40f067cd7"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask9]",
+      "rows": 38,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "a6b0347eed5b08ee1ba1b222105f75b8b6fff3200fe13343506df21852445e3d"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask10]",
+      "rows": 27,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "8fa8ef36f7fa5e12ea40bcbabb55c8616b9368dbc219373c311d0a76f1281143"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask11]",
+      "rows": 31,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "bbebb8db228e3e9a8e7bdecf198c75d0f7a41e68279f6409d0c5c7be614d8074"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask12]",
+      "rows": 36,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "64d3d43e4a977546aab1a39c1e0281847059ecae77906f568fbe830f2d9e1935"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-rectangle-mask13]",
+      "rows": 46,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "55bf0d4a92e6775a860a827913b9629fe4bb77b47e793ff7448704e02fbad7df"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-periodic--1]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "52bfa00ba9b31f54b94724ee1a339a44b6a3117881845423369b65ab10d29cd1"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_attribution_matrix[radii-3-periodic-1]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "52bfa00ba9b31f54b94724ee1a339a44b6a3117881845423369b65ab10d29cd1"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_one_sided_missing_counterpart_preserves_identity",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_incompatible_counterpart_and_unequal_subdivision_are_not_missing",
+      "rows": 12,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "7a5d8cf4e9222f066eb4d4468a2fad09402dc7366ae9d17c9db24bd493331755"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_duplicate_mates_block_reciprocal_uniqueness_but_not_local_identity",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "a1b5395b19c7ee22ba338603e4218fbb1901390240522467293db04ce28c7cf1"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_exhaustion_and_unknown_labels_preserve_unrelated_completed_rows",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "8ceef74a3e50923fc2ea631a430ff3d1ab6cfe5637f359d931592813096bba2a"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_exhaustion_and_unknown_labels_preserve_unrelated_completed_rows",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "bb049c2edbd3a647d1a419e8df6c3e7b37374fa1b50e44cf647779f883cd2c95"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_anchor_survives_failed_effective_transport_and_ownership",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "30cb664956181dc2e63033f132f46dbbce96f08e3a3c6d7832ceca72e09194d3"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_exact_degenerate_row_blocks_coverage_without_dropping_positives",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "f99253e61982e4d3d86e0751762431a12c3f74b16241e8722267cd39f77d6d97"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[2]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "71649ffb5739792c3b4f61b8d896675313a77d29c04d5554f2feb55849ceb562"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[2]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "4a119566e4e6228fb85f7f8ce4f95a292abb23be89b463faa2e55929cd5e7bf6"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[2]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "b8eccc3fa1d0d8bab6349817b5868e68efaf89531e31d441e5c0fb45d043f666"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[2]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "55f9ff9a0c8157644362d0941dad2e54b53315abe3ebd883460da84f80763bc6"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "1b264a25b6f81ec27ac4a81072f9b4ad731393740e46f9465a262e4efb019b58"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "f1d7e24ad361a8be5dd2b3a75443ec170cc6c0117b2dd372cdd4d4141a1c452b"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "7488e3168b7c5dc51349fd7fcb1ecea0b8bd1017db23a1e838dfe3e118d730e7"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "2267a80166e63846660559663dd427f08cead7aecbe293dc94b8b55ba3e2321f"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "f7f06a989a7f8d4d94b0e0eb034837e7849ade09925aceaf54814738f96b28e1"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "26e167188b17a0ce0b4c4e23fdaf3a668d43940db9094d0107e3a3d2b1057b6d"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "43b3618d31fc1fe4e93953afd2d8882e8abb98c15a2c07f0d8577d8644a85484"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_single_site_rectangular_self_images_and_walls[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "80c0d91ba9e04e3414470ae2177d8092427480b3a46eb3285d38d4c9519311d9"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_compatible_mates_with_ambiguous_endpoint_are_not_incompatible",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "6f73b0cd39f6cd42e73aaa83356aa113e612c1d9d87673f27d9c14cc4312b4d5"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_reciprocal_identity_is_independent_of_occurrence_enumeration_order",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_reciprocal_identity_is_independent_of_occurrence_enumeration_order",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_one_exhausted_relation_preserves_unrelated_completed_pairs",
+      "rows": 26,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "222b086e8b960fb4067ef6689f801a94551dea277eb71785e638324782c80cfe"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_same_direction_multiplicity_is_explicit_without_invalidating_identity[False]",
+      "rows": 5,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "59134b03aaad55b6184cf5016be60395f8914718ac49caf19e04c779c06790ea"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_same_direction_multiplicity_is_explicit_without_invalidating_identity[True]",
+      "rows": 5,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "6ccf57a0725606e38b29a351293440705fcb92e635b69642bc6ee12c00e2154f"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_reversal_other_images_and_walls_are_not_directed_duplicates",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "55f9ff9a0c8157644362d0941dad2e54b53315abe3ebd883460da84f80763bc6"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_reversal_other_images_and_walls_are_not_directed_duplicates",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "80c0d91ba9e04e3414470ae2177d8092427480b3a46eb3285d38d4c9519311d9"
+    },
+    {
+      "test": "tests/forward/common/test_contacts.py::test_reversal_other_images_and_walls_are_not_directed_duplicates",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_two_positive_roots_are_ambiguous_locally_but_reciprocity_can_resolve",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_two_positive_roots_are_ambiguous_locally_but_reciprocity_can_resolve",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_zero_compatible_candidates_is_not_incomplete",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "7025512c9d60d06a7ff27dc78f65fc04aedf7c9b39058aeeeefb76a003bafab1"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_reciprocal_exhaustion_does_not_spend_local_allowance",
+      "rows": 14,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "4b8cebda61bf4af5b16b536fb0c31631a5bfe6744a22c8b6f48cc6f67cbc7f9e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_analytic_crystal_images_and_measures[-1-bcc]",
+      "rows": 28,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "f07dce128990a50abcaa1e06d0a0ebef376bab7eeba7bde0b0bc375c7c8a42f6"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_analytic_crystal_images_and_measures[-1-fcc]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "d3c554fbe7d63867b41bd21a70335e306eda4a388ca03d9b0c97bde3ed42a15b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_analytic_crystal_images_and_measures[1-bcc]",
+      "rows": 28,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "f07dce128990a50abcaa1e06d0a0ebef376bab7eeba7bde0b0bc375c7c8a42f6"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_analytic_crystal_images_and_measures[1-fcc]",
+      "rows": 48,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "d3c554fbe7d63867b41bd21a70335e306eda4a388ca03d9b0c97bde3ed42a15b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_weighted_cross_observed_completeness_does_not_certify_source_facets",
+      "rows": 26,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "c051d1e43ae3934ed54b7de36127d6df49e2d0f234a1db43cf106bcc46647f81"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_weighted_cross_observed_completeness_does_not_certify_source_facets",
+      "rows": 20,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "d89b1b2de09615afe435bfefc9a93c32e0e380f71b1ec26e59e1215e583e8e66"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_wide_anchor_coefficient_and_effective_reversal",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "2c0e7782687f251eb0ebe585b45d1703aedd0ec1e9de67288ea852623f68790f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_source_translation_covariance_and_raw_mutation",
+      "rows": 32,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "3a589a237817bde25af6ecbbe89556cdc933e171923b7618c76995b6d5fb6ddb"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_source_translation_covariance_and_raw_mutation",
+      "rows": 32,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "2cb450b64898f14bc35fe50b654f138ddcd9c566891a15704c10aebe57281628"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_translated_periodic_square_keeps_exact_degenerate_observations",
+      "rows": 19,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "15338b1fc1282fa3859c342a24871477c763c6b90aada013884304c6c8c28910"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_equal_large_stored_radii_cancel_exactly[2]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "55f9ff9a0c8157644362d0941dad2e54b53315abe3ebd883460da84f80763bc6"
+    },
+    {
+      "test": "tests/forward/common/test_contact_science.py::test_equal_large_stored_radii_cancel_exactly[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "80c0d91ba9e04e3414470ae2177d8092427480b3a46eb3285d38d4c9519311d9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_positive_unrepresentable_area_keeps_identity[-600]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "ed62bead9a5c06e59881016dff475b65e215bdd376899f1e3f9e7e50655b0de9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_positive_unrepresentable_area_keeps_identity[550]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "cff106b53282356de152daaffd7af4a03bf387a9ba39926551486992309fd6b8"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_zero_vector_area_is_degenerate_even_with_distinct_vertices",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0,
+      "limit": 100000,
+      "full_signature": "8cbf297ac722012d3a1d54840d7ab8aa338a04f1fbcfa9bad179d105eb01a60b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_mutually_unique_mate_need_not_have_unique_slots[0.0]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0.0,
+      "limit": 100000,
+      "full_signature": "793d7206ffb202d3120e52f0753d562ac93db5e8617be47cef759dc6d51bc48a"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_mutually_unique_mate_need_not_have_unique_slots[0.00390625]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": 0.00390625,
+      "limit": 100000,
+      "full_signature": "b6c2542342a72e9c19af08eb23ce4a9741552afe0f016f429e4d01c5b59b9fe1"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_reflected_triclinic_zero_seed_retains_self_and_owner_zero_alternatives",
+      "rows": 28,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "3dfa3e908f2f859aaba34188abc80d98ee417e0e8a8614727fa8cfc9a79d487b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_reflected_triclinic_zero_seed_retains_self_and_owner_zero_alternatives",
+      "rows": 28,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "e19c04dae086212263bebcd76e2b4a162b566dee23250686ce9b5e2944a35b20"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_invalid_owner_geometry_preserves_original_occurrences[rank]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "74362fd64c687be9f2ac0915e5b97e41536b62e3e9a2c92eaab131b5e7b6021c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_integer_controls.py::test_invalid_owner_geometry_preserves_original_occurrences[nonfinite]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "63727bba9ccdf9b84a0a3d2479bd015ee8b9056652787192ac3ac28390f6bf06"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_each_unique_combined_relation_is_evaluated_once",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "8ceef74a3e50923fc2ea631a430ff3d1ab6cfe5637f359d931592813096bba2a"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "8ceef74a3e50923fc2ea631a430ff3d1ab6cfe5637f359d931592813096bba2a"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "136fe66bae4d6959bba77329b641406acb3742ee0dd47db3259a104f503fa5b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "136fe66bae4d6959bba77329b641406acb3742ee0dd47db3259a104f503fa5b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "08c9ec86c3a6865d3e6839ce4585d70ea0679146ae6d6a9e6398394e473723de"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "08c9ec86c3a6865d3e6839ce4585d70ea0679146ae6d6a9e6398394e473723de"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "037a3cf3dcc6df2e804cbe533a905a138ce05cc14fd09ba3599be1aeba35306d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "037a3cf3dcc6df2e804cbe533a905a138ce05cc14fd09ba3599be1aeba35306d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "2b0e580c8851730bd0cbf1eb14c7a68c2ecf86d12be506cca1a1ce973d46cde0"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "2b0e580c8851730bd0cbf1eb14c7a68c2ecf86d12be506cca1a1ce973d46cde0"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "2cbf408592d12ed7b1372218755b93c132530e51bcda91f8f89f74f79abf2019"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "2cbf408592d12ed7b1372218755b93c132530e51bcda91f8f89f74f79abf2019"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "fc24cf392ea701d4f90836e946ae8a35f67642c60942976f14053cdd5b7e63bc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "fc24cf392ea701d4f90836e946ae8a35f67642c60942976f14053cdd5b7e63bc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "81ba52867c260efbe55e56f378f8c97922be5dccd8da15c10bc6c27a018c3946"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-0-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "81ba52867c260efbe55e56f378f8c97922be5dccd8da15c10bc6c27a018c3946"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "f9d7131b00a41091a97697b5c62a99016c04a2256b9dbfa3a3722001f61827a0"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "f9d7131b00a41091a97697b5c62a99016c04a2256b9dbfa3a3722001f61827a0"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "37708009cd656e7bb29f31381443c29b6d567c6114e891d8711ec7e4b1ad7447"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "37708009cd656e7bb29f31381443c29b6d567c6114e891d8711ec7e4b1ad7447"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "4ce6fc936ca5ced345545535e6fe5f3b05ffbe2ba23b8bfc4e555afef4a5b2ae"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "4ce6fc936ca5ced345545535e6fe5f3b05ffbe2ba23b8bfc4e555afef4a5b2ae"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "2544939f7b2145993ab3d13a7b2889cc09fefaf00471437ed9b48452885e8068"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "2544939f7b2145993ab3d13a7b2889cc09fefaf00471437ed9b48452885e8068"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "d245e415589a8b6a5d0694f577fc720f483724c269b3b81d079afb7e44f13d57"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "d245e415589a8b6a5d0694f577fc720f483724c269b3b81d079afb7e44f13d57"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "a40f4a0b4d8d4523772ad807346a0aa5cc5fc3139c6c0439e95ff506b9b7aabd"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "a40f4a0b4d8d4523772ad807346a0aa5cc5fc3139c6c0439e95ff506b9b7aabd"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "b0467f6811c8c43f636427c6406b8e651fcaa05a9e72eadac1dad60d57383e37"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "b0467f6811c8c43f636427c6406b8e651fcaa05a9e72eadac1dad60d57383e37"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "fe1166a5e6904f7db943f2e9889d7f7cc76ba06976176e285bd61b6b3f332a22"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-1-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "fe1166a5e6904f7db943f2e9889d7f7cc76ba06976176e285bd61b6b3f332a22"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "a82480037f980be8c4f51cdc3b5f81966aa43730a72090096b09b969035af04d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "a82480037f980be8c4f51cdc3b5f81966aa43730a72090096b09b969035af04d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "acc55923b845861933a7d5f67e930e6ebe1c6c8c92c7a5b2cb982edfcfb67e20"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "acc55923b845861933a7d5f67e930e6ebe1c6c8c92c7a5b2cb982edfcfb67e20"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "eb24d81475516b78f3b78750a4d9dbcba4de2f02b9ab953436ad25e5d0993ce3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "eb24d81475516b78f3b78750a4d9dbcba4de2f02b9ab953436ad25e5d0993ce3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "ddae86c6ba9be79e4ac46bccfe3dae280df4798731836db302356f31b3d2c7fd"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "ddae86c6ba9be79e4ac46bccfe3dae280df4798731836db302356f31b3d2c7fd"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "06828b53777ab41e516b91127080238436953ffb6fedd56473d5456aa6886d86"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "06828b53777ab41e516b91127080238436953ffb6fedd56473d5456aa6886d86"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "1325fc6b3fa700927c89ab74c35165ee5f32c5a14b502ce44ad62b9f9e385226"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "1325fc6b3fa700927c89ab74c35165ee5f32c5a14b502ce44ad62b9f9e385226"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "a3c9706368046a2b904f1c7bc5ea6f03f6fa8b82fec86d3c66a8117a411c053a"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "a3c9706368046a2b904f1c7bc5ea6f03f6fa8b82fec86d3c66a8117a411c053a"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "a2efafebc8077af5fede91e8e222f29eb4ec8b641589cf0462c32f7f868ac93f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-2-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "a2efafebc8077af5fede91e8e222f29eb4ec8b641589cf0462c32f7f868ac93f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f0287f57f854569927f14aba7828f067a3069d3d5b58650599a01c752748fa6f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f0287f57f854569927f14aba7828f067a3069d3d5b58650599a01c752748fa6f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f824e9449c7c78a3feaafafd4982538b8e661c7911dd185e077e2b1a9f16f593"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f824e9449c7c78a3feaafafd4982538b8e661c7911dd185e077e2b1a9f16f593"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f378e62efedd4b661e53ddfc91b330a06f4f77e32352f635905d1bc0cba0a5a2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f378e62efedd4b661e53ddfc91b330a06f4f77e32352f635905d1bc0cba0a5a2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "d725ae7c93800af7c906efb53b89f7b8881b196e7c402416f6870219c2857ce3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "d725ae7c93800af7c906efb53b89f7b8881b196e7c402416f6870219c2857ce3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "884a11acfbd62f1585d4aec57a30da78ef42238f7bc0818f0c2a53f6da96adef"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-3-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "884a11acfbd62f1585d4aec57a30da78ef42238f7bc0818f0c2a53f6da96adef"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "0ec38f568cd167960540559799d292ea8f89b631f506cccbfc5f2e336a2c5846"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "0ec38f568cd167960540559799d292ea8f89b631f506cccbfc5f2e336a2c5846"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "3f035d6ecf2ae0ee685816c160e9e7113a352d0462ce5a26ab78a2cf02a50cbc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "3f035d6ecf2ae0ee685816c160e9e7113a352d0462ce5a26ab78a2cf02a50cbc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "304e6b9cdbd379edb24b8e1a1d4af2d2d7485ebb6b4bb080f79415917f2d12b2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "304e6b9cdbd379edb24b8e1a1d4af2d2d7485ebb6b4bb080f79415917f2d12b2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "6410dce2ff6b69af281f4fd02ae92d43fd020f37fd6600567ff5fdbf2bc57d3e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-4-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "6410dce2ff6b69af281f4fd02ae92d43fd020f37fd6600567ff5fdbf2bc57d3e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "6f73b0cd39f6cd42e73aaa83356aa113e612c1d9d87673f27d9c14cc4312b4d5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "6f73b0cd39f6cd42e73aaa83356aa113e612c1d9d87673f27d9c14cc4312b4d5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "3f035d6ecf2ae0ee685816c160e9e7113a352d0462ce5a26ab78a2cf02a50cbc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "3f035d6ecf2ae0ee685816c160e9e7113a352d0462ce5a26ab78a2cf02a50cbc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "80c0d91ba9e04e3414470ae2177d8092427480b3a46eb3285d38d4c9519311d9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "80c0d91ba9e04e3414470ae2177d8092427480b3a46eb3285d38d4c9519311d9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "0c4bc9d896f9a0d95a44a55314c7af42de90cb12f0f840fe17bab9920417aa2e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-8-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "0c4bc9d896f9a0d95a44a55314c7af42de90cb12f0f840fe17bab9920417aa2e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "dc644244d9b02e82d18e931ee9f00a156727a973af84bff2391c364323744524"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "8082cd402e1a51edfa0831558e8de3d9fdf774b2e7193e825254bfdd632213c5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "6f73b0cd39f6cd42e73aaa83356aa113e612c1d9d87673f27d9c14cc4312b4d5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "6f73b0cd39f6cd42e73aaa83356aa113e612c1d9d87673f27d9c14cc4312b4d5"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "3f035d6ecf2ae0ee685816c160e9e7113a352d0462ce5a26ab78a2cf02a50cbc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "3f035d6ecf2ae0ee685816c160e9e7113a352d0462ce5a26ab78a2cf02a50cbc"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "80c0d91ba9e04e3414470ae2177d8092427480b3a46eb3285d38d4c9519311d9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "80c0d91ba9e04e3414470ae2177d8092427480b3a46eb3285d38d4c9519311d9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "0c4bc9d896f9a0d95a44a55314c7af42de90cb12f0f840fe17bab9920417aa2e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[False-100000-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "0c4bc9d896f9a0d95a44a55314c7af42de90cb12f0f840fe17bab9920417aa2e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "cc174e58f334d9f0a60d5af563771f120606c165d57829678b2c0fd78401da09"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "cc174e58f334d9f0a60d5af563771f120606c165d57829678b2c0fd78401da09"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "136fe66bae4d6959bba77329b641406acb3742ee0dd47db3259a104f503fa5b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "136fe66bae4d6959bba77329b641406acb3742ee0dd47db3259a104f503fa5b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "08c9ec86c3a6865d3e6839ce4585d70ea0679146ae6d6a9e6398394e473723de"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "08c9ec86c3a6865d3e6839ce4585d70ea0679146ae6d6a9e6398394e473723de"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "a45a80796538bebcd1e0b6d9c6b39e994ae16ed7015999f0af081f25b973768b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "a45a80796538bebcd1e0b6d9c6b39e994ae16ed7015999f0af081f25b973768b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "c33c8287fa54667292037e64b0370ea9a7c234cfb18c59af32258bf039a9f2c9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "c33c8287fa54667292037e64b0370ea9a7c234cfb18c59af32258bf039a9f2c9"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "d1c35c1dd53008c1c04ef2680f1ffd5ae29778833289922f4cf06f89b5f81dd2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "d1c35c1dd53008c1c04ef2680f1ffd5ae29778833289922f4cf06f89b5f81dd2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "62dbbe31f70ffced129a70b63db3a843e977d214d0bbc17eec2f84b5f7ca6e67"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "62dbbe31f70ffced129a70b63db3a843e977d214d0bbc17eec2f84b5f7ca6e67"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "e86fc331d619dc3d095dafc4dbf7831554efbfb90a274c6a53717fb1366b2614"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-0-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 0,
+      "full_signature": "e86fc331d619dc3d095dafc4dbf7831554efbfb90a274c6a53717fb1366b2614"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "36a4b87f52e87b1b89649bdf6316f4ba2a406ebd22094689391921a7bab6d87e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "36a4b87f52e87b1b89649bdf6316f4ba2a406ebd22094689391921a7bab6d87e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "37708009cd656e7bb29f31381443c29b6d567c6114e891d8711ec7e4b1ad7447"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "37708009cd656e7bb29f31381443c29b6d567c6114e891d8711ec7e4b1ad7447"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "4ce6fc936ca5ced345545535e6fe5f3b05ffbe2ba23b8bfc4e555afef4a5b2ae"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "4ce6fc936ca5ced345545535e6fe5f3b05ffbe2ba23b8bfc4e555afef4a5b2ae"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "6364a5b81d212a32c9fb581ba3060133b07329710146dc7ab879b7474f629df1"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "6364a5b81d212a32c9fb581ba3060133b07329710146dc7ab879b7474f629df1"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "1ffa42ca64abdcd697e2931f4a7b634111724189e32e0f0aebfd073236a0084a"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "1ffa42ca64abdcd697e2931f4a7b634111724189e32e0f0aebfd073236a0084a"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "dc51f03d2f2adc2cd686bc56d73bdafb0a0130dacae899ff7c92265f2f179e56"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "dc51f03d2f2adc2cd686bc56d73bdafb0a0130dacae899ff7c92265f2f179e56"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "7338cc7b956a064e1f028c2a7cc715691670a68e584ad33887d1e723fc532b1d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "7338cc7b956a064e1f028c2a7cc715691670a68e584ad33887d1e723fc532b1d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "3cfd0b7dcf281dd22315034e908dca01c1338c7d34104a1d09036eed321d18ca"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-1-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 1,
+      "full_signature": "3cfd0b7dcf281dd22315034e908dca01c1338c7d34104a1d09036eed321d18ca"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "43f0863c6b7726db2ac1075b83cf9ccd1b74b4ce15329321720f14b3862d953c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "43f0863c6b7726db2ac1075b83cf9ccd1b74b4ce15329321720f14b3862d953c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "acc55923b845861933a7d5f67e930e6ebe1c6c8c92c7a5b2cb982edfcfb67e20"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "acc55923b845861933a7d5f67e930e6ebe1c6c8c92c7a5b2cb982edfcfb67e20"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "eb24d81475516b78f3b78750a4d9dbcba4de2f02b9ab953436ad25e5d0993ce3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "eb24d81475516b78f3b78750a4d9dbcba4de2f02b9ab953436ad25e5d0993ce3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "e5db8b9a4db4c730d9dfaeb577aab7f9cca85d312737f16f116fa7b34b512dda"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "e5db8b9a4db4c730d9dfaeb577aab7f9cca85d312737f16f116fa7b34b512dda"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "09aeb82cad91b891ab59711a53315d7a555196bf3290ba631a8fcdfd8f284a10"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "09aeb82cad91b891ab59711a53315d7a555196bf3290ba631a8fcdfd8f284a10"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "26f35d17d3d5ece4caba825403d1d625f2e530f96c04ac3d73d98d2d5a05d8bb"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "26f35d17d3d5ece4caba825403d1d625f2e530f96c04ac3d73d98d2d5a05d8bb"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "e7a34a31c96f353534762c198909dc6a59884f9c94afbd24597099a0832ec69c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "e7a34a31c96f353534762c198909dc6a59884f9c94afbd24597099a0832ec69c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "dd39192fd7aca73610b2dbff0948ce870443de3819d01e0ce7122cc7291984d0"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-2-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 2,
+      "full_signature": "dd39192fd7aca73610b2dbff0948ce870443de3819d01e0ce7122cc7291984d0"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f0287f57f854569927f14aba7828f067a3069d3d5b58650599a01c752748fa6f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "f0287f57f854569927f14aba7828f067a3069d3d5b58650599a01c752748fa6f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "6e04eaf6021f160a81cd1091624fd11494a12c34f656c3c73fc4916a03e8fff2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "6e04eaf6021f160a81cd1091624fd11494a12c34f656c3c73fc4916a03e8fff2"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "95920b819bbcc003604817aba741cf75570dcf7b7b567410757ba7dbff87e38e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "95920b819bbcc003604817aba741cf75570dcf7b7b567410757ba7dbff87e38e"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "dbab694697ca2460711333b1b1b1bfda72d3769e079abf8f1b41f1f97dbf5865"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "dbab694697ca2460711333b1b1b1bfda72d3769e079abf8f1b41f1f97dbf5865"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "bfbc35e9265062a3d20a921496a0d400fa5ad1aa23300b148e901e6c9b4b8c0b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-3-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 3,
+      "full_signature": "bfbc35e9265062a3d20a921496a0d400fa5ad1aa23300b148e901e6c9b4b8c0b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "e50859f4e3f4bf69e4195d75f3b65751d136f2a7ada3175f33bd8c53802e8da8"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "e50859f4e3f4bf69e4195d75f3b65751d136f2a7ada3175f33bd8c53802e8da8"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "c9ba69c284812c1a5dd51ed7cec03cc44aadefc099fc08cd7959e3f06c3ebb6c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "c9ba69c284812c1a5dd51ed7cec03cc44aadefc099fc08cd7959e3f06c3ebb6c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "ca6240785ab0042a1e4cfe2d3271a7a2ad30e49bc607ab5d01c0625d146e9d2b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "ca6240785ab0042a1e4cfe2d3271a7a2ad30e49bc607ab5d01c0625d146e9d2b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "9d040bb2af9dd88d1c9da0303f8e609457cc2cc93c2ff1e90b407e61a6f6aa14"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-4-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 4,
+      "full_signature": "9d040bb2af9dd88d1c9da0303f8e609457cc2cc93c2ff1e90b407e61a6f6aa14"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "3fbb6611f11f4a0143b5c9ffd6e1cde0597d17db273049be8f03520187c4f85d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "3fbb6611f11f4a0143b5c9ffd6e1cde0597d17db273049be8f03520187c4f85d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "c9ba69c284812c1a5dd51ed7cec03cc44aadefc099fc08cd7959e3f06c3ebb6c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "c9ba69c284812c1a5dd51ed7cec03cc44aadefc099fc08cd7959e3f06c3ebb6c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "fae29b2420e45c98a0aba2577f24af0424873ad28d2c5f1156d079739fa079e3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "fae29b2420e45c98a0aba2577f24af0424873ad28d2c5f1156d079739fa079e3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "9647363b949cd3d9e51264d9d2e37055bf4e2f5e3814fc759577f2393639dc9f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-8-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 8,
+      "full_signature": "9647363b949cd3d9e51264d9d2e37055bf4e2f5e3814fc759577f2393639dc9f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-ordinary]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "17e57cd279931159fd21928fc2943db888cd3e257034e75ba0c6a2a9eb09c2ce"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-roots]",
+      "rows": 2,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "659b047bd7f178726472a4902acbab3a282c5d91b3c494a126df8dc8c3b668b4"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-ambiguous_roots]",
+      "rows": 1,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "f77eb2db321c060c47d704d1667dd7fb2b5238c75dedbac8bb84c5d3af42d12b"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-hidden]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "7d875d9a25d19e45ed466157618de1302fe3a19d17542bfe88eb908be09cde39"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "3fbb6611f11f4a0143b5c9ffd6e1cde0597d17db273049be8f03520187c4f85d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-duplicate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "3fbb6611f11f4a0143b5c9ffd6e1cde0597d17db273049be8f03520187c4f85d"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "c9ba69c284812c1a5dd51ed7cec03cc44aadefc099fc08cd7959e3f06c3ebb6c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-degenerate]",
+      "rows": 9,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "c9ba69c284812c1a5dd51ed7cec03cc44aadefc099fc08cd7959e3f06c3ebb6c"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "fae29b2420e45c98a0aba2577f24af0424873ad28d2c5f1156d079739fa079e3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-self]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "fae29b2420e45c98a0aba2577f24af0424873ad28d2c5f1156d079739fa079e3"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "9647363b949cd3d9e51264d9d2e37055bf4e2f5e3814fc759577f2393639dc9f"
+    },
+    {
+      "test": "tests/forward/common/test_contact_reuse.py::test_reuse_preserves_full_rows_graphs_completeness_and_work[True-100000-near_symmetric]",
+      "rows": 440,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "9647363b949cd3d9e51264d9d2e37055bf4e2f5e3814fc759577f2393639dc9f"
+    },
+    {
+      "test": "tests/forward/common/test_realization_capture.py::test_nonperiodic_matching_uses_common_native_evidence[False-2]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "247771c5c87dd69c26dd0b7b84a299841e5b48c8f35e20c038825aba8279c402"
+    },
+    {
+      "test": "tests/forward/common/test_realization_capture.py::test_nonperiodic_matching_uses_common_native_evidence[False-3]",
+      "rows": 12,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "1ce37c29efe666076b167f4df9034713f2b3ec68fea224aca599f808c56b3f9c"
+    },
+    {
+      "test": "tests/forward/common/test_realization_capture.py::test_nonperiodic_matching_uses_common_native_evidence[True-2]",
+      "rows": 8,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "247771c5c87dd69c26dd0b7b84a299841e5b48c8f35e20c038825aba8279c402"
+    },
+    {
+      "test": "tests/forward/common/test_realization_capture.py::test_nonperiodic_matching_uses_common_native_evidence[True-3]",
+      "rows": 12,
+      "products": [
+        "identity",
+        "measures",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": "1ce37c29efe666076b167f4df9034713f2b3ec68fea224aca599f808c56b3f9c"
+    },
+    {
+      "test": "tests/forward/common/test_realization_capture.py::test_hidden_cell_retains_genuine_native_anchor[2]",
+      "rows": 4,
+      "products": [
+        "identity",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": null
+    },
+    {
+      "test": "tests/forward/common/test_realization_capture.py::test_hidden_cell_retains_genuine_native_anchor[3]",
+      "rows": 6,
+      "products": [
+        "identity",
+        "reciprocal"
+      ],
+      "tolerance": null,
+      "limit": 100000,
+      "full_signature": null
+    }
+  ]
+}
