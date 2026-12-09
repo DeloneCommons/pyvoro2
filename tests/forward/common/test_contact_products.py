@@ -253,7 +253,7 @@ def test_joint_roots_nonunique_slots_zero_and_budget_upgrade(monkeypatch):
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-def test_capture_lifetime_without_raw_output_and_exact_local_properties(dim):
+def test_capture_lifetime_without_raw_output(dim):
     import gc
     api, domain, points = setup_case(dim, 'box', (False,) * dim)
     result = api.compute(points, domain=domain, contacts='retain',

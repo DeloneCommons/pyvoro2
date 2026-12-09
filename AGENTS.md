@@ -16,9 +16,9 @@
   selects the geometry-layering direction; [ADR 0035](docs/development/decisions/0035-unified-observed-boundary-attribution.md)
   selects the G1a design. Both packages, including the final consumer and
   validator corrections, are independently accepted and integrated through
-  PRs #174/#175. Proposed post-G1a evidence/performance work in ADR 0036 and
-  the sequencing draft is separate from that acceptance. Release outcomes
-  remain undecided.
+  PRs #174/#175. P2 is accepted at `27d4b7a`; issue #179 and ADR 0036 select
+  bounded P1 products/lifetime/consumer work, pending independent acceptance.
+  Later shared-contact research and release outcomes remain separate.
 - Before v0.9.0 publication, make justified, approved API changes directly;
   do not add compatibility-only layers or redundant safeguards/algorithms.
   See ADR 0035 and the API lifecycle. Existing scientific and native-safety

@@ -59,7 +59,8 @@ def instrument(function, api):
                '_local_box', '_whole_match', 'directed', 'enumerate_box',
                                      'observed_measure', 'observed_measure_squared')]
     targets += [(api, 'capture_native_evidence'), (api, 'prepare_generators'),
-                (api, 'attribute'), (RealizationReference, 'shift_offset'),
+                (api, 'attribute'), (engine, 'attribute'),
+                (RealizationReference, 'shift_offset'),
                 (contact_geometry, 'ldexp')]
     targets += [(core, n) for n in dir(core) if n.startswith('compute_')]
     with ExitStack() as stack:

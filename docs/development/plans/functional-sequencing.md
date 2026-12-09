@@ -125,12 +125,11 @@ G1a and validated inverse state, not G1b.
    into `dev` as `b73c0bd` on 2026-12-01 UTC. Near-symmetric tolerance failures,
    exact planar degeneracy and material exact-arithmetic cost remain documented
    limits. This accepts the scoped G1a work, not a release.
-4. **Selected practical priority ([#177](https://github.com/DeloneCommons/pyvoro2/issues/177)):**
-   Python exact-kernel G1p-P2 → independent acceptance → G1p-P1 → independent
-   acceptance → further targeted shared-contact performance research → G1b
-   admission/design. Only P2 is authorized by that issue. Preserve accepted
-   G1a and defer compiled kernels, filters and native lineage. This ordering
-   adds no mathematical dependency of G1b on G1p.
+4. **Selected practical priority ([#179](https://github.com/DeloneCommons/pyvoro2/issues/179)):**
+   P2 is accepted and integrated. Implement P1 → independent acceptance →
+   separately scoped targeted shared-contact performance research → G1b
+   admission/design. Preserve accepted G1a and defer compiled kernels, filters
+   and native lineage. This adds no mathematical dependency of G1b on G1p.
 5. **Proposed functional priority:** restricted G1b, then I1 vectorized
    graph-constraint capabilities with the relevant I0 baseline review; I1
    algebraic design can proceed independently. Keep I2's actual dependency on
@@ -153,20 +152,19 @@ implementation authority. ADR 0036 now records the selected bounded P1 contract.
 
 
 [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md)
-proposes information products with explicit evidence requirements and an
-independent error policy. Its explanatory levels 0–3 do not prescribe a public
-numeric selector, a confidence score or a mandatory execution sequence.
+records selected information products with explicit evidence requirements and
+an independent error policy. No numeric selector, confidence score or mandatory
+execution sequence is introduced.
 The following work packages retain concrete research exits. D0 evidence led
-to the P2 scope selected in issue #177; other candidates require their own
-approval. Use the existing plan and benchmark locations rather than creating
+to P2 (#177) and the bounded P1 contract (#179); further candidates require
+their own approval. Use the existing plan and benchmark locations rather than creating
 a parallel qualification framework.
 
 ### G1p-D0 — consumer requirements and bounded cost study
 
 **Disposition:** the supplied research report and reproducibility archive are
-supporting evidence for issue #177, which is the implementation authority.
-Its full-output integer prototype motivates P2 without adopting the proposed
-P1 API or alternate scheduling experiments.
+supporting evidence for issues #177 and #179, which select their respective
+implementation scopes. Alternate scheduling experiments remain research evidence.
 
 **Goal:** select the smallest useful contact operation and the first worthwhile
 performance change on accepted G1a, while supplying G1b's admission review.
@@ -688,13 +686,12 @@ a stable API does **not** promise universal active-set convergence.
 
 ## Next explicit decisions
 
-1. Review [proposed ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md)
-   and this post-G1a sequence: product/evidence/error separation, bounded
-   cost research and G1b/I1 priority over inverse-specific acceleration.
-2. Independently audit G1p-P2 under issue #177 before integration. Then select
-   the P1 contract and implementation scope, independently accept it, and scope
-   further shared-contact performance research before G1b admission/design.
-   No automatic C++ rewrite or native lineage implementation is approved.
+1. Independently audit the P1 implementation against #179 and the selected
+   [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md).
+   Product/lifetime/consumer scope is selected; implementation acceptance is pending.
+2. After P1 acceptance, scope targeted shared-contact performance research before
+   G1b admission/design. No automatic C++ rewrite, identity-quick public mode or
+   native lineage implementation is approved.
 3. Select G1b's bounded assembly contract and I1's useful row-vector semantics,
    with the relevant I0 baseline review. Preserve I2's independence from G1b
    and keep I-P separately scoped and lower in the queue.
@@ -727,14 +724,9 @@ post-1.0 research possibilities, not gates for this plan.
 | 2026-11-29 | Draft revision 0.5: G1a-D0 completed, ADR 0035 selects unified partial attribution and both references; two implementation packages, including the narrow upstream insertion correction; pre-v0.9.0 API freedom and no legacy-only attribution layer. No production implementation or release commitment. |
 | 2026-12-02 | Proposed revision 0.6: record G1a acceptance/integration through PR #175; propose ADR 0036, bounded G1p research and conditional selectable-work/shared optimization, prioritize G1b and I1 expressivity ahead of separate inverse performance I-P, preserve actual dependencies and release boundaries. Clarify deferred native lineage and common 2D/3D architecture assessment at G1b admission. |
 | 2026-12-09 | Revision 0.7: issue #177 selects Python-only P2 and the practical order P2 → acceptance → P1 → acceptance → further shared-contact performance research → G1b admission/design. Preserve all G1a semantics; no P1 API, compiled kernel, native lineage, new G1b mathematical dependency, release scope or acceptance is authorized. |
+| 2026-12-09 | Revision 0.8: #179 selects P1 after accepted P2: products, derivation, immutable lifetime, consumer migration and bounded finite specialization. P1 acceptance and further shared periodic acceleration remain separate; no release scope/milestone or G1b implementation is activated. |
 
 Package 2 closure: [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175)
 received independent acceptance at `9029ac86` and was integrated into `dev` as
 `b73c0bd`. Its scoped G1a acceptance does not approve G1b, new inverse semantics
 or a release. The post-G1a proposals above are separate review items.
-
-
-Revision 0.8 (2026-12-09): #179 selects P1 after accepted P2, including explicit
-products/derivation/lifetime, consumer migration and bounded finite specialization.
-P1 acceptance and later shared periodic acceleration remain separate; no release
-scope/milestone or G1b implementation is activated.
