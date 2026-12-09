@@ -211,22 +211,13 @@ def validate_normalized_topology(
     periodic = bool(is_periodic_domain(domain))
     fully_periodic = bool(_fully_periodic(domain))
 
-    # Detect wall faces (adjacent_cell < 0). This matters for incidence checks.
     has_wall_faces = False
-    for c in cells:
-        faces = c.get('faces') or []
-        for f in faces:
-            adjacent = f.get('adjacent_cell')
-            if adjacent is not None and int(adjacent) < 0:
-                has_wall_faces = True
-                break
-        if has_wall_faces:
-            break
 
     issues: list[NormalizationIssue] = []
     representation_valid = True
     try:
         records = normalized_boundary_records(normalized, domain, 3)
+        has_wall_faces = any(record['wall'] for record in records)
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         representation_valid = False
         records = []

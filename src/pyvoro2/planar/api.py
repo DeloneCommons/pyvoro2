@@ -9,8 +9,10 @@ import warnings
 import numpy as np
 
 from .._internal.boundary_attribution import attribute, project_contacts
-from ..contacts import BoundaryAttribution
-from .._internal.native_evidence import NativeEvidence, capture_native_evidence
+from ..contacts import BoundaryAttribution, _requested_products
+from .._internal.native_evidence import (
+    ContactCapture, NativeEvidence, capture_native_evidence,
+)
 
 from .._internal.cell_output import add_empty_cells_inplace, remap_ids_inplace
 from .._internal.inputs import (
@@ -83,6 +85,7 @@ def _strip_internal_geometry_inplace(
         if not keep_edges:
             cell.pop('edges', None)
             cell.pop('_contacts', None)
+            cell.pop('_selected_contacts', None)
             continue
 
 
@@ -191,6 +194,7 @@ def _finish_compute_output(
     normalized_topology: object | None,
     boundaries_available: bool,
     contacts: BoundaryAttribution | None,
+    contact_capture: ContactCapture | None,
 ) -> (
     TessellationResult
     | list[dict[str, Any]]
@@ -217,6 +221,7 @@ def _finish_compute_output(
         normalized_topology=normalized_topology,
         boundaries_available=boundaries_available,
         contacts=contacts,
+        contact_capture=contact_capture,
     )
 
 
@@ -238,7 +243,8 @@ def compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_edges: bool = True,
-    return_contacts: bool = False,
+    contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
+    boundary_measures: bool = False,
     contact_tol: float | None = None,
     include_empty: bool = False,
     return_diagnostics: bool = False,
@@ -274,10 +280,13 @@ def compute(
     copies, so the raw ``cells`` field can stay lightweight even when internal
     geometry was needed for diagnostics or normalization.
 
-    ``return_contacts=True`` attaches the common immutable observed-boundary
-    table and requires structured output. ``contact_tol`` replaces the default
-    owner distance allowance (1e-10 times the enclosed local box diagonal).
-    Diagnostics and normalization request attribution implicitly. Private
+    ``contacts=None`` is plain compute. "retain" keeps immutable evidence for
+    explicit later derivation; "identity" requests established images/walls;
+    "reciprocal" also requests correspondence. ``boundary_measures=True``
+    independently requests directed observed lengths. Explicit requests require
+    structured output. ``contact_tol`` replaces the default owner distance
+    allowance (1e-10 times the enclosed local box diagonal). Diagnostics promote
+    reciprocity; topology and periodic vertex normalization promote identity. Private
     evidence is captured even when raw geometry is disabled; raw geometry flags
     still control returned dictionaries. Normalized copies retain their inputs.
 
@@ -336,7 +345,8 @@ def compute(
         return_vertices=return_vertices,
         return_adjacency=return_adjacency,
         return_edges=return_edges,
-        return_contacts=return_contacts,
+        contacts=contacts,
+        boundary_measures=boundary_measures,
         contact_tol=contact_tol,
         include_empty=include_empty,
         return_diagnostics=return_diagnostics,
@@ -374,7 +384,8 @@ def _compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_edges: bool = True,
-    return_contacts: bool = False,
+    contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
+    boundary_measures: bool = False,
     contact_tol: float | None = None,
     include_empty: bool = False,
     return_diagnostics: bool = False,
@@ -402,14 +413,16 @@ def _compute(
         name='tessellation_check',
         choices=('none', 'diagnose', 'warn', 'raise'),
     )
-    return_contacts_value = require_bool(return_contacts, name='return_contacts')
+    products = _requested_products(contacts, boundary_measures, retain=True)
+    retain_contacts = contacts is not None or bool(products)
     contact_tol_value = require_optional_nonnegative_finite_real(
         contact_tol, name='contact_tol')
-    if return_contacts_value and resolved_output != 'result':
-        raise ValueError('return_contacts requires structured output="result"')
-    need_contacts = (
-        return_contacts_value or return_diagnostics or tessellation_check != 'none'
-    )
+    if retain_contacts and resolved_output != 'result':
+        raise ValueError(
+            'contacts/boundary_measures require structured output="result"')
+    if return_diagnostics or tessellation_check != 'none':
+        products |= {'identity', 'reciprocal'}
+    contact_capture = None
     contacts = None
     duplicate_threshold_value, duplicate_wrap_value, duplicate_max_pairs_value = (
         validate_duplicate_options(
@@ -499,9 +512,9 @@ def _compute(
     )
 
     periodic = bool(geom.has_any_periodic_axis)
-    need_contacts = (need_contacts or normalize == 'topology'
-                     or (periodic and normalize == 'vertices'))
-    capture_native = _capture_native or need_contacts
+    if normalize == 'topology' or (periodic and normalize == 'vertices'):
+        products |= {'identity'}
+    capture_native = _capture_native or retain_contacts or bool(products)
     native_records = [] if capture_native else None
     capture_args = () if native_records is None else (native_records,)
     need_diag = return_diagnostics_value or tessellation_check != 'none'
@@ -576,9 +589,12 @@ def _compute(
     if ids_user is not None:
         remap_ids_inplace(cells, ids_user, boundary_key='edges')
 
-    if need_contacts:
-        contacts = attribute(reference, contact_tol_value)
-        project_contacts(cells, contacts)
+    if retain_contacts or products:
+        contact_capture = ContactCapture(reference, contact_tol_value)
+        if products:
+            contacts = attribute(reference, contact_tol_value, products=products,
+                                 _capture=contact_capture)
+        project_contacts(cells, contacts, capture=contact_capture)
 
     diag: TessellationDiagnostics | None = None
     if need_diag:
@@ -654,6 +670,7 @@ def _compute(
         normalized_topology=normalized_topology,
         boundaries_available=user_return_edges,
         contacts=contacts,
+        contact_capture=contact_capture,
     )
     return result, reference
 

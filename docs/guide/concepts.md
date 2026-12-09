@@ -141,7 +141,7 @@ In 3D cell records these are commonly:
 - `adjacent_cell`;
 - `adjacent_shift=(n_a,n_b,n_c)`.
 
-Use `return_contacts=True` in either namespace, then inspect
+Use `contacts="reciprocal", boundary_measures=True` in either namespace, then inspect
 `result.require_contacts()`. The immutable table provides partial anchor and
 effective identities, independent reciprocal evidence and explicit completeness
 queries. Raw `adjacent_shift` projects anchor identity only.

@@ -9,8 +9,10 @@ import warnings
 import numpy as np
 
 from ._internal.boundary_attribution import attribute, project_contacts
-from .contacts import BoundaryAttribution
-from ._internal.native_evidence import NativeEvidence, capture_native_evidence
+from .contacts import BoundaryAttribution, _requested_products
+from ._internal.native_evidence import (
+    ContactCapture, NativeEvidence, capture_native_evidence,
+)
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import domain_length_scale
@@ -208,6 +210,7 @@ def _finish_compute_output(
     diagnostics: TessellationDiagnostics | None,
     boundaries_available: bool,
     contacts: BoundaryAttribution | None,
+    contact_capture: ContactCapture | None,
 ) -> (
     TessellationResult
     | list[dict[str, Any]]
@@ -232,6 +235,7 @@ def _finish_compute_output(
         tessellation_diagnostics=diagnostics,
         boundaries_available=boundaries_available,
         contacts=contacts,
+        contact_capture=contact_capture,
     )
 
 
@@ -278,7 +282,8 @@ def compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_faces: bool = True,
-    return_contacts: bool = False,
+    contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
+    boundary_measures: bool = False,
     contact_tol: float | None = None,
     include_empty: bool = False,
     return_diagnostics: bool = False,
@@ -361,8 +366,12 @@ def compute(
         return_vertices: Include vertex coordinates.
         return_adjacency: Include vertex adjacency.
         return_faces: Include raw faces with native/projected adjacent cell IDs.
-        return_contacts: Attach immutable observed-boundary attribution. Requires
-            structured output; raw geometry flags do not limit private capture.
+        contacts: None (plain), "retain" (immutable evidence only), "identity"
+            (established images/walls), or "reciprocal" (also correspondence).
+            Explicit requests require structured output. Implicit diagnostics
+            request reciprocal evidence. Raw flags do not limit private capture.
+        boundary_measures: Independently request directed observed areas. Requires
+            structured output; does not by itself request identity or reciprocity.
         contact_tol: Optional finite nonnegative owner distance allowance,
             replacing the default 1e-10 times the enclosed local box diagonal.
         include_empty: Include explicit records for inserted native-empty sites,
@@ -415,7 +424,8 @@ def compute(
         return_vertices=return_vertices,
         return_adjacency=return_adjacency,
         return_faces=return_faces,
-        return_contacts=return_contacts,
+        contacts=contacts,
+        boundary_measures=boundary_measures,
         contact_tol=contact_tol,
         include_empty=include_empty,
         return_diagnostics=return_diagnostics,
@@ -451,7 +461,8 @@ def _compute(
     return_vertices: bool = True,
     return_adjacency: bool = True,
     return_faces: bool = True,
-    return_contacts: bool = False,
+    contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
+    boundary_measures: bool = False,
     contact_tol: float | None = None,
     include_empty: bool = False,
     return_diagnostics: bool = False,
@@ -473,18 +484,20 @@ def _compute(
         name='tessellation_check',
         choices=('none', 'diagnose', 'warn', 'raise'),
     )
-    return_contacts_value = require_bool(return_contacts, name='return_contacts')
+    products = _requested_products(contacts, boundary_measures, retain=True)
+    retain_contacts = contacts is not None or bool(products)
     contact_tol_value = require_optional_nonnegative_finite_real(
         contact_tol, name='contact_tol')
-    if return_contacts_value and resolved_output != 'result':
-        raise ValueError('return_contacts requires structured output="result"')
-    need_contacts = (
-        return_contacts_value or return_diagnostics or tessellation_check != 'none'
-    )
-    capture_native = _capture_native or need_contacts
+    if retain_contacts and resolved_output != 'result':
+        raise ValueError(
+            'contacts/boundary_measures require structured output="result"')
+    if return_diagnostics or tessellation_check != 'none':
+        products |= {'identity', 'reciprocal'}
+    contact_capture = None
+    contacts = None
+    capture_native = _capture_native or retain_contacts or bool(products)
     native_records = [] if capture_native else None
     capture_args = () if native_records is None else (native_records,)
-    contacts = None
     duplicate_threshold_value, duplicate_wrap_value, duplicate_max_pairs_value = (
         validate_duplicate_options(
             threshold=duplicate_threshold,
@@ -638,9 +651,12 @@ def _compute(
         if ids_user is not None:
             _remap_ids_inplace(cells, ids_user)
 
-        if need_contacts:
-            contacts = attribute(reference, contact_tol_value)
-            project_contacts(cells, contacts)
+        if retain_contacts or products:
+            contact_capture = ContactCapture(reference, contact_tol_value)
+            if products:
+                contacts = attribute(reference, contact_tol_value, products=products,
+                                     _capture=contact_capture)
+            project_contacts(cells, contacts, capture=contact_capture)
 
         diag: TessellationDiagnostics | None = None
         do_diag = return_diagnostics_value or tessellation_check != 'none'
@@ -691,6 +707,7 @@ def _compute(
             diagnostics=diag,
             boundaries_available=return_faces_value,
             contacts=contacts,
+            contact_capture=contact_capture,
         )
         return result, reference
 
@@ -753,9 +770,12 @@ def _compute(
 
     _transport_periodic_cells_to_cart_inplace(cells, cell)
 
-    if need_contacts:
-        contacts = attribute(reference, contact_tol_value)
-        project_contacts(cells, contacts)
+    if retain_contacts or products:
+        contact_capture = ContactCapture(reference, contact_tol_value)
+        if products:
+            contacts = attribute(reference, contact_tol_value, products=products,
+                                 _capture=contact_capture)
+        project_contacts(cells, contacts, capture=contact_capture)
 
     diag = None
     do_diag = return_diagnostics_value or tessellation_check != 'none'
@@ -803,6 +823,7 @@ def _compute(
         diagnostics=diag,
         boundaries_available=return_faces_value,
         contacts=contacts,
+        contact_capture=contact_capture,
     )
     return result, reference
 

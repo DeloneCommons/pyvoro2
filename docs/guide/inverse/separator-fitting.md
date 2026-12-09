@@ -104,7 +104,7 @@ fit = inverse.fit_weights_from_separators(
 )
 weights = fit.state.mathematical_weights
 
-result = pv.compute(points, domain=cell, ids=site_ids, mode='power', weights=weights, include_empty=True, return_faces=True, return_contacts=True)
+result = pv.compute(points, domain=cell, ids=site_ids, mode='power', weights=weights, include_empty=True, return_faces=True, contacts="reciprocal", boundary_measures=True)
 boundaries_by_input = result.require_boundaries()
 
 realized = separator.match_realized_pairs(

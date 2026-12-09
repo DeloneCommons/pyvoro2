@@ -5,7 +5,8 @@ from pyvoro2.planar import compute, RectangularCell
 
 def test_annotate_edge_properties_basic():
     domain = RectangularCell(((0., 1.),) * 2, periodic=(True, False))
-    result = compute([[.1, .5], [.9, .5]], domain=domain, return_contacts=True)
+    result = compute([[.1, .5], [.9, .5]], domain=domain,
+                     contacts='reciprocal', boundary_measures=True)
     annotate_edge_properties(result, domain)
     edge = next(b for b in result.cells[0]['edges']
                 if b['adjacent_cell'] == 1 and b['adjacent_shift'] == (0, 0))

@@ -182,19 +182,12 @@ def validate_normalized_topology(
     fully_periodic = _fully_periodic(domain)
 
     has_wall_edges = False
-    for cell in cells:
-        for edge in cell.get('edges') or []:
-            adjacent = edge.get('adjacent_cell')
-            if adjacent is not None and int(adjacent) < 0:
-                has_wall_edges = True
-                break
-        if has_wall_edges:
-            break
 
     issues: list[NormalizationIssue] = []
     representation_valid = True
     try:
         records = normalized_boundary_records(normalized, domain, 2)
+        has_wall_edges = any(record['wall'] for record in records)
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         representation_valid = False
         records = []

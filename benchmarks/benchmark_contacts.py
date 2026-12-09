@@ -67,7 +67,8 @@ def main():
             for repeat in range(3):
                 start = time.perf_counter()
                 result = api.compute(
-                    points, domain=domain, return_contacts=want, **opts
+                    points, domain=domain, contacts='reciprocal' if want else None,
+                    boundary_measures=want, **opts
                 )
                 samples.append(time.perf_counter() - start)
             times[want] = statistics.median(samples)
@@ -94,7 +95,8 @@ def main():
     # Traced Python allocation peak includes temporary exact arithmetic and raw output.
     name, api, points, domain, opts = cases[6]
     tracemalloc.start()
-    result = api.compute(points, domain=domain, return_contacts=True, **opts)
+    result = api.compute(points, domain=domain, contacts='reciprocal',
+                         boundary_measures=True, **opts)
     current, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
     M = 524288

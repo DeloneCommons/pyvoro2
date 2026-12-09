@@ -213,7 +213,8 @@ def fake_core(monkeypatch) -> FakeCore2D:
 def test_planar_compute_remaps_ids_and_adds_edge_shifts(fake_core) -> None:
     pts = np.array([[0.1, 0.5], [0.9, 0.5]], dtype=float)
     out = (pv2.compute(pts, domain=pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)),
-           periodic=(True, False)), ids=[10, 20], return_contacts=True)).cells
+           periodic=(True, False)), ids=[10, 20], contacts='reciprocal',
+               boundary_measures=True)).cells
 
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
@@ -297,7 +298,8 @@ def test_planar_ghost_cells_remap_neighbor_ids(fake_core, external) -> None:
 
 def test_planar_contacts_also_support_nonperiodic_compute(fake_core) -> None:
     pts = np.array([[.1, .5], [.9, .5]])
-    result = pv2.compute(pts, domain=pv2.Box(((0., 1.),) * 2), return_contacts=True)
+    result = pv2.compute(pts, domain=pv2.Box(((0., 1.),) * 2),
+                         contacts='reciprocal', boundary_measures=True)
     assert result.require_contacts().is_complete(reference='anchor', reciprocal=True)
 
 
@@ -376,7 +378,7 @@ def test_planar_compute_normalize_topology_periodic_returns_result(
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
     assert fake_core.last_call[1][-1] == (True, False, True)
-    assert set(result.cells[0].keys()) == {'id', 'area', 'site'}
+    assert set(result.cells[0]) == {'id', 'area', 'site', '_contact_capture'}
     assert result.has_normalized_vertices is True
     assert result.has_normalized_topology is True
     assert result.has_boundaries is False

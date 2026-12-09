@@ -84,6 +84,18 @@ class NativeEvidence:
         )
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class ContactCapture:
+    """One operation's immutable operands and validated predicate policy.
+
+    Identity of this handle, not equality of arrays or IDs, binds derivatives
+    and raw occurrences. Ordinary copy/pickle memoization preserves that bond.
+    """
+
+    evidence: NativeEvidence
+    contact_tol: float | None
+
+
 def capture_native_evidence(prepared, records, cells, *, lattice, domain, mode,
                             power_input, frame=None) -> NativeEvidence:
     """Consume actual readback before synthetic cells or public reporting.

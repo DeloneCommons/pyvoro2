@@ -8,7 +8,8 @@ from typing import Any, Literal, Sequence
 
 import numpy as np
 
-from .contacts import BoundaryAttribution
+from .contacts import BoundaryAttribution, _derive_capture, _requested_products
+from ._internal.native_evidence import ContactCapture
 from ._internal.power_input import ResolvedPowerInput
 from ._internal.validation import require_string_choice
 from ._internal.weight_transforms import weights_to_radii
@@ -146,6 +147,8 @@ class TessellationResult:
     normalized_vertices: object | None = None
     normalized_topology: object | None = None
     contacts: BoundaryAttribution | None = None
+    _contact_capture: ContactCapture | None = field(default=None, repr=False,
+                                                    kw_only=True)
     _boundaries_available: bool = field(
         default=False,
         repr=False,
@@ -257,9 +260,14 @@ class TessellationResult:
         if self.contacts is not None:
             if not isinstance(self.contacts, BoundaryAttribution):
                 raise ValueError('contacts must be a BoundaryAttribution')
-            evidence = self.contacts._evidence
+            if (self._contact_capture is not None
+                    and self._contact_capture is not self.contacts._capture):
+                raise ValueError('contacts do not belong to this result capture')
+            object.__setattr__(self, '_contact_capture', self.contacts._capture)
+        if self._contact_capture is not None:
+            evidence = self._contact_capture.evidence
             captured_power = evidence.power_input
-            if (self.contacts.dimension != self.dimension
+            if (len(evidence._periodic_axes) != self.dimension
                     or evidence.external_ids != tuple(int(i) for i in ids)
                     or evidence.domain != self.domain or evidence.mode != self.mode
                     or not np.array_equal(evidence.source_points, sites)
@@ -368,14 +376,30 @@ class TessellationResult:
 
     @property
     def has_contacts(self) -> bool:
-        """Whether the optional immutable attribution product was computed."""
+        """Table availability, including measures-only; independent of completeness."""
         return self.contacts is not None
 
     def require_contacts(self) -> BoundaryAttribution:
         """Return partial observed evidence; coverage is a separate explicit gate."""
         if self.contacts is None:
-            raise ValueError('contacts are not available; request return_contacts=True')
+            raise ValueError(
+                'contacts table is not available; explicitly derive retained evidence '
+                'or request contacts/boundary_measures at compute time')
         return self.contacts
+
+    def derive_contacts(self, product=None, *, measures=False) -> BoundaryAttribution:
+        """Explicitly derive products from this operation's immutable capture.
+
+        The original tolerance is fixed. Neither this result nor raw annotations
+        are changed. Plain results without retained evidence cannot be upgraded.
+        """
+        products = _requested_products(product, measures)
+        if self.contacts is not None:
+            return self.contacts.derive_contacts(product, measures=measures)
+        if self._contact_capture is None:
+            raise ValueError(
+                'no retained contact evidence; compute with contacts="retain"')
+        return _derive_capture(self._contact_capture, products)
 
     def require_tessellation_diagnostics(self) -> object:
         """Return tessellation diagnostics or raise if none were computed."""
@@ -413,7 +437,9 @@ class TessellationResult:
         Hidden sites always have empty boundary collections, whether their raw
         records were omitted or contain an explicitly empty collection. This
         method establishes raw geometry availability only. Identity coverage is
-        checked on :meth:`require_contacts`, independently of mutable annotations.
+        checked with ``require_contacts().require_complete(reference=...)``,
+        independently of mutable annotations; ``require_contacts()`` alone checks
+        table availability.
 
         Raises:
             ValueError: If boundary geometry was not available, or if later
@@ -494,6 +520,7 @@ class TessellationResult:
             'normalized_vertices': self.normalized_vertices,
             'normalized_topology': self.normalized_topology,
             'contacts': self.contacts,
+            '_contact_capture': self._contact_capture,
             '_boundaries_available': self._boundaries_available,
         }
 
@@ -703,6 +730,7 @@ def _build_tessellation_result(
     normalized_topology: object | None = None,
     boundaries_available: bool,
     contacts: BoundaryAttribution | None = None,
+    contact_capture: ContactCapture | None = None,
 ) -> TessellationResult:
     """Build a common result from final raw cells without further computation.
 
@@ -761,6 +789,7 @@ def _build_tessellation_result(
         normalized_vertices=normalized_vertices,
         normalized_topology=normalized_topology,
         contacts=contacts,
+        _contact_capture=contact_capture,
         _boundaries_available=boundaries_available,
     )
 

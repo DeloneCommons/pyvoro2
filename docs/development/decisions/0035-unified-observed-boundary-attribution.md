@@ -9,9 +9,10 @@
 
 Implementation closure: PR #175 was accepted at `9029ac86` (tree `076cbdde`)
 and merged into `dev` as `b73c0bd`. The text below records the accepted G1a
-contract. [Proposed ADR 0036](0036-selectable-contact-evidence-and-verification.md)
-examines selectable evidence and execution cost; it does not yet replace this
-record's reciprocal-first algorithm or current public semantics.
+contract. [ADR 0036](0036-selectable-contact-evidence-and-verification.md)
+records the selectable P1 contract selected by issue #179, pending independent
+implementation acceptance. Its product/lifetime API supersedes the former full
+request; this record continues to govern established identity and predicates.
 
 ## Context
 

@@ -57,7 +57,8 @@ def test_planar_analyze_tessellation_reports_missing_edge_shifts() -> None:
 def test_planar_periodic_hidden_adjacency_is_resolved() -> None:
     pts, domain = _periodic_sample()
     result = pv2.compute(pts, domain=domain, return_vertices=True,
-                         return_edges=True, return_contacts=True)
+                         return_edges=True, contacts='reciprocal',
+                         boundary_measures=True)
     cells = result.cells
 
     assert all(
@@ -76,7 +77,7 @@ def test_planar_partially_periodic_walls_remain_negative() -> None:
     pts = np.array([[0.2, 0.2], [0.8, 0.25], [0.4, 0.8]], dtype=float)
     domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, False))
     cells = (pv2.compute(pts, domain=domain, return_vertices=True,
-             return_edges=True, return_contacts=True)).cells
+             return_edges=True, contacts='reciprocal', boundary_measures=True)).cells
 
     assert any(
         int(edge['adjacent_cell']) < 0
@@ -113,7 +114,8 @@ def test_planar_compute_periodic_diagnostics_auto_enable_edge_shifts() -> None:
         output='cells',
     )
 
-    assert all(set(cell.keys()) == {'id', 'area', 'site'} for cell in cells)
+    assert all(set(cell) == {'id', 'area', 'site', '_contact_capture'}
+               for cell in cells)
     assert diag.reciprocity_checked is True
     assert diag.ok_reciprocity is True
     assert diag.ok is True
@@ -132,4 +134,5 @@ def test_planar_compute_tessellation_check_raise_uses_internal_shifts() -> None:
     )
 
     assert len(cells) == len(pts)
-    assert all(set(cell.keys()) == {'id', 'area', 'site'} for cell in cells)
+    assert all(set(cell) == {'id', 'area', 'site', '_contact_capture'}
+               for cell in cells)

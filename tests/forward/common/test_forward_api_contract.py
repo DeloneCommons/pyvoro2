@@ -150,7 +150,8 @@ def test_spatial_compute_signature_and_defaults_are_characterized() -> None:
         ('return_vertices', True),
         ('return_adjacency', True),
         ('return_faces', True),
-        ('return_contacts', False),
+        ('contacts', None),
+        ('boundary_measures', False),
         ('contact_tol', None),
         ('include_empty', False),
         ('return_diagnostics', False),
@@ -181,7 +182,8 @@ def test_planar_compute_signature_and_defaults_are_characterized() -> None:
         ('return_vertices', True),
         ('return_adjacency', True),
         ('return_edges', True),
-        ('return_contacts', False),
+        ('contacts', None),
+        ('boundary_measures', False),
         ('contact_tol', None),
         ('include_empty', False),
         ('return_diagnostics', False),
@@ -423,6 +425,7 @@ def test_supporting_forward_signatures_are_characterized() -> None:
                 ('domain', REQUIRED),
                 ('tol', None),
                 ('copy_cells', True),
+                ('contacts', None),
             ),
         ),
         (
@@ -432,6 +435,7 @@ def test_supporting_forward_signatures_are_characterized() -> None:
                 ('domain', REQUIRED),
                 ('tol', None),
                 ('copy_cells', True),
+                ('contacts', None),
             ),
         ),
         (
@@ -441,6 +445,7 @@ def test_supporting_forward_signatures_are_characterized() -> None:
                 ('domain', REQUIRED),
                 ('tol', None),
                 ('copy_cells', True),
+                ('contacts', None),
             ),
         ),
         (
@@ -450,6 +455,7 @@ def test_supporting_forward_signatures_are_characterized() -> None:
                 ('domain', REQUIRED),
                 ('tol', None),
                 ('copy_cells', True),
+                ('contacts', None),
             ),
         ),
         (
@@ -459,6 +465,7 @@ def test_supporting_forward_signatures_are_characterized() -> None:
                 ('domain', REQUIRED),
                 ('tol', None),
                 ('copy_cells', True),
+                ('contacts', None),
             ),
         ),
         (
@@ -468,6 +475,7 @@ def test_supporting_forward_signatures_are_characterized() -> None:
                 ('domain', REQUIRED),
                 ('tol', None),
                 ('copy_cells', True),
+                ('contacts', None),
             ),
         ),
         (

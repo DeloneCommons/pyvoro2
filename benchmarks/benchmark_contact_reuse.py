@@ -45,7 +45,9 @@ def main():
     options.update(return_vertices=False, return_faces=False, return_adjacency=False)
 
     def run(contacts=True):
-        return pv.compute(points, domain=domain, return_contacts=contacts, **options)
+        return pv.compute(points, domain=domain,
+                          contacts='reciprocal' if contacts else None,
+                          boundary_measures=contacts, **options)
 
     run()  # untimed warmup
     samples, plain = [], []

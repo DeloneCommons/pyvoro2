@@ -85,7 +85,8 @@ def test_fuzz_planar_compute_periodic_with_convenience_diagnostics(
 
         assert diag.ok_area
         assert diag.ok_reciprocity
-        assert all(set(cell.keys()) == {'id', 'area', 'site'} for cell in cells)
+        assert all(set(cell) == {'id', 'area', 'site', '_contact_capture'}
+                   for cell in cells)
 
 
 @pytest.mark.fuzz

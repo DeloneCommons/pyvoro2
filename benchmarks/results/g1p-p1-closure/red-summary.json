@@ -1,0 +1,98 @@
+{
+  "source_head": "8f76941fe345a01fae1cf7878745b077c8667555",
+  "source_tree": "f2692d3dfc464f65f9a63b2197f81a1dbab656c7",
+  "test_head": "a7bbe5c671226b718b697b9b8f52f970860eea9f",
+  "test_sha256": {
+    "tests/forward/common/test_contact_association.py": "aa5e3da265a256932c06b972e9ad9803b74c15e6067707145ee8fc35886d225e",
+    "tests/forward/common/test_normalization_validation_policy.py": "c247ca5fdcdac75f196d478d05adb605aa1abc00ee3b70a905b147256978d698",
+    "tests/forward/common/test_contact_products.py": "f35904cb14428c332559c96f546c092be546fa99b51c59b1d3d659a9337df474"
+  },
+  "python_source": "unmodified detached audited worktree; explicit import-path assertions",
+  "native": "same unchanged extensions as the final P2 differential JSON",
+  "result": "71 failed, 250 passed in 12.26s",
+  "failures_by_finding": {
+    "I1": [
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[properties-False-2]",
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[properties-False-3]",
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[properties-True-2]",
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[properties-True-3]",
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[marking-False-2]",
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[marking-False-3]",
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[marking-True-2]",
+      "tests/forward/common/test_contact_association.py::test_retained_foreign_whole_boundary_refuses[marking-True-3]",
+      "tests/forward/common/test_contact_association.py::test_retained_occurrence_tag_swap_refuses[marking-3]",
+      "tests/forward/common/test_contact_association.py::test_foreign_historical_projection_refuses_genuine_derivative[properties-2]",
+      "tests/forward/common/test_contact_association.py::test_foreign_historical_projection_refuses_genuine_derivative[properties-3]",
+      "tests/forward/common/test_contact_association.py::test_foreign_historical_projection_refuses_genuine_derivative[marking-2]",
+      "tests/forward/common/test_contact_association.py::test_foreign_historical_projection_refuses_genuine_derivative[marking-3]"
+    ],
+    "I2": [
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_bind_source_without_boundaries[suppressed-2]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_bind_source_without_boundaries[suppressed-3]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_bind_source_without_boundaries[absent-2]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_bind_source_without_boundaries[absent-3]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_bind_source_without_boundaries[cleared-2]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_bind_source_without_boundaries[cleared-3]",
+      "tests/forward/common/test_contact_association.py::test_structured_retained_source_rejects_foreign_eager_cell[properties-2]",
+      "tests/forward/common/test_contact_association.py::test_structured_retained_source_rejects_foreign_eager_cell[properties-3]",
+      "tests/forward/common/test_contact_association.py::test_structured_retained_source_rejects_foreign_eager_cell[diagnostics-2]",
+      "tests/forward/common/test_contact_association.py::test_structured_retained_source_rejects_foreign_eager_cell[diagnostics-3]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_require_captured_domain[False-2]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_require_captured_domain[False-3]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_require_captured_domain[True-2]",
+      "tests/forward/common/test_contact_association.py::test_aggregate_diagnostics_require_captured_domain[True-3]",
+      "tests/forward/common/test_contact_association.py::test_lightweight_same_operation_diagnostics_with_suppressed_geometry[result-2]",
+      "tests/forward/common/test_contact_association.py::test_lightweight_same_operation_diagnostics_with_suppressed_geometry[result-3]",
+      "tests/forward/common/test_contact_association.py::test_lightweight_same_operation_diagnostics_with_suppressed_geometry[cells-2]",
+      "tests/forward/common/test_contact_association.py::test_lightweight_same_operation_diagnostics_with_suppressed_geometry[cells-3]"
+    ],
+    "I3": [
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[False-False-2]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[False-False-3]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[False-True-2]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[False-True-3]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[True-False-2]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[True-False-3]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[True-True-2]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_deferred_physical_wall_flags_match_eager[True-True-3]"
+    ],
+    "I4": [
+      "tests/forward/common/test_normalization_validation_policy.py::test_shared_validator_matches_same_capture_derivatives[2]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_shared_validator_matches_same_capture_derivatives[3]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_reciprocal_record_join_is_capture_and_product_qualified[2]",
+      "tests/forward/common/test_normalization_validation_policy.py::test_reciprocal_record_join_is_capture_and_product_qualified[3]"
+    ],
+    "I5": [
+      "tests/forward/common/test_contact_products.py::test_constrained_upgrade_reconciles_identity_reasons_before_multiplicity[False-2]",
+      "tests/forward/common/test_contact_products.py::test_constrained_upgrade_reconciles_identity_reasons_before_multiplicity[False-3]",
+      "tests/forward/common/test_contact_products.py::test_constrained_upgrade_reconciles_identity_reasons_before_multiplicity[True-2]",
+      "tests/forward/common/test_contact_products.py::test_constrained_upgrade_reconciles_identity_reasons_before_multiplicity[True-3]",
+      "tests/forward/common/test_contact_products.py::test_upgrade_rejects_wall_intercell_conflicts[False-2]",
+      "tests/forward/common/test_contact_products.py::test_upgrade_rejects_wall_intercell_conflicts[False-3]",
+      "tests/forward/common/test_contact_products.py::test_upgrade_rejects_wall_intercell_conflicts[True-2]",
+      "tests/forward/common/test_contact_products.py::test_upgrade_rejects_wall_intercell_conflicts[True-3]"
+    ],
+    "M3": [
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-compute-ExactTypeOnly-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-compute-ExactTypeOnly-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-compute-EqualToAllStrings-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-compute-EqualToAllStrings-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-result-ExactTypeOnly-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-result-ExactTypeOnly-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-result-EqualToAllStrings-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-result-EqualToAllStrings-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-table-ExactTypeOnly-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-table-ExactTypeOnly-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-table-EqualToAllStrings-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[identity-table-EqualToAllStrings-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[reciprocal-compute-ExactTypeOnly-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[reciprocal-compute-ExactTypeOnly-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[reciprocal-result-ExactTypeOnly-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[reciprocal-result-ExactTypeOnly-3]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[reciprocal-table-ExactTypeOnly-2]",
+      "tests/forward/common/test_contact_products.py::test_product_dispatch_uses_canonical_string[reciprocal-table-ExactTypeOnly-3]",
+      "tests/forward/common/test_contact_products.py::test_canonical_retain_never_materializes_products[EqualToAllStrings-2]",
+      "tests/forward/common/test_contact_products.py::test_canonical_retain_never_materializes_products[EqualToAllStrings-3]"
+    ]
+  }
+}

@@ -19,7 +19,7 @@ def test_include_empty_power_periodic_returns_all_ids():
             return_vertices=True,
             return_faces=True,
             return_adjacency=False,
-            return_contacts=True,
+            contacts='reciprocal', boundary_measures=True,
             include_empty=True,
         )
     ).cells

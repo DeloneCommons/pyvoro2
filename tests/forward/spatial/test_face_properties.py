@@ -24,7 +24,8 @@ def test_face_properties_standard_periodic_midface():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     result = compute(pts, domain=cell, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, return_contacts=True)
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
     cells = result.cells
     # Mark faces (orphan/mismatch flags)
     analyze_tessellation(

@@ -78,7 +78,7 @@ def test_fuzz_compute_orthorhombic_periodic_with_face_shifts(fuzz_settings):
                 mode='standard',
                 return_faces=True,
                 return_vertices=True,
-                return_contacts=True,
+                contacts='reciprocal', boundary_measures=True,
                 return_diagnostics=True,
             )
         )
@@ -128,7 +128,7 @@ def test_fuzz_compute_periodic_triclinic_with_face_shifts(fuzz_settings):
                 mode='standard',
                 return_faces=True,
                 return_vertices=True,
-                return_contacts=True,
+                contacts='reciprocal', boundary_measures=True,
                 return_diagnostics=True,
             )
         )

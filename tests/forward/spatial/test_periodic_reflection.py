@@ -88,7 +88,8 @@ def test_compute_reflection_has_analytic_volumes_cycles_and_image_planes(kind, o
             domain=domain(reflect),
             ids=[41, 73],
             output=output,
-            return_contacts=(output == 'result'),
+            contacts='reciprocal' if output == 'result' else None,
+            boundary_measures=(output == 'result'),
             tessellation_check='diagnose',
             **options(kind),
         )
@@ -209,7 +210,8 @@ def test_reflected_empty_power_cells_preserve_ids_and_optional_geometry(
             weights=[4.0, 0],
             include_empty=include_empty,
             output=output,
-            return_contacts=(output == 'result'),
+            contacts='reciprocal' if output == 'result' else None,
+            boundary_measures=(output == 'result'),
             tessellation_check='diagnose',
         )
         cells = result if output == 'cells' else result.cells
@@ -294,7 +296,7 @@ def test_compiled_skew_reflection_keeps_geometry_and_source_shift_rows(mode):
                 cart(points, r),
                 domain=pv.PeriodicCell(a @ (REFLECT if r else np.eye(3)), ORIGIN),
                 ids=[11, 13, 17, 19],
-                return_contacts=True,
+                contacts='reciprocal', boundary_measures=True,
                 **opts,
             )
         ).cells
@@ -310,7 +312,7 @@ def test_compiled_skew_reflection_keeps_geometry_and_source_shift_rows(mode):
 def test_reflected_diagnostics_face_properties_and_normalization_consumers():
     cell = domain(True)
     result = pv.compute(cart(POINTS, True), domain=cell,
-                        ids=[41, 73], return_contacts=True)
+                        ids=[41, 73], contacts='reciprocal', boundary_measures=True)
     cells = result.cells
     diagnostic = pv.analyze_tessellation(result, cell, expected_ids=[41, 73])
     assert diagnostic.ok and diagnostic.volume_ratio == pytest.approx(1.)

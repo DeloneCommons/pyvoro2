@@ -16,7 +16,7 @@ def _periodic_cells() -> tuple[list[dict], pv2.RectangularCell]:
     pts = np.array([[0.2, 0.2], [0.8, 0.25], [0.4, 0.8]], dtype=float)
     domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, True))
     cells = (pv2.compute(pts, domain=domain, return_vertices=True,
-             return_edges=True, return_contacts=True)).cells
+             return_edges=True, contacts='reciprocal', boundary_measures=True)).cells
     return cells, domain
 
 
@@ -65,7 +65,7 @@ def test_planar_normalize_vertices_requires_edge_shifts_in_periodic_domains() ->
         output='cells',
     )
 
-    with pytest.raises(ValueError, match='return_contacts=True'):
+    with pytest.raises(ValueError, match='attribution|identity'):
         pv2.normalize_vertices(cells, domain=domain)
 
 

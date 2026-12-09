@@ -291,7 +291,7 @@ def _run_workflows(
         dtype=float,
     )
     periodic_result = pv2.compute(periodic_points, domain=pv2.RectangularCell(
-        ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)), return_contacts=True)
+        ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True)), contacts='identity')
     if not periodic_result.has_periodic_shifts:
         raise InstalledPackageCheckError(
             'the periodic planar workflow did not expose image shifts'

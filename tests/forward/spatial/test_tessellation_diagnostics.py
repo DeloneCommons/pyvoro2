@@ -12,7 +12,8 @@ def test_diagnostics_periodic_standard_ok():
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
     result = compute(pts, domain=cell, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, return_contacts=True)
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
 
     diag = analyze_tessellation(result, cell, expected_ids=[0, 1], mode='standard')
     assert diag.ok_volume
@@ -28,7 +29,7 @@ def test_compute_return_diagnostics_periodic():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    result = compute(pts, domain=cell, return_contacts=True,
+    result = compute(pts, domain=cell, contacts='reciprocal', boundary_measures=True,
                      return_diagnostics=True, tessellation_check='diagnose')
     assert isinstance(result.cells, list)
     assert result.require_tessellation_diagnostics().ok

@@ -111,7 +111,7 @@ def _corrupt_contacts(result, corruption):
         values[1, 0] += .125
     arrays[slot] = _ArraySnapshot.capture(values)
     evidence = replace(evidence, _reference_arrays=tuple(arrays))
-    return replace(result, contacts=attribute(evidence))
+    return replace(result, contacts=attribute(evidence), _contact_capture=None)
 
 
 @pytest.mark.parametrize('kind', ['planar', 'orthorhombic'])
@@ -195,13 +195,14 @@ def test_wide_matching_maps_preserve_measure_keys_and_reverse_union():
 
     maximum = 2**63 - 1
     points = np.array([[.125, .25], [.375, .25]])
-    result = compute(points, domain=_domain('planar')[0], return_contacts=True)
+    result = compute(points, domain=_domain('planar')[
+                     0], contacts='reciprocal', boundary_measures=True)
     evidence = result.require_contacts()._evidence
     arrays = list(evidence._reference_arrays)
     arrays[1] = _ArraySnapshot.capture(np.array(
         [[-maximum, 0], [maximum, 0]], dtype=np.int64))
     evidence = replace(evidence, _reference_arrays=tuple(arrays))
-    result = replace(result, contacts=attribute(evidence))
+    result = replace(result, contacts=attribute(evidence), _contact_capture=None)
     _, shifts, measures = _collect_boundary_maps(result, return_boundary_measure=True)
     assert shifts[(0, 1)] == {(-2 * maximum, 0), (-2 * maximum - 1, 0)}
     assert shifts[(1, 0)] == {(2 * maximum, 0), (2 * maximum + 1, 0)}
@@ -213,7 +214,8 @@ def test_native_empty_site_has_no_independent_boundary_coverage_requirement():
     from pyvoro2.planar import Box, compute
     from pyvoro2.inverse.separator.realize import _collect_boundary_maps
     result = compute([[.25, .5], [.75, .5]], domain=Box(((0., 1.),) * 2),
-                     mode='power', radii=[2., 0.], return_contacts=True,
+                     mode='power', radii=[2., 0.], contacts='reciprocal',
+                     boundary_measures=True,
                      include_empty=True)
     empty, shifts, measures = _collect_boundary_maps(
         result, return_boundary_measure=True)
@@ -225,7 +227,7 @@ def test_raw_projection_mutation_does_not_change_inverse_identity():
     from pyvoro2.planar import compute
     from pyvoro2.inverse.separator.realize import _collect_boundary_maps
     result = compute([[.25, .5], [.75, .5]], domain=_domain('planar')[0],
-                     return_contacts=True)
+                     contacts='reciprocal', boundary_measures=True)
     expected = _collect_boundary_maps(result, return_boundary_measure=True)
     for cell in result.cells:
         for boundary in cell['edges']:

@@ -74,6 +74,15 @@ adding the same constant to all weights leaves the diagram unchanged.
 `radii=` is an alternative, non-unique backend representation in length units;
 supply exactly one of `weights=` or `radii=` in power mode.
 
+On the current `dev` line, contact work is selectable: `contacts="identity"`
+for image-qualified graphs, `contacts="reciprocal"` for correspondence, and
+`boundary_measures=True` for independent directed areas/lengths. Use
+`contacts="retain"` and `result.derive_contacts(...)` for explicit later work on
+the same immutable observation. The former development `return_contacts=True`
+becomes `contacts="reciprocal", boundary_measures=True`.
+See the [contact guide](https://delonecommons.github.io/pyvoro2/guide/periodic-contacts/).
+These development APIs are not part of published v0.8.
+
 ## Inverse: fit weights from separators
 
 Use the stable `pyvoro2.inverse` facade for a fixed set of observations. Here,

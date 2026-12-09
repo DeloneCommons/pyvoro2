@@ -1,10 +1,59 @@
 # Observed contacts and image shifts
 
-`return_contacts=True` adds one immutable boundary-attribution table to the
-existing `TessellationResult`. It works in 2D and 3D, in standard and power
-mode, and in periodic, mixed-periodic and nonperiodic domains. Attribution
-accounts for boundaries actually returned by the native computation. It does
+Select the information needed by each consumer in 2D and 3D standard/power
+compute. Products account for boundaries actually observed by Voro++; they do
 not reconstruct missing source facets or certify a source-complete diagram.
+
+| Request | Product and work |
+| --- | --- |
+| `contacts=None, boundary_measures=False` (default) | Local cells; no optional capture unless an implicit consumer requires it. |
+| `contacts="retain"` | Immutable same-operation evidence and tolerance policy; no attribution table, owner preparation, search or boundary scalars. |
+| `contacts="identity"` | Established anchor/effective identities and physical walls, with partial coverage and reasons. |
+| `contacts="reciprocal"` | Identity plus attempted mutually unique whole-boundary correspondence and unique slot maps where available. |
+| `boundary_measures=True` | Independent directed observed area (3D) or length (2D); may be requested alone or with any contact product. |
+
+Actual products are the union of explicit requests and implicit consumer needs.
+Compute-time diagnostics request identity and reciprocity, without measures.
+Planar topology and periodic vertex normalization request identity; finite
+vertex-only normalization needs none. Local cell measures and visualization
+need no contact evidence.
+
+## Explicit deferred derivation
+
+```python
+import pyvoro2 as pv
+
+domain = pv.Box(((0., 1.),) * 3)
+result = pv.compute([[.25, .5, .5], [.75, .5, .5]],
+                    domain=domain, contacts="retain")
+identities = result.derive_contacts("identity")
+matched = identities.derive_contacts("reciprocal")
+full = matched.derive_contacts(measures=True)
+measures = result.derive_contacts(measures=True)  # independently, no identity
+assert measures.products == frozenset({"measures"})
+```
+
+Both result and table expose `derive_contacts(product=None, *, measures=False)`.
+Allowed products are `None`, `"identity"`, `"reciprocal"`; adding neither a
+product nor measures raises. Upgrades return a new immutable table (an already
+satisfied request may return the same table), union products and preserve
+established identities. `products` is a read-only frozenset drawn from
+`"identity"`, `"reciprocal"`, `"measures"`; reciprocity includes identity.
+
+Derivation uses the original immutable capture and validated tolerance. It never
+reruns generator preparation, insertion or Voro++, reads mutable raw geometry,
+or backfills raw annotations. No tolerance override is accepted on derive.
+Plain compute without evidence raises an informative `ValueError`; run a new
+compute to change operands or tolerance. A changed identity from the same
+capture/policy is an invariant violation, not a silent replacement. A stronger
+failure preserves earlier established evidence. Periodic identity may use joint
+search internally; a later correspondence upgrade can repeat Python predicates.
+Requested measures are reused. Capture lives as long as a result, derivative or
+associated raw record owns it, with no global registry or persistent proof cache.
+
+`require_contacts()` checks table availability and never derives. It raises on
+pure retain. `has_contacts` includes measures-only tables; it is not a completeness
+claim. `has_periodic_shifts` still requires complete periodic anchor attribution.
 
 ## Request and inspect attribution
 
@@ -13,7 +62,7 @@ import pyvoro2 as pv
 
 cell = pv.PeriodicCell(((1., 0., 0.), (0., 1., 0.), (0., 0., 1.)))
 result = pv.compute([[.25, .5, .5], [.75, .5, .5]],
-                    domain=cell, return_contacts=True)
+                    domain=cell, contacts="reciprocal", boundary_measures=True)
 contacts = result.require_contacts()
 for boundary in contacts.for_cell(0):
     print(boundary.occurrence, boundary.adjacent_cell,
@@ -26,7 +75,8 @@ contacts.require_complete(reference='effective', reciprocal=False)
 ```
 
 The same API is exported by `pyvoro2.planar`. Explicit attribution requires
-structured output: `output='cells', return_contacts=True` raises. Use
+structured output: any explicit non-None `contacts` or true `boundary_measures`
+with `output="cells"` raises. Implicit diagnostics preserve raw output shapes. Use
 `result.cells` when raw dictionaries are also needed. Raw `return_vertices`,
 `return_faces` and `return_edges` flags do not disable private evidence required
 by attribution or a derived consumer. Ordinary compute without such a consumer
@@ -73,14 +123,18 @@ if a tolerated whole-boundary match has more than one slot correspondence.
 ## Partial results and strict coverage
 
 Partial attribution is the normal result. Inspect `issues` and use
-`incomplete(reference=..., reciprocal=...)`, `is_complete(...)` or
+`incomplete(reference=..., reciprocal=False, slots=False)`, `is_complete(...)` or
 `require_complete(...)` for the evidence your consumer needs. The reference
 must always be explicit. Identity completeness requires every observed
 nonwall occurrence to have an identity in that reference. Reciprocal
 completeness additionally requires verified correspondence. Invalid and exactly
 degenerate boundary rows block strict coverage even when every positive row is
 attributable. Inserted native-empty sites without boundaries add no independent
-coverage requirement.
+coverage requirement. `slots=True` also requires a unique slot map and implies
+reciprocity. Verified walls are exempt from reciprocal/slot checks. Graph and
+coverage checks require the relevant requested product: `keys`, `incomplete`
+and `require_complete` raise for an unrequested product; `is_complete` returns
+False. Empty tables are complete only for a requested applicable product.
 
 Issue strings distinguish invalid/degenerate geometry, unknown labels or
 invalid walls, missing eligible counterparts, incompatible observed counterparts,
@@ -119,14 +173,18 @@ observed-geometry tolerance, not an error bound on the native producer.
 
 `measure` is the directed segment length in 2D or vector-area magnitude in 3D,
 rounded from exact local operands to binary64. A positive unrepresentable result
-is `None`, never fabricated zero. For tolerated nonplanarity, vector-area
+is `None` with `measure_unavailable`, never fabricated zero. Without the measures
+product, `measure=None` means unrequested; exact zero classification still runs
+for identity/correspondence without materializing or rounding a scalar. For tolerated nonplanarity, vector-area
 magnitude is not a uniquely defined physical surface area. Reciprocal measures
 are retained independently without averaging.
 
 Candidate discovery uses exact necessary Cartesian bounds and complete
 triangular lattice-box enumeration, followed by the same directed predicate.
-Reciprocal search runs first; unresolved rows receive an independent complete
-one-sided search. Each phase has a private allowance of 100,000 owner/counterpart
+Periodic identity and all reciprocal requests search reciprocally first;
+unresolved rows receive an independent complete
+one-sided search. Finite identity directly validates the sole allowed image
+zero, charging one eligible-owner probe and no lattice-prefix work. Each phase has a private allowance of 100,000 owner/counterpart
 probes and coefficient-prefix extensions per occurrence. Exhaustion means
 incomplete search, never absence or uniqueness. There is no nearest-image
 restriction, fixed coefficient radius, repair, public search-size option or
@@ -136,9 +194,17 @@ retains local pools and bounded issue information, not candidate histories.
 
 ## Consumers and migration
 
+The pre-v0.9 `return_contacts` keyword is removed without an alias. Its exact full
+replacement is `contacts="reciprocal", boundary_measures=True`. Choose identity
+for graphs/Boolean realization, reciprocal for correspondence, and measures
+only when the consumer needs boundary scalars. This is an intentional change on
+the unpublished development line; no release or independent P1 acceptance is
+claimed here.
+
+
 The old `return_face_shifts`, `return_edge_shifts`, `face_shift_search`,
 `edge_shift_search`, `validate_*_shifts`, `repair_*_shifts` and `*_shift_tol`
-keywords are removed, without aliases. Replace them with `return_contacts=True`
+keywords are removed, without aliases. Replace them with `contacts="reciprocal", boundary_measures=True`
 and, when needed, `contact_tol`. Raw boundary projections carry the immutable
 row as `attribution`. `adjacent_shift` means anchor identity only; it is `None`
 for an unknown identity or a physical wall. `has_contacts` reports availability;
@@ -153,7 +219,9 @@ tolerances no longer define a second attribution policy. Existing cell-measure
 and diagnose/warn/raise policies remain. Tiny rows are not filtered out of strict
 attribution accounting.
 
-Normalization consumes reliable anchor identities only where needed; it does
+Normalization accepts `contacts=derived_table` with the originating result or
+raw cells. Its returned cell views retain that selected table without replacing
+the original annotations. Normalization consumes reliable anchor identities only where needed; it does
 not require effective transport or universal reciprocal completeness. Merged
 occurrences must have the same normalized vertex IDs and relative lattice shifts,
 up to cyclic reversal and common translation. Verified reciprocal contacts can
@@ -214,26 +282,31 @@ incidence, equivalence or winding. See the [3D](../reference/validation.md) and
 
 Pass the result to `annotate_face_properties(result, domain)` or
 `annotate_edge_properties(result, domain)`, or pass the table explicitly as
-`contacts=` with raw cells. They use the common directed measure and fixed
+`contacts=` with raw cells. They reuse requested measures or compute the exact local scalar from captured
+geometry when it was not requested. No rounded world-coordinate reconstruction
+is used for a captured scalar. They use fixed
 outward orientation. Unknown images produce `other_site=None`; they do not
 substitute the unshifted neighbor. The obsolete edge length cutoff is removed;
 face `tol` remains an intersection-descriptor tolerance only.
 
 Attributed raw consumers follow the immutable row attached to each boundary,
 so reordering a face/edge list and adding custom annotations are supported.
-They check the originating table, row membership, owner and identity projections.
+They check the identical capture handle, original occurrence membership, owner
+and consistency with the original projected annotations. Derived tables from
+the same capture are valid inputs, including from retain-only computations.
 Properties and normalization also check the raw geometry they consume against
 captured geometry under the actual reporting transform and reflection order.
 Changed geometry or foreign rows raise a consistency error instead of mixing
 current coordinates with historical identities or measures. Diagnostic marking
 uses the occurrence row without requiring unused vertex geometry; aggregate
 contact diagnostics remain table-based. An unrelated explicit `contacts=` table
-cannot override a structured result's originating table. To use edited raw
+cannot override a structured result's originating capture. To use edited raw
 geometry without attribution, remove its `attribution` row and historical image
 projections; local property helpers then compute local properties and leave
 `other_site=None`.
 
-Separator realization requires
+Separator realization requests identity and boundary measures only for scalar
+consumption; optional diagnostics promote reciprocity. It requires
 `require_complete(reference='effective', reciprocal=False)` before Boolean
 classification, including unrequested observed boundaries. One-sided positive
 identities count. Scalar measure requests refuse multiple same-direction

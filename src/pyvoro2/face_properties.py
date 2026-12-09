@@ -17,8 +17,7 @@ import numpy as np
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.boundary_association import BoundaryAssociation, unpack_cells
-from ._internal.boundary_properties import reported_other, row_normal
-from ._internal.contact_geometry import observed_measure
+from ._internal.boundary_properties import local_measure, reported_other, row_normal
 from .diagnostics import TessellationDiagnostics
 
 
@@ -140,7 +139,7 @@ def annotate_face_properties(
     """
     _ = diagnostics  # reserved for future policy hooks
 
-    cells, contacts = unpack_cells(cells, contacts)
+    cells, contacts = unpack_cells(cells, contacts, domain=domain)
     association = BoundaryAssociation(contacts, domain)
     site_by_id = {int(c['id']): np.asarray(c['site'], dtype=float) for c in cells
                   if 'site' in c}
@@ -173,10 +172,9 @@ def annotate_face_properties(
             props = _poly_centroid_area_normal(vv)
             if props is None:
                 f['centroid'] = None
-                normal = row_normal(table, row, vv)
+                normal = row_normal(table, row, vv, capture=c.get('_contact_capture'))
                 f['normal'] = None if normal is None else normal.tolist()
-                f['area'] = (row.measure if row is not None else
-                             observed_measure(tuple(map(tuple, vv))))
+                f['area'] = local_measure(table, row, vv)
                 # still try other_site
                 other = reported_other(table, row)
                 f['other_site'] = other.tolist() if other is not None else None
@@ -187,9 +185,8 @@ def annotate_face_properties(
                 continue
 
             centroid, area, n = props
-            n = row_normal(table, row, vv)
-            area = row.measure if row is not None else observed_measure(
-                tuple(map(tuple, vv)))
+            n = row_normal(table, row, vv, capture=c.get('_contact_capture'))
+            area = local_measure(table, row, vv)
 
             f['centroid'] = centroid.tolist()
             f['area'] = area

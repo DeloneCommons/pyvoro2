@@ -1,5 +1,19 @@
 # Numerical algorithm benchmarks
 
+## Selectable contact evidence (G1p-P1)
+
+[Implementation report and reproducible evidence](g1p-p1.md) records the
+selected product API, immutable deferred derivation, consumer migration and
+validation under [#179](https://github.com/DeloneCommons/pyvoro2/issues/179).
+`validate_contact_products.py` compares full and selected products with the
+actual accepted P2 source on identical captures. `benchmark_contact_products.py`
+records paired product/consumer timings, separate work instrumentation and
+Python allocation measurements. Independent acceptance remains pending.
+
+The P2 report and measurements below are historical and unchanged. Run its
+original acceleration scripts from the accepted P2 checkout; use the product
+scripts for the current API.
+
 ## Exact observed-attribution acceleration (G1p-P2)
 
 [Implementation report and reproducible evidence](g1p-p2.md) describes the
@@ -216,3 +230,14 @@ bare compute. Repeated inverse realization is not universally inexpensive;
 broader throughput work remains workload-driven future work. Near-symmetric
 support-distance failures and exact planar degeneracies remain documented
 limitations, separate from search completeness and source completeness.
+
+
+## G1p-P1 selectable products
+
+[Issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179) selects the
+product/lifetime/consumer API. See [g1p-p1.md](g1p-p1.md) for implementation,
+per-occurrence validation, quiet samples, work instrumentation and memory.
+Use `validate_contact_products.py` and `benchmark_contact_products.py` with a
+clean accepted P2 checkout at `27d4b7a01d092d2a8c47b534ff1a16c826a553cd`.
+The older acceleration harness/report describes the P2 change and must be run
+from that historical source; its archived measurements are unchanged.

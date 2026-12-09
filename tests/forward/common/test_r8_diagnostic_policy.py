@@ -49,7 +49,7 @@ def _case(dim: int) -> DimensionCase:
             compute_geometry={
                 'return_vertices': True,
                 'return_faces': True,
-                'return_contacts': True,
+                'contacts': 'reciprocal', 'boundary_measures': True,
             },
             mark_option='mark_faces',
         )
@@ -67,7 +67,7 @@ def _case(dim: int) -> DimensionCase:
         compute_geometry={
             'return_vertices': True,
             'return_edges': True,
-            'return_contacts': True,
+            'contacts': 'reciprocal', 'boundary_measures': True,
         },
         mark_option='mark_edges',
     )
@@ -587,7 +587,7 @@ def _spatial_periodic_topology() -> tuple[object, object]:
     points = np.random.default_rng(2408).uniform(0.0, 9.0, size=(30, 3))
     topology = pyvoro2.normalize_topology(
         (pyvoro2.compute(points, domain=domain, return_vertices=True,
-         return_faces=True, return_contacts=True)).cells,
+         return_faces=True, contacts='reciprocal', boundary_measures=True)).cells,
         domain=domain,
     )
     return domain, topology

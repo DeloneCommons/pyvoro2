@@ -136,7 +136,7 @@ def test_planar_compute_result_topology_periodic_smoke() -> None:
 
     assert isinstance(result, pv2.TessellationResult)
     assert result.require_tessellation_diagnostics().ok is True
-    assert set(result.cells[0].keys()) == {'id', 'area', 'site'}
+    assert set(result.cells[0]) == {'id', 'area', 'site', '_contact_capture'}
 
     topo = result.require_normalized_topology()
     diag = pv2.validate_normalized_topology(topo, domain, level='strict')
@@ -214,7 +214,8 @@ def test_planar_ghost_geometry_survives_attribution_retirement():
     assert all('adjacent_shift' not in e for e in cells[0]['edges'])
     # The documented interim workflow runs one independently augmented set.
     result = pv2.compute(np.vstack((pts, queries)), domain=domain,
-                         ids=[10, 11, 12, 99], return_contacts=True)
+                         ids=[10, 11, 12, 99], contacts='reciprocal',
+                         boundary_measures=True)
     assert result.require_contacts().for_cell(99)
     assert result.require_contacts().is_complete(reference='anchor')
 
