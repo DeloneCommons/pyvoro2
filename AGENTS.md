@@ -16,9 +16,21 @@
   selects the geometry-layering direction; [ADR 0035](docs/development/decisions/0035-unified-observed-boundary-attribution.md)
   selects the G1a design. Both packages, including the final consumer and
   validator corrections, are independently accepted and integrated through
-  PRs #174/#175. P2 is accepted at `27d4b7a`; issue #179 and ADR 0036 select
-  bounded P1 products/lifetime/consumer work, pending independent acceptance.
-  Later shared-contact research and release outcomes remain separate.
+  PRs #174/#175. P2 is accepted at `27d4b7a`. P1 (ADR 0036/#179) was
+  independently accepted at `9a111307`; final PR #180 HEAD `e2352632` adds
+  only the minor container-compatibility correction and focused tests, and
+  squash `5b34f8f0` integrates it. Historical evidence retains its original pins.
+- G1p-D1 and NL-D0 research are complete. [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181)
+  alone authorizes the narrow Python exact preparation/reuse package P3;
+  it is selected, not implemented or independently accepted. After P3 and
+  independent acceptance, stop the shared-contact performance campaign and
+  proceed to G1b admission/design, then an explicit maintainer sequencing
+  decision. This priority adds no mathematical prerequisite for G1b.
+  [Issue #182](https://github.com/DeloneCommons/pyvoro2/issues/182) preserves
+  native-lineage research; implementation, public contract and priority remain
+  open. Follow the [sequencing plan](docs/development/plans/functional-sequencing.md)
+  for admission questions and deferred work. No release scope or milestone is
+  activated.
 - Before v0.9.0 publication, make justified, approved API changes directly;
   do not add compatibility-only layers or redundant safeguards/algorithms.
   See ADR 0035 and the API lifecycle. Existing scientific and native-safety

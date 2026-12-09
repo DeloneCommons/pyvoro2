@@ -44,18 +44,20 @@ integrated through [PR #174](https://github.com/DeloneCommons/pyvoro2/pull/174)
 and [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175), implementing
 ADR 0035's unified observed attribution and consumer migration.
 
-The post-G1a sequencing proposal and
-[proposed ADR 0036](../development/decisions/0036-selectable-contact-evidence-and-verification.md)
-separate requested information, evidence and error policy. They prioritize
-bounded contact-cost research, optional global-complex admission and I1
-vectorized graph-constraint work ahead of inverse-specific acceleration.
-Shared backend-independent performance changes depend on measured benefit;
-C++ kernels remain a candidate, while native image lineage implementation is
-deferred pending a separate substantial-benefit and portability decision.
+Accepted [ADR 0036](../development/decisions/0036-selectable-contact-evidence-and-verification.md)
+records selectable contact evidence integrated through PR #180. The
+[sequencing plan](../development/plans/functional-sequencing.md) records completed
+D1/NL-D0 research and the selected narrow Python preparation/reuse package
+[#181](https://github.com/DeloneCommons/pyvoro2/issues/181), followed by independent
+acceptance and optional global-complex admission. Further shared-contact
+optimization is deferred; native-lineage implementation and priority remain open
+under [#182](https://github.com/DeloneCommons/pyvoro2/issues/182). I1 vectorized
+graph-constraint work remains ahead of inverse-specific acceleration.
 Global-complex admission includes assessment of a common 2D/3D architecture,
 without committing to both implementations. Broader queries and correctness
 work remain independent. Contact identity, reciprocal geometry and global assembly serve
-different consumers; I2 still does not require G1b. This proposed queue is
+different consumers; I2 still does not require G1b. Native lineage is not a
+mandatory dependency of G1b or the inverse tracks. This practical queue is
 **not** a dependency between all tracks, a release commitment or approval of
 a production globalization algorithm.
 [ADR 0028](../development/decisions/0028-upstream-voro-vendor-policy.md)
