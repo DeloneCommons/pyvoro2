@@ -406,8 +406,9 @@ The report `pyvoro2-G1b-D0.md` (9 December 2026) and publication supplement
 `pyvoro2-G1b-D0-evidence.zip` use accepted P3 baseline
 `3cfbb945879427945c24edaa2a53fa69f579abff`, tree
 `fa7bd6b6d03ae514bf65642c07051d0bf59125e3`. They remain outside the maintained
-repository. The maintainer will attach them in the discussion of the PR
-introducing sequencing revision 0.10; the publication comment is forthcoming.
+repository. The maintainer will attach them in the discussion of
+[PR #185](https://github.com/DeloneCommons/pyvoro2/pull/185), which records this
+disposition; the publication comment is forthcoming.
 
 - Report SHA-256: `c0061a9527aa246598ab83b3d1791a20133e58429d81198262d421ed2fdf3ecc`.
 - Publication archive SHA-256: `3c003e02b5318abdf5a8613c8c7bf7e620174f8834c951c94099d3987055a217`.
