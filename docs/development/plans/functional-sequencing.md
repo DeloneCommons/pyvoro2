@@ -281,7 +281,8 @@ and compiled certified predicates on accepted P1 integration
   time by approximately 13–19%, full reciprocal-plus-measures time by 16–18%,
   and the measured Boolean inverse realization by approximately 17%.
 - Full-product comparisons preserved original occurrence fields, order, issues,
-  measures, mates, slots and logical work counts on the research fixtures.
+  measures, mates, slots and logical work counts across seven deterministic
+  research fixtures containing 8,866 original occurrences.
 - Certified local identity recovery was mathematically successful, but ordinary
   spatial acceleration was modest (about 4–6%) and periodic planar geometry regressed.
 - Compiled certified positive filters worked, but their incremental measured
@@ -328,8 +329,11 @@ triclinic spatial standard and power paths.
 - Additional container-family support, native resource/safety qualification,
   evidence lifetime and public-product design remain future work.
 
-The timings are research-runtime measurements of different scientific products,
-not cross-platform guarantees.
+The timings compare different scientific products in NL-D0's own paired runs,
+including full P1 capture and exact effective-reference transport. The measured
+policy reports unverified producer-boundary associations; compact capture and
+geometry-filtered native graphs were not measured. These are not cross-platform
+guarantees or a paired comparison with D1's separate timing runs.
 Native lineage is a distinct producer-provenance claim, not lower-precision
 established identity. It does not itself establish geometric positivity or
 validity, unique geometric compatibility, reciprocal correspondence, unique
