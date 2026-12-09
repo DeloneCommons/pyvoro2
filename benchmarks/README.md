@@ -3,13 +3,16 @@
 ## Operation-local exact contact preparation (G1p-P3)
 
 [Implementation report and reproducible evidence](g1p-p3.md) records the bounded
-preparation/reuse candidate under [#181](https://github.com/DeloneCommons/pyvoro2/issues/181).
+preparation/reuse package under [#181](https://github.com/DeloneCommons/pyvoro2/issues/181).
 `validate_contact_preparation.py` compares complete selected products against the
 actual pinned P1 source and optionally regenerates the manifest-verified D1
 analytic controls. `benchmark_contact_preparation.py` records quiet paired
 timings, separate work instrumentation and allocation/lifetime measurements.
-Independent acceptance is pending. Historical P1/P2/D1 pins and measurements
-remain unchanged; use the P3 scripts for the current implementation.
+P3 is independently accepted and integrated through PR #184; #181 is closed and
+the selected shared-contact performance campaign is complete. The
+[independent acceptance report and evidence](https://github.com/DeloneCommons/pyvoro2/pull/184#issuecomment-7562745932)
+are separate from these implementation measurements. Historical P1/P2/D1 pins
+and measurements remain unchanged; use the P3 scripts for the current implementation.
 
 ## Selectable contact evidence (G1p-P1)
 
@@ -19,7 +22,8 @@ validation under [#179](https://github.com/DeloneCommons/pyvoro2/issues/179).
 `validate_contact_products.py` compares full and selected products with the
 actual accepted P2 source on identical captures. `benchmark_contact_products.py`
 records paired product/consumer timings, separate work instrumentation and
-Python allocation measurements. Independent acceptance remains pending.
+Python allocation measurements. P1's independent acceptance and integration
+through PR #180 are recorded in [ADR 0036](../docs/development/decisions/0036-selectable-contact-evidence-and-verification.md).
 
 The P2 report and measurements below are historical and unchanged. Run its
 original acceleration scripts from the accepted P2 checkout; use the product

@@ -128,6 +128,40 @@ representative production performance.
   refuse expensive highly skewed representations; practical basis reduction
   requires separate cost and correctness decisions.
 
+## G1b-D0 admission disposition — 2026-12-10
+
+Completed G1b-D0 research on accepted P3 provides sufficient evidence to select
+**established-input G1b first, using a common initial 2D/3D architecture**, with
+a clean input boundary for a later native-origin provider. This explicitly
+extends the initial dimensional direction in decision 3 beyond restricted 3D;
+the historical G0 decision and its scientific restrictions remain intact.
+Planar inclusion does not admit arbitrary degeneracies, nonconforming boundaries,
+general dimensions or new domain/backend families. The
+[sequencing disposition](../plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction)
+records the research baseline, publication provenance, measured comparison and
+remaining contract decisions.
+
+The proposed object is an oriented periodic incidence quotient presented by
+local cellular charts and translated attachment occurrences. Current immutable
+established-reciprocal evidence is sufficient without an evidence-contract
+extension or additional native computation. Reciprocal attachment relations are
+prerequisites of this face-first construction; the public `contacts="reciprocal"`
+product is not their only conceivable provider. Additional local admission and
+global consistency checks remain necessary. A future native-origin provider
+could supply correspondence under an explicitly different input-origin contract
+and reuse the common engine.
+
+Preserve original observations, nonzero self-image interfaces, parallel edges,
+ordered attachments with multiplicity and integer transport. Distinguish observed
+geometry from the source diagram, global incidence from an injective embedding,
+abstract consistency from metric agreement, and identity contradictions from
+legitimate winding. Assembly must explicitly refuse unsupported or inconsistent input;
+no mandatory N/E/S certification, native replay, source reconstruction or
+automatic repair is introduced. Detailed public results, metric reporting and
+failure policy still require a separate decision before the implementation issue.
+This disposition selects architecture and sequencing, not production implementation
+or a public API.
+
 ## Alternatives considered
 
 - **Unconditionally globalize all native output:** rejected; observed native

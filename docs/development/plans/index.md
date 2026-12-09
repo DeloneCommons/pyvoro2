@@ -36,15 +36,16 @@ and maintainer approval.
 ## Draft workstreams
 
 - [Functional research and implementation sequencing](functional-sequencing.md)
-  — Revision 0.9: G0/P0, F1-A, bounded F2-A1/A2, both G1a packages and
-  G1p-P2/P1 are accepted and integrated. D1/NL-D0 research is complete.
-  [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181) selects only
-  P3 exact preparation/reuse, not yet implemented or independently accepted,
-  under accepted [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md).
-  P3 implementation → independent acceptance → stop the shared-contact
-  performance campaign → G1b admission/design → explicit maintainer sequencing
-  decision. Native-lineage implementation and priority remain open in
-  [#182](https://github.com/DeloneCommons/pyvoro2/issues/182). Actual dependencies remain explicit;
+  — Revision 0.10: G0/P0, F1-A, bounded F2-A1/A2, both G1a packages and
+  G1p-P2/P1/P3 are accepted and integrated. #181 is closed and the selected
+  shared-contact performance campaign is complete. G1b-D0 admission research
+  is complete; select established-input G1b first with one common initial 2D/3D
+  architecture and a clean future native-provider boundary. Detailed public
+  result, metric and failure-policy choices precede implementation approval.
+  Prefer separately scoped native lineage after G1b and before realization-heavy
+  inverse development; [#182](https://github.com/DeloneCommons/pyvoro2/issues/182)
+  remains open, with production scope and API unapproved. Concrete I0 correctness
+  and algebraic I1 work remain technically independent. Actual dependencies remain explicit;
   confirmed correctness defects can be reprioritized. **Not** an activated
   v0.9 release scope or approval to implement every candidate.
   [ADR 0028](../decisions/0028-upstream-voro-vendor-policy.md) governs the

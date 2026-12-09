@@ -46,16 +46,18 @@ ADR 0035's unified observed attribution and consumer migration.
 
 Accepted [ADR 0036](../development/decisions/0036-selectable-contact-evidence-and-verification.md)
 records selectable contact evidence integrated through PR #180. The
-[sequencing plan](../development/plans/functional-sequencing.md) records completed
-D1/NL-D0 research and the selected narrow Python preparation/reuse package
-[#181](https://github.com/DeloneCommons/pyvoro2/issues/181), followed by independent
-acceptance and optional global-complex admission. Further shared-contact
-optimization is deferred; native-lineage implementation and priority remain open
-under [#182](https://github.com/DeloneCommons/pyvoro2/issues/182). I1 vectorized
-graph-constraint work remains ahead of inverse-specific acceleration.
-Global-complex admission includes assessment of a common 2D/3D architecture,
-without committing to both implementations. Broader queries and correctness
-work remain independent. Contact identity, reciprocal geometry and global assembly serve
+[sequencing plan](../development/plans/functional-sequencing.md) records P3's
+independent acceptance and integration through #184 and completion of the selected
+shared-contact performance campaign; #181 is closed. Completed G1b-D0 admission
+research supports established-input G1b first with a common initial 2D/3D
+architecture and a clean future native-provider boundary. Detailed public result,
+metric and failure-policy choices and implementation approval remain separate.
+Prefer considering separately scoped native lineage after G1b and before
+realization-heavy inverse development; [#182](https://github.com/DeloneCommons/pyvoro2/issues/182)
+remains open. Concrete I0 correctness and algebraic I1 work remain technically
+independent; I1 graph-constraint work remains ahead of inverse-specific
+acceleration. Broader queries and correctness work remain independent.
+Contact identity, reciprocal geometry and global assembly serve
 different consumers; I2 still does not require G1b. Native lineage is not a
 mandatory dependency of G1b or the inverse tracks. This practical queue is
 **not** a dependency between all tracks, a release commitment or approval of
