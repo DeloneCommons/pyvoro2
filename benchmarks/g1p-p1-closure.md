@@ -10,7 +10,7 @@ records the implementation response, not independent acceptance or integration.
 - Audited original HEAD: `8f76941fe345a01fae1cf7878745b077c8667555`;
   tree: `f2692d3dfc464f65f9a63b2197f81a1dbab656c7`.
 - Corrected implementation: `a7bbe5c671226b718b697b9b8f52f970860eea9f`.
-  The subsequent report/evidence commit changes no implementation. PR #180
+  The subsequent report/evidence commits change no implementation. PR #180
   records the exact delivered HEAD and its required CI run.
 - Accepted P2 base and verified live `dev`:
   `27d4b7a01d092d2a8c47b534ff1a16c826a553cd`.
@@ -155,8 +155,8 @@ tests/fuzz/test_planar_compute.py
 The comparison-loader change permits the four affected public diagnostic and
 validator modules while continuing to verify every other shared P2 source.
 The synthetic duplicate-occurrence test fixture now attaches its deliberately
-created native occurrence as well as its ordinal. The follow-up evidence commit
-adds only this report and `benchmarks/results/g1p-p1-closure/*`.
+created native occurrence as well as its ordinal. The follow-up evidence commits
+add only this report and `benchmarks/results/g1p-p1-closure/*`.
 
 No unresolved I1–I5/M3 issue is known from these controls; independent closure
 review remains pending. Mutable dictionaries are not tamper-proof. Provenance
