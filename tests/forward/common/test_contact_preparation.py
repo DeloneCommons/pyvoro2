@@ -83,6 +83,7 @@ def test_raw_index_retains_invalid_counterpart_probe_and_order(monkeypatch):
     valid = next(b for b in second.boundaries if b.native_label == 0)
     invalid = replace(valid, ordinal=99, vertices=(valid.vertices[0],)*2)
     occurrence = next(b.ordinal for b in first.boundaries if b.native_label == 1)
+    original = next(b for b in first.boundaries if b.ordinal == occurrence)
     # A complete planar relation costs one probe and two prefix extensions.
     # Invalid first prevents that completion; invalid last is still probed and
     # exhausts the endpoint after its successful relation. Neither is skipped.
@@ -91,20 +92,31 @@ def test_raw_index_retains_invalid_counterpart_probe_and_order(monkeypatch):
         changed = replace(evidence, generators=(first, replace(
             second, boundaries=boundaries)))
         calls = []
+        probes = []
         eligible = engine._eligible
+        directed = engine.directed
 
         def raw(*args):
             calls.append(args[1:])
             return eligible(*args)
 
+        def direct(owner, boundary, *args):
+            probes.append(boundary.indices)
+            return directed(owner, boundary, *args)
+
         with monkeypatch.context() as m:
             m.setattr(engine, '_eligible', raw)
+            m.setattr(engine, 'directed', direct)
             table = engine.attribute(changed, 0)
         row = table[(0, occurrence)]
         assert row.search_work == (3, 3)
         assert 'reciprocal_incomplete' in row.issues
         assert row.anchor_shift == (0, 0) and row.reciprocal is None
         assert len(calls) == sum(len(g.boundaries) for g in changed.generators)
+        # With the invalid observation first, the original endpoint exhausts
+        # before testing its valid relation; the opposite endpoint reaches it.
+        expected = [original.vertices, valid.vertices]
+        assert probes[:2] == (expected[::-1] if boundaries[0] is invalid else expected)
         assert [r.occurrence[1] for r in table.for_cell(1)] == [
             b.ordinal for b in boundaries]
 

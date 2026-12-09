@@ -28,11 +28,22 @@ from contact_preparation_comparison import (
 )
 
 
-def paired(functions, repeat):
+def paired(functions, repeat, adjacent=False):
     keys, rng = list(functions), random.Random(181)
     samples, order = {k: [] for k in keys}, []
     for iteration in range(repeat+1):
-        rng.shuffle(keys)
+        if adjacent:
+            groups = {}
+            for key in functions:
+                groups.setdefault(key.partition(':')[2], []).append(key)
+            operations = list(groups)
+            rng.shuffle(operations)
+            keys = []
+            for operation in operations:
+                rng.shuffle(groups[operation])
+                keys.extend(groups[operation])
+        else:
+            rng.shuffle(keys)
         order.append(keys.copy())
         for key in keys:
             gc.collect()
@@ -45,7 +56,8 @@ def paired(functions, repeat):
                 samples[key].append(elapsed)
     return dict(raw_seconds=samples, medians_seconds={
         k: {clock: statistics.median(s[clock] for s in v) for clock in ('wall', 'cpu')}
-        for k, v in samples.items()}, execution_order_including_warmup=order)
+        for k, v in samples.items()}, execution_order_including_warmup=order,
+        adjacent_variant_pairs=adjacent)
 
 
 def instrument(function, eng, geom, api):
@@ -152,7 +164,7 @@ def setup(name, baseline, output):
     return functions, description, api, base_api
 
 
-def inverse(baseline, repeat, phase):
+def inverse(baseline, repeat, phase, adjacent=False):
     current = importlib.import_module('pyvoro2.inverse.separator')
     original = importlib.import_module(PACKAGE+'.inverse.separator')
     _, points, domain, options = fixture('cloud64')
@@ -171,7 +183,7 @@ def inverse(baseline, repeat, phase):
     result = dict(case='boolean-inverse-cloud64', observations=63,
                   outputs=records, all_equal=True)
     if phase == 'timing':
-        result.update(paired(functions, repeat))
+        result.update(paired(functions, repeat, adjacent))
     else:
         calls, _ = instrument(functions['p3'], engine, geometry, api3)
         assert not calls.get('ldexp', 0) and not calls.get('observed_measure', 0)
@@ -224,6 +236,8 @@ def main():
                         default='timing')
     parser.add_argument('--inverse', action='store_true')
     parser.add_argument('--mixed-scales', action='store_true')
+    parser.add_argument('--confirm', action='store_true',
+                        help='Adjacent P1/P3 whole-call pairs; omit deferred timings')
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error('--repeat must be positive')
@@ -235,7 +249,11 @@ def main():
     for name in args.case or CASES:
         functions, report, api, base_api = setup(name, baseline, args.output)
         if args.phase == 'timing':
-            report.update(paired(functions, args.repeat))
+            if args.confirm:
+                functions = {k: v for k, v in functions.items() if k.partition(':')[2]
+                             in ('plain', 'retain', 'measures', 'identity',
+                                 'reciprocal', 'full')}
+            report.update(paired(functions, args.repeat, args.confirm))
         elif args.phase == 'instrument':
             report['calls'] = {}
             for label, eng, geom, public in (('p1', baseline, base_geometry, base_api),
@@ -254,7 +272,7 @@ def main():
             json.dumps(report, indent=2)+'\n')
         print(name, args.phase, report.get('medians_seconds', 'OK'), flush=True)
     if args.inverse:
-        result = inverse(baseline, args.repeat, args.phase)
+        result = inverse(baseline, args.repeat, args.phase, args.confirm)
         result['provenance'] = preparation_provenance(args.baseline)
         (args.output/f'inverse.{args.phase}.json').write_text(
             json.dumps(result, indent=2)+'\n')
