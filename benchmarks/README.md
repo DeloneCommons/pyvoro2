@@ -1,5 +1,16 @@
 # Numerical algorithm benchmarks
 
+## Operation-local exact contact preparation (G1p-P3)
+
+[Implementation report and reproducible evidence](g1p-p3.md) records the bounded
+preparation/reuse candidate under [#181](https://github.com/DeloneCommons/pyvoro2/issues/181).
+`validate_contact_preparation.py` compares complete selected products against the
+actual pinned P1 source and optionally regenerates the manifest-verified D1
+analytic controls. `benchmark_contact_preparation.py` records quiet paired
+timings, separate work instrumentation and allocation/lifetime measurements.
+Independent acceptance is pending. Historical P1/P2/D1 pins and measurements
+remain unchanged; use the P3 scripts for the current implementation.
+
 ## Selectable contact evidence (G1p-P1)
 
 [Implementation report and reproducible evidence](g1p-p1.md) records the

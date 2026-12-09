@@ -6,7 +6,7 @@ validity and the existing vector-area/segment-length measure convention.
 """
 from dataclasses import dataclass
 from fractions import Fraction as F
-from math import isfinite, isqrt, lcm, ldexp
+from math import gcd, isfinite, isqrt, lcm, ldexp
 
 
 def vector(values):
@@ -71,11 +71,13 @@ class OwnerGeometry:
     scale: int
     tau: F
     valid: bool
+    _exact_vertices: tuple | None
 
     def __init__(self, vertices, contact_tol=None):
         finite = all(isfinite(x) for p in vertices for x in p)
         self.scale, self.integer_vertices = integral_vectors(vertices if finite else ())
         self.valid = finite and full_rank(self.integer_vertices)
+        self._exact_vertices = None
         if contact_tol is not None:
             self.tau = F(contact_tol)
         elif self.integer_vertices:
@@ -83,6 +85,61 @@ class OwnerGeometry:
             self.tau = F(1e-10) * sqrt_upper(F(dot(widths, widths), self.scale**2))
         else:
             self.tau = F(0)
+
+    @property
+    def exact_vertices(self):
+        # Only the one-sided search needs rational points. Most periodic rows
+        # finish using integer directed predicates and reciprocal extents.
+        if self._exact_vertices is None:
+            self._exact_vertices = tuple(tuple(F(x, self.scale) for x in p)
+                                         for p in self.integer_vertices)
+        return self._exact_vertices
+
+
+@dataclass(slots=True)
+class PreparedBoundary:
+    """An operation-local indexed view, never attached to a public result.
+
+    Directed predicates use the owner's existing scale. Reciprocal extents and
+    boundary-only integers are lazy: finite identity needs neither. Clearing
+    common factors for whole matching avoids carrying an unrelated owner's
+    tiny coordinate through every squared distance. GCD/LCM work for arbitrary
+    rational operands, not only the dyadic native observations.
+    """
+
+    owner: OwnerGeometry
+    indices: tuple
+    integer_vertices: tuple
+    _extents: tuple | None = None
+    _aligned: tuple | None = None
+
+    @classmethod
+    def from_owner(cls, owner, indices):
+        return cls(owner, indices, tuple(owner.integer_vertices[k] for k in indices))
+
+    @property
+    def exact_vertices(self):
+        pool = self.owner.exact_vertices
+        return tuple(pool[k] for k in self.indices)
+
+    @property
+    def extents(self):
+        if self._extents is None:
+            self._extents = tuple((F(min(col), self.owner.scale),
+                                   F(max(col), self.owner.scale))
+                                  for col in zip(*self.integer_vertices))
+        return self._extents
+
+    @property
+    def aligned(self):
+        if self._aligned is None:
+            scale, points = self.owner.scale, self.integer_vertices
+            common = gcd(scale, *(x for p in points for x in p))
+            if common != 1:
+                scale //= common
+                points = tuple(tuple(x // common for x in p) for p in points)
+            self._aligned = scale, points
+        return self._aligned
 
 
 def area_vector(vertices):
@@ -142,7 +199,14 @@ def plane_valid(owner, boundary, normal, intercept):
         return False
     if not any(normal):
         return False
-    scale, vertices = integral_vectors(boundary, owner.scale)
+    if isinstance(boundary, PreparedBoundary):
+        scale = lcm(owner.scale, boundary.owner.scale)
+        factor = scale // boundary.owner.scale
+        vertices = boundary.integer_vertices
+        if factor != 1:
+            vertices = tuple(tuple(x * factor for x in p) for p in vertices)
+    else:
+        scale, vertices = integral_vectors(boundary, owner.scale)
     _, (plane,) = integral_vectors((tuple(normal) + (intercept,),))
     normal, intercept = plane[:-1], plane[-1] * scale
     # Residual squares are integers: comparison with a rational bound is

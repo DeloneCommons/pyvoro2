@@ -1,10 +1,10 @@
 """ADR 0035: reciprocal-first, then complete one-sided observed attribution."""
 from dataclasses import replace
 from fractions import Fraction as F
-from math import isfinite
+from math import isfinite, lcm
 
 from .contact_geometry import (
-    OwnerGeometry, directed, dot, integral_vectors, observed_measure,
+    OwnerGeometry, PreparedBoundary, directed, dot, integral_vectors, observed_measure,
     observed_measure_squared, plane_valid, sqrt_upper, sub, vector,
 )
 from .native_evidence import ContactCapture
@@ -70,7 +70,7 @@ def _eligible(evidence, owner, label):
     return ()
 
 
-def _wall(evidence, owner, boundary, geometry, anchor):
+def _wall(evidence, boundary, geometry, anchor, points):
     label = boundary.native_label
     dim = len(evidence._periodic_axes)
     if not (-2 * dim <= label < 0 and hasattr(evidence.domain, 'bounds')):
@@ -81,8 +81,6 @@ def _wall(evidence, owner, boundary, geometry, anchor):
     coordinate = evidence.domain.bounds[axis][side]
     sign = 2 * side - 1
     normal = tuple(F(sign if k == axis else 0) for k in range(dim))
-    points = tuple(evidence.generators[owner].local_vertices[k]
-                   for k in boundary.vertices)
     if plane_valid(geometry, points, normal, sign * (F(coordinate) - anchor[axis])):
         return PhysicalWall(axis, 'upper' if side else 'lower', coordinate)
     return None
@@ -95,15 +93,30 @@ def _translation(c, lattice):
 
 def _whole_match(first, second, connector, tolerance):
     """Whole reversed cyclic correspondence; retain a map only if unique."""
+    if isinstance(first, PreparedBoundary) and isinstance(second, PreparedBoundary):
+        if len(first.integer_vertices) != len(second.integer_vertices):
+            return False, None
+        first_scale, first = first.aligned
+        second_scale, second = second.aligned
+        scale, (displacement,) = integral_vectors(
+            (connector,), lcm(first_scale, second_scale))
+        factor = scale // first_scale
+        if factor != 1:
+            first = tuple(tuple(x * factor for x in p) for p in first)
+        factor = scale // second_scale
+        second = tuple(tuple(x * factor + d for x, d in zip(p, displacement))
+                       for p in second)
+    else:
+        if len(first) != len(second):
+            return False, None
+        scale, operands = integral_vectors((*first, *second, connector))
+        n = len(first)
+        first = operands[:n]
+        second = tuple(tuple(x + d for x, d in zip(p, operands[-1]))
+                       for p in operands[n:2*n])
     n = len(first)
-    if n != len(second):
-        return False, None
     starts = range(n) if len(connector) == 3 else (n - 1,)
     matches = []
-    scale, operands = integral_vectors((*first, *second, connector))
-    first = operands[:n]
-    second = tuple(tuple(x + d for x, d in zip(p, operands[-1]))
-                   for p in operands[n:2*n])
     numerator, denominator = tolerance.as_integer_ratio()
     # Squared distances in this chart are integers; floor the exact bound.
     tol2 = (scale * numerator)**2 // denominator**2
@@ -159,7 +172,10 @@ def attribute(evidence, contact_tol=None, *,
                    for g in evidence.generators)
     powers = tuple(F(0) if g.radius is None else F(g.radius)**2
                    for g in evidence.generators)
-    rows, data, by_owner = [], [], [[] for _ in owners]
+    rows, data = [], []
+    # Raw eligibility includes invalid observations. Preserve encounter order
+    # and charge their probes even though they cannot establish a relation.
+    counterparts = None if finite_identity else [{} for _ in owners]
     eligible = []
     for i, g in enumerate(evidence.generators):
         for boundary in g.boundaries:
@@ -183,9 +199,14 @@ def attribute(evidence, contact_tol=None, *,
                 issues.append('invalid_geometry')
             elif not owners[i].valid:
                 issues.append('invalid_owner_geometry')
+            prepared = (None if issues else
+                        PreparedBoundary.from_owner(owners[i], boundary.vertices))
             wall = None if issues else _wall(
-                evidence, i, boundary, owners[i], anchors[i])
+                evidence, boundary, owners[i], anchors[i], prepared)
             candidates = _eligible(evidence, i, boundary.native_label)
+            if counterparts is not None:
+                for source in candidates:
+                    counterparts[i].setdefault(source, []).append(len(rows))
             if not issues and wall is None and not candidates:
                 is_wall_label = (-2 * len(axes) <= boundary.native_label < 0
                                  and hasattr(evidence.domain, 'bounds'))
@@ -197,10 +218,8 @@ def attribute(evidence, contact_tol=None, *,
                                   boundary.native_label, boundary.vertices,
                                   g.local_vertices, wall=wall, measure=measure,
                                   issues=tuple(issues))
-            by_owner[i].append(len(rows))
             rows.append(row)
-            data.append((i, tuple(vector(p)
-                        for p in points) if not geometry_issues else ()))
+            data.append((i, prepared if not geometry_issues else None))
             eligible.append(candidates if not geometry_issues and wall is None else ())
 
     # Endpoints search their own entire eligible universe. Storing only up to
@@ -214,9 +233,8 @@ def attribute(evidence, contact_tol=None, *,
         found, complete, present = [], True, False
         try:
             for j in (() if finite_identity else eligible[index]):
-                for mate in by_owner[j]:
-                    if mate == index or i not in _eligible(
-                            evidence, j, rows[mate].native_label):
+                for mate in counterparts[j].get(i, ()):
+                    if mate == index:
                         continue
                     present = True
                     work.charge()
@@ -229,10 +247,10 @@ def attribute(evidence, contact_tol=None, *,
                     difference = sub(anchors[j], anchors[i])
                     bounds = []
                     for k in range(len(axes)):
-                        first = [p[k] for p in points]
-                        second = [p[k] for p in opposite]
-                        bmin = -difference[k] + min(first) - min(second)
-                        bmax = -difference[k] + max(first) - max(second)
+                        first = points.extents[k]
+                        second = opposite.extents[k]
+                        bmin = -difference[k] + first[0] - second[0]
+                        bmax = -difference[k] + first[1] - second[1]
                         bounds.append((max(bmin, bmax) - tau, min(bmin, bmax) + tau))
                     for c in enumerate_box(lattice, axes, bounds, work):
                         if i == j and not any(c):
@@ -325,7 +343,8 @@ def attribute(evidence, contact_tol=None, *,
                         # universe. There are no integer-prefix extensions.
                         candidates = ((0,) * len(axes),)
                     else:
-                        bounds = _local_box(points, difference, delta, owners[i].tau)
+                        bounds = _local_box(points.exact_vertices, difference,
+                                            delta, owners[i].tau)
                         if bounds is None:
                             continue
                         candidates = enumerate_box(lattice, axes, bounds, work)

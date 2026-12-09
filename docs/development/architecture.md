@@ -25,7 +25,7 @@ accepted and integrated through PRs #174/#175. Selectable evidence under
 [ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md) is
 independently accepted and integrated through PR #180. The
 [sequencing plan](plans/functional-sequencing.md) records completed D1/NL-D0
-research, selected but unimplemented P3 (#181), and native-lineage scope and
+research, P3's implementation candidate awaiting independent acceptance (#181), and native-lineage scope and
 priority still open under #182. G1b and release commitments remain undecided. The
 independently reviewed F1-A1 user-lattice contract was accepted
 in [ADR 0030](decisions/0030-exact-user-lattice-and-native-admission.md).
@@ -431,6 +431,13 @@ integer square-root and midpoint decisions for binary64 nearest-even rounding,
 retaining unavailable positive measures separately from zero. The owner-scale
 outward tolerance construction is unchanged. See the
 [G1p-P2 implementation and validation evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p2.md).
+P3 reuses original-index boundary views of the integer owner coordinates,
+with lazy rational owner coordinates, exact extents and reduced boundary scales.
+Whole matching aligns only the necessary boundary/connector denominators.
+A raw-eligibility counterpart index preserves encounter order and every charged
+invalid probe. These records are operation-local and never retained by captures
+or products. See the [P3 implementation candidate and evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p3.md);
+independent acceptance is pending.
 Reciprocal mutual uniqueness precedes complete one-sided fallback. No occupied
 mate removes a local alternative. The table owns original occurrence rows,
 shared local pools, both references, correspondence and compact issues.
