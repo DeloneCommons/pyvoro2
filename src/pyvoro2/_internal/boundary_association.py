@@ -24,17 +24,26 @@ def _identity_annotation(value, *, shift=False):
     return _integer(value)
 
 
-def unpack_cells(cells, contacts=None):
-    if hasattr(cells, 'require_contacts'):
+def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
+    structured = hasattr(cells, 'require_contacts')
+    if structured:
         capture = cells._contact_capture
         if contacts is not None and contacts._capture is not capture:
             raise ValueError('contacts disagree with originating result attribution')
         contacts = contacts if contacts is not None else cells.contacts
         cells = cells.cells
-    if contacts is not None and any(
-            c.get('_contact_capture') is not contacts._capture
-            for c in cells if c.get('faces') or c.get('edges')):
-        raise ValueError('raw cell attribution disagrees with selected contacts')
+    for cell in cells:
+        origin = cell.get('_contact_capture')
+        if structured and origin is not capture:
+            raise ValueError('raw cell attribution disagrees with originating result')
+        if contacts is not None and origin is not contacts._capture:
+            raise ValueError('raw cell attribution disagrees with selected contacts')
+    if contacts is not None:
+        if domain is not None and contacts._evidence.domain != domain:
+            raise ValueError('boundary attribution belongs to a different domain')
+        if require_source and not structured and not cells and contacts.rows:
+            raise ValueError(
+                'raw cells have no capture association for selected contacts')
     return cells, contacts
 
 
@@ -59,6 +68,9 @@ class BoundaryAssociation:
         capture = cell.get('_contact_capture')
         table = self.contacts if self.contacts is not None else cell.get(
             '_selected_contacts', origin)
+        if origin is not None and origin._capture is not capture:
+            raise ValueError(
+                'original projected attribution belongs to a different capture')
         if table is not None and table._capture is not capture:
             raise ValueError('contacts disagree with the raw cell attribution')
         projected = boundary.get('attribution')
@@ -97,7 +109,7 @@ class BoundaryAssociation:
         if key not in self._boundaries:
             self._boundaries[key] = {b.ordinal: b for b in generator.boundaries}
         native = self._boundaries[key].get(ordinal)
-        if native is None:
+        if native is None or boundary.get('_contact_boundary') is not native:
             raise ValueError('boundary occurrence is not in the original capture')
         if origin is not None:
             if projected is None:

@@ -352,6 +352,9 @@ def attribute(evidence, contact_tol=None, *,
             if complete and len(found) == 1:
                 identified(index, *found[0])
         rows[index] = replace(rows[index], search_work=(work_counts[index], work.used))
+    if _previous is not None:
+        rows = [_preserve_identity(old, new)
+                for old, new in zip(_previous.rows, rows)]
     directed_groups = {}
     for index, row in enumerate(rows):
         if row.wall is None and row.anchor_shift is not None:
@@ -371,9 +374,6 @@ def attribute(evidence, contact_tol=None, *,
         rows = [replace(row, reciprocal=None, slot_map=None,
                         issues=tuple(x for x in row.issues if x not in omitted))
                 for row in rows]
-    if _previous is not None:
-        rows = [_preserve_identity(old, new)
-                for old, new in zip(_previous.rows, rows)]
     return BoundaryAttribution(tuple(rows), capture, products)
 
 
@@ -399,6 +399,14 @@ def _preserve_identity(old, new):
                     f'contact derivation conflicts with established {name}')
             if derived is None:
                 new = replace(new, **{name: established})
+    if new.wall is not None and any(getattr(new, name) is not None for name in (
+            'adjacent_cell', 'anchor_shift', 'effective_shift')):
+        raise RuntimeError(
+            'contact derivation conflicts between wall and intercell identity')
+    if (old.anchor_shift is not None and new.effective_shift is None
+            and 'effective_unavailable' in old.issues
+            and 'effective_unavailable' not in new.issues):
+        new = replace(new, issues=new.issues + ('effective_unavailable',))
     return new
 
 
@@ -413,15 +421,17 @@ def project_contacts(cells, contacts=None, *, capture=None):
     kind = 'edges' if len(evidence._periodic_axes) == 2 else 'faces'
     by_id = dict(zip(evidence.external_ids, evidence.generators))
     for cell in cells:
-        if cell.get(kind):
-            cell['_contact_capture'] = capture
-            cell.pop('_selected_contacts', None)
-            if contacts is not None:
-                cell['_contacts'] = contacts
+        cell['_contact_capture'] = capture
+        cell.pop('_selected_contacts', None)
+        if contacts is not None and cell.get(kind):
+            cell['_contacts'] = contacts
+        else:
+            cell.pop('_contacts', None)
         for ordinal, boundary in enumerate(cell.get(kind, ())):
             occurrence = cell['id'], ordinal
             native = by_id[cell['id']].boundaries[ordinal]
             boundary['_contact_occurrence'] = occurrence
+            boundary['_contact_boundary'] = native
             boundary['native_label'] = native.native_label
             row = contacts[occurrence] if contacts is not None else None
             if row is not None:

@@ -136,7 +136,7 @@ def test_planar_compute_result_topology_periodic_smoke() -> None:
 
     assert isinstance(result, pv2.TessellationResult)
     assert result.require_tessellation_diagnostics().ok is True
-    assert set(result.cells[0].keys()) == {'id', 'area', 'site'}
+    assert set(result.cells[0]) == {'id', 'area', 'site', '_contact_capture'}
 
     topo = result.require_normalized_topology()
     diag = pv2.validate_normalized_topology(topo, domain, level='strict')

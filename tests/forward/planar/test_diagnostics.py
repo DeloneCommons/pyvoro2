@@ -114,7 +114,8 @@ def test_planar_compute_periodic_diagnostics_auto_enable_edge_shifts() -> None:
         output='cells',
     )
 
-    assert all(set(cell.keys()) == {'id', 'area', 'site'} for cell in cells)
+    assert all(set(cell) == {'id', 'area', 'site', '_contact_capture'}
+               for cell in cells)
     assert diag.reciprocity_checked is True
     assert diag.ok_reciprocity is True
     assert diag.ok is True
@@ -133,4 +134,5 @@ def test_planar_compute_tessellation_check_raise_uses_internal_shifts() -> None:
     )
 
     assert len(cells) == len(pts)
-    assert all(set(cell.keys()) == {'id', 'area', 'site'} for cell in cells)
+    assert all(set(cell) == {'id', 'area', 'site', '_contact_capture'}
+               for cell in cells)

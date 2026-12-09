@@ -139,7 +139,7 @@ def annotate_face_properties(
     """
     _ = diagnostics  # reserved for future policy hooks
 
-    cells, contacts = unpack_cells(cells, contacts)
+    cells, contacts = unpack_cells(cells, contacts, domain=domain)
     association = BoundaryAssociation(contacts, domain)
     site_by_id = {int(c['id']): np.asarray(c['site'], dtype=float) for c in cells
                   if 'site' in c}

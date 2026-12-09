@@ -378,7 +378,7 @@ def test_planar_compute_normalize_topology_periodic_returns_result(
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
     assert fake_core.last_call[1][-1] == (True, False, True)
-    assert set(result.cells[0].keys()) == {'id', 'area', 'site'}
+    assert set(result.cells[0]) == {'id', 'area', 'site', '_contact_capture'}
     assert result.has_normalized_vertices is True
     assert result.has_normalized_topology is True
     assert result.has_boundaries is False

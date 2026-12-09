@@ -15,9 +15,9 @@ from ._internal.validation import require_bool, require_string_choice
 def _requested_products(product=None, measures=False, *, retain=False):
     """Validate the small public request vocabulary and form its product union."""
     if product is not None:
-        require_string_choice(product, name='contacts' if retain else 'product',
-                              choices=(('retain',) if retain else ()) +
-                              ('identity', 'reciprocal'))
+        product = require_string_choice(
+            product, name='contacts' if retain else 'product',
+            choices=(('retain',) if retain else ()) + ('identity', 'reciprocal'))
     require_bool(measures, name='boundary_measures' if retain else 'measures')
     products = set()
     if product in ('identity', 'reciprocal'):

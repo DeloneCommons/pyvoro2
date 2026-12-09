@@ -437,7 +437,9 @@ class TessellationResult:
         Hidden sites always have empty boundary collections, whether their raw
         records were omitted or contain an explicitly empty collection. This
         method establishes raw geometry availability only. Identity coverage is
-        checked on :meth:`require_contacts`, independently of mutable annotations.
+        checked with ``require_contacts().require_complete(reference=...)``,
+        independently of mutable annotations; ``require_contacts()`` alone checks
+        table availability.
 
         Raises:
             ValueError: If boundary geometry was not available, or if later

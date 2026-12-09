@@ -163,6 +163,7 @@ def test_same_directed_identity_cannot_supply_a_reciprocal_pointer(dim):
     boundary = copy.copy(original)
     boundary['attribution'] = duplicate
     boundary['_contact_occurrence'] = duplicate.occurrence
+    boundary['_contact_boundary'] = evidence.generators[0].boundaries[-1]
     cell[kind].append(boundary)
     key = 'edge_global_id' if dim == 2 else 'face_global_id'
     cell[key].append(cell[key][0])
@@ -223,3 +224,95 @@ def test_sanity_check_is_unavailable_without_requested_boundary_geometry(dim):
     assert diag.ok and not diag.issues
     assert getattr(diag, f'ok_{noun}') is None
     assert getattr(diag, f'n_cells_bad_{noun}') is None
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('mixed', [False, True])
+@pytest.mark.parametrize('staged', [False, True])
+def test_deferred_physical_wall_flags_match_eager(dim, mixed, staged):
+    api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
+    cls = api.RectangularCell if dim == 2 else api.OrthorhombicCell
+    domain = (cls(((0, 1),)*dim, periodic=(True,)+(False,)*(dim-1)) if mixed
+              else api.Box(((0, 1),)*dim))
+    points = [[x]+[.5]*(dim-1) for x in (.25, .75)]
+    retained = api.compute(points, domain=domain, contacts='retain')
+    selected = retained.derive_contacts('reciprocal')
+    before = pickle.dumps(retained)
+    eager = api.compute(points, domain=domain, contacts='reciprocal')
+    expected_walls = (4*(dim-1) if mixed else 4*dim-2)
+    assert sum(r.wall is not None for r in selected) == expected_walls
+
+    def normalize(result, table):
+        if staged:
+            vertices = api.normalize_vertices(result, domain=domain, contacts=table)
+            finish = api.normalize_edges if dim == 2 else api.normalize_edges_faces
+            return finish(vertices, domain=domain, contacts=table)
+        return api.normalize_topology(result, domain=domain, contacts=table)
+    eager_diag = api.validate_normalized_topology(normalize(eager, eager.contacts),
+                                                  domain, check_incidence=True)
+    deferred_diag = api.validate_normalized_topology(normalize(retained, selected),
+                                                     domain, check_incidence=True)
+    assert getattr(deferred_diag, 'has_wall_edges' if dim == 2 else 'has_wall_faces')
+    assert deferred_diag == eager_diag
+    assert pickle.dumps(retained) == before
+    if not mixed:
+        plain = api.compute(points, domain=domain)
+        vertices = api.normalize_vertices(plain, domain=domain)
+        assert getattr(api.validate_normalized_topology(vertices, domain),
+                       'has_wall_edges' if dim == 2 else 'has_wall_faces')
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_shared_validator_matches_same_capture_derivatives(dim):
+    api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
+    cls = api.RectangularCell if dim == 2 else api.OrthorhombicCell
+    domain = cls(((0, 1),)*dim, periodic=(True,)+(False,)*(dim-1))
+    result = api.compute([[x]+[.5]*(dim-1) for x in (.25, .75)],
+                         domain=domain, contacts='retain')
+    table = result.derive_contacts('reciprocal')
+    full = table.derive_contacts(measures=True)
+    first = api.normalize_vertices(result.cells[:1], domain=domain, contacts=table)
+    second = api.normalize_vertices(result.cells[1:], domain=domain, contacts=full)
+    combined = first.cells + second.cells
+    opts = {'check_vertex_edge_shift' if dim == 2 else 'check_vertex_face_shift': True}
+    mixed = api.normalize_topology(combined, domain=domain)
+    unified = api.normalize_topology(combined, domain=domain, contacts=full)
+    assert api.validate_normalized_topology(mixed, domain).ok
+    a = api.validate_normalized_topology(mixed, domain, **opts)
+    b = api.validate_normalized_topology(unified, domain, **opts)
+    codes = [issue.code for issue in a.issues]
+    assert 'RECIPROCAL_BOUNDARY_UNAVAILABLE' not in codes
+    assert ('VERTEX_EDGE_SHIFT_MISMATCH' if dim == 2 else
+            'VERTEX_FACE_SHIFT_MISMATCH') in codes
+    assert a == b
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_reciprocal_record_join_is_capture_and_product_qualified(dim):
+    from pyvoro2._internal.normalization import (
+        normalized_boundary_records, reciprocal_boundary_records)
+    api, domain, result, normalized = analytic_self_images(dim)
+    records = normalized_boundary_records(normalized, domain, dim)
+    full = result.contacts
+    # A different derivative instance still owns the same original occurrences.
+    derived = replace(full)
+    mixed = [dict(r, table=derived if i % 2 else full)
+             for i, r in enumerate(records)]
+    pairs, unavailable = reciprocal_boundary_records(mixed)
+    assert len(pairs) == len(records) and not unavailable
+    with pytest.raises(ValueError, match='duplicate original boundary occurrence'):
+        reciprocal_boundary_records([records[0], dict(records[0], table=derived)])
+    for missing in ('mate', 'product', 'capture'):
+        altered = [dict(r) for r in records]
+        mate_index = next(i for i, r in enumerate(altered)
+                          if r['row'].occurrence == altered[0]['row'].reciprocal)
+        if missing == 'mate':
+            altered.pop(mate_index)
+        elif missing == 'product':
+            altered[mate_index]['table'] = replace(
+                full, products=frozenset({'identity'}))
+        else:
+            altered[mate_index]['table'] = replace(
+                full, _capture=replace(full._capture))
+        _, unavailable = reciprocal_boundary_records(altered)
+        assert (records[0]['cell'], records[0]['index']) in unavailable

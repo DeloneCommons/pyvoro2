@@ -348,7 +348,7 @@ def normalized_boundary_records(normalized, domain, dim):
             table, row = association.resolve(cell, boundary,
                                              geometry=vertices[list(slots)])
             if row is not None:
-                occurrence = id(table), row.occurrence
+                occurrence = cell['_contact_capture'], row.occurrence
                 if occurrence in seen_occurrences:
                     raise ValueError('duplicate original boundary occurrence')
                 seen_occurrences.add(occurrence)
@@ -381,24 +381,38 @@ def normalized_boundary_records(normalized, domain, dim):
                             owners[0], owners[1], relative):
                         raise ValueError(
                             'global boundary identity disagrees with attribution')
+            # Deferred classification is authoritative; historical projections
+            # remain unfilled. Plain finite representations retain label rules.
+            adjacent = boundary.get('adjacent_cell')
+            wall = (row is not None and row.wall is not None
+                    if table is not None and 'identity' in table.products else
+                    adjacent is not None and require_adjacent_cell_id(
+                        adjacent, name=kind+'.adjacent_cell') < 0)
             records.append(dict(cell=cid, index=index, table=table, row=row,
-                                vertices=mapped))
+                                vertices=mapped, wall=wall))
     return records
 
 
 def reciprocal_boundary_records(records):
     """Use mutual original-occurrence pointers, never a deduplicated graph key."""
-    by_occurrence = {(id(r['table']), r['row'].occurrence): r
-                     for r in records if r['row'] is not None}
+    by_occurrence = {}
+    for record in records:
+        if record['row'] is not None and record['table'] is not None:
+            key = record['table']._capture, record['row'].occurrence
+            if key in by_occurrence:
+                raise ValueError('duplicate original boundary occurrence')
+            by_occurrence[key] = record
     pairs, unavailable = [], []
     for record in records:
         row = record['row']
         if row is not None and row.wall is not None:
             continue
-        mate = (by_occurrence.get((id(record['table']), row.reciprocal))
-                if row is not None and 'reciprocal' in record['table'].products
+        mate = (by_occurrence.get((record['table']._capture, row.reciprocal))
+                if row is not None and record['table'] is not None
+                and 'reciprocal' in record['table'].products
                 else None)
-        if mate is None or mate['row'].reciprocal != row.occurrence:
+        if (mate is None or 'reciprocal' not in mate['table'].products
+                or mate['row'].reciprocal != row.occurrence):
             unavailable.append((record['cell'], record['index']))
         else:
             pairs.append((record, mate))

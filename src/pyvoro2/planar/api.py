@@ -85,7 +85,6 @@ def _strip_internal_geometry_inplace(
         if not keep_edges:
             cell.pop('edges', None)
             cell.pop('_contacts', None)
-            cell.pop('_contact_capture', None)
             cell.pop('_selected_contacts', None)
             continue
 

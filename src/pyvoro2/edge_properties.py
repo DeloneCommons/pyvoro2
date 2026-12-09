@@ -20,7 +20,7 @@ def annotate_edge_properties(
     segments remain positive; zero and unavailable measures remain distinct.
     Supply a structured result (or contacts explicitly) to report other_site.
     """
-    cells, contacts = unpack_cells(cells, contacts)
+    cells, contacts = unpack_cells(cells, contacts, domain=domain)
     association = BoundaryAssociation(contacts, domain)
     for cell in cells:
         vertices = np.asarray(cell.get('vertices', []), dtype=np.float64)

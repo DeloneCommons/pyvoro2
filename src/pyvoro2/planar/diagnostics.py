@@ -153,7 +153,6 @@ def _analyze_tessellation(
 ) -> TessellationDiagnostics:
     """Private analyzer with an explicit required/optional reciprocity policy."""
 
-    cells, contacts = unpack_cells(cells, contacts)
     if mode is not None:
         mode = require_string_choice(
             mode,
@@ -178,6 +177,7 @@ def _analyze_tessellation(
         if expected_ids is None
         else coerce_external_id_array(expected_ids, name='expected_ids')
     )
+    cells, contacts = unpack_cells(cells, contacts, domain=domain, require_source=True)
 
     issues: list[TessellationIssue] = []
 

@@ -19,6 +19,8 @@ CHANGES = {
     '_internal/boundary_association.py', '_internal/boundary_properties.py',
     '_internal/contact_geometry.py', '_internal/native_evidence.py',
     '_internal/normalization.py', '_internal/tessellation_diagnostics.py',
+    'diagnostics.py', 'planar/diagnostics.py',
+    'validation.py', 'planar/validation.py',
 }
 
 

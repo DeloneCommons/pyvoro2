@@ -330,3 +330,112 @@ def test_property_scalar_uses_captured_local_operands_without_identity(dim):
             raw = tuple(tuple(cell['vertices'][i]) for i in boundary['vertices'])
             rounded_differs |= geometry.observed_measure(raw) != value
     assert rounded_differs  # The absolute-coordinate fallback would fail this control.
+
+
+class ExactTypeOnly(str):
+    def __eq__(self, other):
+        return type(other) is type(self) and str.__eq__(self, other)
+
+
+class EqualToAllStrings(str):
+    def __eq__(self, other):
+        return isinstance(other, str)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('string', [str, np.str_, ExactTypeOnly, EqualToAllStrings])
+@pytest.mark.parametrize('entry', ['compute', 'result', 'table'])
+@pytest.mark.parametrize('product', ['identity', 'reciprocal'])
+def test_product_dispatch_uses_canonical_string(dim, string, entry, product):
+    api, domain, points = setup_case(dim, 'box', (False,)*dim)
+    expected = {'identity'} | ({'reciprocal'} if product == 'reciprocal' else set())
+    if entry == 'compute':
+        result = api.compute(points, domain=domain, contacts=string(product))
+        table = result.require_contacts()
+    else:
+        result = api.compute(points, domain=domain, contacts='retain')
+        source = result if entry == 'result' else result.derive_contacts(measures=True)
+        table = source.derive_contacts(string(product))
+        if entry == 'table':
+            expected.add('measures')
+    assert table.products == expected
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('string', [np.str_, ExactTypeOnly, EqualToAllStrings])
+def test_canonical_retain_never_materializes_products(dim, string):
+    api, domain, points = setup_case(dim, 'box', (False,)*dim)
+    result = api.compute(points, domain=domain, contacts=string('retain'))
+    assert result.contacts is None and result._contact_capture is not None
+    for source in (result, result.derive_contacts('identity')):
+        with pytest.raises(ValueError):
+            source.derive_contacts(string('retain'))
+
+
+def constrained_duplicate_capture(dim, bad_reference):
+    # Audit analytic control: outward +/-x separator at x=1/2, plus a
+    # second original directed occurrence; no native roundoff is involved.
+    from itertools import product
+    from pyvoro2._internal.native_evidence import (
+        ContactCapture, NativeEvidence, NativeGenerator, _ArraySnapshot)
+    api, domain, _ = setup_case(dim, 'box', (False,)*dim)
+    vertices = tuple(product((-.5, .5), repeat=dim))
+    slots = ((2, 3), (1, 0)) if dim == 2 else ((4, 5, 7, 6), (0, 2, 3, 1))
+    generators = []
+    for owner, face in enumerate(slots):
+        boundary = NativeBoundary(0, face, 1-owner)
+        boundaries = ((boundary, replace(boundary, ordinal=1))
+                      if owner == 0 else (boundary,))
+        generators.append(NativeGenerator(owner, None, True, vertices, boundaries))
+    anchors = np.zeros((2, dim))
+    anchors[1, 0] = 1.
+    submitted = anchors.copy()
+    if bad_reference:
+        submitted[1, -1] += .125
+    arrays = tuple(_ArraySnapshot.capture(a) for a in (
+        submitted, np.zeros((2, dim), np.int64), np.eye(dim), anchors,
+        np.ones(2, bool)))
+    evidence = NativeEvidence(
+        arrays, (False,)*dim, tuple(generators), (7, 11),
+        _ArraySnapshot.capture(submitted), domain, 'standard', None, None, None,
+        tuple(map(tuple, np.eye(dim))), (0.,)*dim, 1)
+    return ContactCapture(evidence, 0.)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('bad_reference', [False, True])
+def test_constrained_upgrade_reconciles_identity_reasons_before_multiplicity(
+        dim, bad_reference, monkeypatch):
+    capture = constrained_duplicate_capture(dim, bad_reference)
+    monkeypatch.setattr(engine, '_WORK_LIMIT', 1)
+    previous = engine.attribute(capture.evidence, 0., _capture=capture,
+                                products={'identity', 'measures'})
+    assert [r.search_work for r in previous] == [(0, 1)]*3
+    with monkeypatch.context() as m:
+        m.setattr(engine, 'observed_measure', fail)
+        updated = previous.derive_contacts('reciprocal')
+    assert updated._capture is previous._capture
+    for old, new in zip(previous, updated):
+        assert (new.adjacent_cell, new.anchor_shift,
+                new.effective_shift, new.measure) == (
+            old.adjacent_cell, old.anchor_shift, old.effective_shift, old.measure)
+        assert new.search_work == (1, 1) and new.reciprocal is None
+        assert {'reciprocal_incomplete', 'local_incomplete'} <= set(new.issues)
+        assert ('duplicate_directed_identity' in new.issues) == (new.occurrence[0] == 7)
+        assert ('effective_unavailable' in new.issues) == bad_reference
+    assert updated.is_complete(reference='anchor')
+    assert updated.is_complete(reference='effective') == (not bad_reference)
+    assert not updated.is_complete(reference='anchor', reciprocal=True)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_upgrade_rejects_wall_intercell_conflicts(dim, reverse):
+    api, domain, points = setup_case(dim, 'box', (False,)*dim)
+    table = api.compute(points, domain=domain, contacts='identity').contacts
+    wall = next(r for r in table if r.wall is not None)
+    contact = next(r for r in table if r.anchor_shift is not None)
+    intercell = replace(contact, occurrence=wall.occurrence)
+    old, new = (intercell, wall) if reverse else (wall, intercell)
+    with pytest.raises(RuntimeError, match='conflict'):
+        engine._preserve_identity(old, new)
