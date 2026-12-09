@@ -9,10 +9,15 @@ search schedule, release scope or milestone changes.
 - Implementation base: `ed744b4e41fdbe68e62020cf3f3f3896ac90a0ff`.
 - Actual differential reference: accepted P1 integration
   `5b34f8f0cb53c8caf22cffaee7492de3ef26a3dc`.
-- Tested production/harness revision: `a6e6501a30875b378e1ec422ae461a50aa7b94b5`.
-  Confirmation driver/test revision: `a3ec47edd53799b3749f469ee311dd8b27bece43`.
-  This adds adjacent-pair timing and a stronger encounter-order assertion only;
-  subsequent commits retain the same production bytes.
+- Published production/harness revision: `46bbeb3768886ae597359cf1a82ceaa148b7d401`.
+  Published confirmation driver/test revision: `13d6cca17a96a177db4bd994103c93e1b4f70af4`.
+  The latter adds adjacent-pair timing and a stronger encounter-order assertion
+  only; subsequent commits retain the same production bytes.
+- Raw measurements retain their original local commit IDs `a6e6501a30875b378e1ec422ae461a50aa7b94b5`
+  and `a3ec47edd53799b3749f469ee311dd8b27bece43`. GitHub email privacy protection
+  required replacing commit email metadata before publication. Each published
+  tree is byte-identical to its measured local tree; `verification.json` records
+  the mapping. No source, build, samples or comparison results were altered.
 - The base is the direct child of P1; its eleven changed files are documentation.
   All relevant Python, native, vendor and build inputs were verified unchanged
   before implementation. The initial local checkout/tracking ref was stale;

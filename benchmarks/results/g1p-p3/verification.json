@@ -79,5 +79,12 @@
     "python tools/export_notebooks.py --check": "passed",
     "zensical build --clean --strict": "passed",
     "git diff --check": "passed"
-  }
+  },
+  "publication_revision_mapping": {
+    "a6e6501a30875b378e1ec422ae461a50aa7b94b5": "46bbeb3768886ae597359cf1a82ceaa148b7d401",
+    "a3ec47edd53799b3749f469ee311dd8b27bece43": "13d6cca17a96a177db4bd994103c93e1b4f70af4",
+    "27bce6614233dc49aa78273e0cbea9fdd6412a1e": "2a6c0e65a17cfba21fd1735487e2837bb008acb0"
+  },
+  "publication_tree_equality_verified": true,
+  "publication_note": "Local commit email metadata replaced with the verified GitHub noreply address after GH007. Every mapped Git tree is identical. Raw measured revision IDs and source manifests are preserved."
 }
