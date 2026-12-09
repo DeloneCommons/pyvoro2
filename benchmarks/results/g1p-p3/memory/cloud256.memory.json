@@ -1,0 +1,1438 @@
+{
+  "case": "cloud256",
+  "sites": 256,
+  "rows": 3960,
+  "signatures": {
+    "measures": "72196e11b0c8c931746f2aa9ce3da015287a2816437fb6dc182bab591f8c7d60",
+    "identity": "d961c1d572291c938c23e43ac5a29608b6712fdf22f00fcad9b5b727a9817e5b",
+    "identity_measures": "f477690caf442cad74298b8be3de89d06adc203d3bebc24b34bf99aefad3e8e4",
+    "reciprocal": "26dcbcf3a275ee4048bb839808ac435515eb1418e84d8711b0bc8a6fd91ccc9c",
+    "full": "585485a07853323e5216fa65506e28992207f5f9b4e4c65340d469a697624bba"
+  },
+  "native_observations_equal": true,
+  "options": {
+    "mode": "power",
+    "weights": [
+      {
+        "binary64": "-0x1.28b452ccc76a2p-11"
+      },
+      {
+        "binary64": "-0x1.37f0b60fc5c77p-10"
+      },
+      {
+        "binary64": "-0x1.d5e5095c70dcdp-11"
+      },
+      {
+        "binary64": "-0x1.38d572cfe4733p-12"
+      },
+      {
+        "binary64": "-0x1.398bf81e0e61ep-11"
+      },
+      {
+        "binary64": "-0x1.0125008e6151ap-10"
+      },
+      {
+        "binary64": "0x1.7617c6fde7d96p-11"
+      },
+      {
+        "binary64": "0x1.4346316d3e848p-12"
+      },
+      {
+        "binary64": "0x1.ea43d272ffd5ep-11"
+      },
+      {
+        "binary64": "-0x1.169f7dfc4b706p-11"
+      },
+      {
+        "binary64": "-0x1.91c9c13f6f041p-12"
+      },
+      {
+        "binary64": "0x1.ce0e9162b5398p-11"
+      },
+      {
+        "binary64": "-0x1.d4204158a4412p-11"
+      },
+      {
+        "binary64": "-0x1.72b39cba7e449p-11"
+      },
+      {
+        "binary64": "-0x1.715fe82ff1728p-13"
+      },
+      {
+        "binary64": "0x1.7a41c4353aa08p-13"
+      },
+      {
+        "binary64": "0x1.c064b8bf088bbp-11"
+      },
+      {
+        "binary64": "0x1.40d9504f9f973p-10"
+      },
+      {
+        "binary64": "0x1.ea9f149df83edp-11"
+      },
+      {
+        "binary64": "0x1.f0f6390adb4dcp-13"
+      },
+      {
+        "binary64": "-0x1.ee3d0c1f42ffap-11"
+      },
+      {
+        "binary64": "-0x1.6bcee2acd370fp-11"
+      },
+      {
+        "binary64": "-0x1.c8d5464809a0dp-12"
+      },
+      {
+        "binary64": "-0x1.1a25f0a4097dfp-10"
+      },
+      {
+        "binary64": "0x1.28b0cca8d6bbep-10"
+      },
+      {
+        "binary64": "-0x1.21f3e5706dfa7p-12"
+      },
+      {
+        "binary64": "-0x1.fdbed86ee55b2p-11"
+      },
+      {
+        "binary64": "-0x1.077d43369f3edp-10"
+      },
+      {
+        "binary64": "0x1.1656a91d467b4p-11"
+      },
+      {
+        "binary64": "0x1.8365ee8878eefp-13"
+      },
+      {
+        "binary64": "-0x1.71ce11d4fa0e2p-15"
+      },
+      {
+        "binary64": "0x1.06458a07bab87p-10"
+      },
+      {
+        "binary64": "0x1.e1fa56a1315efp-11"
+      },
+      {
+        "binary64": "0x1.9bbfdf60510b3p-12"
+      },
+      {
+        "binary64": "0x1.e457fa096c6ddp-13"
+      },
+      {
+        "binary64": "0x1.07273bd168074p-10"
+      },
+      {
+        "binary64": "0x1.5ed97d73ba7b9p-12"
+      },
+      {
+        "binary64": "0x1.3ecd793a53038p-12"
+      },
+      {
+        "binary64": "0x1.e41f674014ac4p-11"
+      },
+      {
+        "binary64": "-0x1.4140aec169407p-10"
+      },
+      {
+        "binary64": "0x1.3170dba55c13fp-11"
+      },
+      {
+        "binary64": "0x1.4b6e44db6504fp-19"
+      },
+      {
+        "binary64": "0x1.36009e98f07a6p-11"
+      },
+      {
+        "binary64": "-0x1.6e18760f8e4f8p-11"
+      },
+      {
+        "binary64": "0x1.1fe388538817ap-10"
+      },
+      {
+        "binary64": "-0x1.1e62da5ad99a3p-10"
+      },
+      {
+        "binary64": "0x1.be448b635d973p-11"
+      },
+      {
+        "binary64": "-0x1.53dcda866a8c2p-12"
+      },
+      {
+        "binary64": "-0x1.1629ee16ddcccp-12"
+      },
+      {
+        "binary64": "0x1.31ce3a8c8df3fp-10"
+      },
+      {
+        "binary64": "-0x1.0a30d84c1e622p-10"
+      },
+      {
+        "binary64": "-0x1.4a81a102cab98p-14"
+      },
+      {
+        "binary64": "-0x1.97793542f6bb6p-13"
+      },
+      {
+        "binary64": "0x1.47cb736401d38p-11"
+      },
+      {
+        "binary64": "-0x1.30fe26c9c67b5p-11"
+      },
+      {
+        "binary64": "-0x1.1028d9940589bp-11"
+      },
+      {
+        "binary64": "-0x1.7c6d6b4cec6a2p-13"
+      },
+      {
+        "binary64": "-0x1.36e8844807a87p-10"
+      },
+      {
+        "binary64": "-0x1.3e79865de5342p-12"
+      },
+      {
+        "binary64": "0x1.e0a9969545c0fp-11"
+      },
+      {
+        "binary64": "-0x1.4ad2002ae32a9p-11"
+      },
+      {
+        "binary64": "0x1.727d2c97fd0b3p-11"
+      },
+      {
+        "binary64": "-0x1.1066e5147dbbep-12"
+      },
+      {
+        "binary64": "0x1.435bf489297f6p-11"
+      },
+      {
+        "binary64": "0x1.0a4a94172d8f3p-10"
+      },
+      {
+        "binary64": "-0x1.8ae89d27a944bp-12"
+      },
+      {
+        "binary64": "0x1.dc5243c4dfbacp-11"
+      },
+      {
+        "binary64": "0x1.18a903ce3ffccp-14"
+      },
+      {
+        "binary64": "-0x1.0601c08b65734p-11"
+      },
+      {
+        "binary64": "-0x1.216716db6e20dp-14"
+      },
+      {
+        "binary64": "-0x1.a0bd6d98843f3p-17"
+      },
+      {
+        "binary64": "0x1.5df1cc9a9fa7fp-11"
+      },
+      {
+        "binary64": "-0x1.3681764094897p-10"
+      },
+      {
+        "binary64": "-0x1.b96fc282418d7p-11"
+      },
+      {
+        "binary64": "0x1.41162f3f3a4f0p-14"
+      },
+      {
+        "binary64": "0x1.7a1aaacaa85c4p-11"
+      },
+      {
+        "binary64": "-0x1.d5a7a7dac6285p-11"
+      },
+      {
+        "binary64": "0x1.f709f42b00ae3p-11"
+      },
+      {
+        "binary64": "-0x1.1499192a2a76ap-10"
+      },
+      {
+        "binary64": "-0x1.62779052e4500p-11"
+      },
+      {
+        "binary64": "0x1.0c48a12e3d7e5p-10"
+      },
+      {
+        "binary64": "0x1.14838d2a8a43cp-12"
+      },
+      {
+        "binary64": "0x1.09433b4f8090cp-11"
+      },
+      {
+        "binary64": "0x1.8b1df23d12613p-18"
+      },
+      {
+        "binary64": "-0x1.c976ee594c747p-11"
+      },
+      {
+        "binary64": "-0x1.cc0e011ffbbdcp-11"
+      },
+      {
+        "binary64": "-0x1.215b27f585576p-10"
+      },
+      {
+        "binary64": "-0x1.d281b3564bf7ep-13"
+      },
+      {
+        "binary64": "-0x1.c8d0e2f49deb3p-12"
+      },
+      {
+        "binary64": "-0x1.96ded4d6678efp-13"
+      },
+      {
+        "binary64": "-0x1.2e11db364c89ap-11"
+      },
+      {
+        "binary64": "-0x1.2613c73cc5902p-10"
+      },
+      {
+        "binary64": "0x1.1a8e6f3b7b39cp-12"
+      },
+      {
+        "binary64": "-0x1.2a1facfe51bf8p-10"
+      },
+      {
+        "binary64": "-0x1.1e07cc970c2fap-11"
+      },
+      {
+        "binary64": "0x1.57603ac963cf8p-12"
+      },
+      {
+        "binary64": "0x1.2b00dab09e508p-10"
+      },
+      {
+        "binary64": "-0x1.ba9282bf07941p-11"
+      },
+      {
+        "binary64": "0x1.8d48cb32f13dbp-11"
+      },
+      {
+        "binary64": "-0x1.7831d9b201ce2p-12"
+      },
+      {
+        "binary64": "-0x1.6fa51fae3a0fbp-11"
+      },
+      {
+        "binary64": "-0x1.14f60ddf8ae17p-10"
+      },
+      {
+        "binary64": "0x1.8183880cf10d6p-11"
+      },
+      {
+        "binary64": "-0x1.6d759fd60064bp-11"
+      },
+      {
+        "binary64": "-0x1.ca5f7ae149ad9p-12"
+      },
+      {
+        "binary64": "0x1.5dc05c475eb51p-11"
+      },
+      {
+        "binary64": "-0x1.30026b71ba860p-11"
+      },
+      {
+        "binary64": "-0x1.7d8881d6cbd4dp-12"
+      },
+      {
+        "binary64": "0x1.01768df95a81ep-10"
+      },
+      {
+        "binary64": "0x1.538302083b2fbp-12"
+      },
+      {
+        "binary64": "-0x1.db555b02e550ep-14"
+      },
+      {
+        "binary64": "-0x1.2f5d2acfe6bb3p-11"
+      },
+      {
+        "binary64": "0x1.3fc9bf1fdb1c9p-12"
+      },
+      {
+        "binary64": "-0x1.16f3e84ef94d7p-10"
+      },
+      {
+        "binary64": "0x1.257914a681a1dp-12"
+      },
+      {
+        "binary64": "0x1.3a0a74ae64c8cp-12"
+      },
+      {
+        "binary64": "-0x1.135c07b275170p-10"
+      },
+      {
+        "binary64": "-0x1.18810b74c050bp-12"
+      },
+      {
+        "binary64": "-0x1.d7b41dd68c035p-11"
+      },
+      {
+        "binary64": "0x1.c58f39a860c68p-11"
+      },
+      {
+        "binary64": "-0x1.cf1976877106ep-11"
+      },
+      {
+        "binary64": "0x1.fa6e673286ed4p-11"
+      },
+      {
+        "binary64": "-0x1.c16990b2b743fp-11"
+      },
+      {
+        "binary64": "-0x1.cfbf70b0c15b5p-12"
+      },
+      {
+        "binary64": "0x1.167e0738606f3p-12"
+      },
+      {
+        "binary64": "-0x1.01df8b6e4a291p-10"
+      },
+      {
+        "binary64": "-0x1.92fd8fa2d94ccp-12"
+      },
+      {
+        "binary64": "0x1.519039e7f1267p-12"
+      },
+      {
+        "binary64": "-0x1.f4c76d407860dp-11"
+      },
+      {
+        "binary64": "0x1.3a47d2dffbe72p-13"
+      },
+      {
+        "binary64": "0x1.dc3cfa28bb70ep-11"
+      },
+      {
+        "binary64": "0x1.b7641f9634b31p-11"
+      },
+      {
+        "binary64": "0x1.e7d22f1007a7dp-16"
+      },
+      {
+        "binary64": "0x1.23ce44d3c3519p-10"
+      },
+      {
+        "binary64": "0x1.efb0899c9ab7ap-11"
+      },
+      {
+        "binary64": "0x1.335c625acb328p-11"
+      },
+      {
+        "binary64": "-0x1.4aebc1ae217cap-12"
+      },
+      {
+        "binary64": "-0x1.086c742dc712bp-11"
+      },
+      {
+        "binary64": "-0x1.5c79b13c1b6e1p-16"
+      },
+      {
+        "binary64": "-0x1.c051c90b3933ap-15"
+      },
+      {
+        "binary64": "-0x1.38b96a14a1b5fp-10"
+      },
+      {
+        "binary64": "-0x1.a102bb6527c5dp-11"
+      },
+      {
+        "binary64": "0x1.1625d4905b25cp-12"
+      },
+      {
+        "binary64": "-0x1.294b714937799p-13"
+      },
+      {
+        "binary64": "0x1.0e8f231ed04bep-10"
+      },
+      {
+        "binary64": "0x1.0af2313699b71p-10"
+      },
+      {
+        "binary64": "-0x1.b3eb9630de54bp-13"
+      },
+      {
+        "binary64": "-0x1.e68a0fe326c24p-13"
+      },
+      {
+        "binary64": "0x1.dd4968c774921p-11"
+      },
+      {
+        "binary64": "0x1.cd983747bc3edp-13"
+      },
+      {
+        "binary64": "-0x1.aedda3850bdbbp-11"
+      },
+      {
+        "binary64": "0x1.696ac417b2680p-11"
+      },
+      {
+        "binary64": "0x1.297ecea06ca90p-14"
+      },
+      {
+        "binary64": "-0x1.e79ad9747da21p-11"
+      },
+      {
+        "binary64": "0x1.074bf58a26a8ep-10"
+      },
+      {
+        "binary64": "-0x1.f0777d2952eacp-11"
+      },
+      {
+        "binary64": "0x1.9e6007b523a9dp-11"
+      },
+      {
+        "binary64": "-0x1.ba0d75e2f721fp-15"
+      },
+      {
+        "binary64": "-0x1.4787a1ce0e7c6p-11"
+      },
+      {
+        "binary64": "0x1.4ee41c36eb12ep-12"
+      },
+      {
+        "binary64": "0x1.9f183d17f757bp-13"
+      },
+      {
+        "binary64": "0x1.989f57e293ed6p-11"
+      },
+      {
+        "binary64": "0x1.053805afaf4ccp-10"
+      },
+      {
+        "binary64": "0x1.04354a484dcf4p-11"
+      },
+      {
+        "binary64": "-0x1.0152bd4496c7bp-10"
+      },
+      {
+        "binary64": "0x1.6a15e3516fd64p-12"
+      },
+      {
+        "binary64": "-0x1.87aa52b3285abp-11"
+      },
+      {
+        "binary64": "-0x1.3fa15ee25ce5ap-11"
+      },
+      {
+        "binary64": "-0x1.ae4266644e150p-11"
+      },
+      {
+        "binary64": "0x1.2c16618251739p-11"
+      },
+      {
+        "binary64": "-0x1.873905411b874p-12"
+      },
+      {
+        "binary64": "-0x1.ca713c8da0019p-14"
+      },
+      {
+        "binary64": "-0x1.34594cbbdc35dp-10"
+      },
+      {
+        "binary64": "0x1.2468c6f2b7c5ep-11"
+      },
+      {
+        "binary64": "0x1.bc1884fde898ap-17"
+      },
+      {
+        "binary64": "-0x1.f64250302b5e7p-12"
+      },
+      {
+        "binary64": "-0x1.85824062aeec8p-11"
+      },
+      {
+        "binary64": "0x1.d01183d3b0c49p-11"
+      },
+      {
+        "binary64": "0x1.bbbd16d352fa0p-11"
+      },
+      {
+        "binary64": "-0x1.56c1dc68debebp-12"
+      },
+      {
+        "binary64": "-0x1.ba608993b18a4p-11"
+      },
+      {
+        "binary64": "-0x1.0c915d361f7d1p-12"
+      },
+      {
+        "binary64": "-0x1.30f60842fce14p-10"
+      },
+      {
+        "binary64": "-0x1.1908963ef5d6ap-15"
+      },
+      {
+        "binary64": "0x1.535cc6eac6fa4p-11"
+      },
+      {
+        "binary64": "-0x1.b2f300b224449p-14"
+      },
+      {
+        "binary64": "-0x1.f7ac82c81322ap-11"
+      },
+      {
+        "binary64": "0x1.5d9fdd388869fp-11"
+      },
+      {
+        "binary64": "-0x1.fb4717d63c07fp-12"
+      },
+      {
+        "binary64": "-0x1.51e38e5635cbbp-12"
+      },
+      {
+        "binary64": "0x1.1a8824402a7c7p-10"
+      },
+      {
+        "binary64": "0x1.c414da9ccc310p-11"
+      },
+      {
+        "binary64": "0x1.101b50371e329p-10"
+      },
+      {
+        "binary64": "-0x1.1e54341b55d98p-10"
+      },
+      {
+        "binary64": "0x1.5b16794c71041p-12"
+      },
+      {
+        "binary64": "-0x1.283ed201c8abcp-10"
+      },
+      {
+        "binary64": "-0x1.d106aa90d2916p-11"
+      },
+      {
+        "binary64": "-0x1.bd0bd5be03e3ap-11"
+      },
+      {
+        "binary64": "0x1.50a3c92222b56p-11"
+      },
+      {
+        "binary64": "-0x1.01af8e107dfd8p-13"
+      },
+      {
+        "binary64": "-0x1.81fc14a737eb5p-11"
+      },
+      {
+        "binary64": "0x1.531398c862e1cp-11"
+      },
+      {
+        "binary64": "0x1.c6a6762f1bdadp-11"
+      },
+      {
+        "binary64": "0x1.a26fb6454aa1ep-12"
+      },
+      {
+        "binary64": "0x1.a71020850f0f8p-12"
+      },
+      {
+        "binary64": "-0x1.c906cb9f3f97cp-13"
+      },
+      {
+        "binary64": "0x1.a92e0ca7e4badp-11"
+      },
+      {
+        "binary64": "0x1.fdc1c8f7eef8ap-12"
+      },
+      {
+        "binary64": "0x1.3f08cc99a7ed2p-12"
+      },
+      {
+        "binary64": "0x1.1bff478c036afp-11"
+      },
+      {
+        "binary64": "-0x1.1967d903218cfp-11"
+      },
+      {
+        "binary64": "-0x1.1f1e974601755p-11"
+      },
+      {
+        "binary64": "0x1.989241ce64006p-11"
+      },
+      {
+        "binary64": "-0x1.f70144e8efa93p-11"
+      },
+      {
+        "binary64": "-0x1.b1948fd981ae4p-11"
+      },
+      {
+        "binary64": "0x1.1cdf452498246p-12"
+      },
+      {
+        "binary64": "0x1.17a8b62f24414p-13"
+      },
+      {
+        "binary64": "0x1.2aff1cfe9367bp-12"
+      },
+      {
+        "binary64": "-0x1.14430d9571295p-10"
+      },
+      {
+        "binary64": "0x1.6b3271b5d4723p-11"
+      },
+      {
+        "binary64": "-0x1.6c52f367cf77bp-11"
+      },
+      {
+        "binary64": "0x1.0e1108c5f0199p-11"
+      },
+      {
+        "binary64": "0x1.2041d1374bd08p-12"
+      },
+      {
+        "binary64": "-0x1.5d643f2676a2bp-12"
+      },
+      {
+        "binary64": "-0x1.019fae18fb70cp-12"
+      },
+      {
+        "binary64": "-0x1.d47ccd9345afep-14"
+      },
+      {
+        "binary64": "-0x1.162ba3a9e3e8fp-17"
+      },
+      {
+        "binary64": "-0x1.2f3d82b12b44ep-10"
+      },
+      {
+        "binary64": "0x1.7c3b663053eccp-11"
+      },
+      {
+        "binary64": "0x1.26c5521217744p-10"
+      },
+      {
+        "binary64": "0x1.413a273905f30p-10"
+      },
+      {
+        "binary64": "0x1.a76dd2f43b34fp-12"
+      },
+      {
+        "binary64": "-0x1.d13bb9e6abe1fp-13"
+      },
+      {
+        "binary64": "0x1.e1d6b623b29aep-12"
+      },
+      {
+        "binary64": "-0x1.7379944fb9971p-12"
+      },
+      {
+        "binary64": "-0x1.cc2aeb7af2766p-13"
+      },
+      {
+        "binary64": "0x1.999da324f8298p-12"
+      },
+      {
+        "binary64": "-0x1.64e91cd83996ep-11"
+      },
+      {
+        "binary64": "-0x1.1c1d005578be5p-10"
+      },
+      {
+        "binary64": "0x1.28e3c82b625bap-12"
+      },
+      {
+        "binary64": "0x1.12d81936c870cp-13"
+      },
+      {
+        "binary64": "0x1.048524ef0908ep-10"
+      },
+      {
+        "binary64": "0x1.0721609a5eaeep-11"
+      },
+      {
+        "binary64": "0x1.166d3282f0bbep-10"
+      },
+      {
+        "binary64": "0x1.d7218842738a2p-11"
+      },
+      {
+        "binary64": "-0x1.d609662ca363ep-11"
+      },
+      {
+        "binary64": "-0x1.b4cb747b6bd69p-13"
+      },
+      {
+        "binary64": "0x1.205e96fbd41b2p-13"
+      },
+      {
+        "binary64": "-0x1.1fe3af6704cfdp-10"
+      },
+      {
+        "binary64": "-0x1.b7085f1e98579p-11"
+      },
+      {
+        "binary64": "0x1.d444323001758p-11"
+      },
+      {
+        "binary64": "-0x1.ddd1f07559d5ep-11"
+      },
+      {
+        "binary64": "-0x1.04e1d558cd071p-11"
+      },
+      {
+        "binary64": "0x1.e8b70224eda81p-11"
+      },
+      {
+        "binary64": "-0x1.ab971a3612b98p-11"
+      },
+      {
+        "binary64": "-0x1.44594b8b4764ep-11"
+      }
+    ],
+    "return_vertices": false,
+    "return_adjacency": false,
+    "return_faces": false
+  },
+  "work": [
+    15840,
+    0
+  ],
+  "issues": {},
+  "allocations": {
+    "p1:plain": {
+      "retained_python_bytes": 144814,
+      "peak_python_bytes": 330798,
+      "after_result_release_bytes": 486
+    },
+    "p1:retain": {
+      "retained_python_bytes": 1795838,
+      "peak_python_bytes": 2254878,
+      "after_result_release_bytes": 486
+    },
+    "p1:measures": {
+      "retained_python_bytes": 2891406,
+      "peak_python_bytes": 4216854,
+      "after_result_release_bytes": 486
+    },
+    "p1:identity": {
+      "retained_python_bytes": 3525006,
+      "peak_python_bytes": 18569710,
+      "after_result_release_bytes": 486
+    },
+    "p1:full": {
+      "retained_python_bytes": 3943950,
+      "peak_python_bytes": 18395170,
+      "after_result_release_bytes": 486
+    },
+    "p3:plain": {
+      "retained_python_bytes": 144814,
+      "peak_python_bytes": 330798,
+      "after_result_release_bytes": 486
+    },
+    "p3:retain": {
+      "retained_python_bytes": 1795838,
+      "peak_python_bytes": 2254878,
+      "after_result_release_bytes": 486
+    },
+    "p3:measures": {
+      "retained_python_bytes": 2891406,
+      "peak_python_bytes": 4216854,
+      "after_result_release_bytes": 486
+    },
+    "p3:identity": {
+      "retained_python_bytes": 3525006,
+      "peak_python_bytes": 16750590,
+      "after_result_release_bytes": 486
+    },
+    "p3:full": {
+      "retained_python_bytes": 3943950,
+      "peak_python_bytes": 16576586,
+      "after_result_release_bytes": 486
+    }
+  },
+  "provenance": {
+    "base": "5b34f8f0cb53c8caf22cffaee7492de3ef26a3dc",
+    "head": "a3ec47edd53799b3749f469ee311dd8b27bece43",
+    "status": "",
+    "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "affinity": [
+      3
+    ],
+    "package": "/workspace/pyvoro2/src/pyvoro2/__init__.py",
+    "thread_env": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "PYTHONHASHSEED": "0"
+    },
+    "native": {
+      "pyvoro2._core": {
+        "path": "/workspace/work/venv/lib/python3.12/site-packages/pyvoro2/_core.cpython-312-x86_64-linux-gnu.so",
+        "sha256": "526037667f008d4f542de379043ed758635f6799c631a67204fde2f7662ed6a1"
+      },
+      "pyvoro2._core2d": {
+        "path": "/workspace/work/venv/lib/python3.12/site-packages/pyvoro2/_core2d.cpython-312-x86_64-linux-gnu.so",
+        "sha256": "65eda67ee0e694bd6b91efbe6524fa91262a1aaaf1f91aceffec4ec63e35aae6"
+      }
+    },
+    "native_sources": {
+      "CMakeLists.txt": "25047249d4d3cc04f2bae7ab1341b1166808649c88f189b57c9df4335f9e63c0",
+      "cpp/bindings.cpp": "c099a50c93182d9c4ab310e92f4a79868a3be96663dd54a70893ce5d7fd3a4c6",
+      "cpp/bindings2d.cpp": "65d8f3d06cf3668ac69448853ab1a4d76256268017aa73500f88dab90e886025",
+      "cpp/native_capture.hpp": "a14de58b169eedc9bd343b6ca2288fe0a35caa5a70a873b54d8b5e1c4c792dee",
+      "cpp/native_population.hpp": "9435fd6717ead32a4c09b2ab793117d865c487a7feede1a4a9ac60eab4ed407f",
+      "cpp/native_preconditions.hpp": "b600d6feca311cd9d715f235d10310ef250d7e4aac96ea901964c65a5afafd34",
+      "pyproject.toml": "2cb4395685797ebc68b7338ff5076f02f7a88ac95865d400bcf7fab3d599eae4",
+      "vendor/voro++/2d/examples/Makefile": "54e51cdc6ef85553f336c00d8293d8efc5fe9b409985866b0abb3c099ba1eace",
+      "vendor/voro++/2d/examples/basic/Makefile": "d1bac290332ef8ed24b7bdd54b55cdd10be71e2a5e5cb3965630d6b20790f2b9",
+      "vendor/voro++/2d/examples/basic/doe_diagram.cc": "dda4bb15995267ae86646a53fadd6bf016d862cffb49359a59f9ce307dc27c43",
+      "vendor/voro++/2d/examples/basic/doe_diagram.pov": "1dc1d380c5b30f7993c0221ccb15c643e1ea653169c11c169d6b54eb8c45d36b",
+      "vendor/voro++/2d/examples/basic/import_2d.cc": "dda4bb15995267ae86646a53fadd6bf016d862cffb49359a59f9ce307dc27c43",
+      "vendor/voro++/2d/examples/basic/random_points_2d.cc": "5e8d45dcc116363babe9ef210b9327d57bc2db20a9a53d71aa043fddd13a4e58",
+      "vendor/voro++/2d/examples/basic/single_cell_2d.cc": "764577efc9495b0624aa3fe42348d2c82476d5d8d519d67218bc4ad9b1328b97",
+      "vendor/voro++/2d/examples/boundary/Makefile": "3322f2df539c49ccb1597806e7bfa6b1ec8df5877103d6aa9db8543b4f1dfa46",
+      "vendor/voro++/2d/examples/boundary/annulus.cc": "4a72c8bbd78af594968b89e8de87d515581f1acb22553b8c008e312a077e5509",
+      "vendor/voro++/2d/examples/boundary/comb.cc": "da9f6f10bfaf3f1bdfe9321602fb37871b9ca9baf0678b6d4cb8cee968131215",
+      "vendor/voro++/2d/examples/boundary/container_bd.cc": "85a05d5c39e06ba3b7bcbb28b880f9f4f33365441cbc1b0c94390865b365ff59",
+      "vendor/voro++/2d/examples/boundary/nonconvex_cell.cc": "cee48a4ff22cabae9e1853cdba50ce54ff9d529958435e7bd2ea1aade3b60e68",
+      "vendor/voro++/2d/examples/extra/Makefile": "bd0c64c9b6dd58d8ff611d36ab92b84eb45958f178016c9fa9a1f983aa54d3ab",
+      "vendor/voro++/2d/examples/extra/intersect.cc": "858fc837a6977fde2414a12f30aab3d6d31cc8435a3ae708e418be24cdd91a3d",
+      "vendor/voro++/2d/examples/extra/lloyd.cc": "a9fc4824fef08a41f3327fdfc791660e26b5830732dc56e05c39a08e74922614",
+      "vendor/voro++/2d/examples/extra/lloyd_movie.pl": "d367ee4adad7b92f2286d0a8184e8e7baace5c2445abc404661b82e92a588c98",
+      "vendor/voro++/2d/examples/timing/timing_test_2d.cc": "538a7c588a1a4572adc81ba15eb660ab49cc54553c8431418636ea512f9e159e",
+      "vendor/voro++/2d/examples/walls/Makefile": "b4b4631268b7553bce700903d92cc17a47f1335fe21af185defa99698d0e9bd0",
+      "vendor/voro++/2d/examples/walls/circle.cc": "189fbc21fdb3cd0bdb3e7b9090f46c57052009f248f35eee58aae1d342ce701b",
+      "vendor/voro++/2d/examples/walls/polygon.cc": "bdb8d194fad503b10838a7bb8abd887db4e8049bbb1fbe26dcfb0ebafbbfece5",
+      "vendor/voro++/2d/scripts/network.pl": "5825e338d93a94709f173036502c274683e37eff212bb0287a1fa456f740b371",
+      "vendor/voro++/2d/scripts/sum.pl": "5f859f80352d9d11ed43cd5052e8d8bfd5e562887d6a49b1f66e2036c52a7b3f",
+      "vendor/voro++/2d/src/Doxyfile": "9d46a1853796a25d9da6299c4e3acbd41945fa9af40ea5b6bfaa23d0ed99b51a",
+      "vendor/voro++/2d/src/Makefile": "3085aa74f513ee954c581e2ea0c4f68354f9d72317b3047a5ba7157dc465d9a3",
+      "vendor/voro++/2d/src/Makefile.dep": "705afc4822ffa33d9019ec12756619b9e1e9887c8de7ad3307f935658df261aa",
+      "vendor/voro++/2d/src/c_loops_2d.cc": "c7d829126a89676264c6920d761945cc02483513fc4bc242ce123d73a947b075",
+      "vendor/voro++/2d/src/c_loops_2d.hh": "df48b427d10f24afbba8e961bff77795a0bcd1e10d05f40d9c2d605211e4066d",
+      "vendor/voro++/2d/src/cell_2d.cc": "c51bd184e5d4afcabb59e4348921064014add8a4d6ec20c870dcc93e36d661e8",
+      "vendor/voro++/2d/src/cell_2d.hh": "0a7937e92552f8a555f266f3e8df5af9afc8f9c7c5fc06419db86ddb031fcc59",
+      "vendor/voro++/2d/src/cell_nc_2d.cc": "98288de609dcb2f49776b66aa1f3045b523ff774bac95ffd1e8f82496595cf23",
+      "vendor/voro++/2d/src/cell_nc_2d.hh": "4970f203fdb227d3f91f43f2f941d30531e8c26515d7241008e225c49ad0fa92",
+      "vendor/voro++/2d/src/common.cc": "c3cb0d5d1f474703a8f6cc2aac20b3d17d41f24cc2f607a4f97ca8b870d9c10c",
+      "vendor/voro++/2d/src/common.hh": "ddafe0f230b3a0297f2d1713d083c83a2d16041c4e5d37d22b7c46af23b106cf",
+      "vendor/voro++/2d/src/config.hh": "2229beebd7701c1d733068629f0b35cee84ace950c2a24e2a51e507e331c9439",
+      "vendor/voro++/2d/src/container_2d.cc": "e6d762160df7fc41a187537682d959b72acf902138fa9dae305b92b20504065c",
+      "vendor/voro++/2d/src/container_2d.hh": "14697a07ca0617db2a02d79298f9a261993af6652feb827609c098dd650a4b35",
+      "vendor/voro++/2d/src/container_2d_old.cc": "e920f70a63d7e07f94ace17d665b49c36d268214a4fb5a868e07c228d700b797",
+      "vendor/voro++/2d/src/container_2d_old.hh": "7d9471ca61b75e2a0c1990067f7f34293864e47b42b05cad5f37aea516ad5a40",
+      "vendor/voro++/2d/src/cq_test.cc": "25c4003c2acb2f74fc3274fd028b1101e9cc30510cbea378505d58740b809322",
+      "vendor/voro++/2d/src/ctr_boundary_2d.cc": "f3f75fea4f4c8cf0d8f37c1c65536855a80eb6dc90db05bce183aa16e4edd09d",
+      "vendor/voro++/2d/src/ctr_boundary_2d.hh": "a6952c29a4d3c473b8d57382262c6444807261a9ea8df40ca495db520a387331",
+      "vendor/voro++/2d/src/ctr_quad_2d.cc": "409937f075113240039955bb383aee6da90da65cb85f06349aa1ba716553c709",
+      "vendor/voro++/2d/src/ctr_quad_2d.hh": "b8055ce67f13216733e9e0662682477b49f19dbc02797b95d2948984154e2746",
+      "vendor/voro++/2d/src/quad_march.cc": "e623de7e5059c9095df1f39358390803cd38d0600a55568ca3f9781bdc677e5a",
+      "vendor/voro++/2d/src/quad_march.hh": "15a5acadbde4cbcbf8ce4af4a47eb3636d9e3d81c99da4cb2853a814f7ad9dbd",
+      "vendor/voro++/2d/src/rad_option.hh": "c03cc718d21a445ac89332302863ee177a5a7889d13776d807e0404ba013c50d",
+      "vendor/voro++/2d/src/v_base_2d.cc": "1e213e453601b4fd985aa3749b2a13dffef9cd0f371351f3a7f8e39da5449cf2",
+      "vendor/voro++/2d/src/v_base_2d.hh": "facfd844969e6831cc1514ffe0ad5d1b30279631fbad3d5e18116a84e78c4a29",
+      "vendor/voro++/2d/src/v_base_wl_2d.cc": "225abdba42f5df17ae393101195a5e18acb7531339cb83f793bc762ef4edd89d",
+      "vendor/voro++/2d/src/v_compute_2d.cc": "26685538dc125fcf0f45994961b5cddc8b85c4c2854286825331afb738a37d72",
+      "vendor/voro++/2d/src/v_compute_2d.hh": "3cab484b8855b371ac98c62d70f001a4c971eb099e753ee916406b447c7be716",
+      "vendor/voro++/2d/src/v_connect.cc": "0e7d53cd8aba405435beaf329b34ddc606e941ceb60992e1838f8ee6f6f1e356",
+      "vendor/voro++/2d/src/v_connect.hh": "463528bdf87f5bbeca835ac250454cc42ada04a626cd25c2d9db9ff6481cb230",
+      "vendor/voro++/2d/src/voro++_2d.cc": "5be61682966b79ca757654afb110a79557609616197bc0decdfb9fd20d3f85a6",
+      "vendor/voro++/2d/src/voro++_2d.hh": "bbce49e1cc041c2d13a62334bc0ed9244f9f974d943776fc7f3c53536603b312",
+      "vendor/voro++/2d/src/wall_2d.cc": "a4e39befeb8f55ea5f34ac17c01ddef238bdef444b8cdacf821090b50b1fab26",
+      "vendor/voro++/2d/src/wall_2d.hh": "d8aaf695348d73d76fc7b17062df7ad1e46af7f469782d5eda2b0f8c0a1cd157",
+      "vendor/voro++/2d/src/worklist_2d.hh": "bfd3c9f9940346c6ccfe3a3296c543180c05f2912282a5eb1bf036a78586af9b",
+      "vendor/voro++/2d/src/worklist_gen.pl": "bde9b147b98b7f6333ecd8767283fccc92a6ed4dffab7acb3f1802c0712f2f25",
+      "vendor/voro++/LICENSE": "48830a8a187c5b4c702d958fb71551c04de7fd8672b8b954127473353e0e7a77",
+      "vendor/voro++/PATCHES.md": "4678aaccb3c3e657e668e4b36df2b79a808d692f337fc0ef2876ec67a984d72a",
+      "vendor/voro++/src/Doxyfile": "7b6e2e61a41602d63ff4974ccc6aeece0032fda909ce54e6a4d51a5531c126c6",
+      "vendor/voro++/src/Makefile": "96b9d37cb467b41f3e44c3183f78dec4bad1a62359dcffc6b2060c2bf8bf16cf",
+      "vendor/voro++/src/Makefile.dep": "2d2b520de9f63a66642f61487af1986050668408b0b6c8d7f15082ea5297fd6a",
+      "vendor/voro++/src/README": "618902ee1c322a5dedc1c6fe966d59d792ced1134e868d4f1554459674a0e28b",
+      "vendor/voro++/src/c_loops.cc": "074cd6b2af763b174277b6097a5d4d2bb5131024426dd33872b400ae472cf339",
+      "vendor/voro++/src/c_loops.hh": "1f49e2320ac4673ade41859c296d7a4d7ab102240276bfc3745a0b9ad1886055",
+      "vendor/voro++/src/cell.cc": "b42484c475f4e97545b6d776ead5a8ebda770162d88092e67259125d21907a90",
+      "vendor/voro++/src/cell.hh": "14e25caa0639678097735074407257165f323af620596b165480cddf24b7942a",
+      "vendor/voro++/src/cmd_line.cc": "afd713c68cb2329a8afde6a89e6753a55c5e42294de7dc09b003dd68b557d7a3",
+      "vendor/voro++/src/common.cc": "a710e249fb5bce07287ab7991807278f02cd98206ba7d66ffc23c0b88297568c",
+      "vendor/voro++/src/common.hh": "9067b0c2fe7978fbda18f92d5354c902e65ba5779615a9e693af0d3491e2e64a",
+      "vendor/voro++/src/config.hh": "fb0fb1710af1d75eb2b7e3a4f369ac6d65bc88b1b719bd2eb529a73e5aef7980",
+      "vendor/voro++/src/container.cc": "2cc68a102bc79faefd8bc16bc83e6b6546d066a1af2621990b8328c746fbe2f8",
+      "vendor/voro++/src/container.hh": "d9a84e03361575cf5838d202ef7f3885431b20c945d019f05f7eabecf2d4c615",
+      "vendor/voro++/src/container_prd.cc": "e138e8d805d2851a092c9b9742a442937eb0af246c8532beabbb8ab0366110de",
+      "vendor/voro++/src/container_prd.hh": "09589d811508117601b004305b1fa50c5321b93976d2b98688a600133ef16fbd",
+      "vendor/voro++/src/pre_container.cc": "3275c50d79e2b8f20003e715c7ba4eb071488f21d9e809e0523e8128ac07fec7",
+      "vendor/voro++/src/pre_container.hh": "382a1a3c963185379e6b6cbf0f47dfc19ebc196f29821da52dc81995a4ce2b0c",
+      "vendor/voro++/src/rad_option.hh": "89af3caed78f9735d5c508c129ab78c195b75e6a12c68a1eb40907635e8a8b2d",
+      "vendor/voro++/src/unitcell.cc": "a8aae912e0605eb3475a70cb92be1d50b0a0875ebff90fbd15ac4d7ef2e3bba6",
+      "vendor/voro++/src/unitcell.hh": "027aa0bc8408783d8061b2262ca99959faebe654a55a993f75f6f5080be6892e",
+      "vendor/voro++/src/v_base.cc": "8447f8f07999a5b5bcbde61d8785f771589019a80821afcb42f7bb3a6c340918",
+      "vendor/voro++/src/v_base.hh": "711de975afcd19b42f05c3deb0d563840749fc8d4b8e1571ec9fbc59ee7a6259",
+      "vendor/voro++/src/v_base_wl.cc": "fed9b01ccad4af20f6ac964ea1a30ba6ed66386510dda9856bd338ca3cfbaec8",
+      "vendor/voro++/src/v_compute.cc": "20758307946a374fe25f5f371b12d53f928f9411739aeb46be96d355c6c2886c",
+      "vendor/voro++/src/v_compute.hh": "06a754be2dce02b05c89393b537b59b96355c6d68562454c8ab6784e765f9951",
+      "vendor/voro++/src/voro++.cc": "546abadf39883f124b6e7d4cce3b05d4fcfa4c73913cb0d3ef59b2b180acbc49",
+      "vendor/voro++/src/voro++.hh": "f8ea6a0724cbcb954e606c3964989d164e794763615ea739234ee972653bb268",
+      "vendor/voro++/src/wall.cc": "0f2d5a09ccdc714a6b683c177d125cda5895d5fbf79bcfbdfc4453616aa04dc3",
+      "vendor/voro++/src/wall.hh": "3958a15f165868bf1cab93b31d598a2c84cbda0110151b7814c832530ed51ced",
+      "vendor/voro++/src/worklist.hh": "1dc960e9ffabca3e0ef6705aee6361bd06d305f0d2dd8c7910e73d083b8916bc",
+      "vendor/voro++/src/worklist_gen.pl": "f2a7b0a4b24d4612ed90344aec54871a9b8fc6c919701a29c19029f997bbd60b"
+    },
+    "kernels": {
+      "src/pyvoro2/_internal/boundary_attribution.py": {
+        "base": "e947498b9027f1c3ad89554fa10aef68b42874eee03378f63d845d7d2211d0f0",
+        "candidate": "baa28713c850c2d5a8d10ac520a697cc5eb9622825c86674bfeecdda9388de70",
+        "candidate_path": "/workspace/pyvoro2/src/pyvoro2/_internal/boundary_attribution.py"
+      },
+      "src/pyvoro2/_internal/contact_geometry.py": {
+        "base": "2691fdaa7b1609230be206536b6ece0dbd79f1ea282c69d9130911aea1a86f9e",
+        "candidate": "f459dbebbb6eef25933c48ed270262463ad0487e375812b753f2acf8380b9955",
+        "candidate_path": "/workspace/pyvoro2/src/pyvoro2/_internal/contact_geometry.py"
+      }
+    },
+    "implementation_base": "ed744b4e41fdbe68e62020cf3f3f3896ac90a0ff",
+    "source_manifest": {
+      "src/pyvoro2/__about__.py": {
+        "baseline": "cab446551d451aa24185ba1fb97211f56ef915c5467fed256bbcaa70019668db",
+        "candidate": "cab446551d451aa24185ba1fb97211f56ef915c5467fed256bbcaa70019668db"
+      },
+      "src/pyvoro2/__init__.py": {
+        "baseline": "c59eb7e5f0106cc2e0ae03e42a7ba754b9b45815b41937b96e5c321a6f08c4a8",
+        "candidate": "c59eb7e5f0106cc2e0ae03e42a7ba754b9b45815b41937b96e5c321a6f08c4a8"
+      },
+      "src/pyvoro2/_internal/__init__.py": {
+        "baseline": "0e13f3c52fdcc368f7e28a3290f590d1ac2722d53e0f527c224a855a32cf4022",
+        "candidate": "0e13f3c52fdcc368f7e28a3290f590d1ac2722d53e0f527c224a855a32cf4022"
+      },
+      "src/pyvoro2/_internal/boundary_association.py": {
+        "baseline": "254a764f36676b43cbe83d346b5f1f932a9c120f842dacfbdf4c79ba6abe4fc2",
+        "candidate": "254a764f36676b43cbe83d346b5f1f932a9c120f842dacfbdf4c79ba6abe4fc2"
+      },
+      "src/pyvoro2/_internal/boundary_attribution.py": {
+        "baseline": "e947498b9027f1c3ad89554fa10aef68b42874eee03378f63d845d7d2211d0f0",
+        "candidate": "baa28713c850c2d5a8d10ac520a697cc5eb9622825c86674bfeecdda9388de70"
+      },
+      "src/pyvoro2/_internal/boundary_properties.py": {
+        "baseline": "3b697b25c58a5d506b74d04169905c903ad7033b1b4397960e69830a74b2300b",
+        "candidate": "3b697b25c58a5d506b74d04169905c903ad7033b1b4397960e69830a74b2300b"
+      },
+      "src/pyvoro2/_internal/cell_output.py": {
+        "baseline": "2f82a9233225a1dbb875a44e9c757d6ed0a45887cd30acd0a09d4b5cc970ad84",
+        "candidate": "2f82a9233225a1dbb875a44e9c757d6ed0a45887cd30acd0a09d4b5cc970ad84"
+      },
+      "src/pyvoro2/_internal/contact_geometry.py": {
+        "baseline": "2691fdaa7b1609230be206536b6ece0dbd79f1ea282c69d9130911aea1a86f9e",
+        "candidate": "f459dbebbb6eef25933c48ed270262463ad0487e375812b753f2acf8380b9955"
+      },
+      "src/pyvoro2/_internal/duplicate_scanning.py": {
+        "baseline": "0cc3868ac4b60bfe387b21b1e24478adbd305897350a0f1446246e22345d38bb",
+        "candidate": "0cc3868ac4b60bfe387b21b1e24478adbd305897350a0f1446246e22345d38bb"
+      },
+      "src/pyvoro2/_internal/exact_user_basis.py": {
+        "baseline": "9895ed2079c5865500691c47745bf375095a8b0d8c4c67f3cbb455b65ede740d",
+        "candidate": "9895ed2079c5865500691c47745bf375095a8b0d8c4c67f3cbb455b65ede740d"
+      },
+      "src/pyvoro2/_internal/generator_preparation.py": {
+        "baseline": "425b9031c0e947e097850097c3c0769090508cd6fb40596589d912b718f532a5",
+        "candidate": "425b9031c0e947e097850097c3c0769090508cd6fb40596589d912b718f532a5"
+      },
+      "src/pyvoro2/_internal/inputs.py": {
+        "baseline": "4e7b6fd5cb80dbd33d338d7913a29d283561bfc4e1587ca02f7846f8a6fd8010",
+        "candidate": "4e7b6fd5cb80dbd33d338d7913a29d283561bfc4e1587ca02f7846f8a6fd8010"
+      },
+      "src/pyvoro2/_internal/lattice_box.py": {
+        "baseline": "4196360519ff28657edec15fcf9a4610b48f78a14757191f86b7ba3e319e1435",
+        "candidate": "4196360519ff28657edec15fcf9a4610b48f78a14757191f86b7ba3e319e1435"
+      },
+      "src/pyvoro2/_internal/native_evidence.py": {
+        "baseline": "e23663705c0285df5755c8a99598ab42fb5802de00e9656a9ba2b33349eeaea0",
+        "candidate": "e23663705c0285df5755c8a99598ab42fb5802de00e9656a9ba2b33349eeaea0"
+      },
+      "src/pyvoro2/_internal/native_periodic_frame.py": {
+        "baseline": "3430c4fecda35ef647aa9fc1c5959a45c6947bd9e68380f4735f51d42b8faff4",
+        "candidate": "3430c4fecda35ef647aa9fc1c5959a45c6947bd9e68380f4735f51d42b8faff4"
+      },
+      "src/pyvoro2/_internal/native_periodic_preparation.py": {
+        "baseline": "0939ca1987c1f2dbcadbc634a061ac204ec2d16c0c5c26377a2e6d46880ba97a",
+        "candidate": "0939ca1987c1f2dbcadbc634a061ac204ec2d16c0c5c26377a2e6d46880ba97a"
+      },
+      "src/pyvoro2/_internal/native_remap.py": {
+        "baseline": "b129b3c167cc7119b60c40108135e4b89c4235ff23d0c50833aacf628394ad02",
+        "candidate": "b129b3c167cc7119b60c40108135e4b89c4235ff23d0c50833aacf628394ad02"
+      },
+      "src/pyvoro2/_internal/normalization.py": {
+        "baseline": "71813344fcdfae83b4a448f9f4aa63d33cb4055018272b76e82a48a76087254c",
+        "candidate": "71813344fcdfae83b4a448f9f4aa63d33cb4055018272b76e82a48a76087254c"
+      },
+      "src/pyvoro2/_internal/periodic_images.py": {
+        "baseline": "846dc6beab2c66930e9a0237983c0be4cb76265640a0ae205593d036a3d1cd7f",
+        "candidate": "846dc6beab2c66930e9a0237983c0be4cb76265640a0ae205593d036a3d1cd7f"
+      },
+      "src/pyvoro2/_internal/planar/__init__.py": {
+        "baseline": "69fc782a92bec8ef77d6710c26c7526aec339e5c8b50cb41dd86811632379970",
+        "candidate": "69fc782a92bec8ef77d6710c26c7526aec339e5c8b50cb41dd86811632379970"
+      },
+      "src/pyvoro2/_internal/planar/domain_geometry.py": {
+        "baseline": "442f75e5d7d72cd99cb52c06cea4113bb63dd40a8e12618d4f53756185308895",
+        "candidate": "442f75e5d7d72cd99cb52c06cea4113bb63dd40a8e12618d4f53756185308895"
+      },
+      "src/pyvoro2/_internal/power_input.py": {
+        "baseline": "5cbdfdaa0f89ae0637281bb69a8189b9768ee5d0bb1b3f7ea00dcafa41c45ce8",
+        "candidate": "5cbdfdaa0f89ae0637281bb69a8189b9768ee5d0bb1b3f7ea00dcafa41c45ce8"
+      },
+      "src/pyvoro2/_internal/realization_reference.py": {
+        "baseline": "e0df573247722b9b34ae276d03176bad0d9dc63e12a4eaba77fef6bbae9155f5",
+        "candidate": "e0df573247722b9b34ae276d03176bad0d9dc63e12a4eaba77fef6bbae9155f5"
+      },
+      "src/pyvoro2/_internal/spatial/__init__.py": {
+        "baseline": "8a37106e3de5029bc90b792f23d5f24981d3f083fff9b9ce66e47c5059dc2669",
+        "candidate": "8a37106e3de5029bc90b792f23d5f24981d3f083fff9b9ce66e47c5059dc2669"
+      },
+      "src/pyvoro2/_internal/spatial/domain_geometry.py": {
+        "baseline": "83338777dc362328b9ec3fcbca8fce3185a7ab6e80a2d2996bf08af394843295",
+        "candidate": "83338777dc362328b9ec3fcbca8fce3185a7ab6e80a2d2996bf08af394843295"
+      },
+      "src/pyvoro2/_internal/spatial/domain_utils.py": {
+        "baseline": "b2218e106bde4edd557b91952a610d0fd9b8d8a20e930bc25dedf751339db1f7",
+        "candidate": "b2218e106bde4edd557b91952a610d0fd9b8d8a20e930bc25dedf751339db1f7"
+      },
+      "src/pyvoro2/_internal/tessellation_diagnostics.py": {
+        "baseline": "3c51ebf463d1b29cfbfa36c85e67692d7cbb6aa428cd0173266c64f9a38c3a3c",
+        "candidate": "3c51ebf463d1b29cfbfa36c85e67692d7cbb6aa428cd0173266c64f9a38c3a3c"
+      },
+      "src/pyvoro2/_internal/validation.py": {
+        "baseline": "68791867455f336799d1df54a30b271c986e05c4ac82cb6471f68c45539161b1",
+        "candidate": "68791867455f336799d1df54a30b271c986e05c4ac82cb6471f68c45539161b1"
+      },
+      "src/pyvoro2/_internal/weight_transforms.py": {
+        "baseline": "f28c387e1a9dff87a55963aa3f07fc74ae3cbf93fd3aaed38254253c47969f6c",
+        "candidate": "f28c387e1a9dff87a55963aa3f07fc74ae3cbf93fd3aaed38254253c47969f6c"
+      },
+      "src/pyvoro2/api.py": {
+        "baseline": "8b8c51d552001921ca8d3179a5d88123f09ac93d1b4a008532aab3e5991eae3e",
+        "candidate": "8b8c51d552001921ca8d3179a5d88123f09ac93d1b4a008532aab3e5991eae3e"
+      },
+      "src/pyvoro2/contacts.py": {
+        "baseline": "70ed9a04818da59a19e6634023aba066f765d1d2406fb69104aee4b6cd53e3be",
+        "candidate": "70ed9a04818da59a19e6634023aba066f765d1d2406fb69104aee4b6cd53e3be"
+      },
+      "src/pyvoro2/diagnostics.py": {
+        "baseline": "4ca95467a5e0db580509464ae6360a7c001dcca5b4e2b28984451dc5bb055df7",
+        "candidate": "4ca95467a5e0db580509464ae6360a7c001dcca5b4e2b28984451dc5bb055df7"
+      },
+      "src/pyvoro2/domains.py": {
+        "baseline": "acb9b28b1bfc605e3f9fb33e785d841b047602c49234399fe56fdfc74c93a63c",
+        "candidate": "acb9b28b1bfc605e3f9fb33e785d841b047602c49234399fe56fdfc74c93a63c"
+      },
+      "src/pyvoro2/duplicates.py": {
+        "baseline": "f0aa8c46a9ddd963f48f31617775d3c9f7638c71d7775c96d0864fae60f9ba63",
+        "candidate": "f0aa8c46a9ddd963f48f31617775d3c9f7638c71d7775c96d0864fae60f9ba63"
+      },
+      "src/pyvoro2/edge_properties.py": {
+        "baseline": "8b0cba97622699d3d40a69b18ff3302ff6c0f82e5c2a1bfa8d7ddbdd27112545",
+        "candidate": "8b0cba97622699d3d40a69b18ff3302ff6c0f82e5c2a1bfa8d7ddbdd27112545"
+      },
+      "src/pyvoro2/face_properties.py": {
+        "baseline": "c11b32f3223f226f7eeb95ad1b446daef04fc33e02d3d9b532e5e654593ff8dd",
+        "candidate": "c11b32f3223f226f7eeb95ad1b446daef04fc33e02d3d9b532e5e654593ff8dd"
+      },
+      "src/pyvoro2/inverse/__init__.py": {
+        "baseline": "a9648eb3197e8fe9b4a397423809ceaa6359734f431946ca196a22300d9f09ee",
+        "candidate": "a9648eb3197e8fe9b4a397423809ceaa6359734f431946ca196a22300d9f09ee"
+      },
+      "src/pyvoro2/inverse/separator/__init__.py": {
+        "baseline": "8751835c28266c531b0282d030e1848279928af8ce686b2d85fb2c85c4f4a3ad",
+        "candidate": "8751835c28266c531b0282d030e1848279928af8ce686b2d85fb2c85c4f4a3ad"
+      },
+      "src/pyvoro2/inverse/separator/_identity.py": {
+        "baseline": "5fa30be23f9fe674b4c1650072c255c3dbd9111ab0167d5c3a5b0e40343ffeac",
+        "candidate": "5fa30be23f9fe674b4c1650072c255c3dbd9111ab0167d5c3a5b0e40343ffeac"
+      },
+      "src/pyvoro2/inverse/separator/_numerics.py": {
+        "baseline": "2e36cc27149e50f534e11185b0df08374f1bad3d97740d2bb4f4b65b928c0dd8",
+        "candidate": "2e36cc27149e50f534e11185b0df08374f1bad3d97740d2bb4f4b65b928c0dd8"
+      },
+      "src/pyvoro2/inverse/separator/_objective.py": {
+        "baseline": "0b8e85e24a63a3079e6fe44bfd6b1819d0be344637f30ac9d9cd939e226d507b",
+        "candidate": "0b8e85e24a63a3079e6fe44bfd6b1819d0be344637f30ac9d9cd939e226d507b"
+      },
+      "src/pyvoro2/inverse/separator/_quadratic.py": {
+        "baseline": "ba0197dfcca9447c599ebdebf6161cdcfc717348935de59817d6a3e810161711",
+        "candidate": "ba0197dfcca9447c599ebdebf6161cdcfc717348935de59817d6a3e810161711"
+      },
+      "src/pyvoro2/inverse/separator/_scalar_prox.py": {
+        "baseline": "ee921fe75b325877f72beaf8cd013e1f78c9e531b5d6531a97daef4cc0f141c0",
+        "candidate": "ee921fe75b325877f72beaf8cd013e1f78c9e531b5d6531a97daef4cc0f141c0"
+      },
+      "src/pyvoro2/inverse/separator/active.py": {
+        "baseline": "1cdec170faf8fe911aa480cdbf3b44f3d71c4afaba0d0d14a93b461ff336d9f0",
+        "candidate": "1cdec170faf8fe911aa480cdbf3b44f3d71c4afaba0d0d14a93b461ff336d9f0"
+      },
+      "src/pyvoro2/inverse/separator/constraints.py": {
+        "baseline": "5283b293288ec0796f7b9e8559407f8acd517105d57059924574e92fc2d3f452",
+        "candidate": "5283b293288ec0796f7b9e8559407f8acd517105d57059924574e92fc2d3f452"
+      },
+      "src/pyvoro2/inverse/separator/model.py": {
+        "baseline": "3affb7d8ba1f13c9a4ddd055334ecc58d226a00ce055f3a5d6e52930bfa01963",
+        "candidate": "3affb7d8ba1f13c9a4ddd055334ecc58d226a00ce055f3a5d6e52930bfa01963"
+      },
+      "src/pyvoro2/inverse/separator/operators.py": {
+        "baseline": "b7b002e5128423970faae0b28af1959d0d118b395a00f40f32bc65ba9e69f932",
+        "candidate": "b7b002e5128423970faae0b28af1959d0d118b395a00f40f32bc65ba9e69f932"
+      },
+      "src/pyvoro2/inverse/separator/problem.py": {
+        "baseline": "01ac3d7ef13e3b3f88285164c495a96c08a87b3c1a597e7014c05237212b2306",
+        "candidate": "01ac3d7ef13e3b3f88285164c495a96c08a87b3c1a597e7014c05237212b2306"
+      },
+      "src/pyvoro2/inverse/separator/realize.py": {
+        "baseline": "704b965e8d8b06974d17c090afb6f19ed9efc14c33609d36cf09e1c0bab9fda4",
+        "candidate": "704b965e8d8b06974d17c090afb6f19ed9efc14c33609d36cf09e1c0bab9fda4"
+      },
+      "src/pyvoro2/inverse/separator/report.py": {
+        "baseline": "d84768e7d7200f747e18caf4e294ba05aee4420a6795e55f11c3647161e87d84",
+        "candidate": "d84768e7d7200f747e18caf4e294ba05aee4420a6795e55f11c3647161e87d84"
+      },
+      "src/pyvoro2/inverse/separator/solver.py": {
+        "baseline": "57d18ba18364ad583f1d1c2c5bd8a4ea2cc5e2df39a72f4805b35c906d7e54fd",
+        "candidate": "57d18ba18364ad583f1d1c2c5bd8a4ea2cc5e2df39a72f4805b35c906d7e54fd"
+      },
+      "src/pyvoro2/inverse/separator/types.py": {
+        "baseline": "ab41a270e1610f9d07e382880726cdf548558815efee5e02eaa3467ba464837d",
+        "candidate": "ab41a270e1610f9d07e382880726cdf548558815efee5e02eaa3467ba464837d"
+      },
+      "src/pyvoro2/normalize.py": {
+        "baseline": "fab5e532c392add2cd336cbbe71f80191055fedd7d847a22bd9ea05b793d2f93",
+        "candidate": "fab5e532c392add2cd336cbbe71f80191055fedd7d847a22bd9ea05b793d2f93"
+      },
+      "src/pyvoro2/planar/__init__.py": {
+        "baseline": "4a66c0798a49c95814a7fe327490340db757faf87f33b253be92996da2163919",
+        "candidate": "4a66c0798a49c95814a7fe327490340db757faf87f33b253be92996da2163919"
+      },
+      "src/pyvoro2/planar/api.py": {
+        "baseline": "e82fe849722a071849e4a22fe9a6c177fbd6638dbf59fdbfe38ecb3efcd752de",
+        "candidate": "e82fe849722a071849e4a22fe9a6c177fbd6638dbf59fdbfe38ecb3efcd752de"
+      },
+      "src/pyvoro2/planar/diagnostics.py": {
+        "baseline": "63734a6bfb81716ebec1595d2483b2707b1082205d0a67f3c472b437f3204559",
+        "candidate": "63734a6bfb81716ebec1595d2483b2707b1082205d0a67f3c472b437f3204559"
+      },
+      "src/pyvoro2/planar/domains.py": {
+        "baseline": "edea2f35b9b2c7e7dd713ed2a71b25f9a7bfe26fd3b4c6dc3f76bd519ec23fc6",
+        "candidate": "edea2f35b9b2c7e7dd713ed2a71b25f9a7bfe26fd3b4c6dc3f76bd519ec23fc6"
+      },
+      "src/pyvoro2/planar/duplicates.py": {
+        "baseline": "3b6e9f3278ef6120a4e12eb85ad9b61d14cdff50687d057051976610c49f43c3",
+        "candidate": "3b6e9f3278ef6120a4e12eb85ad9b61d14cdff50687d057051976610c49f43c3"
+      },
+      "src/pyvoro2/planar/normalize.py": {
+        "baseline": "a50554b7a7a269a00dda6d69eb55630cd0ff11c68227ca3025be5da1424a4c42",
+        "candidate": "a50554b7a7a269a00dda6d69eb55630cd0ff11c68227ca3025be5da1424a4c42"
+      },
+      "src/pyvoro2/planar/validation.py": {
+        "baseline": "2f3d2a9199986524d7c4f63da47f4205d6ffc25e8d395c3aa60618ac3cc12546",
+        "candidate": "2f3d2a9199986524d7c4f63da47f4205d6ffc25e8d395c3aa60618ac3cc12546"
+      },
+      "src/pyvoro2/result.py": {
+        "baseline": "07cc97222dc75fec9cb1ddfc6aca443a7a13559d17accdd168442e848656e40c",
+        "candidate": "07cc97222dc75fec9cb1ddfc6aca443a7a13559d17accdd168442e848656e40c"
+      },
+      "src/pyvoro2/validation.py": {
+        "baseline": "978d65310d84bacc880fb6849fa094af5ffbd4fff73136b2963137037b1d7d95",
+        "candidate": "978d65310d84bacc880fb6849fa094af5ffbd4fff73136b2963137037b1d7d95"
+      },
+      "src/pyvoro2/viz2d.py": {
+        "baseline": "628ed9dbb6ad642075128a56e676ef73b3d2bebdd9d721c3ac02ff1d7068c69a",
+        "candidate": "628ed9dbb6ad642075128a56e676ef73b3d2bebdd9d721c3ac02ff1d7068c69a"
+      },
+      "src/pyvoro2/viz3d.py": {
+        "baseline": "a2ce0a709435ebc485616e8502e4a2692087a2e9b67c1c5870f78b5164cd57e4",
+        "candidate": "a2ce0a709435ebc485616e8502e4a2692087a2e9b67c1c5870f78b5164cd57e4"
+      }
+    },
+    "loaded_baseline_sources": {
+      "pyvoro2._g1p_p1": {
+        "path": "/workspace/work/p1/src/pyvoro2/__init__.py",
+        "sha256": "c59eb7e5f0106cc2e0ae03e42a7ba754b9b45815b41937b96e5c321a6f08c4a8"
+      },
+      "pyvoro2._g1p_p1.__about__": {
+        "path": "/workspace/work/p1/src/pyvoro2/__about__.py",
+        "sha256": "cab446551d451aa24185ba1fb97211f56ef915c5467fed256bbcaa70019668db"
+      },
+      "pyvoro2._g1p_p1._internal": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/__init__.py",
+        "sha256": "0e13f3c52fdcc368f7e28a3290f590d1ac2722d53e0f527c224a855a32cf4022"
+      },
+      "pyvoro2._g1p_p1._internal.boundary_association": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/boundary_association.py",
+        "sha256": "254a764f36676b43cbe83d346b5f1f932a9c120f842dacfbdf4c79ba6abe4fc2"
+      },
+      "pyvoro2._g1p_p1._internal.boundary_attribution": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/boundary_attribution.py",
+        "sha256": "e947498b9027f1c3ad89554fa10aef68b42874eee03378f63d845d7d2211d0f0"
+      },
+      "pyvoro2._g1p_p1._internal.boundary_properties": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/boundary_properties.py",
+        "sha256": "3b697b25c58a5d506b74d04169905c903ad7033b1b4397960e69830a74b2300b"
+      },
+      "pyvoro2._g1p_p1._internal.cell_output": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/cell_output.py",
+        "sha256": "2f82a9233225a1dbb875a44e9c757d6ed0a45887cd30acd0a09d4b5cc970ad84"
+      },
+      "pyvoro2._g1p_p1._internal.contact_geometry": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/contact_geometry.py",
+        "sha256": "2691fdaa7b1609230be206536b6ece0dbd79f1ea282c69d9130911aea1a86f9e"
+      },
+      "pyvoro2._g1p_p1._internal.duplicate_scanning": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/duplicate_scanning.py",
+        "sha256": "0cc3868ac4b60bfe387b21b1e24478adbd305897350a0f1446246e22345d38bb"
+      },
+      "pyvoro2._g1p_p1._internal.exact_user_basis": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/exact_user_basis.py",
+        "sha256": "9895ed2079c5865500691c47745bf375095a8b0d8c4c67f3cbb455b65ede740d"
+      },
+      "pyvoro2._g1p_p1._internal.generator_preparation": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/generator_preparation.py",
+        "sha256": "425b9031c0e947e097850097c3c0769090508cd6fb40596589d912b718f532a5"
+      },
+      "pyvoro2._g1p_p1._internal.inputs": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/inputs.py",
+        "sha256": "4e7b6fd5cb80dbd33d338d7913a29d283561bfc4e1587ca02f7846f8a6fd8010"
+      },
+      "pyvoro2._g1p_p1._internal.lattice_box": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/lattice_box.py",
+        "sha256": "4196360519ff28657edec15fcf9a4610b48f78a14757191f86b7ba3e319e1435"
+      },
+      "pyvoro2._g1p_p1._internal.native_evidence": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/native_evidence.py",
+        "sha256": "e23663705c0285df5755c8a99598ab42fb5802de00e9656a9ba2b33349eeaea0"
+      },
+      "pyvoro2._g1p_p1._internal.native_periodic_frame": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/native_periodic_frame.py",
+        "sha256": "3430c4fecda35ef647aa9fc1c5959a45c6947bd9e68380f4735f51d42b8faff4"
+      },
+      "pyvoro2._g1p_p1._internal.native_periodic_preparation": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/native_periodic_preparation.py",
+        "sha256": "0939ca1987c1f2dbcadbc634a061ac204ec2d16c0c5c26377a2e6d46880ba97a"
+      },
+      "pyvoro2._g1p_p1._internal.native_remap": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/native_remap.py",
+        "sha256": "b129b3c167cc7119b60c40108135e4b89c4235ff23d0c50833aacf628394ad02"
+      },
+      "pyvoro2._g1p_p1._internal.normalization": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/normalization.py",
+        "sha256": "71813344fcdfae83b4a448f9f4aa63d33cb4055018272b76e82a48a76087254c"
+      },
+      "pyvoro2._g1p_p1._internal.periodic_images": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/periodic_images.py",
+        "sha256": "846dc6beab2c66930e9a0237983c0be4cb76265640a0ae205593d036a3d1cd7f"
+      },
+      "pyvoro2._g1p_p1._internal.planar": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/planar/__init__.py",
+        "sha256": "69fc782a92bec8ef77d6710c26c7526aec339e5c8b50cb41dd86811632379970"
+      },
+      "pyvoro2._g1p_p1._internal.planar.domain_geometry": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/planar/domain_geometry.py",
+        "sha256": "442f75e5d7d72cd99cb52c06cea4113bb63dd40a8e12618d4f53756185308895"
+      },
+      "pyvoro2._g1p_p1._internal.power_input": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/power_input.py",
+        "sha256": "5cbdfdaa0f89ae0637281bb69a8189b9768ee5d0bb1b3f7ea00dcafa41c45ce8"
+      },
+      "pyvoro2._g1p_p1._internal.realization_reference": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/realization_reference.py",
+        "sha256": "e0df573247722b9b34ae276d03176bad0d9dc63e12a4eaba77fef6bbae9155f5"
+      },
+      "pyvoro2._g1p_p1._internal.spatial": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/spatial/__init__.py",
+        "sha256": "8a37106e3de5029bc90b792f23d5f24981d3f083fff9b9ce66e47c5059dc2669"
+      },
+      "pyvoro2._g1p_p1._internal.spatial.domain_geometry": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/spatial/domain_geometry.py",
+        "sha256": "83338777dc362328b9ec3fcbca8fce3185a7ab6e80a2d2996bf08af394843295"
+      },
+      "pyvoro2._g1p_p1._internal.spatial.domain_utils": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/spatial/domain_utils.py",
+        "sha256": "b2218e106bde4edd557b91952a610d0fd9b8d8a20e930bc25dedf751339db1f7"
+      },
+      "pyvoro2._g1p_p1._internal.tessellation_diagnostics": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/tessellation_diagnostics.py",
+        "sha256": "3c51ebf463d1b29cfbfa36c85e67692d7cbb6aa428cd0173266c64f9a38c3a3c"
+      },
+      "pyvoro2._g1p_p1._internal.validation": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/validation.py",
+        "sha256": "68791867455f336799d1df54a30b271c986e05c4ac82cb6471f68c45539161b1"
+      },
+      "pyvoro2._g1p_p1._internal.weight_transforms": {
+        "path": "/workspace/work/p1/src/pyvoro2/_internal/weight_transforms.py",
+        "sha256": "f28c387e1a9dff87a55963aa3f07fc74ae3cbf93fd3aaed38254253c47969f6c"
+      },
+      "pyvoro2._g1p_p1.api": {
+        "path": "/workspace/work/p1/src/pyvoro2/api.py",
+        "sha256": "8b8c51d552001921ca8d3179a5d88123f09ac93d1b4a008532aab3e5991eae3e"
+      },
+      "pyvoro2._g1p_p1.contacts": {
+        "path": "/workspace/work/p1/src/pyvoro2/contacts.py",
+        "sha256": "70ed9a04818da59a19e6634023aba066f765d1d2406fb69104aee4b6cd53e3be"
+      },
+      "pyvoro2._g1p_p1.diagnostics": {
+        "path": "/workspace/work/p1/src/pyvoro2/diagnostics.py",
+        "sha256": "4ca95467a5e0db580509464ae6360a7c001dcca5b4e2b28984451dc5bb055df7"
+      },
+      "pyvoro2._g1p_p1.domains": {
+        "path": "/workspace/work/p1/src/pyvoro2/domains.py",
+        "sha256": "acb9b28b1bfc605e3f9fb33e785d841b047602c49234399fe56fdfc74c93a63c"
+      },
+      "pyvoro2._g1p_p1.duplicates": {
+        "path": "/workspace/work/p1/src/pyvoro2/duplicates.py",
+        "sha256": "f0aa8c46a9ddd963f48f31617775d3c9f7638c71d7775c96d0864fae60f9ba63"
+      },
+      "pyvoro2._g1p_p1.edge_properties": {
+        "path": "/workspace/work/p1/src/pyvoro2/edge_properties.py",
+        "sha256": "8b0cba97622699d3d40a69b18ff3302ff6c0f82e5c2a1bfa8d7ddbdd27112545"
+      },
+      "pyvoro2._g1p_p1.face_properties": {
+        "path": "/workspace/work/p1/src/pyvoro2/face_properties.py",
+        "sha256": "c11b32f3223f226f7eeb95ad1b446daef04fc33e02d3d9b532e5e654593ff8dd"
+      },
+      "pyvoro2._g1p_p1.normalize": {
+        "path": "/workspace/work/p1/src/pyvoro2/normalize.py",
+        "sha256": "fab5e532c392add2cd336cbbe71f80191055fedd7d847a22bd9ea05b793d2f93"
+      },
+      "pyvoro2._g1p_p1.planar": {
+        "path": "/workspace/work/p1/src/pyvoro2/planar/__init__.py",
+        "sha256": "4a66c0798a49c95814a7fe327490340db757faf87f33b253be92996da2163919"
+      },
+      "pyvoro2._g1p_p1.planar.api": {
+        "path": "/workspace/work/p1/src/pyvoro2/planar/api.py",
+        "sha256": "e82fe849722a071849e4a22fe9a6c177fbd6638dbf59fdbfe38ecb3efcd752de"
+      },
+      "pyvoro2._g1p_p1.planar.diagnostics": {
+        "path": "/workspace/work/p1/src/pyvoro2/planar/diagnostics.py",
+        "sha256": "63734a6bfb81716ebec1595d2483b2707b1082205d0a67f3c472b437f3204559"
+      },
+      "pyvoro2._g1p_p1.planar.domains": {
+        "path": "/workspace/work/p1/src/pyvoro2/planar/domains.py",
+        "sha256": "edea2f35b9b2c7e7dd713ed2a71b25f9a7bfe26fd3b4c6dc3f76bd519ec23fc6"
+      },
+      "pyvoro2._g1p_p1.planar.duplicates": {
+        "path": "/workspace/work/p1/src/pyvoro2/planar/duplicates.py",
+        "sha256": "3b6e9f3278ef6120a4e12eb85ad9b61d14cdff50687d057051976610c49f43c3"
+      },
+      "pyvoro2._g1p_p1.planar.normalize": {
+        "path": "/workspace/work/p1/src/pyvoro2/planar/normalize.py",
+        "sha256": "a50554b7a7a269a00dda6d69eb55630cd0ff11c68227ca3025be5da1424a4c42"
+      },
+      "pyvoro2._g1p_p1.planar.validation": {
+        "path": "/workspace/work/p1/src/pyvoro2/planar/validation.py",
+        "sha256": "2f3d2a9199986524d7c4f63da47f4205d6ffc25e8d395c3aa60618ac3cc12546"
+      },
+      "pyvoro2._g1p_p1.result": {
+        "path": "/workspace/work/p1/src/pyvoro2/result.py",
+        "sha256": "07cc97222dc75fec9cb1ddfc6aca443a7a13559d17accdd168442e848656e40c"
+      },
+      "pyvoro2._g1p_p1.validation": {
+        "path": "/workspace/work/p1/src/pyvoro2/validation.py",
+        "sha256": "978d65310d84bacc880fb6849fa094af5ffbd4fff73136b2963137037b1d7d95"
+      },
+      "pyvoro2._g1p_p1.viz2d": {
+        "path": "/workspace/work/p1/src/pyvoro2/viz2d.py",
+        "sha256": "628ed9dbb6ad642075128a56e676ef73b3d2bebdd9d721c3ac02ff1d7068c69a"
+      }
+    }
+  }
+}

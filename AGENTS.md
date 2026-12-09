@@ -22,7 +22,8 @@
   squash `5b34f8f0` integrates it. Historical evidence retains its original pins.
 - G1p-D1 and NL-D0 research are complete. [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181)
   alone authorizes the narrow Python exact preparation/reuse package P3;
-  it is selected, not implemented or independently accepted. After P3 and
+  its implementation candidate and evidence are in
+  [the P3 report](benchmarks/g1p-p3.md); independent acceptance remains pending. After P3 and
   independent acceptance, stop the shared-contact performance campaign and
   proceed to G1b admission/design, then an explicit maintainer sequencing
   decision. This priority adds no mathematical prerequisite for G1b.

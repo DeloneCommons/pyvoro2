@@ -153,8 +153,9 @@ approximate identity, tolerance relaxation, global complex or inverse solver
 redesign. Subsequent G1p-D1 research is complete; its
 [published report and evidence](https://github.com/DeloneCommons/pyvoro2/issues/181#issuecomment-7554193578)
 support only the narrow operation-local exact preparation/reuse package selected
-in [#181](https://github.com/DeloneCommons/pyvoro2/issues/181). P3 is not yet
-implemented or independently accepted and preserves this contract, including
+in [#181](https://github.com/DeloneCommons/pyvoro2/issues/181). The
+[P3 implementation candidate and evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p3.md)
+await independent acceptance and preserve this contract, including
 immutable evidence, consumer requirements and resource policies. Further local
 search scheduling, compiled filters/engines and generalized persistent caches
 remain deferred or unjustified. After P3 implementation and independent

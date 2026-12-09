@@ -2,8 +2,8 @@
 
 - **Status:** Draft — G0/P0 research, F1-A, bounded F2-A1/A2, both G1a packages
   and G1p-P2/P1 accepted and integrated. G1p-D1 and NL-D0 research complete;
-  [#181](https://github.com/DeloneCommons/pyvoro2/issues/181) selects P3, not yet
-  implemented or independently accepted. Native-lineage implementation and
+  [#181](https://github.com/DeloneCommons/pyvoro2/issues/181) selects P3; its
+  implementation candidate awaits independent acceptance. Native-lineage implementation and
   sequencing remain open under [#182](https://github.com/DeloneCommons/pyvoro2/issues/182).
   Release scope and individual implementation scopes remain separate
 - **Plan revision:** 0.9 (accepted P1, completed D1/NL-D0 and selected P3)
@@ -87,7 +87,7 @@ a future global-complex algorithm has an unconditional correctness guarantee.
 | **F1-C — integration, evidence and G1-ready foundation** (R-L02a, R-L03b, R-T02a, R-M01b) | C1 independent; selected C2/C3 in native package, C4 private search within G1a. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); no blanket foundation closure or general history/certification. |
 | **F2 — independent forward/query extensions** (R-Q01, R-G01a/b, R-G02a, R-M01a) | Bounded F2-A1/A2 accepted and integrated (PRs #171/#172). Retain weight-first queries and query-owner/ghost-image metadata as separately scoped work. | No further F2 prerequisite; selected ordinary insertion correction is in G1a package 1. Remote-query recovery remains separate. |
 | **G1a — derived image-qualified adjacency** | **Accepted and integrated** through PRs #174/#175: one optional reciprocal-first + complete one-sided partial attribution product across all current compute families, both references. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); preserve accepted predicates, evidence and documented limits. Post-G1a acceleration does not reopen acceptance. |
-| **G1p — selectable evidence and shared contact performance** | P2/P1 accepted and integrated; D1 research complete. Only P3 exact preparation/reuse is selected, not implemented or independently accepted. Stop this campaign after P3 acceptance. | [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181) is P3's implementation authority under accepted [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md). Separate from inverse-specific tuning. |
+| **G1p — selectable evidence and shared contact performance** | P2/P1 accepted and integrated; D1 research complete. Only P3 exact preparation/reuse is selected; its implementation candidate awaits independent acceptance. Stop this campaign after P3 acceptance. | [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181) is P3's implementation authority under accepted [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md). Separate from inverse-specific tuning. |
 | **NL — optional native owner/image lineage** | NL-D0 research complete; production implementation and priority remain open. | [Proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/182) preserves the evidence. Consider a native-policy consumer during G1b admission, then obtain a separate maintainer scope/sequencing decision. No mandatory dependency for G1b or inverse tracks. |
 | **G1b — optional global periodic complex** | Admission follows P3 acceptance in the practical queue; restricted face-first observed-complex assembly with oriented incidence/winding, no invented missing facets or zero shifts. | Separate G1a→G1b admission review and explicit implementation approval; assess face cycles, unique slots, transport, V/E/F/C attachments, a common 2D/3D architecture and the open native-policy consumer question. ADR 0029's boundaries remain; accepted G1a can supply the input without P3 or lineage. |
 | **I0 — inverse correctness first** (R-I05, R-I06) | Reproduce historical final-state, hard-feasibility, affine-residual and numeric-diagnostic failures on the *current* v0.8-based source, repair only confirmed defects with independent oracles. | Technically independent and available for urgent confirmed defects; relevant baseline review precedes expansion of unstable inverse semantics. |
@@ -299,7 +299,8 @@ It remains a backend-independent Python optimization under the existing
 scientific contract: no public API change, new dependency, native/vendor change,
 altered tolerance or alternative attribution engine is selected.
 
-P3 is selected, not implemented or independently accepted. Follow #181's bounded
+The [P3 implementation candidate and evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p3.md)
+await independent acceptance. Follow #181's bounded
 equivalence/performance checks and independent acceptance; this plan is not a
 competing specification. Further local search scheduling, compiled filters,
 full compiled engines and persistent generalized caches remain deferred or

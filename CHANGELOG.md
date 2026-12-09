@@ -21,6 +21,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Reuse exact owner/boundary operands and raw reciprocal eligibility within one
+  contact attribution call (#181, G1p-P3). Preserve selected-product demand,
+  rational predicates, tolerance boundaries, occurrence order and logical work.
+  Prepared geometry is released after each call; independent acceptance is pending.
+
 - Select contact evidence with `contacts=None | "retain" | "identity" |
   "reciprocal"` and request directed scalars independently with
   `boundary_measures=True` in both dimensions (#179). This replaces the

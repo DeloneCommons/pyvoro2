@@ -1,0 +1,83 @@
+{
+  "base": "ed744b4e41fdbe68e62020cf3f3f3896ac90a0ff",
+  "reference": "5b34f8f0cb53c8caf22cffaee7492de3ef26a3dc",
+  "production_revision": "a6e6501a30875b378e1ec422ae461a50aa7b94b5",
+  "confirmation_revision": "a3ec47edd53799b3749f469ee311dd8b27bece43",
+  "production_sha256": {
+    "src/pyvoro2/_internal/contact_geometry.py": "f459dbebbb6eef25933c48ed270262463ad0487e375812b753f2acf8380b9955",
+    "src/pyvoro2/_internal/boundary_attribution.py": "baa28713c850c2d5a8d10ac520a697cc5eb9622825c86674bfeecdda9388de70"
+  },
+  "all_recorded_candidate_kernels_match": true,
+  "baseline_to_base_changed_paths": [
+    "AGENTS.md",
+    "docs/development/api-inventory.md",
+    "docs/development/api-lifecycle.md",
+    "docs/development/architecture.md",
+    "docs/development/decisions/0035-unified-observed-boundary-attribution.md",
+    "docs/development/decisions/0036-selectable-contact-evidence-and-verification.md",
+    "docs/development/decisions/index.md",
+    "docs/development/plans/functional-sequencing.md",
+    "docs/development/plans/index.md",
+    "docs/project/roadmap.md",
+    "notes/maintainer-review/review-register.md"
+  ],
+  "build_command": "CC=gcc CXX=g++ CMAKE_BUILD_PARALLEL_LEVEL=2 python -m pip install -e \".[all]\" -Cbuild-dir=/workspace/work/native-build cmake ninja pybind11",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "native": {
+    "pyvoro2._core": {
+      "loaded_path": "/workspace/work/venv/lib/python3.12/site-packages/pyvoro2/_core.cpython-312-x86_64-linux-gnu.so",
+      "build_path": "/workspace/work/native-build/pyvoro2/_core.cpython-312-x86_64-linux-gnu.so",
+      "sha256": "526037667f008d4f542de379043ed758635f6799c631a67204fde2f7662ed6a1",
+      "build_equal": true
+    },
+    "pyvoro2._core2d": {
+      "loaded_path": "/workspace/work/venv/lib/python3.12/site-packages/pyvoro2/_core2d.cpython-312-x86_64-linux-gnu.so",
+      "build_path": "/workspace/work/native-build/pyvoro2/_core2d.cpython-312-x86_64-linux-gnu.so",
+      "sha256": "65eda67ee0e694bd6b91efbe6524fa91262a1aaaf1f91aceffec4ec63e35aae6",
+      "build_equal": true
+    }
+  },
+  "research": {
+    "zip_sha256": "c8452cb62e97a80f01f0923acf695c36ea15ce7131fee1713ae4c57a0ff68fa4",
+    "report_sha256": "c9d0b0097014bf91bd130a856c192b41b63430d9e20f6cd842e04c1268a73aba",
+    "manifest_sha256": "603134e62f9ff361704710199d6aff808904bd671a79eae85d0314c9d7f4a7dc",
+    "verified_entries": 139
+  },
+  "driver_sources": {
+    "benchmarks/benchmark_contact_preparation.py": "8b276bceb763beef04a36e9131b75f25b9500ee7a3ae89138d723eb6334cacf0",
+    "benchmarks/contact_preparation_comparison.py": "ff5fd22701d50f4ff73b3b7db6d87f6e19c76e54bc74c3153a40ec7bcc404e7e",
+    "benchmarks/validate_contact_preparation.py": "61527f3e7517aef4a52a02feb592f7e11c326a97a37d93b801fb9d062b15b4de",
+    "benchmarks/benchmark_contact_acceleration.py": "188ed2db020df816ad8b17ae3f017cdf19ad5145427baf8149f6314f81858de0",
+    "benchmarks/benchmark_contact_reuse.py": "8f0a9cc40d9604d2448bbbaeff9f3ae6008623eb759ac4a5de1e39bf8f8c31d9"
+  },
+  "checks": {
+    "pytest -q": {
+      "passed": 5074,
+      "skipped": 13,
+      "warnings": 6
+    },
+    "differential focused": {
+      "passed": 531,
+      "calls": 1141,
+      "occurrences": 33903
+    },
+    "D1 analytic": {
+      "cases": 35,
+      "product_selections": 5,
+      "occurrences": 1145
+    },
+    "final preparation differential": {
+      "passed": 10
+    },
+    "flake8": "passed",
+    "notebook exports": "passed",
+    "notebooks": 8,
+    "zensical --strict": "passed"
+  },
+  "final_documentation_checks": {
+    "flake8 src tests tools benchmarks examples": "passed",
+    "python tools/export_notebooks.py --check": "passed",
+    "zensical build --clean --strict": "passed",
+    "git diff --check": "passed"
+  }
+}
