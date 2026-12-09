@@ -41,7 +41,7 @@ def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
     if contacts is not None:
         if domain is not None and contacts._evidence.domain != domain:
             raise ValueError('boundary attribution belongs to a different domain')
-        if require_source and not structured and not cells and contacts.rows:
+        if require_source and not structured and len(cells) == 0 and contacts.rows:
             raise ValueError(
                 'raw cells have no capture association for selected contacts')
     return cells, contacts

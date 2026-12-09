@@ -488,6 +488,20 @@ def test_aggregate_diagnostics_bind_source_without_boundaries(dim, raw_state):
 
 
 @pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('container', [
+    list, tuple, lambda cells: np.array(cells, dtype=object),
+], ids=['list', 'tuple', 'object_array'])
+def test_raw_diagnostic_cell_container_compatibility(dim, container):
+    api, domain, _, result, _, _ = fixture(dim)
+    expected = api.analyze_tessellation(result.cells, domain, contacts=result.contacts)
+    cells = container(result.cells)
+    assert len(cells) > 1
+    assert api.analyze_tessellation(cells, domain, contacts=result.contacts) == expected
+    with pytest.raises(ValueError, match='no capture association'):
+        api.analyze_tessellation(container([]), domain, contacts=result.contacts)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
 @pytest.mark.parametrize('consumer', ['properties', 'diagnostics'])
 def test_structured_retained_source_rejects_foreign_eager_cell(dim, consumer):
     api, domain, points, donor, _, annotate = fixture(dim)
