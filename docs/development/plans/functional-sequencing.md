@@ -1,11 +1,12 @@
 # Functional research and implementation sequencing
 
-- **Status:** Draft — G0/P0 research, F1-A, bounded F2-A1/A2 and both G1a packages accepted and integrated;
-  P2 accepted at `27d4b7a`; [issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179)
-  selects P1 products/lifetime/consumer scope in [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md).
-  P1 independent acceptance remains pending.
-  Release scope and implementation scopes remain separate
-- **Plan revision:** 0.8 (selected P1 contract after accepted P2)
+- **Status:** Draft — G0/P0 research, F1-A, bounded F2-A1/A2, both G1a packages
+  and G1p-P2/P1 accepted and integrated. G1p-D1 and NL-D0 research complete;
+  [#181](https://github.com/DeloneCommons/pyvoro2/issues/181) selects P3, not yet
+  implemented or independently accepted. Native-lineage implementation and
+  sequencing remain open under [#182](https://github.com/DeloneCommons/pyvoro2/issues/182).
+  Release scope and individual implementation scopes remain separate
+- **Plan revision:** 0.9 (accepted P1, completed D1/NL-D0 and selected P3)
 - **Target release:** Not fixed; candidate work for the v0.8-based v0.9
   development line and, when justified, later releases
 - **Base release:** published v0.8.0; historical v0.9 attempt is evidence only
@@ -21,10 +22,12 @@ contacts. The post-G0 refinement in
 scientific/mathematical correctness, long-term architectural reliability and
 avoiding rework, implementation and verification cost, then earliest G1a
 delivery. Independently useful forward/query work and algebraic inverse work
-remain technically independent. With G1a accepted, issue #177 selects
-P2 → independent acceptance → P1 → independent acceptance → further targeted
-shared-contact performance research → G1b admission/design. This practical
-priority does not make G1p a new mathematical prerequisite for G1b. Vectorized
+remain technically independent. With G1a/P2/P1 accepted and D1/NL-D0 research
+complete, issue #181 selects the practical sequence **P3 implementation →
+independent acceptance → G1b admission/design → explicit maintainer sequencing
+decision**. Stop the current shared-contact performance optimization campaign
+after P3 acceptance. This practical priority does not make P3 a new
+mathematical prerequisite for G1b. Vectorized
 graph-constraint work remains ahead of inverse-specific acceleration.
 It does not reconstruct the historical v0.9 qualification machinery or freeze
 public API spellings before the relevant research.
@@ -84,8 +87,9 @@ a future global-complex algorithm has an unconditional correctness guarantee.
 | **F1-C — integration, evidence and G1-ready foundation** (R-L02a, R-L03b, R-T02a, R-M01b) | C1 independent; selected C2/C3 in native package, C4 private search within G1a. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); no blanket foundation closure or general history/certification. |
 | **F2 — independent forward/query extensions** (R-Q01, R-G01a/b, R-G02a, R-M01a) | Bounded F2-A1/A2 accepted and integrated (PRs #171/#172). Retain weight-first queries and query-owner/ghost-image metadata as separately scoped work. | No further F2 prerequisite; selected ordinary insertion correction is in G1a package 1. Remote-query recovery remains separate. |
 | **G1a — derived image-qualified adjacency** | **Accepted and integrated** through PRs #174/#175: one optional reciprocal-first + complete one-sided partial attribution product across all current compute families, both references. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); preserve accepted predicates, evidence and documented limits. Post-G1a acceleration does not reopen acceptance. |
-| **G1p — selectable evidence and shared contact performance** | P2 accepted and integrated; P1 selected by #179, followed by independent acceptance and separately scoped shared-contact research; producer lineage remains deferred. | [Issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179) and [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md) select P1. This is separate from inverse-specific tuning. |
-| **G1b — optional global periodic complex** | Prioritize admission research for restricted face-first observed-complex assembly with oriented incidence/winding; no invented missing facets or zero shifts. | Requires a separate G1a→G1b admission review and explicit implementation approval; assess face cycles, unique slots, transport, V/E/F/C attachments and a common 2D/3D architecture. Current G1a can supply the input; G1p is not an unconditional prerequisite. |
+| **G1p — selectable evidence and shared contact performance** | P2/P1 accepted and integrated; D1 research complete. Only P3 exact preparation/reuse is selected, not implemented or independently accepted. Stop this campaign after P3 acceptance. | [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181) is P3's implementation authority under accepted [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md). Separate from inverse-specific tuning. |
+| **NL — optional native owner/image lineage** | NL-D0 research complete; production implementation and priority remain open. | [Proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/182) preserves the evidence. Consider a native-policy consumer during G1b admission, then obtain a separate maintainer scope/sequencing decision. No mandatory dependency for G1b or inverse tracks. |
+| **G1b — optional global periodic complex** | Admission follows P3 acceptance in the practical queue; restricted face-first observed-complex assembly with oriented incidence/winding, no invented missing facets or zero shifts. | Separate G1a→G1b admission review and explicit implementation approval; assess face cycles, unique slots, transport, V/E/F/C attachments, a common 2D/3D architecture and the open native-policy consumer question. ADR 0029's boundaries remain; accepted G1a can supply the input without P3 or lineage. |
 | **I0 — inverse correctness first** (R-I05, R-I06) | Reproduce historical final-state, hard-feasibility, affine-residual and numeric-diagnostic failures on the *current* v0.8-based source, repair only confirmed defects with independent oracles. | Technically independent and available for urgent confirmed defects; relevant baseline review precedes expansion of unstable inverse semantics. |
 | **I1 — algebraic inverse model/API** (R-I01–R-I03) | Review independent term spaces and vectorized row bounds/applicability/shape parameters with stable source-row identity and zero semantics. Prioritize this expressivity over inverse-specific acceleration. | Can design independently after relevant I0 review. Observation-graph parameters do not require G1b; a separate descriptor consuming global incidence would. Each model/API change needs its own contract and tests. |
 | **I2 — realization-aware facade** (R-I04) | Design a normal high-level workflow over fitting, actual contacts/images, final-state and outer termination while retaining appropriate advanced/experimental controls. | Requires reliable G1a contact semantics and validated inverse state; does **not** require full G1b. |
@@ -125,12 +129,16 @@ G1a and validated inverse state, not G1b.
    into `dev` as `b73c0bd` on 2026-12-01 UTC. Near-symmetric tolerance failures,
    exact planar degeneracy and material exact-arithmetic cost remain documented
    limits. This accepts the scoped G1a work, not a release.
-4. **Selected practical priority ([#179](https://github.com/DeloneCommons/pyvoro2/issues/179)):**
-   P2 is accepted and integrated. Implement P1 → independent acceptance →
-   separately scoped targeted shared-contact performance research → G1b
-   admission/design. Preserve accepted G1a and defer compiled kernels, filters
-   and native lineage. This adds no mathematical dependency of G1b on G1p.
-5. **Proposed functional priority:** restricted G1b, then I1 vectorized
+4. **P2/P1 — accepted and integrated:** P2 at `27d4b7a`; P1 independent
+   acceptance at `9a111307`, final compatibility/test delta at `e2352632`,
+   integration at `5b34f8f0` through PR #180. See the P1 record below; earlier
+   measurements retain their original revisions. D1 and NL-D0 research are complete.
+5. **Selected practical priority ([#181](https://github.com/DeloneCommons/pyvoro2/issues/181)):**
+   implement only P3 exact preparation/reuse → independent acceptance → stop
+   the shared-contact performance campaign → G1b admission/design → explicit
+   maintainer sequencing decision. Preserve accepted G1a/P1; P3 is not a new
+   mathematical prerequisite. Native-lineage scope and placement remain open.
+6. **Proposed functional priority:** restricted G1b, then I1 vectorized
    graph-constraint capabilities with the relevant I0 baseline review; I1
    algebraic design can proceed independently. Keep I2's actual dependency on
    contact and inverse-state semantics. I-P follows these functional priorities.
@@ -144,27 +152,28 @@ geometry capture for plain compute. Preserve the observed/source-completeness
 distinction. Existing F2 admission, remote-query recovery and richer query
 metadata remain distinct responsibilities.
 
-## Post-G1a research and performance work (proposed)
+## Post-G1a evidence, selected work and open priorities
 
-Current disposition: P2 (#177/#178) is accepted and integrated; #179 selects P1.
-The D0 and broader research descriptions below preserve rationale, not additional
-implementation authority. ADR 0036 now records the selected bounded P1 contract.
-
+Current disposition: P2 (#177/#178) and P1 (#179/#180) are accepted and integrated.
+D0, D1 and NL-D0 are completed research. Only the narrow P3 package in #181 is
+selected for implementation; #182 remains a research-backed feature proposal.
+Research descriptions preserve rationale, not additional implementation authority.
 
 [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md)
-records selected information products with explicit evidence requirements and
+records accepted information products with explicit evidence requirements and
 an independent error policy. No numeric selector, confidence score or mandatory
 execution sequence is introduced.
-The following work packages retain concrete research exits. D0 evidence led
-to P2 (#177) and the bounded P1 contract (#179); further candidates require
-their own approval. Use the existing plan and benchmark locations rather than creating
-a parallel qualification framework.
+Completed packages retain their historical scope and exit criteria. D0 evidence
+led to P2/P1, and D1 to the selected P3 scope. The published D1/NL-D0 issue comments
+are the durable references for reports and reproducibility archives; do not copy
+them into the repository or create a parallel research register.
 
 ### G1p-D0 — consumer requirements and bounded cost study
 
-**Disposition:** the supplied research report and reproducibility archive are
+**Disposition:** completed research; the supplied report and reproducibility archive are
 supporting evidence for issues #177 and #179, which select their respective
 implementation scopes. Alternate scheduling experiments remain research evidence.
+The following preserves the historical research brief and exit criteria.
 
 **Goal:** select the smallest useful contact operation and the first worthwhile
 performance change on accepted G1a, while supplying G1b's admission review.
@@ -212,26 +221,29 @@ change scope and its success criteria; and unresolved API/native risks. Existing
 one-sided research and recorded benchmark figures are inputs, not fresh results.
 Do not select a new default or relax predicates merely to improve timing.
 
-### G1p-P1 — selected products, lifetime and consumer work
+### G1p-P1 — accepted products, lifetime and consumer work
 
 **Authority:** [issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179),
-after independent P2 acceptance and integration at
-`27d4b7a01d092d2a8c47b534ff1a16c826a553cd`. P1 implementation is pending
-independent acceptance; this does not activate a release or milestone.
+implemented and integrated through [PR #180](https://github.com/DeloneCommons/pyvoro2/pull/180)
+after accepted P2 at `27d4b7a01d092d2a8c47b534ff1a16c826a553cd`.
 
-Implement retain/identity/reciprocal requests, independent directed measures,
-explicit same-capture immutable derivation and product-aware coverage, with
-consumer and raw-association migration. Preserve P2 full rows and work counts,
-complete effective inverse Boolean accounting and all accepted predicates.
-Finite identity may directly validate c=0. Keep periodic reciprocal-first
-execution; no identity-quick API or mandatory periodic speed target.
+- **Independently accepted revision:** `9a111307e04e15399e4da3d7148a2ec1411a0d3a`.
+- **Final PR HEAD:** `e23526326db4ad28e62aa54aec2ec4e3e5248c72`; only the subsequent
+  minor container-compatibility correction and focused tests follow that review.
+- **Integrated squash:** `5b34f8f0cb53c8caf22cffaee7492de3ef26a3dc`.
 
-**Exit:** issue #179's analytic/differential and consumer checks, demonstrated
-omitted work, reproducible paired finite/periodic/partial/inverse timing and memory,
-full P2 preservation, current docs/migration and normal required CI. Stop at the
-selected contract; independent acceptance precedes separately scoped targeted
-shared-contact performance research, then G1b admission/design. No new dependency,
-native lineage, compiled kernel, approximation or broad optimization campaign.
+ADR 0036's products, immutable same-capture derivation, consumer requirements
+and resource policies are accepted. Retain/identity/reciprocal and independent
+directed measures preserve P2 full rows/work counts, complete effective inverse
+Boolean accounting and accepted predicates. Finite identity directly validates
+c=0; periodic identity retains reciprocal-first execution and complete one-sided
+fallback. No identity-quick API was introduced.
+
+PR #180 records acceptance and required CI separately from historical
+[implementation measurements](https://github.com/DeloneCommons/pyvoro2/blob/7f7e1b3c3c4dcf89189f7885bfbe2219ff3a691b/benchmarks/g1p-p1.md)
+and the [closure report](https://github.com/DeloneCommons/pyvoro2/blob/9a111307e04e15399e4da3d7148a2ec1411a0d3a/benchmarks/g1p-p1-closure.md).
+Do not reattribute earlier measurements to the final compatibility or integration
+revisions. This acceptance activates no release scope or milestone.
 
 ### G1p-P2 — backend-independent exact Python kernels
 
@@ -254,35 +266,105 @@ raw results, provenance and commands for independent acceptance. The
 [implementation evidence](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p2.md)
 records actual outcomes; implementation does not mark acceptance.
 
-No P1 product selection, finite identity shortcut, alternate scheduling,
-floating filters, compiled kernels, new dependency or native/vendor change is
-authorized. Further performance research is separately scoped after P1.
+P2's scope excluded P1 product selection, finite identity shortcuts, alternate
+scheduling, floating filters, compiled kernels, new dependencies and native/vendor
+changes. P1 and the subsequent D1/NL-D0 research have their separate records.
 
-**Deferred — compact native owner/image lineage.** D0 studies feasibility and
-potential benefit only; lineage is not part of P1/P2 implementation and does
-not block G1b, I0/I1/I2 or I-P. Reconsider after backend-independent optimization
-only in a separately approved scope under ADR 0036: a substantial measured
-full-call gain (preferably more than roughly 2x, including necessary capture
-and verification), a coherent triclinic 3D approach and acceptable portability
-across domain families and future backend changes. A fast rectangular-only
-path is insufficient motivation. This is a practical cost/complexity decision,
-not a standing CI timing gate. A future general oblique/triclinic backend is
-not a prerequisite or selected implementation. Any vendor change remains
-subject to ADR 0028 and separate review.
+### G1p-D1 — completed research; narrow P3 selected
 
-**Exit:** measured end-to-end benefit, bounded memory/native overhead, semantic
-parity for the selected claims and independent edge-case evidence. Specify any
-new dependency or supported-domain limitation before adoption. Retain the
-Python reference where useful for comparison, without maintaining a separate
-public compatibility engine. F1-B reduction remains deferred unless the study
-demonstrates that complete enumeration, rather than geometry predicates,
-dominates a useful workload. No universal acceleration factor is promised.
+The [published D1 report and reproducibility archive](https://github.com/DeloneCommons/pyvoro2/issues/181#issuecomment-7554193578)
+record certified local identity recovery, exact operation-local preparation reuse
+and compiled certified predicates on accepted P1 integration
+`5b34f8f0cb53c8caf22cffaee7492de3ef26a3dc`.
+
+- Exact preparation reuse reduced representative whole-call established identity
+  time by approximately 13–19%, full reciprocal-plus-measures time by 16–18%,
+  and the measured Boolean inverse realization by approximately 17%.
+- Full-product comparisons preserved original occurrence fields, order, issues,
+  measures, mates, slots and logical work counts on the research fixtures.
+- Certified local identity recovery was mathematically successful, but ordinary
+  spatial acceleration was modest (about 4–6%) and periodic planar geometry regressed.
+- Compiled certified positive filters worked, but their incremental measured
+  benefit after preparation reuse (about 3–6%) did not justify a larger project.
+
+These are historical single-runtime research results, not implemented or accepted
+P3 performance or cross-platform guarantees. The selected **G1p-P3 — exact
+operation-local contact geometry preparation and reuse** is only the narrow
+package in [#181](https://github.com/DeloneCommons/pyvoro2/issues/181), the
+implementation authority. It reuses demand-driven exact owner
+and boundary preparation within one attribution invocation, preserving the
+accepted engine, evidence, predicates, occurrence semantics and logical work.
+It remains a backend-independent Python optimization under the existing
+scientific contract: no public API change, new dependency, native/vendor change,
+altered tolerance or alternative attribution engine is selected.
+
+P3 is selected, not implemented or independently accepted. Follow #181's bounded
+equivalence/performance checks and independent acceptance; this plan is not a
+competing specification. Further local search scheduling, compiled filters,
+full compiled engines and persistent generalized caches remain deferred or
+unjustified. After P3 implementation and independent acceptance, stop the current
+shared-contact performance campaign and proceed to G1b admission/design. P3 is a
+practical priority, not a new mathematical prerequisite for G1b.
+
+### NL-D0 — completed feasibility research; production decision open
+
+[Proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/182) and its
+[published NL-D0 report and reproducibility archive](https://github.com/DeloneCommons/pyvoro2/issues/182#issuecomment-7554215503)
+record a working native owner/image lineage prototype on accepted P1 integration
+`5b34f8f0cb53c8caf22cffaee7492de3ef26a3dc`, covering the difficult fully periodic
+triclinic spatial standard and power paths.
+
+- A narrow vendor metadata patch and extension adapter reuse the existing
+  neighbor-label propagation mechanism without changing clipping arithmetic or
+  topology-update algorithms. The vendor delta was 117 inserted and 71 deleted
+  lines across five files: experimental counts, not a production effort estimate.
+- Complete native graph production cost approximately 3.67–4.93 times plain
+  compute on ordinary periodic fixtures, while being approximately 10–11 times
+  faster than established identity. The roughly 2× plain-compute aspiration was
+  not met; reference transport and Python preparation/association remain material costs.
+- Repeated inverse realization on six fixed weight states was approximately
+  9.43× faster with equal compared classifications. This does not establish a
+  full-solve, convergence, trajectory or solution improvement.
+- Additional container-family support, native resource/safety qualification,
+  evidence lifetime and public-product design remain future work.
+
+The timings are research-runtime measurements of different scientific products,
+not cross-platform guarantees.
+Native lineage is a distinct producer-provenance claim, not lower-precision
+established identity. It does not itself establish geometric positivity or
+validity, unique geometric compatibility, reciprocal correspondence, unique
+slots, global consistency or source-diagram completeness. Preserve
+backend-independent established attribution and separate producer metadata from
+geometric verification; native keys must not silently become established identities.
+
+Issue #182 authorizes neither implementation, a vendor patchset nor a new public
+API. ADR 0028's vendor policy remains unchanged; a feature-specific scope and
+decision are needed for production work. No new native-lineage ADR is required
+until a production contract and scope are selected.
+
+**Open sequencing:** the report recommended lineage after G1b/I1 and inverse
+integration during I-P. The maintainer has not adopted that as fixed ordering.
+Retain all three possibilities:
+
+1. Before G1b implementation, if admission identifies a worthwhile native-policy
+   observed-global-complex consumer.
+2. After G1b but before I0/I1 implementation, allowing subsequent inverse work
+   to consider a fast native-policy graph from the outset.
+3. Later, including during I-P, if earlier implementation is not justified.
+
+Revisit scope, maintenance cost and expected benefit during G1b admission, then
+obtain an explicit maintainer sequencing decision. No mandatory native-lineage
+dependency is introduced for G1b, I0, I1, I2 or I-P. Relevant inverse correctness
+review remains necessary before approving changed solver policies; native
+intermediate evaluations followed by strict final verification do not guarantee
+identical optimization trajectories or solutions.
 
 ### G1b admission and implementation priority
 
 Accepted G1a is mathematically sufficient to start admission; the selected
-practical queue places it after P2/P1 acceptance and further targeted shared
-performance research. Its deliverable is the supported assembly contract,
+practical queue places admission after P3 implementation and independent
+acceptance, when the current shared-contact optimization campaign stops.
+Its deliverable is the supported assembly contract,
 input eligibility, coherent partial-result rules and the implementation scope.
 Require unique slot maps where the assembly needs them, compatible integer
 equivalence transport and oriented V/E/F/C attachments. Check the periodic cube
@@ -310,6 +392,17 @@ automatically supply a global reconstruction error bound or injective embedding.
 Assembly cost must be measured;
 neither instantaneous completion nor recovery of omitted facets follows from
 finishing face matching. After admission, select a bounded G1b implementation.
+
+During admission, explicitly investigate whether a user-selected
+native-producer-semantics route could support a useful observed global complex
+without the full established-identity verification stage. This is an open
+research question, not an approved global-assembly policy. Native graph
+completeness does not automatically establish reciprocal face/edge correspondence,
+vertex-slot equivalence, coherent integer transport, incidence, winding or metric
+consistency. Determine the necessary claims and checks during admission; preserve
+the existing G1b contract and ADR 0029's admission boundaries. A useful consumer
+could motivate earlier lineage, but only a separate maintainer decision selects
+its implementation and placement among the options above.
 
 ### I1 graph-constraint work and later I-P
 
@@ -686,15 +779,17 @@ a stable API does **not** promise universal active-set convergence.
 
 ## Next explicit decisions
 
-1. Independently audit the P1 implementation against #179 and the selected
-   [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md).
-   Product/lifetime/consumer scope is selected; implementation acceptance is pending.
-2. After P1 acceptance, scope targeted shared-contact performance research before
-   G1b admission/design. No automatic C++ rewrite, identity-quick public mode or
-   native lineage implementation is approved.
-3. Select G1b's bounded assembly contract and I1's useful row-vector semantics,
-   with the relevant I0 baseline review. Preserve I2's independence from G1b
-   and keep I-P separately scoped and lower in the queue.
+1. Implement only P3 under #181, then obtain independent acceptance. Preserve
+   accepted P1/ADR 0036 and stop the current shared-contact optimization campaign
+   at that boundary; D1 and NL-D0 research are already complete.
+2. Proceed to G1b admission/design under ADR 0029, including the open native-policy
+   observed-complex consumer question and its necessary claims/checks.
+3. Make an explicit maintainer sequencing decision for #182: before G1b
+   implementation, after G1b but before I0/I1 implementation, or later including
+   I-P. Native implementation and public scope remain unapproved. Select G1b's
+   bounded assembly contract and I1's useful row-vector semantics separately,
+   with relevant I0 review. Preserve I2's independence from G1b and all inverse
+   tracks' independence from native lineage; keep I-P separately scoped.
 4. Keep B1, C1, local-projection refinement, broader F2 metadata/queries,
    and other per-defect upstream work independent. Reprioritize confirmed
    correctness defects when needed.
@@ -712,6 +807,9 @@ post-1.0 research possibilities, not gates for this plan.
 
 ## Record
 
+Entries preserve the decisions at each historical revision; revision 0.9 above
+records the current disposition.
+
 | Date | Change |
 |---|---|
 | 2026-11-19 | Agreed research-first geometry ordering, parallel independent forward/inverse tracks, and the separate transitional Voro++ decision. |
@@ -725,8 +823,10 @@ post-1.0 research possibilities, not gates for this plan.
 | 2026-12-02 | Proposed revision 0.6: record G1a acceptance/integration through PR #175; propose ADR 0036, bounded G1p research and conditional selectable-work/shared optimization, prioritize G1b and I1 expressivity ahead of separate inverse performance I-P, preserve actual dependencies and release boundaries. Clarify deferred native lineage and common 2D/3D architecture assessment at G1b admission. |
 | 2026-12-09 | Revision 0.7: issue #177 selects Python-only P2 and the practical order P2 → acceptance → P1 → acceptance → further shared-contact performance research → G1b admission/design. Preserve all G1a semantics; no P1 API, compiled kernel, native lineage, new G1b mathematical dependency, release scope or acceptance is authorized. |
 | 2026-12-09 | Revision 0.8: #179 selects P1 after accepted P2: products, derivation, immutable lifetime, consumer migration and bounded finite specialization. P1 acceptance and further shared periodic acceleration remain separate; no release scope/milestone or G1b implementation is activated. |
+| 2026-12-09 | Revision 0.9: record P1 independent acceptance at `9a111307`, final compatibility/test delta at `e2352632` and integration at `5b34f8f0`; preserve historical measurement pins. D1/NL-D0 research is complete and published in #181/#182. Select only P3 exact preparation/reuse under #181, then independent acceptance, stop this performance campaign, and proceed to G1b admission/design and an explicit maintainer sequencing decision. Native-lineage production scope and earlier/later placement remain open; no new unconditional dependency, release scope or milestone. |
 
 Package 2 closure: [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175)
 received independent acceptance at `9029ac86` and was integrated into `dev` as
 `b73c0bd`. Its scoped G1a acceptance does not approve G1b, new inverse semantics
-or a release. The post-G1a proposals above are separate review items.
+or a release. The post-G1a dispositions above retain separate scope and review
+boundaries.

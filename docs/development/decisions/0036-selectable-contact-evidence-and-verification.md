@@ -1,8 +1,8 @@
 # 0036 — Selectable contact evidence and verification
 
-- **Status:** P1 contract selected by issue #179; implementation pending independent acceptance
+- **Status:** Accepted — P1 independently accepted and integrated through PR #180
 - **Date:** 2026-12-09
-- **Authority:** [Issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179)
+- **Authority:** [Issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179), [PR #180](https://github.com/DeloneCommons/pyvoro2/pull/180) and maintainer authorization to record acceptance
 - **Base:** accepted P2, `27d4b7a01d092d2a8c47b534ff1a16c826a553cd`
 - **Related:** [ADR 0029](0029-image-qualified-geometry-and-optional-global-complex.md), [ADR 0035](0035-unified-observed-boundary-attribution.md), [sequencing](../plans/functional-sequencing.md)
 
@@ -14,11 +14,16 @@ kernels without changing that contract. Consumers need different subsets of
 identity, correspondence and directed scalar measures. Producing them all for
 every consumer imposes avoidable work.
 
-The G1p-D0 report/archive support the selected bounded change. Issue #179 is
-the implementation authority; this record does not claim independent acceptance
-of the implementation, activate a release or authorize further research work.
-It supersedes the former proposed P1 vocabulary and unconditional full-product
-request, while preserving ADR 0035's scientific identity and tolerance semantics.
+The G1p-D0 report/archive supported the bounded P1 scope in issue #179.
+Independent final acceptance covered `9a111307e04e15399e4da3d7148a2ec1411a0d3a`.
+Final PR HEAD `e23526326db4ad28e62aa54aec2ec4e3e5248c72` added only the subsequent
+minor container-compatibility correction and focused tests. PR #180 integrated
+P1 as squash commit `5b34f8f0cb53c8caf22cffaee7492de3ef26a3dc`; the maintainer
+authorizes recording that acceptance. These revisions are distinct from the
+revisions used for earlier measurements. No release scope or milestone is
+activated. This contract supersedes the former proposed P1 vocabulary and
+unconditional full-product request, while preserving ADR 0035's scientific
+identity and tolerance semantics.
 
 ## Selected public contract
 
@@ -134,20 +139,38 @@ Complete observed accounting is never source-diagram completeness.
 
 ## Evidence, boundaries and deferred opportunities
 
-[The P1 implementation report](https://github.com/DeloneCommons/pyvoro2/blob/dev/benchmarks/g1p-p1.md)
+[The P1 implementation report](https://github.com/DeloneCommons/pyvoro2/blob/7f7e1b3c3c4dcf89189f7885bfbe2219ff3a691b/benchmarks/g1p-p1.md)
 records exact revisions/native provenance, analytic and per-occurrence differential
 checks, consumer integration, avoided-call instrumentation, paired quiet samples,
-retained/peak Python allocation, lifetime and limits. Required CI and independent
-acceptance remain separate from local evidence. Historical P2 measurements remain
-unchanged.
+retained/peak Python allocation, lifetime and limits. The
+[closure report](https://github.com/DeloneCommons/pyvoro2/blob/9a111307e04e15399e4da3d7148a2ec1411a0d3a/benchmarks/g1p-p1-closure.md)
+and PR #180 distinguish independent acceptance, the final compatibility delta
+and required CI. Historical P1/P2 measurements remain attributable to their
+recorded revisions, not the later closure or integration commits.
 
-No new runtime dependency, compiled/native/vendor change, producer lineage,
+P1 selected no new runtime dependency, compiled/native/vendor change, producer lineage,
 approximate identity, tolerance relaxation, global complex or inverse solver
-redesign is selected. Faster shared periodic identity, certified filters or
-compiled kernels belong to a separately scoped performance investigation after
-P1 acceptance. D0's local-first schedule was roughly tied on triclinic64, faster
-on the molecular motif and slower on periodic planar; it does not justify another
-public mode or broader scheduling campaign here.
+redesign. Subsequent G1p-D1 research is complete; its
+[published report and evidence](https://github.com/DeloneCommons/pyvoro2/issues/181#issuecomment-7554193578)
+support only the narrow operation-local exact preparation/reuse package selected
+in [#181](https://github.com/DeloneCommons/pyvoro2/issues/181). P3 is not yet
+implemented or independently accepted and preserves this contract, including
+immutable evidence, consumer requirements and resource policies. Further local
+search scheduling, compiled filters/engines and generalized persistent caches
+remain deferred or unjustified. After P3 implementation and independent
+acceptance, stop this shared-contact optimization campaign and proceed to G1b
+admission/design; this practical priority is not a mathematical prerequisite.
+
+NL-D0 is also completed research, with its
+[report and evidence](https://github.com/DeloneCommons/pyvoro2/issues/182#issuecomment-7554215503)
+preserved under [proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/182).
+Native owner/image lineage is a distinct producer-provenance claim, not a
+lower-precision established identity. Keep backend-independent attribution and
+geometric verification separate. Neither native implementation, a vendor patchset
+nor a public API is selected. The sequencing plan retains earlier and later
+placement options for a maintainer decision after G1b admission; no mandatory
+native-lineage dependency is introduced. A new native-lineage ADR is unnecessary
+until a production contract and scope are selected.
 
 Future G1b admission remains separate: mutually unique pairs and unique slots
 alone do not establish coherent global equivalence, integer transport, winding,

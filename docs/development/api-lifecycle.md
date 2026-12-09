@@ -231,7 +231,9 @@ coverage gates make requested information explicit. Normalization helpers accept
 an optional authoritative `contacts=` derivative. No compatibility alias is kept.
 These provisional development APIs follow the same bounded policy as G1a.
 [ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md) records
-the selected contract; independent acceptance remains pending.
+the accepted contract, independently accepted and integrated through
+[PR #180](https://github.com/DeloneCommons/pyvoro2/pull/180). This does not promote
+the provisional APIs to stable or activate a release.
 
 ## What counts as a breaking change
 

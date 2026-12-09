@@ -21,10 +21,12 @@ baseline. Historical v0.9 designs and ADRs 0018–0026 are not adopted, and
 the geometry-layering direction is selected by
 [ADR 0029](decisions/0029-image-qualified-geometry-and-optional-global-complex.md).
 ADR 0035 selects unified observed attribution; both packages are independently
-accepted and integrated through PRs #174/#175. Proposed selectable evidence and
-post-G1a performance work are recorded in
-[ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md), not
-implemented here. G1b and release commitments remain undecided. The
+accepted and integrated through PRs #174/#175. Selectable evidence under
+[ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md) is
+independently accepted and integrated through PR #180. The
+[sequencing plan](plans/functional-sequencing.md) records completed D1/NL-D0
+research, selected but unimplemented P3 (#181), and native-lineage scope and
+priority still open under #182. G1b and release commitments remain undecided. The
 independently reviewed F1-A1 user-lattice contract was accepted
 in [ADR 0030](decisions/0030-exact-user-lattice-and-native-admission.md).
 PR2 owns the curated historical inventory. Earlier future-facing prescriptions

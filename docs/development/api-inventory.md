@@ -1910,4 +1910,6 @@ G1p-P1 (#179) replaces the development `return_contacts` keyword with selectable
 `contacts` and independent `boundary_measures`, adds explicit result/table
 `derive_contacts`, read-only table `products`, `slots` coverage gates, and optional
 `contacts` on normalization helpers. See the [API lifecycle](api-lifecycle.md#g1p-p1-selected-product-migration)
-and [migration guide](../guide/periodic-contacts.md). Independent acceptance is pending.
+and [migration guide](../guide/periodic-contacts.md). P1 is independently accepted
+and integrated through [PR #180](https://github.com/DeloneCommons/pyvoro2/pull/180);
+the development APIs remain provisional, with no release scope activated.
