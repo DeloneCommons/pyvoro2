@@ -9,6 +9,7 @@ import pytest
 
 from pyvoro2.edge_properties import annotate_edge_properties
 from pyvoro2.face_properties import annotate_face_properties
+from pyvoro2._internal.boundary_association import BoundaryAssociation
 from pyvoro2._internal.boundary_attribution import project_contacts
 
 
@@ -213,3 +214,179 @@ def test_unattributed_degenerate_face_clears_previous_image_properties():
                 'intersection_edge_min_dist'):
         assert face[key] is None
     assert tuple(result.contacts.rows) == rows
+
+
+def annotation_case(field, expected):
+    """Control original metadata independently of the attribution predicates."""
+    _, domain, _, result, kind, _ = fixture(2)
+    cell, boundary = next((c, b) for c in result.cells for b in c[kind]
+                          if b['attribution'].adjacent_cell is not None)
+    original = boundary['attribution']
+    capture = result.contacts._capture
+    if field == 'native_label':
+        evidence = capture.evidence
+        i = result.contacts._owner_index[cell['id']]
+        generator = evidence.generators[i]
+        generator = replace(generator, boundaries=tuple(
+            replace(b, native_label=expected) if b.ordinal == original.occurrence[1]
+            else b for b in generator.boundaries))
+        capture = replace(capture, evidence=replace(evidence, generators=tuple(
+            generator if k == i else g for k, g in enumerate(evidence.generators))))
+    row_field = 'anchor_shift' if field == 'adjacent_shift' else field
+    row = replace(original, **{row_field: expected})
+    table = replace(result.contacts, _capture=capture, rows=tuple(
+        row if r is original else r for r in result.contacts))
+    project_contacts(result.cells, table)
+    return BoundaryAssociation(table, domain), cell, boundary
+
+
+@pytest.mark.parametrize('field', ['native_label', 'adjacent_cell'])
+@pytest.mark.parametrize('integer', [np.int64, np.uint64])
+def test_wide_scalar_identity_annotations_compare_exactly(field, integer):
+    expected = 2**53 + 1
+    association, cell, boundary = annotation_case(field, expected)
+    boundary[field] = integer(expected)
+    assert association.resolve(cell, boundary)[1] is boundary['attribution']
+    boundary[field] = integer(expected - 1)
+    with pytest.raises(ValueError, match='disagrees with boundary attribution'):
+        association.resolve(cell, boundary)
+
+
+@pytest.mark.parametrize('expected,raw,edited', [
+    ((2**53 + 1, 0), (np.uint64(2**53 + 1), np.int64(0)),
+     (np.uint64(2**53), np.int64(0))),
+    ((-2**53 - 1, 2**53 + 1), [np.int64(-2**53 - 1), np.uint64(2**53 + 1)],
+     [np.int64(-2**53), np.uint64(2**53 + 1)]),
+    ((2**63 + 1, -2**53 - 1), (np.uint64(2**63 + 1), np.int64(-2**53 - 1)),
+     (np.uint64(2**63 + 2), np.int64(-2**53 - 1))),
+    ((2**100 + 1, 0), np.array([2**100 + 1, 0], dtype=object),
+     np.array([2**100, 0], dtype=object)),
+])
+def test_wide_shift_annotations_compare_exactly(expected, raw, edited):
+    association, cell, boundary = annotation_case('adjacent_shift', expected)
+    boundary['adjacent_shift'] = raw
+    assert association.resolve(cell, boundary)[1] is boundary['attribution']
+    boundary['adjacent_shift'] = edited
+    with pytest.raises(ValueError, match='disagrees with boundary attribution'):
+        association.resolve(cell, boundary)
+
+
+@pytest.mark.parametrize('representation', [
+    tuple, list, range,
+    lambda x: np.array(x, dtype=np.int64),
+    lambda x: np.array(x, dtype=np.uint64),
+    lambda x: np.array(x, dtype=object),
+    lambda x: (np.int32(x[0]), np.uint64(x[1])),
+])
+def test_ordinary_integer_annotation_representations(representation):
+    association, cell, boundary = annotation_case('adjacent_shift', (0, 1))
+    boundary['adjacent_shift'] = (range(2) if representation is range else
+                                  representation((0, 1)))
+    boundary['native_label'] = np.int32(boundary['native_label'])
+    boundary['adjacent_cell'] = np.uint64(boundary['adjacent_cell'])
+    assert association.resolve(cell, boundary)[1] is boundary['attribution']
+
+
+@pytest.mark.parametrize('field,raw', [
+    ('adjacent_shift', None), ('adjacent_shift', (0,)),
+    ('adjacent_shift', (0, 0, 0)), ('adjacent_shift', [[0, 0]]),
+    ('adjacent_shift', np.array(0)), ('adjacent_shift', np.zeros(2)),
+    ('adjacent_shift', (np.array(0), 0)), ('adjacent_shift', (True, 0)),
+    ('adjacent_shift', (np.bool_(False), 0)), ('adjacent_shift', {0: 0, 1: 0}),
+    ('adjacent_cell', None), ('adjacent_cell', 1.),
+    ('adjacent_cell', np.array(1)), ('adjacent_cell', True),
+    ('native_label', np.bool_(True)), ('native_label', 1+0j),
+])
+def test_annotation_shape_type_and_none_are_strict(field, raw):
+    expected = (0, 0) if field == 'adjacent_shift' else 1
+    association, cell, boundary = annotation_case(field, expected)
+    boundary[field] = raw
+    with pytest.raises(ValueError, match='integers|disagrees'):
+        association.resolve(cell, boundary)
+
+
+@pytest.mark.parametrize('field,edited', [
+    ('adjacent_cell', 0), ('adjacent_shift', (0, 0))])
+def test_unrequested_identity_annotations_only_match_none(field, edited):
+    import pyvoro2.planar as pv
+    result = pv.compute([[.5, .5]], domain=pv.Box(((0, 1),)*2), contacts='retain')
+    cell = result.cells[0]
+    boundary = cell['edges'][0]
+    association = BoundaryAssociation()
+    assert boundary[field] is None
+    assert association.resolve(cell, boundary)[1].anchor_shift is None
+    boundary[field] = edited
+    with pytest.raises(ValueError, match='disagrees'):
+        association.resolve(cell, boundary)
+
+
+@pytest.mark.parametrize('edited_field', ['id', '_contact_occurrence'])
+def test_wide_owner_identity_is_exact(edited_field):
+    import pyvoro2.planar as pv
+    owner = 2**53 + 1
+    result = pv.compute([[.5, .5]], ids=[owner],
+                        domain=pv.Box(((0, 1),)*2), contacts='identity')
+    cell = result.cells[0]
+    boundary = cell['edges'][0]
+    ordinal = boundary['_contact_occurrence'][1]
+    cell['id'] = np.uint64(owner)
+    boundary['_contact_occurrence'] = (np.uint64(owner), ordinal)
+    association = BoundaryAssociation(result.contacts)
+    assert association.resolve(cell, boundary)[1].occurrence == (owner, ordinal)
+    if edited_field == 'id':
+        cell['id'] = np.uint64(owner - 1)
+    else:
+        boundary['_contact_occurrence'] = (np.uint64(owner - 1), ordinal)
+    with pytest.raises(ValueError, match='foreign to its captured owner'):
+        association.resolve(cell, boundary)
+
+
+class CountedCaptureTuple(tuple):
+    """Count iteration; forbid per-occurrence linear membership/index searches."""
+    visits = 0
+
+    def __iter__(self):
+        for value in super().__iter__():
+            self.visits += 1
+            yield value
+
+    def __contains__(self, value):
+        pytest.fail('linear capture membership search')
+
+    def index(self, value, *args):
+        pytest.fail('linear capture index search')
+
+
+@pytest.mark.parametrize('n', [4, 16])
+@pytest.mark.parametrize('product', ['retain', 'identity', 'deferred'])
+def test_association_indexes_each_capture_owner_and_boundary_once(n, product):
+    import pyvoro2.planar as pv
+    result = pv.compute(np.random.default_rng(179).uniform(.05, .95, (n, 2)),
+                        domain=pv.Box(((0, 1),)*2),
+                        contacts='identity' if product == 'identity' else 'retain')
+    table = (result.derive_contacts('identity') if product == 'deferred'
+             else result.contacts)
+    evidence = result._contact_capture.evidence
+    owners = CountedCaptureTuple(evidence.external_ids)
+    generators = tuple(replace(g, boundaries=CountedCaptureTuple(g.boundaries[::-1]))
+                       for g in evidence.generators)
+    capture = replace(result._contact_capture, evidence=replace(
+        evidence, external_ids=owners, generators=generators))
+    table = replace(table, _capture=capture) if table is not None else None
+    for cell in result.cells:
+        cell['_contact_capture'] = capture
+        if product == 'identity':
+            cell['_contacts'] = table
+    owners.visits = 0  # The materialized table already built its owner index.
+    association = BoundaryAssociation(table if product == 'deferred' else None)
+    for _ in range(2):
+        for cell in result.cells[::-1]:
+            for boundary in cell['edges'][::-1]:
+                _, row = association.resolve(cell, boundary)
+                assert row.occurrence == boundary['_contact_occurrence']
+    assert owners.visits == (n if product == 'retain' else 0)
+    assert all(g.boundaries.visits == len(g.boundaries) for g in generators)
+    # The retained lookup belongs to this consumer, not a persistent registry.
+    if product == 'retain':
+        BoundaryAssociation().resolve(result.cells[0], result.cells[0]['edges'][0])
+        assert owners.visits == 2*n

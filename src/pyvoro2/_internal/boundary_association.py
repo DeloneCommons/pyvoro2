@@ -1,9 +1,27 @@
 """Associate mutable raw records with their existing immutable contact table."""
+from collections.abc import Sequence
 from operator import index
 
 import numpy as np
 
 from ..contacts import ContactBoundary
+
+
+def _integer(value):
+    if isinstance(value, (bool, np.bool_, np.ndarray)):
+        raise TypeError('expected an integer scalar')
+    return index(value)
+
+
+def _identity_annotation(value, *, shift=False):
+    """Canonical Python integers, without NumPy comparison/type promotion."""
+    if value is None:
+        return None
+    if shift:
+        if not isinstance(value, (Sequence, np.ndarray)):
+            raise TypeError('expected an integer sequence')
+        return tuple(_integer(v) for v in value)
+    return _integer(value)
 
 
 def unpack_cells(cells, contacts=None):
@@ -26,12 +44,15 @@ class BoundaryAssociation:
     Raw cells retain only a reference to the same table, not a second snapshot.
     Reported pools are reconstructed once per consumed owner with the producer's
     floating operation order. Geometry is checked only when the caller uses it.
+    Owner and original-ordinal indexes are reused or built within this call only.
     """
 
     def __init__(self, contacts=None, domain=None):
         self.contacts = contacts
         self.domain = domain
         self._reported = {}
+        self._owners = {}
+        self._boundaries = {}
 
     def resolve(self, cell, boundary, *, geometry=None, site=False):
         origin = cell.get('_contacts')
@@ -48,15 +69,35 @@ class BoundaryAssociation:
                     'boundary attribution is foreign to its owner or table')
             return None, None
         evidence = capture.evidence
-        if (not isinstance(occurrence, tuple) or len(occurrence) != 2
-                or occurrence[0] != cell.get('id')
-                or occurrence[0] not in evidence.external_ids):
+        try:
+            if not isinstance(occurrence, tuple) or len(occurrence) != 2:
+                raise ValueError
+            owner = _integer(occurrence[0])
+            if owner != _integer(cell.get('id')):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError(
+                'boundary occurrence is foreign to its captured owner') from None
+        occurrence = owner, occurrence[1]
+        if table is not None:
+            owners = table._owner_index
+        else:
+            if capture not in self._owners:
+                self._owners[capture] = {
+                    pid: k for k, pid in enumerate(evidence.external_ids)}
+            owners = self._owners[capture]
+        i = owners.get(owner)
+        if i is None:
             raise ValueError('boundary occurrence is foreign to its captured owner')
-        i = evidence.external_ids.index(occurrence[0])
         generator = evidence.generators[i]
         ordinal = occurrence[1]
-        native = next((b for b in generator.boundaries if b.ordinal == ordinal), None)
-        if type(ordinal) is not int or native is None:
+        if type(ordinal) is not int:
+            raise ValueError('boundary occurrence is not in the original capture')
+        key = capture, owner
+        if key not in self._boundaries:
+            self._boundaries[key] = {b.ordinal: b for b in generator.boundaries}
+        native = self._boundaries[key].get(ordinal)
+        if native is None:
             raise ValueError('boundary occurrence is not in the original capture')
         if origin is not None:
             if projected is None:
@@ -77,16 +118,13 @@ class BoundaryAssociation:
                                        if projected else None),
                         adjacent_shift=projected.anchor_shift if projected else None)
         for key, value in expected.items():
-            raw = boundary.get(key)
-            if raw is not None:
-                values = raw if key == 'adjacent_shift' else (raw,)
-                try:
-                    if any(isinstance(v, (bool, np.bool_, np.ndarray)) or index(v) != v
-                           for v in values):
-                        raise ValueError
-                except (TypeError, ValueError):
-                    raise ValueError(f'boundary.{key} must contain integers') from None
-            if key not in boundary or not np.array_equal(boundary[key], value):
+            try:
+                raw = _identity_annotation(boundary.get(key),
+                                           shift=key == 'adjacent_shift')
+                value = _identity_annotation(value, shift=key == 'adjacent_shift')
+            except (TypeError, ValueError):
+                raise ValueError(f'boundary.{key} must contain integers') from None
+            if key not in boundary or raw != value:
                 raise ValueError(f'boundary.{key} disagrees with boundary attribution')
         row = (table[occurrence] if table is not None else ContactBoundary(
             occurrence, native.native_label, native.vertices, generator.local_vertices))
