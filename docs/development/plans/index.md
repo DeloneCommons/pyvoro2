@@ -36,11 +36,12 @@ and maintainer approval.
 ## Draft workstreams
 
 - [Functional research and implementation sequencing](functional-sequencing.md)
-  — Proposed revision 0.6: G0/P0, F1-A, bounded F2-A1/A2 and both G1a packages
-  are accepted and integrated. Proposes bounded contact-cost research and
-  selectable evidence under [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md),
-  with optional G1b and I1 vectorized graph constraints prioritized ahead of
-  separate inverse-specific acceleration. Actual dependencies remain explicit;
+  — Revision 0.7: G0/P0, F1-A, bounded F2-A1/A2 and both G1a packages
+  are accepted and integrated. Issue #177 selects Python P2 first, then
+  independent acceptance, P1 and independent acceptance, further shared-contact
+  research and G1b admission/design. Only P2 implementation is authorized;
+  selectable evidence under [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md)
+  remains proposed. Actual dependencies remain explicit;
   confirmed correctness defects can be reprioritized. **Not** an activated
   v0.9 release scope or approval to implement every candidate.
   [ADR 0028](../decisions/0028-upstream-voro-vendor-policy.md) governs the

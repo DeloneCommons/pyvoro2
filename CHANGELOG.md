@@ -21,6 +21,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Accelerate full observed-boundary attribution with exact integer owner rank,
+  projection, directed support, whole-boundary distance and measure rounding
+  kernels (#177). Preserve the G1a API, original occurrence rows, directed
+  measures, reciprocal-first search, tolerance policy and work accounting.
+  Plain compute continues to bypass optional attribution and capture.
+
 - Ordinary 2D/3D normalization validation, including `level='strict'`, accepts
   coherent separate reciprocal representations and still rejects inconsistent
   local boundary maps and consumed identities. Shared vertex-set/shift and

@@ -6,6 +6,11 @@
 - **Related:** [ADR 0029](0029-image-qualified-geometry-and-optional-global-complex.md), [ADR 0035](0035-unified-observed-boundary-attribution.md), [functional sequencing](../plans/functional-sequencing.md#post-g1a-research-and-performance-work-proposed)
 - **Authority:** ADR 0035 continues to govern implemented attribution. Acceptance of this proposal would select the boundaries below; an implementation scope must identify any replaced algorithm or public signature explicitly.
 
+[Issue #177](https://github.com/DeloneCommons/pyvoro2/issues/177) separately
+authorizes exact Python kernel acceleration of the existing full product (P2).
+It preserves ADR 0035 and does not accept this proposal, select a P1 API or
+authorize alternate scheduling, compiled kernels or native lineage.
+
 ## Context
 
 G1a establishes one immutable table of observed boundary occurrences, with

@@ -1,0 +1,77 @@
+{
+  "implementation_commit": "211784d2c62b5b158f335621bf92d7d71bf07be8",
+  "commands": [
+    {
+      "command": "CC=gcc CXX=g++ CMAKE_BUILD_PARALLEL_LEVEL=2 python -m pip install -e \".[dev]\"",
+      "exit_code": 0,
+      "log": "build-dev.log"
+    },
+    {
+      "command": "CC=gcc CXX=g++ CMAKE_BUILD_PARALLEL_LEVEL=2 python -m pip install -e \".[all]\"",
+      "exit_code": 0,
+      "log": "build-all.log"
+    },
+    {
+      "command": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONHASHSEED=0 python -m pytest -q",
+      "exit_code": 0,
+      "passed": 4817,
+      "skipped": 13,
+      "warnings": 6,
+      "log": "pytest.log"
+    },
+    {
+      "command": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONHASHSEED=0 python benchmarks/validate_contact_acceleration.py --baseline /workspace/work/baseline --output /workspace/work/differential.json",
+      "exit_code": 0,
+      "passed": 4692,
+      "skipped": 13,
+      "comparisons": 1076,
+      "occurrences": 49281,
+      "log": "differential.log",
+      "record": "differential.json.gz"
+    },
+    {
+      "command": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONHASHSEED=0 taskset -c 3 python benchmarks/benchmark_contact_acceleration.py --baseline /workspace/work/baseline --output /workspace/work/timings --repeat 5 --memory",
+      "exit_code": 0,
+      "cases": 7,
+      "occurrences": 8866
+    },
+    {
+      "command": "flake8 src tests tools benchmarks examples",
+      "exit_code": 0,
+      "log": "lint.log"
+    },
+    {
+      "command": "python tools/export_notebooks.py --check",
+      "exit_code": 0,
+      "log": "notebook-exports.log"
+    },
+    {
+      "command": "IPYTHONDIR=/workspace/work/ipython JUPYTER_RUNTIME_DIR=/workspace/work/jupyter python tools/check_notebooks.py",
+      "exit_code": 0,
+      "validated_notebooks": 8,
+      "log": "notebooks.log"
+    },
+    {
+      "command": "zensical build --clean --strict",
+      "exit_code": 0,
+      "log": "docs.log"
+    }
+  ],
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n",
+  "supporting_uploads": {
+    "pyvoro2-G1p-D0.md": {
+      "bytes": 54930,
+      "sha256": "799a595eb145257bb2b68960ebb0e5735ccb80d9a62af9753603a5a842acd89f"
+    },
+    "pyvoro2-G1p-D0-evidence.zip": {
+      "bytes": 752426,
+      "sha256": "e2ed3a3e6e9e389927c8fc5f6cb8889e8e2620ce9c36dd8cd751735b88394be6"
+    }
+  },
+  "research_archive_manifest_verified": true,
+  "remote_ci": "Reported separately on the PR; local checks do not establish remote success.",
+  "local_limits": "Python 3.12 Linux execution only; native sanitizer and distribution matrix are left to normal PR CI. Two optional pyvoro cross-checks and eleven dimension/container-inapplicable parameters skipped.",
+  "published_implementation_commit": "95024bb780b8c9df40a66dff4fb7bf0127bc080a",
+  "validated_and_published_implementation_tree": "cf1e5a1c98f70e33ecea04dbc3f26199519e9c61",
+  "publication_note": "GitHub rejected the original unpublished commits for email privacy. Recreated using the verified no-reply address; implementation trees and all validated source bytes are identical. Raw reports retain the actual original local validation HEAD."
+}

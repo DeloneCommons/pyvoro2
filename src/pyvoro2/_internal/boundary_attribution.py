@@ -4,8 +4,8 @@ from fractions import Fraction as F
 from math import isfinite
 
 from .contact_geometry import (
-    OwnerGeometry, directed, dot, observed_measure, plane_valid, sqrt_upper,
-    sub, vector,
+    OwnerGeometry, directed, dot, integral_vectors, observed_measure,
+    plane_valid, sqrt_upper, sub, vector,
 )
 from .lattice_box import SearchIncomplete, WorkAllowance, enumerate_box
 from .validation import require_optional_nonnegative_finite_real
@@ -99,12 +99,17 @@ def _whole_match(first, second, connector, tolerance):
         return False, None
     starts = range(n) if len(connector) == 3 else (n - 1,)
     matches = []
-    tol2 = tolerance * tolerance
+    scale, operands = integral_vectors((*first, *second, connector))
+    first = operands[:n]
+    second = tuple(tuple(x + d for x, d in zip(p, operands[-1]))
+                   for p in operands[n:2*n])
+    numerator, denominator = tolerance.as_integer_ratio()
+    # Squared distances in this chart are integers; floor the exact bound.
+    tol2 = (scale * numerator)**2 // denominator**2
     for start in starts:
         slots = tuple((start - k) % n for k in range(n))
-        if all(dot(error, error) <= tol2 for error in (
-                sub(sub(first[k], second[j]), connector)
-                for k, j in enumerate(slots))):
+        if all(sum((x-y)**2 for x, y in zip(first[k], second[j])) <= tol2
+               for k, j in enumerate(slots)):
             matches.append(slots)
             if len(matches) == 2:
                 return True, None
