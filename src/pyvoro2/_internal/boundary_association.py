@@ -1,4 +1,5 @@
 """Associate mutable raw records with their existing immutable contact table."""
+from collections import Counter
 from collections.abc import Sequence
 from operator import index
 
@@ -26,6 +27,7 @@ def _identity_annotation(value, *, shift=False):
 
 def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
     structured = hasattr(cells, 'require_contacts')
+    has_source = structured
     if structured:
         capture = cells._contact_capture
         if contacts is not None and contacts._capture is not capture:
@@ -33,12 +35,16 @@ def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
         contacts = contacts if contacts is not None else cells.contacts
         cells = cells.cells
     elif hasattr(cells, '_contacts'):
+        has_source = cells._contacts is not None
+        require_source = True
         if (contacts is not None and cells._contacts is not None
                 and contacts._capture is not cells._contacts._capture):
             raise ValueError('contacts disagree with normalized attribution')
         contacts = contacts if contacts is not None else cells._contacts
         cells = cells.cells
-    for cell in cells:
+    for cell_index, cell in enumerate(cells):
+        if not isinstance(cell, dict):
+            raise ValueError(f'cells[{cell_index}] must be a dict')
         origin = cell.get('_contact_capture')
         if structured and origin is not capture:
             raise ValueError('raw cell attribution disagrees with originating result')
@@ -50,7 +56,7 @@ def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
     if contacts is not None:
         if domain is not None and contacts._evidence.domain != domain:
             raise ValueError('boundary attribution belongs to a different domain')
-        if require_source and not structured and len(cells) == 0 and contacts.rows:
+        if require_source and not has_source and len(cells) == 0 and contacts.rows:
             raise ValueError(
                 'raw cells have no capture association for selected contacts')
     return cells, contacts
@@ -193,5 +199,12 @@ class BoundaryAssociation:
         if i is None:
             raise ValueError('cell is foreign to its captured owner')
         expected, _ = self._reported_geometry(capture, i, owner)
-        if not np.array_equal(vertices, expected, equal_nan=True):
+        if np.array_equal(vertices, expected, equal_nan=True):
+            return
+        # Local vertex numbering is storage, not geometry. Ordered boundary
+        # correspondence is checked separately wherever occurrences are consumed.
+        if (vertices.shape != expected.shape
+                or not np.all(np.isfinite(vertices))
+                or not np.all(np.isfinite(expected))
+                or Counter(map(tuple, vertices)) != Counter(map(tuple, expected))):
             raise ValueError('cell geometry disagrees with attribution')

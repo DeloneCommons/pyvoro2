@@ -1,0 +1,140 @@
+"""Targeted PR #187 acceptance controls for normalization and reannotation."""
+import copy
+import importlib
+
+import numpy as np
+import pytest
+
+
+def finite_case(dim, *, periodic=False, boundaries=True):
+    api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
+    cls = api.RectangularCell if dim == 2 else api.OrthorhombicCell
+    domain = cls(((0., 1.),)*dim, periodic=(periodic,)*dim)
+    kind = 'edges' if dim == 2 else 'faces'
+    result = api.compute([[.5]*dim], domain=domain, contacts='reciprocal',
+                         return_adjacency=False, **{'return_'+kind: boundaries})
+    build = api.normalize_edges if dim == 2 else api.normalize_edges_faces
+    return api, domain, result, kind, build
+
+
+def cycles(cell, kind):
+    return [tuple(tuple(cell['vertices'][i]) for i in boundary['vertices'])
+            for boundary in cell[kind]]
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('periodic', [False, True])
+def test_coherent_local_vertex_renumbering_preserves_ordered_geometry(dim, periodic):
+    api, domain, result, kind, _ = finite_case(dim, periodic=periodic)
+    cell = result.cells[0]
+    original = cycles(cell, kind)
+    n = len(cell['vertices'])
+    cell['vertices'].reverse()
+    for boundary in cell[kind]:
+        boundary['vertices'] = [n-1-i for i in boundary['vertices']]
+    assert cycles(cell, kind) == original
+    normalized = api.normalize_topology(result, domain=domain)
+    assert api.validate_normalized_topology(normalized, domain, level='strict').ok
+    assert cycles(normalized.cells[0], kind) == original
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('boundaries', [False, True])
+@pytest.mark.parametrize('edit', ['coordinate', 'multiplicity'])
+def test_finite_pool_rejects_coordinate_and_multiplicity_edits(dim, boundaries, edit):
+    api, domain, result, _, _ = finite_case(dim, boundaries=boundaries)
+    expected = copy.copy(result).derive_contacts(measures=True)
+    vertices = result.cells[0]['vertices']
+    if edit == 'coordinate':
+        # Even a single representable step must not be hidden by normalization tol.
+        vertices[0][0] = np.nextafter(vertices[0][0], np.inf)
+    else:
+        original_points = set(map(tuple, vertices))
+        vertices.append(list(vertices[0]))
+        assert set(map(tuple, vertices)) == original_points
+    with pytest.raises(ValueError, match='cell geometry disagrees with attribution'):
+        api.normalize_vertices(result, domain=domain)
+    assert result.derive_contacts(measures=True).rows == expected.rows
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_renumbering_without_boundary_remapping_still_refuses(dim):
+    api, domain, result, kind, build = finite_case(dim)
+    original = cycles(result.cells[0], kind)
+    result.cells[0]['vertices'].reverse()
+    assert cycles(result.cells[0], kind) != original
+    # Finite vertex-only normalization consumes the unchanged coordinate multiset.
+    vertices = api.normalize_vertices(result, domain=domain)
+    # Topology must still check each original ordered occurrence.
+    with pytest.raises(ValueError, match='boundary geometry disagrees'):
+        build(vertices, domain=domain)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_malformed_normalized_cell_preserves_diagnostic_and_exception_contract(dim):
+    api, domain, result, _, build = finite_case(dim)
+    vertices = api.normalize_vertices(result, domain=domain)
+    vertices.cells[0] = None
+    diagnostic = api.validate_normalized_topology(vertices, domain)
+    assert not diagnostic.ok
+    assert any(issue.code == 'INVALID_NORMALIZED_REPRESENTATION'
+               for issue in diagnostic.issues)
+    with pytest.raises(api.NormalizationError):
+        api.validate_normalized_topology(vertices, domain, level='strict')
+    with pytest.raises(ValueError, match='must be a dict'):
+        build(vertices, domain=domain)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_empty_unselected_wrapper_cannot_adopt_nonempty_foreign_contacts(dim):
+    api, domain, other, _, build = finite_case(dim)
+    empty = api.compute(np.empty((0, dim)), domain=domain, contacts='retain')
+    unselected = api.normalize_vertices(empty, domain=domain)
+    assert unselected.cells == [] and unselected._contacts is None
+    assert other.contacts.rows
+    with pytest.raises(ValueError, match='no capture association'):
+        build(unselected, domain=domain, contacts=other.contacts)
+    assert unselected._contacts is None and empty.contacts is None
+
+    # An associated structured empty result can select its own empty table.
+    own = empty.derive_contacts('identity')
+    selected = api.normalize_vertices(empty, domain=domain, contacts=own)
+    assert build(selected, domain=domain, contacts=own)._contacts is own
+
+    # A previous wrapper selection witnesses its operation even after extraction.
+    associated = api.normalize_vertices(other, domain=domain)
+    associated.cells.clear()
+    assert build(associated, domain=domain,
+                 contacts=other.contacts)._contacts is other.contacts
+    other.cells.clear()
+    structured = api.normalize_vertices(other, domain=domain, contacts=other.contacts)
+    assert build(structured, domain=domain)._contacts is other.contacts
+
+
+@pytest.mark.parametrize('raw_vertices', [False, True])
+def test_shared_planar_edges_clear_stale_properties_on_explicit_reannotation(
+        raw_vertices):
+    import pyvoro2.planar as api
+    domain = api.Box(((0., 1.),)*2)
+    result = api.compute([[.25, .5], [.75, .5]], domain=domain, normalize='topology',
+                         return_vertices=raw_vertices, return_edges=True)
+    view = result.normalized_topology
+    api.annotate_edge_properties(view.cells, domain, contacts=result.contacts)
+    owned = ('length', 'midpoint', 'normal', 'tangent', 'other_site')
+    edges = [edge for cell in result.cells for edge in cell['edges']]
+    assert any(edge['other_site'] is not None for edge in edges)
+    assert all(a is b for a, b in zip(
+        edges, [edge for cell in view.cells for edge in cell['edges']]))
+    for edge in edges:
+        edge['user_note'] = 'preserve me'
+    snapshot = [[copy.deepcopy(edge[key]) for key in owned] for edge in edges]
+    result.derive_contacts('reciprocal', measures=True)
+    assert [[edge[key] for key in owned] for edge in edges] == snapshot
+    api.annotate_edge_properties(result.cells, domain)
+    assert all(edge['other_site'] is None for edge in edges)
+    assert all(edge['user_note'] == 'preserve me' for edge in edges)
+    if raw_vertices:
+        assert all(edge['length'] > 0 and edge['midpoint'] is not None
+                   for edge in edges)
+    else:
+        assert all(edge[key] is None for edge in edges for key in owned)

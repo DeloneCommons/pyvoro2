@@ -73,14 +73,18 @@ def test_plain_retain_measure_and_identity_work_boundaries(dim, monkeypatch):
         m.setattr(engine, 'OwnerGeometry', fail)
         m.setattr(engine, 'observed_measure', fail)
         retained = api.compute(points, domain=domain, contacts='retain')
+    assert retained.contacts is None
     with monkeypatch.context() as m:
         for name in ('OwnerGeometry', '_eligible', '_wall', '_local_box',
                      '_whole_match', 'directed', 'enumerate_box'):
             m.setattr(engine, name, fail)
         m.setattr(RealizationReference, 'shift_offset', fail)
         measured = api.compute(points, domain=domain, boundary_measures=True)
-        assert measured.contacts.rows == retained.derive_contacts(measures=True).rows
+        measures = copy.copy(retained).derive_contacts(measures=True)
+        assert measures.products == {'measures'}
+        assert measured.contacts.rows == measures.rows
         assert measured.has_contacts and not measured.has_periodic_shifts
+    assert retained.contacts is None
     with monkeypatch.context() as m:
         m.setattr(engine, 'observed_measure', fail)
         m.setattr(geometry, 'ldexp', fail)
@@ -88,6 +92,7 @@ def test_plain_retain_measure_and_identity_work_boundaries(dim, monkeypatch):
         m.setattr(engine, '_whole_match', fail)
         m.setattr(engine, 'enumerate_box', fail)
         table = retained.derive_contacts('identity')
+        assert table.products == {'identity'}
         assert any(r.anchor_shift is not None for r in table)
         assert all(r.search_work[0] == 0 and r.search_work[1] <= 1 for r in table)
     with monkeypatch.context() as m:
@@ -96,12 +101,16 @@ def test_plain_retain_measure_and_identity_work_boundaries(dim, monkeypatch):
         m.setattr(api, '_require_core2d' if dim == 2 else '_require_core', fail)
         m.setattr(api, 'bind_contacts', fail)
         m.setattr(api, 'project_contacts', fail)
-        retained.derive_contacts('reciprocal', measures=True)
-        table.derive_contacts('reciprocal', measures=True)
-    measures = retained.derive_contacts(measures=True)
+        assert retained.contacts.products == {'identity'}
+        full = retained.derive_contacts('reciprocal', measures=True)
+        assert full is not table and full.products == FULL
+        assert table.derive_contacts('reciprocal', measures=True).rows == full.rows
+    assert measures.products == {'measures'}
     with monkeypatch.context() as m:
         m.setattr(engine, 'observed_measure', fail)
-        measures.derive_contacts('identity').derive_contacts('reciprocal')
+        identity = measures.derive_contacts('identity')
+        assert identity.products == {'identity', 'measures'}
+        assert identity.derive_contacts('reciprocal').rows == full.rows
 
 
 @pytest.mark.parametrize('dim', [2, 3])
@@ -308,7 +317,8 @@ def test_boolean_inverse_requests_only_consumed_products(dim, monkeypatch):
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-def test_property_scalar_uses_captured_local_operands_without_identity(dim):
+def test_property_scalar_uses_captured_local_operands_without_identity(
+        dim, monkeypatch):
     api, _, _ = setup_case(dim, 'box', (False,) * dim)
     offset = 2.**30
     domain_class = importlib.import_module(
@@ -316,13 +326,27 @@ def test_property_scalar_uses_captured_local_operands_without_identity(dim):
     domain = domain_class(((offset, offset+1.),)*dim)
     points = offset + np.random.default_rng(77).uniform(.1, .9, (6, dim))
     result = api.compute(points, domain=domain, contacts='retain')
-    measured = result.derive_contacts(measures=True)
+    measured = copy.copy(result).derive_contacts(measures=True)
+    assert measured.products == {'measures'}
+    assert result.has_contact_evidence and result.contacts is None
+    from pyvoro2._internal import boundary_properties
+    computed = []
+    actual_measure = boundary_properties.observed_measure
+
+    def observe(vertices):
+        computed.append(vertices)
+        return actual_measure(vertices)
+
+    monkeypatch.setattr(boundary_properties, 'observed_measure', observe)
     module = importlib.import_module('pyvoro2.' + (
         'edge_properties' if dim == 2 else 'face_properties'))
     annotate = getattr(module, 'annotate_' + (
         'edge_properties' if dim == 2 else 'face_properties'))
     annotate(result, domain)
+    assert result.contacts is None
     kind, scalar = ('edges', 'length') if dim == 2 else ('faces', 'area')
+    assert computed == [measured[b['occurrence']].local_vertices
+                        for cell in result.cells for b in cell[kind]]
     rounded_differs = False
     for cell in result.cells:
         for boundary in cell[kind]:

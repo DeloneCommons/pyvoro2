@@ -285,16 +285,18 @@ def normalize_vertices(
     """Build a global vertex pool and per-cell vertex mappings.
 
     Args:
-        cells: Output list from :func:`pyvoro2.compute`. Must include local
-            vertices (`return_vertices=True`). For periodic domains, faces and
-            reliable attributed anchor identities are required.
+        cells: Structured result or raw list from :func:`pyvoro2.compute`.
+            Must include local vertices (`return_vertices=True`). For periodic
+            domains, faces and established anchor identities from the result or
+            an explicit contact table are required.
         domain: The domain used for the computation.
         tol: Quantization tolerance used for coordinate keys and residual
             verification. If None, defaults to 1e-8 * L where L is a domain
             length scale.
-            face-level `adjacent_shift` entries to build robust topology keys.
         copy_cells: If True, return shallow copies of the cell dicts with
             added mapping fields. If False, mutate the input dictionaries.
+        contacts (BoundaryAttribution | None): Optional same-capture table selecting
+            established anchor identity.
 
     Returns:
         NormalizedVertices with global_vertices and augmented cell dicts.

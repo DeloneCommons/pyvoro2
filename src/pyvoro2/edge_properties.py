@@ -25,6 +25,9 @@ def annotate_edge_properties(
     for cell in cells:
         vertices = np.asarray(cell.get('vertices', []), dtype=np.float64)
         if vertices.ndim != 2 or vertices.shape[1] != 2:
+            for edge in cell.get('edges', ()):
+                edge.update(midpoint=None, tangent=None, normal=None,
+                            length=None, other_site=None)
             continue
         for edge in cell.get('edges', ()):
             idx = np.asarray(edge.get('vertices', []), dtype=np.int64)
