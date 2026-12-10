@@ -34,8 +34,8 @@ def test_product_matrix_and_eager_deferred_parity(dim, kind, mask, power):
     before = pickle.dumps(result)
     full = api.compute(points, domain=domain, contacts='reciprocal',
                        boundary_measures=True, **opts).contacts
-    identity = result.derive_contacts('identity')
-    measures = result.derive_contacts(measures=True)
+    identity = copy.copy(result).derive_contacts('identity')
+    measures = copy.copy(result).derive_contacts(measures=True)
     reciprocal = result.derive_contacts('reciprocal')
     assert identity.products == {'identity'}
     assert measures.products == {'measures'}
@@ -56,10 +56,9 @@ def test_product_matrix_and_eager_deferred_parity(dim, kind, mask, power):
         assert upgraded.rows == full.rows
         assert upgraded._capture is source
         assert upgraded.derive_contacts('identity', measures=True) is upgraded
-    assert pickle.dumps(result) == before
-    assert not result.has_contacts
-    with pytest.raises(ValueError, match='not available'):
-        result.require_contacts()
+    assert pickle.dumps(result) != before
+    assert result.require_contacts() is reciprocal
+    assert result.derive_contacts('identity') is reciprocal
 
 
 @pytest.mark.parametrize('dim', [2, 3])
@@ -67,6 +66,7 @@ def test_plain_retain_measure_and_identity_work_boundaries(dim, monkeypatch):
     api, domain, points = setup_case(dim, 'box', (False,) * dim)
     with monkeypatch.context() as m:
         m.setattr(api, 'capture_native_evidence', fail)
+        m.setattr(api, 'bind_contacts', fail)
         api.compute(points, domain=domain, contact_tol=0)
     with monkeypatch.context() as m:
         m.setattr(api, 'attribute', fail)
@@ -94,6 +94,9 @@ def test_plain_retain_measure_and_identity_work_boundaries(dim, monkeypatch):
         m.setattr(api, 'prepare_generators', fail)
         m.setattr(api, 'capture_native_evidence', fail)
         m.setattr(api, '_require_core2d' if dim == 2 else '_require_core', fail)
+        m.setattr(api, 'bind_contacts', fail)
+        m.setattr(api, 'project_contacts', fail)
+        retained.derive_contacts('reciprocal', measures=True)
         table.derive_contacts('reciprocal', measures=True)
     measures = retained.derive_contacts(measures=True)
     with monkeypatch.context() as m:
@@ -172,7 +175,7 @@ def test_derived_raw_association_and_lifetime(dim, product, copier):
     for cell in result.cells:
         for boundary in cell[kind]:
             assert boundary['length' if dim == 2 else 'area'] == derived[
-                boundary['_contact_occurrence']].measure
+                boundary['occurrence']].measure
     namespace = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     normalized = namespace.normalize_topology(result, domain=domain, contacts=derived)
     assert normalized.cells
@@ -181,11 +184,10 @@ def test_derived_raw_association_and_lifetime(dim, product, copier):
         annotate(result, domain, contacts=other.contacts)
     cell = result.cells[0]
     boundary = cell[kind][0]
-    old = boundary['adjacent_shift']
     boundary['adjacent_shift'] = (99,) * dim
     with pytest.raises(ValueError, match='attribution'):
         annotate(result, domain, contacts=derived)
-    boundary['adjacent_shift'] = old
+    del boundary['adjacent_shift']
     cell['vertices'][boundary['vertices'][0]][0] += .01
     with pytest.raises(ValueError, match='geometry'):
         annotate(result, domain, contacts=derived)
@@ -324,7 +326,7 @@ def test_property_scalar_uses_captured_local_operands_without_identity(dim):
     rounded_differs = False
     for cell in result.cells:
         for boundary in cell[kind]:
-            value = measured[boundary['_contact_occurrence']].measure
+            value = measured[boundary['occurrence']].measure
             assert boundary[scalar] == value
             assert boundary['other_site'] is None
             raw = tuple(tuple(cell['vertices'][i]) for i in boundary['vertices'])

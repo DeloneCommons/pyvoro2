@@ -8,7 +8,7 @@ import warnings
 
 import numpy as np
 
-from ._internal.boundary_attribution import attribute, project_contacts
+from ._internal.boundary_attribution import attribute, bind_contacts, project_contacts
 from .contacts import BoundaryAttribution, _requested_products
 from ._internal.native_evidence import (
     ContactCapture, NativeEvidence, capture_native_evidence,
@@ -219,6 +219,8 @@ def _finish_compute_output(
     """Return structured output or the explicit raw output shape."""
 
     if output == 'cells':
+        if contacts is not None:
+            project_contacts(cells, contacts)
         if return_diagnostics:
             assert diagnostics is not None
             return cells, diagnostics
@@ -365,7 +367,9 @@ def compute(
             particularly sensitive regime.
         return_vertices: Include vertex coordinates.
         return_adjacency: Include vertex adjacency.
-        return_faces: Include raw faces with native/projected adjacent cell IDs.
+        return_faces: Include local face geometry. With capture, boundaries expose
+            native_label and occurrence for contact-table joins; plain output
+            retains low-level adjacent_cell labels.
         contacts: None (plain), "retain" (immutable evidence only), "identity"
             (established images/walls), or "reciprocal" (also correspondence).
             Explicit requests require structured output. Implicit diagnostics
@@ -656,7 +660,7 @@ def _compute(
             if products:
                 contacts = attribute(reference, contact_tol_value, products=products,
                                      _capture=contact_capture)
-            project_contacts(cells, contacts, capture=contact_capture)
+            bind_contacts(cells, contact_capture)
 
         diag: TessellationDiagnostics | None = None
         do_diag = return_diagnostics_value or tessellation_check != 'none'
@@ -775,7 +779,7 @@ def _compute(
         if products:
             contacts = attribute(reference, contact_tol_value, products=products,
                                  _capture=contact_capture)
-        project_contacts(cells, contacts, capture=contact_capture)
+        bind_contacts(cells, contact_capture)
 
     diag = None
     do_diag = return_diagnostics_value or tessellation_check != 'none'

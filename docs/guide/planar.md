@@ -72,7 +72,9 @@ design:
 
 - `area` instead of `volume`,
 - `edges` instead of `faces`,
-- `adjacent_shift` is a length-2 periodic image shift when requested.
+- captured boundaries expose `native_label` and `occurrence`; join the latter
+  to `result.contacts` for neighbor IDs and length-2 anchor/effective shifts.
+  Plain records retain low-level native `adjacent_cell` labels.
 
 ## Power weights
 

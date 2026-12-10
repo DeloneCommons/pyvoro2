@@ -193,7 +193,17 @@ def _case_id(case: ForwardCase) -> str:
 
 def _cells_and_diagnostics(result: Any) -> tuple[list[dict[str, Any]], Any | None]:
     if isinstance(result, pv.TessellationResult):
-        return result.cells, result.tessellation_diagnostics
+        # Comparison records keep the historical oracle shape; identities come
+        # from the modern table, without annotating the result's raw geometry.
+        cells = result.cells
+        if result.has_contacts:
+            kind = result.boundary_kind
+            cells = [dict(c, **{kind: [dict(
+                b, adjacent_cell=(row.native_label if row.wall else row.adjacent_cell),
+                adjacent_shift=row.anchor_shift)
+                for b in c.get(kind, ())
+                for row in (result.contacts[b['occurrence']],)]}) for c in cells]
+        return cells, result.tessellation_diagnostics
     if isinstance(result, tuple):
         cells, diagnostics = result
         return cells, diagnostics

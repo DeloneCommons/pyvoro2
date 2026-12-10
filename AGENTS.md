@@ -38,6 +38,13 @@
   algebraic I1 work remain technically independent; native lineage is no mandatory
   dependency of G1b or any inverse track. No production G1b/native-lineage work,
   release scope or milestone is authorized by this documentation disposition.
+- Issue #186 authorizes the bounded Python-only result lifecycle correction
+  before G1b. Result derivation publishes cumulative immutable tables; table
+  derivation stays detached. Captured structured cells use occurrence joins,
+  with fixed projections only on raw-only diagnostic and inverse-cell returns.
+  Normalized wrappers own selection. Follow ADR 0036's dated supersession;
+  this implementation awaits independent acceptance. No G1b, native lineage,
+  new optimization campaign or release scope is activated.
 - Before v0.9.0 publication, make justified, approved API changes directly;
   do not add compatibility-only layers or redundant safeguards/algorithms.
   See ADR 0035 and the API lifecycle. Existing scientific and native-safety

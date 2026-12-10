@@ -212,9 +212,10 @@ def fake_core(monkeypatch) -> FakeCore2D:
 
 def test_planar_compute_remaps_ids_and_adds_edge_shifts(fake_core) -> None:
     pts = np.array([[0.1, 0.5], [0.9, 0.5]], dtype=float)
-    out = (pv2.compute(pts, domain=pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)),
-           periodic=(True, False)), ids=[10, 20], contacts='reciprocal',
-               boundary_measures=True)).cells
+    domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, False))
+    result = pv2.compute(pts, domain=domain, ids=[10, 20], contacts='reciprocal',
+                         boundary_measures=True)
+    out = result.cells
 
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
@@ -223,14 +224,14 @@ def test_planar_compute_remaps_ids_and_adds_edge_shifts(fake_core) -> None:
     c0 = out[0]
     c1 = out[1]
     shifts01 = {
-        tuple(int(v) for v in edge['adjacent_shift'])
+        tuple(int(v) for v in result.contacts[edge['occurrence']].anchor_shift)
         for edge in c0['edges']
-        if edge['adjacent_cell'] == 20
+        if result.contacts[edge['occurrence']].adjacent_cell == 20
     }
     shifts10 = {
-        tuple(int(v) for v in edge['adjacent_shift'])
+        tuple(int(v) for v in result.contacts[edge['occurrence']].anchor_shift)
         for edge in c1['edges']
-        if edge['adjacent_cell'] == 10
+        if result.contacts[edge['occurrence']].adjacent_cell == 10
     }
     assert shifts01 == {(-1, 0), (0, 0)}
     assert shifts10 == {(0, 0), (1, 0)}

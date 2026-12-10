@@ -256,3 +256,9 @@ Use `validate_contact_products.py` and `benchmark_contact_products.py` with a
 clean accepted P2 checkout at `27d4b7a01d092d2a8c47b534ff1a16c826a553cd`.
 The older acceleration harness/report describes the P2 change and must be run
 from that historical source; its archived measurements are unchanged.
+
+
+The maintained P1/P3 deferred drivers now shallow-copy pristine retained results
+for each sample after #186; the measured interval includes that fork. This avoids
+measuring publication reuse as fresh derivation. Historical reports/results keep
+their original revision pins and timings; this migration runs no new study.

@@ -8,7 +8,7 @@
   inverse development; [#182](https://github.com/DeloneCommons/pyvoro2/issues/182)
   remains open. Detailed public contracts, implementation issues and release
   scope remain separate
-- **Plan revision:** 0.10 (accepted P3, completed G1b-D0 and selected development direction)
+- **Plan revision:** 0.11 (approved bounded result lifecycle correction before G1b)
 - **Target release:** Not fixed; candidate work for the v0.8-based v0.9
   development line and, when justified, later releases
 - **Base release:** published v0.8.0; historical v0.9 attempt is evidence only
@@ -391,6 +391,19 @@ mandatory dependency of G1b, I0, I1, I2 or I-P. Relevant inverse correctness rev
 remains necessary before approving changed solver policies; native intermediate
 evaluations followed by strict final verification do not guarantee identical
 optimization trajectories or solutions.
+
+### Result lifecycle correction before G1b
+
+[Issue #186](https://github.com/DeloneCommons/pyvoro2/issues/186) is the authoritative
+approved contract for one Python-only lifecycle/consumer package. The progressively
+enriched result publishes cumulative immutable contact products; table derivation
+stays detached. Capture-time occurrence binding is separate from the two fixed
+raw projections. Explicit normalized selection and attached planar view replacement
+complete the consumer integration. [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10)
+records the approved supersession. This tree implements the package for independent
+acceptance; it does not self-accept it. Preserve accepted G1a/P1/P2/P3 science and
+historical pins. Stop after focused correctness and ordinary CI. G1b public
+contracts/implementation, native lineage and release scope remain separate.
 
 ### G1b-D0: completed admission research and selected direction
 
@@ -924,7 +937,7 @@ post-1.0 research possibilities, not gates for this plan.
 
 ## Record
 
-Entries preserve the decisions at each historical revision; revision 0.10 above
+Entries preserve the decisions at each historical revision; revision 0.11 above
 records the current disposition.
 
 | Date | Change |
@@ -942,6 +955,7 @@ records the current disposition.
 | 2026-12-09 | Revision 0.8: #179 selects P1 after accepted P2: products, derivation, immutable lifetime, consumer migration and bounded finite specialization. P1 acceptance and further shared periodic acceleration remain separate; no release scope/milestone or G1b implementation is activated. |
 | 2026-12-09 | Revision 0.9: record P1 independent acceptance at `9a111307`, final compatibility/test delta at `e2352632` and integration at `5b34f8f0`; preserve historical measurement pins. D1/NL-D0 research is complete and published in #181/#182. Select only P3 exact preparation/reuse under #181, then independent acceptance, stop this performance campaign, and proceed to G1b admission/design and an explicit maintainer sequencing decision. Native-lineage production scope and earlier/later placement remain open; no new unconditional dependency, release scope or milestone. |
 | 2026-12-10 | Revision 0.10: record P3 independent acceptance at `9fd17c19`, tree `fa7bd6b6`, integration at `3cfbb945` through #184 and closure of #181 and the selected shared-contact performance campaign. G1b-D0 admission research is complete; select established-input G1b first with a common initial 2D/3D architecture and a clean future native-provider boundary. Prefer separately scoped native lineage after G1b and before realization-heavy inverse development, preserving I0/I1 independence. Public result, metric and failure-policy choices and both production implementation scopes remain unapproved; no release scope or milestone. |
+| 2026-12-10 | Revision 0.11: issue #186 approves the bounded result lifecycle/public API and consumer correction before G1b. Implementation awaits independent acceptance; G1b, native lineage, performance and release boundaries remain unchanged. |
 
 Package 2 closure: [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175)
 received independent acceptance at `9029ac86` and was integrated into `dev` as

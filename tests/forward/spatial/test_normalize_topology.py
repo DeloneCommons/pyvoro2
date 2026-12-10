@@ -33,11 +33,10 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, contacts='reciprocal',
-                     boundary_measures=True)).cells
-
-    nt = normalize_topology(cells, domain=cell)
+    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
+    nt = normalize_topology(result, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
     vec = np.asarray(cell.vectors, dtype=float)
 
@@ -51,14 +50,14 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     idx0 = [
         i
         for i, f in enumerate(c0['faces'])
-        if int(f['adjacent_cell']) == 1
-        and tuple(int(x) for x in f['adjacent_shift']) == (-1, 0, 0)
+        if result.contacts[f['occurrence']].adjacent_cell == 1
+        and result.contacts[f['occurrence']].anchor_shift == (-1, 0, 0)
     ]
     idx1 = [
         i
         for i, f in enumerate(c1['faces'])
-        if int(f['adjacent_cell']) == 0
-        and tuple(int(x) for x in f['adjacent_shift']) == (1, 0, 0)
+        if result.contacts[f['occurrence']].adjacent_cell == 0
+        and result.contacts[f['occurrence']].anchor_shift == (1, 0, 0)
     ]
     assert len(idx0) == 1
     assert len(idx1) == 1
@@ -82,15 +81,16 @@ def test_normalize_topology_copy_cells_false_mutates_input():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, contacts='reciprocal',
-                     boundary_measures=True)).cells
+    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
+    cells = result.cells
 
     c0 = next(c for c in cells if int(c['id']) == 0)
     assert 'vertex_global_id' not in c0
     assert 'face_global_id' not in c0
 
-    nt = normalize_topology(cells, domain=cell, copy_cells=False)
+    nt = normalize_topology(result, domain=cell, copy_cells=False)
 
     # In-place mode must mutate the original dictionaries.
     assert nt.cells is cells
@@ -105,11 +105,10 @@ def test_normalize_topology_periodic_sheared_edges_and_faces():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.2, 1.0, 0.0), (0.1, 0.1, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, contacts='reciprocal',
-                     boundary_measures=True)).cells
-
-    nt = normalize_topology(cells, domain=cell)
+    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
+    nt = normalize_topology(result, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
     vec = np.asarray(cell.vectors, dtype=float)
 
@@ -124,14 +123,14 @@ def test_normalize_topology_periodic_sheared_edges_and_faces():
     idx0 = [
         i
         for i, f in enumerate(c0['faces'])
-        if int(f['adjacent_cell']) == 1
-        and tuple(int(x) for x in f['adjacent_shift']) == (-1, 0, 0)
+        if result.contacts[f['occurrence']].adjacent_cell == 1
+        and result.contacts[f['occurrence']].anchor_shift == (-1, 0, 0)
     ]
     idx1 = [
         i
         for i, f in enumerate(c1['faces'])
-        if int(f['adjacent_cell']) == 0
-        and tuple(int(x) for x in f['adjacent_shift']) == (1, 0, 0)
+        if result.contacts[f['occurrence']].adjacent_cell == 0
+        and result.contacts[f['occurrence']].anchor_shift == (1, 0, 0)
     ]
     assert len(idx0) == 1
     assert len(idx1) == 1
@@ -153,11 +152,10 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     )
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    cells = (compute(pts, domain=dom, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, contacts='reciprocal',
-                     boundary_measures=True)).cells
-
-    nt = normalize_topology(cells, domain=dom)
+    result = compute(pts, domain=dom, mode='standard', return_vertices=True,
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
+    nt = normalize_topology(result, domain=dom)
     gv = np.asarray(nt.global_vertices, dtype=float)
     vec = np.stack(dom.lattice_vectors, axis=0)
 
@@ -168,14 +166,14 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     idx0 = [
         i
         for i, f in enumerate(c0['faces'])
-        if int(f['adjacent_cell']) == 1
-        and tuple(int(x) for x in f.get('adjacent_shift', (0, 0, 0))) == (-1, 0, 0)
+        if result.contacts[f['occurrence']].adjacent_cell == 1
+        and result.contacts[f['occurrence']].anchor_shift == (-1, 0, 0)
     ]
     idx1 = [
         i
         for i, f in enumerate(c1['faces'])
-        if int(f['adjacent_cell']) == 0
-        and tuple(int(x) for x in f.get('adjacent_shift', (0, 0, 0))) == (1, 0, 0)
+        if result.contacts[f['occurrence']].adjacent_cell == 0
+        and result.contacts[f['occurrence']].anchor_shift == (1, 0, 0)
     ]
     assert len(idx0) == 1
     assert len(idx1) == 1

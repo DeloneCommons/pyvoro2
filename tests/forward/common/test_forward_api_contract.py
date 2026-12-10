@@ -37,7 +37,8 @@ def _parameter_defaults(callable_) -> tuple[tuple[str, object], ...]:
 
 
 def _field_names(dataclass_type) -> tuple[str, ...]:
-    return tuple(field.name for field in fields(dataclass_type))
+    return tuple(field.name for field in fields(dataclass_type)
+                 if not field.name.startswith('_'))
 
 
 def _assert_positional_parameters(callable_, expected: tuple[str, ...]) -> None:

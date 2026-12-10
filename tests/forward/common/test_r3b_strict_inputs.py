@@ -81,8 +81,7 @@ def _normalization_case(
             else pyvoro2.Box(((0, 2), (0, 1), (0, 1)))
         )
         cells = (api.compute(points, domain=domain, return_vertices=True,
-                 return_faces=True, contacts='reciprocal',
-                             boundary_measures=True)).cells
+                 return_faces=True, output='cells', tessellation_check='diagnose'))
         return api, cells, domain, 'faces'
 
     api = planar
@@ -96,7 +95,7 @@ def _normalization_case(
         else planar.Box(((0, 2), (0, 1)))
     )
     cells = (api.compute(points, domain=domain, return_vertices=True,
-             return_edges=True, contacts='reciprocal', boundary_measures=True)).cells
+             return_edges=True, output='cells', tessellation_check='diagnose'))
     return api, cells, domain, 'edges'
 
 
@@ -743,7 +742,7 @@ def test_periodic_power_normalization_preserves_empty_cells(dim: int) -> None:
         domain = pyvoro2.PeriodicCell(
             ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
         )
-        cells = (
+        result = (
             pyvoro2.compute(
                 points,
                 domain=domain,
@@ -754,8 +753,8 @@ def test_periodic_power_normalization_preserves_empty_cells(dim: int) -> None:
                 return_faces=True,
                 contacts='reciprocal', boundary_measures=True,
             )
-        ).cells
-        normalized = pyvoro2.normalize_topology(cells, domain=domain)
+        )
+        normalized = pyvoro2.normalize_topology(result, domain=domain)
 
     assert any(cell.get('empty') is True for cell in normalized.cells)
     assert normalized.global_vertices.shape[1] == dim

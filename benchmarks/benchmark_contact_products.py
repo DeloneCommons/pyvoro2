@@ -8,6 +8,7 @@ from collections import Counter
 from contextlib import ExitStack
 from dataclasses import asdict
 import gc
+import copy
 import gzip
 import importlib
 import json
@@ -123,7 +124,7 @@ def run_case(name, baseline, repeat, output):
     retained = api.compute(points, domain=domain, contacts='retain', **options)
     evidence = retained._contact_capture.evidence
     base = baseline.attribute(evidence)
-    full = retained.derive_contacts('reciprocal', measures=True)
+    full = copy.copy(retained).derive_contacts('reciprocal', measures=True)
     signature = compare(base, full, evidence)
     # Full API comparison also checks identical native capture and public calls.
     base_public = base_api.compute(points, domain=base_domain,
@@ -142,6 +143,7 @@ def run_case(name, baseline, repeat, output):
         stream.write(pickle.dumps(evidence))
     with gzip.open(output/f'{name}.rows.json.gz', 'wt') as stream:
         stream.write(serialized(table_record(base)))
+    # Each deferred sample includes a shallow fork of pristine retained state.
     functions = {
         'p2:plain': lambda: base_api.compute(points, domain=base_domain, **options),
         'p2:capture': lambda: base_api._compute_with_native_evidence(
@@ -152,8 +154,8 @@ def run_case(name, baseline, repeat, output):
         'plain': lambda: api.compute(points, domain=domain, **options),
         'retain': lambda: api.compute(
             points, domain=domain, contacts='retain', **options),
-        'deferred': lambda: retained.derive_contacts('identity').derive_contacts(
-            'reciprocal').derive_contacts(measures=True),
+        'deferred': lambda: copy.copy(retained).derive_contacts(
+            'identity').derive_contacts('reciprocal').derive_contacts(measures=True),
     }
     for label, products in PRODUCTS.items():
         product = ('reciprocal' if 'reciprocal' in products else
@@ -205,6 +207,7 @@ def inverse_case(baseline, repeat):
     current_obs = resolve_separator_observations(points, observations, domain=domain)
     base_obs = p2_inverse.resolve_separator_observations(
         points, observations, domain=base_domain)
+    # Each deferred sample includes a shallow fork of pristine retained state.
     functions = {
         'p1:boolean_inverse': lambda: match_realized_pairs(
             points, domain=domain, constraints=current_obs, weights=np.zeros(

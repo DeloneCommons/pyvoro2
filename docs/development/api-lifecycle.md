@@ -235,6 +235,21 @@ the accepted contract, independently accepted and integrated through
 [PR #180](https://github.com/DeloneCommons/pyvoro2/pull/180). This does not promote
 the provisional APIs to stable or activate a release.
 
+## Result lifecycle consolidation (#186)
+
+The approved pre-release correction makes result derivation publish cumulative
+immutable products; table derivation remains detached. `has_contact_evidence`
+distinguishes omitted capture from retained-only evidence. Captured structured
+raw records replace projected adjacency with `native_label` and `occurrence`.
+Pass the result to consumers, or an explicit same-capture table with extracted
+lists. Normalized wrappers own selection, and attached planar views are replaced
+without rebuilding geometry during publication. Plain low-level labels, raw-only
+implicit diagnostic projections and inverse returned-cell anchor projections
+remain supported. See [migration](../guide/periodic-contacts.md) and
+[ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10).
+The new behavior is implemented for independent acceptance; no release scope,
+G1b/native-lineage implementation or promotion to stable is implied.
+
 ## What counts as a breaking change
 
 Examples include:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from operator import index
 from typing import Any, Literal, Sequence
 
@@ -92,6 +92,8 @@ class TessellationResult:
         ids: Read-only ``(n,)`` integer IDs in original input order. Omitted
             external IDs are represented by ``0..n-1``.
         cells: Raw user-visible cell dictionaries after external-ID remapping.
+            Captured boundaries join the contact table by their occurrence key.
+        contacts: Current cumulative immutable contact table, when materialized.
         cell_measures: Read-only ``(n,)`` snapshot of input-aligned areas in 2D
             or volumes in 3D. Hidden cells have measure zero.
         empty_mask: Read-only input-aligned boolean snapshot. It includes
@@ -111,9 +113,11 @@ class TessellationResult:
         normalized_topology: Dimension-specific normalized-topology output,
             when computed.
 
-    The outer object is frozen and every aligned numeric array is an owned,
-    read-only copy. ``cells`` is deliberately different: the exact supplied
-    list is retained, and its dictionaries and nested geometry remain mutable.
+    Contact derivation publishes through controlled internal replacement; earlier
+    tables remain unchanged. The outer object is frozen and every aligned numeric
+    array is an owned, read-only copy. ``cells`` is deliberately different: the
+    exact supplied list is retained, and its dictionaries and nested geometry
+    remain mutable.
     The measure and empty-mask arrays are construction-time snapshots and do
     not follow later raw-record mutation. Mutating boundary records does affect
     later boundary access and may make :meth:`require_boundaries` raise an
@@ -260,10 +264,8 @@ class TessellationResult:
         if self.contacts is not None:
             if not isinstance(self.contacts, BoundaryAttribution):
                 raise ValueError('contacts must be a BoundaryAttribution')
-            if (self._contact_capture is not None
-                    and self._contact_capture is not self.contacts._capture):
+            if self._contact_capture is not self.contacts._capture:
                 raise ValueError('contacts do not belong to this result capture')
-            object.__setattr__(self, '_contact_capture', self.contacts._capture)
         if self._contact_capture is not None:
             evidence = self._contact_capture.evidence
             captured_power = evidence.power_input
@@ -288,6 +290,7 @@ class TessellationResult:
             ids=ids,
             cells=self.cells,
             boundaries_available=boundaries_available,
+            contact_capture=self._contact_capture,
         )
         if not np.array_equal(measures, raw_measures):
             raise ValueError(
@@ -375,6 +378,11 @@ class TessellationResult:
                 and self.contacts.is_complete(reference='anchor'))
 
     @property
+    def has_contact_evidence(self) -> bool:
+        """Whether immutable evidence was retained; never initiates derivation."""
+        return self._contact_capture is not None
+
+    @property
     def has_contacts(self) -> bool:
         """Table availability, including measures-only; independent of completeness."""
         return self.contacts is not None
@@ -388,18 +396,38 @@ class TessellationResult:
         return self.contacts
 
     def derive_contacts(self, product=None, *, measures=False) -> BoundaryAttribution:
-        """Explicitly derive products from this operation's immutable capture.
+        """Publish and return cumulative immutable products of this operation.
 
-        The original tolerance is fixed. Neither this result nor raw annotations
-        are changed. Plain results without retained evidence cannot be upgraded.
+        The original tolerance is fixed. Earlier tables and raw annotations are
+        unchanged. Calls on the returned table remain detached; successive calls
+        on this result publish. Callers must serialize upgrades on one result.
+        Plain results without retained evidence cannot be upgraded.
         """
         products = _requested_products(product, measures)
-        if self.contacts is not None:
-            return self.contacts.derive_contacts(product, measures=measures)
-        if self._contact_capture is None:
-            raise ValueError(
-                'no retained contact evidence; compute with contacts="retain"')
-        return _derive_capture(self._contact_capture, products)
+        current = self.contacts
+        if current is not None:
+            candidate = current.derive_contacts(product, measures=measures)
+            if candidate is current:
+                return current
+        else:
+            if self._contact_capture is None:
+                raise ValueError(
+                    'no retained contact evidence; compute with contacts="retain"')
+            candidate = _derive_capture(self._contact_capture, products)
+        self._publish_contacts(candidate)
+        return candidate
+
+    def _publish_contacts(self, candidate: BoundaryAttribution) -> None:
+        """Stage attached planar selections before the non-failing slot writes."""
+        vertices, topology = self.normalized_vertices, self.normalized_topology
+        if self.dimension == 2:
+            if vertices is not None:
+                vertices = replace(vertices, _contacts=candidate)
+            if topology is not None:
+                topology = replace(topology, _contacts=candidate)
+        object.__setattr__(self, 'normalized_vertices', vertices)
+        object.__setattr__(self, 'normalized_topology', topology)
+        object.__setattr__(self, 'contacts', candidate)
 
     def require_tessellation_diagnostics(self) -> object:
         """Return tessellation diagnostics or raise if none were computed."""
@@ -657,6 +685,7 @@ def _aligned_raw_state(
     ids: np.ndarray,
     cells: list[dict[str, Any]],
     boundaries_available: bool,
+    contact_capture: ContactCapture | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Validate raw records and derive ID-aligned measures and empty state."""
 
@@ -673,6 +702,8 @@ def _aligned_raw_state(
         if not isinstance(cell, dict):
             raise ValueError('cells must be a list of dictionaries')
         cell_id = _raw_cell_id(cell)
+        if cell.get('_contact_capture') is not contact_capture:
+            raise ValueError('raw cell attribution disagrees with result capture')
         if cell_id not in positions:
             raise ValueError(
                 f'raw cell ID {cell_id} is not present in input ids'
@@ -771,6 +802,7 @@ def _build_tessellation_result(
         ids=ids_array,
         cells=cells,
         boundaries_available=boundaries_available,
+        contact_capture=contact_capture,
     )
 
     return TessellationResult(

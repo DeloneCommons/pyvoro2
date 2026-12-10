@@ -53,7 +53,7 @@ def test_raw_geometry_edits_do_not_rewrite_authoritative_reciprocity() -> None:
             continue
         faces = c.get('faces') or []
         for k, f in enumerate(list(faces)):
-            if int(f.get('adjacent_cell', -1)) >= 0:
+            if result.contacts[f['occurrence']].adjacent_cell is not None:
                 faces.pop(k)
                 removed = True
                 break
@@ -106,9 +106,7 @@ def test_validate_normalized_topology_strict_detects_vertex_shift_corruption() -
     result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
                              return_faces=True, contacts='reciprocal',
                              boundary_measures=True)
-    cells = result.cells
-
-    nt = pyvoro2.normalize_topology(cells, domain=dom)
+    nt = pyvoro2.normalize_topology(result, domain=dom)
     diag = pyvoro2.validate_normalized_topology(nt, dom, level='strict')
     assert diag.ok
 
@@ -133,9 +131,7 @@ def test_validate_normalized_topology_strict_detects_adjacent_shift_corruption()
     result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
                              return_faces=True, contacts='reciprocal',
                              boundary_measures=True)
-    cells = result.cells
-
-    nt = pyvoro2.normalize_topology(cells, domain=dom)
+    nt = pyvoro2.normalize_topology(result, domain=dom)
     pyvoro2.validate_normalized_topology(nt, dom, level='strict')
 
     # Corrupt one interior face's adjacent_shift.
@@ -143,8 +139,8 @@ def test_validate_normalized_topology_strict_detects_adjacent_shift_corruption()
     for c in nt.cells:
         faces = c.get('faces') or []
         for f in faces:
-            if int(f.get('adjacent_cell', -1)) >= 0:
-                sx, sy, sz = f.get('adjacent_shift', (0, 0, 0))
+            if result.contacts[f['occurrence']].adjacent_cell is not None:
+                sx, sy, sz = result.contacts[f['occurrence']].anchor_shift
                 f['adjacent_shift'] = (int(sx) + 1, int(sy), int(sz))
                 corrupted = True
                 break

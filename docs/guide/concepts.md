@@ -136,15 +136,15 @@ adjacency therefore needs both:
 - the neighbor site ID;
 - the integer lattice shift of the image that produced the boundary.
 
-In 3D cell records these are commonly:
-
-- `adjacent_cell`;
-- `adjacent_shift=(n_a,n_b,n_c)`.
+In the immutable contact table these are `adjacent_cell` and `anchor_shift`
+or `effective_shift`, according to the explicitly selected image reference.
+Captured local geometry joins the table by its public `occurrence` key.
 
 Use `contacts="reciprocal", boundary_measures=True` in either namespace, then inspect
 `result.require_contacts()`. The immutable table provides partial anchor and
 effective identities, independent reciprocal evidence and explicit completeness
-queries. Raw `adjacent_shift` projects anchor identity only.
+queries. The fixed raw-only diagnostic and inverse-cell compatibility projections
+use `adjacent_shift` for anchor identity only.
 See [observed contacts](periodic-contacts.md).
 
 The shift is essential for crystal graphs, transport networks, and periodic

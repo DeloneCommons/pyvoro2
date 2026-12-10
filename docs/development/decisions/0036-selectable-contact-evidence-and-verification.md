@@ -25,7 +25,52 @@ activated. This contract supersedes the former proposed P1 vocabulary and
 unconditional full-product request, while preserving ADR 0035's scientific
 identity and tolerance semantics.
 
-## Selected public contract
+## Lifecycle/projection supersession — 2026-12-10
+
+[Issue #186](https://github.com/DeloneCommons/pyvoro2/issues/186) approves one bounded
+Python-only lifecycle correction before G1b. It supersedes the publication,
+structured projection and normalization-selection portions below. The P1/P3
+scientific contracts and historical acceptance/evidence pins remain unchanged;
+this implementation awaits its own independent acceptance.
+
+- `TessellationResult.derive_contacts` publishes and returns the cumulative
+  immutable table. Validate before satisfied hits; partial attempts are retained
+  without retry. Table derivation stays detached and can outlive the result.
+  `has_contact_evidence` exposes capture presence without work.
+- Keep the frozen/slotted identity-based result. Stage the candidate and shallow
+  replacements of attached planar normalized wrappers before publishing. Reuse
+  cells/coordinates/mapping aliases. Exceptions preserve previous selections;
+  earlier wrappers and tables remain unchanged. No dictionary rewrite or native
+  replay. Callers serialize updates; shallow copies fork publication and share
+  raw geometry and immutable capture/products. Joint deepcopy/pickle preserves
+  association without revalidating edited raw data. Constructor tables require
+  identical existing capture, including empty results.
+- Bind raw occurrences once after external-ID/reporting transforms. Captured
+  structured boundaries retain `native_label`, public `occurrence`, local geometry
+  and private original membership; omit derived adjacency/attribution fields and
+  per-cell table selections. Consumers use the result or an explicit same-capture
+  table with extracted lists. Keep association/domain/consumed-geometry checks.
+- Only raw-only compute with implicit diagnostics and inverse returned cells
+  receive a fixed projection, joined by original occurrence. Preserve external
+  neighbor plus anchor shift, verified walls and actual projection detachment.
+  Inverse matching still requires complete effective coverage; omitted cells
+  skip projection. Plain no-capture geometry retains its low-level labels.
+- Normalized wrappers retain a private keyword-only, non-comparing selection.
+  Prefer explicit selection, then wrapper selection, then fixed projections.
+  In-place normalization never leaks selection into bare lists. Keep existing
+  algorithms, mappings, tolerances and optional reciprocal validation findings.
+- Eager/deferred and ordinary staged equivalence compare public content and
+  supported consumers for equal effective product unions. Preserve the accepted
+  constrained-work exception: earlier finite identity proofs can survive a
+  stronger exhausted reciprocal attempt even when direct reciprocal establishes
+  none. Preserve actual search work; no mandatory prepass, allowance or schedule
+  change. Measures-only additions do no identity search.
+
+Migration and executable examples are in the
+[contact guide](../../guide/periodic-contacts.md). No G1b, native lineage, local
+object API, status framework, performance campaign or release is authorized.
+
+## Selected P1 public contract (historical publication rule)
 
 Both dimensions use keyword-only `contacts=None` and `boundary_measures=False`
 on `compute`, retaining `contact_tol=None` and every unrelated default/flag.
@@ -65,7 +110,7 @@ table is complete only for an actually requested product. Verified walls are
 exempt from reciprocal/slot requirements; a unique mate need not have unique
 slots. Availability and coverage checks never initiate geometric computation.
 
-## Same-operation lifetime and monotone evidence
+## Same-operation lifetime and monotone evidence (P1 baseline)
 
 A private immutable capture handle owns the existing `NativeEvidence` and the
 validated tolerance once per operation. Results, derivatives and captured raw

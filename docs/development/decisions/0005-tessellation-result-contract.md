@@ -149,3 +149,14 @@ semantics. Explicit raw access is easier to understand.
 Rejected as a release requirement because recursively freezing backend-shaped
 records would add copying and wrapper complexity without improving the main API
 contract.
+
+## Approved lifecycle refinement — 2026-12-10
+
+Issue #186 and [ADR 0036's dated supersession](0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10)
+retain the frozen, slotted result while permitting controlled internal cumulative
+contact publication and replacement of attached planar selections. Foundational
+fields stay protected, contact values immutable and raw geometry mutable. This
+supersedes the original blanket no-replacement policy only for those product
+slots. Captured structured records expose occurrence joins; supported raw-only
+and inverse-return projections remain fixed. Independent implementation
+acceptance is separate from this approved contract.

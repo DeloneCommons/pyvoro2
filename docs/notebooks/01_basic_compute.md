@@ -12,7 +12,7 @@ We cover:
 - Voronoi cells in a **triclinic periodic unit cell** (`PeriodicCell`)
 - Power/Laguerre tessellation (`mode='power'`) and its weight/radius metadata
 - What geometry is returned (`vertices`, `faces`, `adjacency`)
-- Periodic face shifts (`adjacent_shift`) and basic diagnostics
+- Periodic face shifts (`ContactBoundary.anchor_shift`) and basic diagnostics
 - Global enumeration utilities (`normalize_topology`) and per-face descriptors
 
 > Tip: If you are new to Voronoi terminology, the short conceptual background is in
@@ -285,8 +285,8 @@ hidden_result = compute(pts_u, domain=cell_u, mode='power', radii=radii_u, inclu
 ## Periodic face shifts and diagnostics
 
 In periodic domains, an adjacency is not just “site *i* touches site *j*”. The shared face is formed
-with a **particular periodic image** of *j*. pyvoro2 can annotate each face with an integer lattice
-shift `adjacent_shift = (na, nb, nc)`.
+with a **particular periodic image** of *j*. pyvoro2 exposes immutable contact rows with an integer lattice
+shift `anchor_shift = (na, nb, nc)`. Join a raw face to the selected table by `occurrence`.
 
 This section also shows how to request diagnostics when you want to actively validate a tessellation.
 Diagnostics are attached to the structured result and obtained with
@@ -301,24 +301,17 @@ diagnostics = diagnosed_result.require_tessellation_diagnostics()
 
 # Inspect the face between the two sites across the x-boundary.
 c0 = next(c for c in diagnosed_result.cells if int(c['id']) == 0)
-idx = next(i for i, f in enumerate(c0['faces']) if int(f['adjacent_cell']) == 1)
+idx = next(i for i, f in enumerate(c0['faces']) if diagnosed_result.contacts[f['occurrence']].adjacent_cell == 1)
 face01 = c0['faces'][idx]
 
-(diagnostics.ok, diagnostics.volume_ratio, diagnostics.n_faces_orphan), face01
+(diagnostics.ok, diagnostics.volume_ratio, diagnostics.n_faces_orphan), (face01['vertices'], diagnosed_result.contacts[face01['occurrence']])
 ```
 **Output**
 
 ```text
 ((True, 1.0, 0),
- {'adjacent_cell': 1,
-  'vertices': [1, 6, 4, 5],
-  '_contact_occurrence': (0, 2),
-  'native_label': 1,
-  'attribution': ContactBoundary(occurrence=(0, 2), native_label=1, vertex_indices=(1, 6, 4, 5), adjacent_cell=1, anchor_shift=(-1, 0, 0), effective_shift=(-1, 0, 0), reciprocal=(1, 3), slot_map=(0, 3, 2, 1), wall=None, measure=1.0, issues=(), search_work=(7, 0)),
-  'adjacent_shift': (-1, 0, 0),
-  'orphan': False,
-  'reciprocal_missing': False,
-  'reciprocal_mismatch': False})
+ ([1, 6, 4, 5],
+  ContactBoundary(occurrence=(0, 2), native_label=1, vertex_indices=(1, 6, 4, 5), adjacent_cell=1, anchor_shift=(-1, 0, 0), effective_shift=(-1, 0, 0), reciprocal=(1, 3), slot_map=(0, 3, 2, 1), wall=None, measure=1.0, issues=(), search_work=(7, 0))))
 ```
 ## Normalization: global vertices / edges / faces
 
@@ -356,7 +349,7 @@ c0 = next(c for c in topology_cells if int(c['id']) == 0)
 idx = next(
     i
     for i, f in enumerate(c0['faces'])
-    if int(f['adjacent_cell']) == 1 and tuple(int(x) for x in f['adjacent_shift']) == (-1, 0, 0)
+    if topology_result.contacts[f['occurrence']].adjacent_cell == 1 and topology_result.contacts[f['occurrence']].anchor_shift == (-1, 0, 0)
 )
 
 # Mutate in place so the original cell dictionaries gain global id fields.
@@ -401,107 +394,41 @@ Updated cell:
            (4, 6),
            (6, 7)],
  'face_global_id': [0, 1, 2, 3, 4, 5],
- 'faces': [{'_contact_occurrence': (0, 0),
-            'adjacent_cell': 0,
-            'adjacent_shift': (0, -1, 0),
-            'attribution': ContactBoundary(occurrence=(0, 0),
-                                           native_label=0,
-                                           vertex_indices=(1, 2, 7, 6),
-                                           adjacent_cell=0,
-                                           anchor_shift=(0, -1, 0),
-                                           effective_shift=(0, -1, 0),
-                                           reciprocal=(0, 4),
-                                           slot_map=(1, 0, 3, 2),
-                                           wall=None,
-                                           measure=0.5000000000000001,
-                                           issues=(),
-                                           search_work=(6, 0)),
+ 'faces': [{'_contact_boundary': NativeBoundary(ordinal=0,
+                                                vertices=(1, 2, 7, 6),
+                                                native_label=0),
             'native_label': 0,
+            'occurrence': (0, 0),
             'vertices': [1, 2, 7, 6]},
-           {'_contact_occurrence': (0, 1),
-            'adjacent_cell': 0,
-            'adjacent_shift': (0, 0, 1),
-            'attribution': ContactBoundary(occurrence=(0, 1),
-                                           native_label=0,
-                                           vertex_indices=(1, 5, 3, 2),
-                                           adjacent_cell=0,
-                                           anchor_shift=(0, 0, 1),
-                                           effective_shift=(0, 0, 1),
-                                           reciprocal=(0, 5),
-                                           slot_map=(1, 0, 3, 2),
-                                           wall=None,
-                                           measure=0.5000000000000002,
-                                           issues=(),
-                                           search_work=(6, 0)),
+           {'_contact_boundary': NativeBoundary(ordinal=1,
+                                                vertices=(1, 5, 3, 2),
+                                                native_label=0),
             'native_label': 0,
+            'occurrence': (0, 1),
             'vertices': [1, 5, 3, 2]},
-           {'_contact_occurrence': (0, 2),
-            'adjacent_cell': 1,
-            'adjacent_shift': (-1, 0, 0),
-            'attribution': ContactBoundary(occurrence=(0, 2),
-                                           native_label=1,
-                                           vertex_indices=(1, 6, 4, 5),
-                                           adjacent_cell=1,
-                                           anchor_shift=(-1, 0, 0),
-                                           effective_shift=(-1, 0, 0),
-                                           reciprocal=(1, 3),
-                                           slot_map=(0, 3, 2, 1),
-                                           wall=None,
-                                           measure=1.0,
-                                           issues=(),
-                                           search_work=(7, 0)),
+           {'_contact_boundary': NativeBoundary(ordinal=2,
+                                                vertices=(1, 6, 4, 5),
+                                                native_label=1),
             'native_label': 1,
+            'occurrence': (0, 2),
             'vertices': [1, 6, 4, 5]},
-           {'_contact_occurrence': (0, 3),
-            'adjacent_cell': 1,
-            'adjacent_shift': (0, 0, 0),
-            'attribution': ContactBoundary(occurrence=(0, 3),
-                                           native_label=1,
-                                           vertex_indices=(2, 3, 0, 7),
-                                           adjacent_cell=1,
-                                           anchor_shift=(0, 0, 0),
-                                           effective_shift=(0, 0, 0),
-                                           reciprocal=(1, 1),
-                                           slot_map=(0, 3, 2, 1),
-                                           wall=None,
-                                           measure=0.9999999999999999,
-                                           issues=(),
-                                           search_work=(7, 0)),
+           {'_contact_boundary': NativeBoundary(ordinal=3,
+                                                vertices=(2, 3, 0, 7),
+                                                native_label=1),
             'native_label': 1,
+            'occurrence': (0, 3),
             'vertices': [2, 3, 0, 7]},
-           {'_contact_occurrence': (0, 4),
-            'adjacent_cell': 0,
-            'adjacent_shift': (0, 1, 0),
-            'attribution': ContactBoundary(occurrence=(0, 4),
-                                           native_label=0,
-                                           vertex_indices=(3, 5, 4, 0),
-                                           adjacent_cell=0,
-                                           anchor_shift=(0, 1, 0),
-                                           effective_shift=(0, 1, 0),
-                                           reciprocal=(0, 0),
-                                           slot_map=(1, 0, 3, 2),
-                                           wall=None,
-                                           measure=0.5000000000000001,
-                                           issues=(),
-                                           search_work=(6, 0)),
+           {'_contact_boundary': NativeBoundary(ordinal=4,
+                                                vertices=(3, 5, 4, 0),
+                                                native_label=0),
             'native_label': 0,
+            'occurrence': (0, 4),
             'vertices': [3, 5, 4, 0]},
-           {'_contact_occurrence': (0, 5),
-            'adjacent_cell': 0,
-            'adjacent_shift': (0, 0, -1),
-            'attribution': ContactBoundary(occurrence=(0, 5),
-                                           native_label=0,
-                                           vertex_indices=(4, 6, 7, 0),
-                                           adjacent_cell=0,
-                                           anchor_shift=(0, 0, -1),
-                                           effective_shift=(0, 0, -1),
-                                           reciprocal=(0, 1),
-                                           slot_map=(1, 0, 3, 2),
-                                           wall=None,
-                                           measure=0.5000000000000002,
-                                           issues=(),
-                                           search_work=(6, 0)),
+           {'_contact_boundary': NativeBoundary(ordinal=5,
+                                                vertices=(4, 6, 7, 0),
+                                                native_label=0),
             'native_label': 0,
+            'occurrence': (0, 5),
             'vertices': [4, 6, 7, 0]}],
  'id': 0,
  'site': [0.1, 0.5, 0.5],
@@ -542,7 +469,7 @@ c0 = next(c for c in face_cells if int(c['id']) == 0)
 idx = next(
     i
     for i, f in enumerate(c0['faces'])
-    if int(f['adjacent_cell']) == 1 and tuple(int(x) for x in f['adjacent_shift']) == (-1, 0, 0)
+    if face_result.contacts[f['occurrence']].adjacent_cell == 1 and face_result.contacts[f['occurrence']].anchor_shift == (-1, 0, 0)
 )
 
 annotate_face_properties(face_result, domain=cell_f, diagnostics=face_diagnostics)

@@ -18,7 +18,7 @@ Planar topology and periodic vertex normalization request identity; finite
 vertex-only normalization needs none. Local cell measures and visualization
 need no contact evidence.
 
-## Explicit deferred derivation
+## Progressive result derivation
 
 ```python
 import pyvoro2 as pv
@@ -27,16 +27,27 @@ domain = pv.Box(((0., 1.),) * 3)
 result = pv.compute([[.25, .5, .5], [.75, .5, .5]],
                     domain=domain, contacts="retain")
 identities = result.derive_contacts("identity")
-matched = identities.derive_contacts("reciprocal")
-full = matched.derive_contacts(measures=True)
-measures = result.derive_contacts(measures=True)  # independently, no identity
-assert measures.products == frozenset({"measures"})
+assert result.contacts is identities
+matched = result.derive_contacts("reciprocal")
+full = result.derive_contacts(measures=True)
+assert result.contacts is full
+assert result.derive_contacts("identity") is full
+assert identities.products == {"identity"}  # earlier immutable value
+
+# Table derivation is detached: this does not change result.contacts.
+branch = identities.derive_contacts(measures=True)
+assert branch.products == {"identity", "measures"}
+assert result.contacts is full
 ```
 
 Both result and table expose `derive_contacts(product=None, *, measures=False)`.
 Allowed products are `None`, `"identity"`, `"reciprocal"`; adding neither a
-product nor measures raises. Upgrades return a new immutable table (an already
-satisfied request may return the same table), union products and preserve
+product nor measures raises, even after publication. Result calls publish and
+return the current cumulative immutable table. A satisfied request returns that
+same object, including a partial attempt; it never retries silently. Table calls
+remain detached. Chaining on a returned table publishes only the first result
+call; use successive calls on the result to publish each upgrade. Both union
+products and preserve
 established identities. `products` is a read-only frozenset drawn from
 `"identity"`, `"reciprocal"`, `"measures"`; reciprocity includes identity.
 
@@ -51,9 +62,34 @@ search internally; a later correspondence upgrade can repeat Python predicates.
 Requested measures are reused. Capture lives as long as a result, derivative or
 associated raw record owns it, with no global registry or persistent proof cache.
 
-`require_contacts()` checks table availability and never derives. It raises on
-pure retain. `has_contacts` includes measures-only tables; it is not a completeness
+`has_contact_evidence` reports retained capture without deriving. Retain-only
+has evidence but no table. `require_contacts()` checks table availability and
+never derives. It raises on pure retain. `has_contacts` includes measures-only tables; it is not a completeness
 claim. `has_periodic_shifts` still requires complete periodic anchor attribution.
+
+The result remains frozen and slotted: callers cannot assign its fields. One
+controlled publication replaces the contact table and the selections of any
+attached compute-time planar normalization wrappers. It reuses their cells,
+coordinates and mappings without rerunning normalization. Earlier tables,
+earlier wrappers and standalone normalizations retain their selection. Invalid
+requests, conflicting established evidence and unexpected staging exceptions
+leave the previous table and views unchanged; valid partial products publish.
+
+Aliases see publication. Shallow copies have independent publication targets,
+sharing mutable raw cells and immutable capture/products. Deepcopy and same-version
+pickle preserve joint associations and read-only aligned arrays, even after raw
+edits. Supplied constructor tables must share the identical capture, including
+empty results; equal inputs do not establish operation identity. Serialize
+upgrades on one result; there is no thread-safe multi-field read guarantee.
+
+Eager and deferred requests with the same observations, policy, flags and
+implicit-consumer product union have equivalent public content and downstream
+behavior. Ordinary staged upgrades agree too. Under constrained work, retain
+previous proofs: finite identity may establish anchors that direct reciprocal
+search cannot establish at the same allowance. Upgrading preserves them and the
+actual stronger-attempt exhaustion/work; no identity prepass or retry is added.
+Adding measures alone does not repeat identity work. For independent measures,
+start from a pristine retained result (or a shallow fork made before publication).
 
 ## Request and inspect attribution
 
@@ -198,16 +234,34 @@ The pre-v0.9 `return_contacts` keyword is removed without an alias. Its exact fu
 replacement is `contacts="reciprocal", boundary_measures=True`. Choose identity
 for graphs/Boolean realization, reciprocal for correspondence, and measures
 only when the consumer needs boundary scalars. This is an intentional change on
-the unpublished development line; no release or independent P1 acceptance is
-claimed here.
+the unpublished development line. P1 is independently accepted; issue #186
+revises its lifecycle/projection API, with separate independent acceptance pending.
 
 
 The old `return_face_shifts`, `return_edge_shifts`, `face_shift_search`,
 `edge_shift_search`, `validate_*_shifts`, `repair_*_shifts` and `*_shift_tol`
 keywords are removed, without aliases. Replace them with `contacts="reciprocal", boundary_measures=True`
-and, when needed, `contact_tol`. Raw boundary projections carry the immutable
-row as `attribution`. `adjacent_shift` means anchor identity only; it is `None`
-for an unknown identity or a physical wall. `has_contacts` reports availability;
+and, when needed, `contact_tol`.
+
+Captured structured cells carry local geometry, the signed internal `native_label`
+and public `occurrence=(external_owner_id, original_boundary_ordinal)`. They omit
+`adjacent_cell`, `adjacent_shift` and `attribution`; the immutable table is the
+contact interface. Join geometry explicitly:
+
+```python
+for face in result.cells[0]["faces"]:
+    row = result.require_contacts()[face["occurrence"]]
+    print(face["vertices"], row.adjacent_cell, row.anchor_shift)
+```
+
+Plain compute without capture preserves low-level `adjacent_cell` labels and
+external-ID remapping, with no verified image/wall claim. Raw-only compute with
+implicit diagnostics and inverse `return_cells=True` retain a fixed projection:
+`attribution` is the selected row, neighbor ID and anchor shift are present
+together or both null, and verified walls use their negative label/null shift.
+Inverse matching continues to use effective identity. No projection occurs when
+inverse cells are omitted. Derivation never rewrites raw records.
+`has_contacts` reports availability;
 `has_periodic_shifts` reports complete anchor accounting in a periodic domain.
 `require_boundaries()` accesses raw geometry and does not establish identity
 coverage.
@@ -220,8 +274,11 @@ and diagnose/warn/raise policies remain. Tiny rows are not filtered out of stric
 attribution accounting.
 
 Normalization accepts `contacts=derived_table` with the originating result or
-raw cells. Its returned cell views retain that selected table without replacing
-the original annotations. Normalization consumes reliable anchor identities only where needed; it does
+raw cells. Its returned wrapper retains the selection; cell dictionaries do not.
+Explicit selection takes precedence over wrapper selection, then a historical
+fixed projection where present. Extracting/recombining cell lists loses wrapper
+selection: pass `contacts=table` explicitly for same-capture subsets.
+Normalization consumes reliable anchor identities only where needed; it does
 not require effective transport or universal reciprocal completeness. Merged
 occurrences must have the same normalized vertex IDs and relative lattice shifts,
 up to cyclic reversal and common translation. Verified reciprocal contacts can
@@ -289,21 +346,26 @@ outward orientation. Unknown images produce `other_site=None`; they do not
 substitute the unshifted neighbor. The obsolete edge length cutoff is removed;
 face `tol` remains an intersection-descriptor tolerance only.
 
-Attributed raw consumers follow the immutable row attached to each boundary,
-so reordering a face/edge list and adding custom annotations are supported.
-They check the identical capture handle, original occurrence membership, owner
-and consistency with the original projected annotations. Derived tables from
-the same capture are valid inputs, including from retain-only computations.
-Properties and normalization also check the raw geometry they consume against
-captured geometry under the actual reporting transform and reflection order.
-Changed geometry or foreign rows raise a consistency error instead of mixing
-current coordinates with historical identities or measures. Diagnostic marking
-uses the occurrence row without requiring unused vertex geometry; aggregate
-contact diagnostics remain table-based. An unrelated explicit `contacts=` table
-cannot override a structured result's originating capture. To use edited raw
-geometry without attribution, remove its `attribution` row and historical image
-projections; local property helpers then compute local properties and leave
-`other_site=None`.
+Pass the result directly to contact-dependent consumers. For extracted bound
+lists or subsets, pass `contacts=result.contacts` (or an older same-capture table)
+explicitly. A bare unprojected list has no selected table; local property helpers
+can use captured local operands but leave neighbor descriptors unavailable.
+Reordering boundaries and adding unrelated annotations are supported. Consumers
+check capture identity, original native-boundary membership, exact owner/ordinal,
+native label, domain and consumed geometry/site under the reporting/reflection
+convention. Foreign/stale associations and injected projection fields refuse.
+Diagnostic marking joins original occurrences without requiring unused vertices;
+contact totals use the whole table, cell-measure totals use supplied cells.
+Standalone readers never derive or replace compute-time diagnostics. Publication
+leaves explicit property annotations unchanged; rerun the helper to refresh them.
+
+Removing `attribution` detaches only an actually projected compatibility record;
+a supplied derivative cannot reattach it. On captured structured records, absent
+`attribution` is normal and does not permit mixing edited geometry with capture.
+For deliberately edited local geometry, construct fresh plain records from copied
+IDs, sites, vertices, boundary indices and required measure/empty fields, without
+capture or projection metadata. Deepcopy alone preserves association. Derivation
+from immutable capture remains available after allowed raw edits.
 
 Separator realization requests identity and boundary measures only for scalar
 consumption; optional diagnostics promote reciprocity. It requires

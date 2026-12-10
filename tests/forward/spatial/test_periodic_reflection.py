@@ -54,7 +54,14 @@ def assert_inward(cell):
     assert signed_volume == pytest.approx(-cell['volume'], abs=2e-13)
 
 
-def assert_pair(right, left, *, shifts=False):
+def identity(face, table=None):
+    if table is None:
+        return face['adjacent_cell'], face.get('adjacent_shift')
+    row = table[face['occurrence']]
+    return row.adjacent_cell, row.anchor_shift
+
+
+def assert_pair(right, left, *, shifts=False, tables=(None, None)):
     rv, lv = np.asarray(right['vertices']), np.asarray(left['vertices'])
     expected = ORIGIN + (rv - ORIGIN) @ REFLECT
     mapping = []
@@ -71,9 +78,11 @@ def assert_pair(right, left, *, shifts=False):
     for face in right['faces']:
         key = cyclic([mapping[v] for v in reversed(face['vertices'])])
         other = left_faces[key]
-        assert other['adjacent_cell'] == face['adjacent_cell']
+        owner, shift = identity(face, tables[0])
+        other_owner, other_shift = identity(other, tables[1])
+        assert other_owner == owner
         if shifts:
-            assert other['adjacent_shift'] == face['adjacent_shift']
+            assert other_shift == shift
     assert right['volume'] == pytest.approx(left['volume'], abs=2e-14)
     assert_inward(right)
     assert_inward(left)
@@ -105,11 +114,13 @@ def test_compute_reflection_has_analytic_volumes_cycles_and_image_planes(kind, o
             cell = by_id[cid]
             assert cell['volume'] == pytest.approx(volumes[index], abs=2e-14)
             for face in cell['faces']:
-                j = (41, 73).index(face['adjacent_cell'])
-                neighbor = by_id[face['adjacent_cell']]
+                table = results[reflect].contacts if output == 'result' else None
+                owner, shift = identity(face, table)
+                j = (41, 73).index(owner)
+                neighbor = by_id[owner]
                 lattice = np.array(domain(reflect).vectors)
                 image = (np.array(neighbor['site'])
-                         + np.array(face['adjacent_shift']) @ lattice)
+                         + np.array(shift) @ lattice)
                 own = np.array(cell['site'])
                 # Independently derived power bisector, in original source rows.
                 direction = image - own
@@ -119,7 +130,9 @@ def test_compute_reflection_has_analytic_volumes_cycles_and_image_planes(kind, o
                     vertices @ direction, offset, atol=3e-14, rtol=0)
     left = {c['id']: c for c in cells[1]}
     for cell in reversed(cells[0]):
-        assert_pair(cell, left[cell['id']], shifts=True)
+        assert_pair(cell, left[cell['id']], shifts=True,
+                    tables=tuple(r.contacts for r in results) if output == 'result'
+                    else (None, None))
     if output == 'result':
         np.testing.assert_array_equal(results[1].sites, cart(POINTS, True))
         assert not results[1].sites.flags.writeable
@@ -290,7 +303,7 @@ def test_compiled_skew_reflection_keeps_geometry_and_source_shift_rows(mode):
             32,
             3 /
             64]) if mode == 'power' else {}
-    sides = [
+    results = [
         (
             pv.compute(
                 cart(points, r),
@@ -299,14 +312,16 @@ def test_compiled_skew_reflection_keeps_geometry_and_source_shift_rows(mode):
                 contacts='reciprocal', boundary_measures=True,
                 **opts,
             )
-        ).cells
+        )
         for r in (False, True)
     ]
+    sides = [r.cells for r in results]
     for cells in sides:
         assert sum(c['volume'] for c in cells) == pytest.approx(257 / 256, abs=1e-13)
     by_id = {c['id']: c for c in sides[1]}
     for cell in sides[0]:
-        assert_pair(cell, by_id[cell['id']], shifts=True)
+        assert_pair(cell, by_id[cell['id']], shifts=True,
+                    tables=tuple(r.contacts for r in results))
 
 
 def test_reflected_diagnostics_face_properties_and_normalization_consumers():
@@ -322,15 +337,15 @@ def test_reflected_diagnostics_face_properties_and_normalization_consumers():
             outward = np.array(face['centroid']) - record['site']
             assert np.dot(face['normal'], outward) > 0
             assert face['area'] > 0
-    topology = pv.normalize_topology(cells, domain=cell, tol=1e-8)
+    topology = pv.normalize_topology(result, domain=cell, tol=1e-8)
     first, second = (next(c for c in topology.cells if c['id'] == cid)
                      for cid in (41, 73))
-    first_faces = {tuple(f['adjacent_shift']): int(gid)
+    first_faces = {result.contacts[f['occurrence']].anchor_shift: int(gid)
                    for f, gid in zip(first['faces'], first['face_global_id'])
-                   if f['adjacent_cell'] == 73}
-    second_faces = {tuple(f['adjacent_shift']): int(gid)
+                   if result.contacts[f['occurrence']].adjacent_cell == 73}
+    second_faces = {result.contacts[f['occurrence']].anchor_shift: int(gid)
                     for f, gid in zip(second['faces'], second['face_global_id'])
-                    if f['adjacent_cell'] == 41}
+                    if result.contacts[f['occurrence']].adjacent_cell == 41}
     # Distinct incident vertex IDs must remain separate despite reciprocity.
     assert first_faces[(-1, 0, 0)] != second_faces[(1, 0, 0)]
     from test_normalization_coherence import check_representation

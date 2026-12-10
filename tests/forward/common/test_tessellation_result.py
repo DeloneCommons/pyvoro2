@@ -402,7 +402,7 @@ def test_forward_result_matrix_covers_domains_modes_and_diagnostics(
     assert len(boundaries) == len(points)
     if shift_option is not None:
         assert all(
-            'adjacent_shift' in boundary
+            'occurrence' in boundary
             for collection in boundaries
             for boundary in collection
         )
@@ -869,6 +869,7 @@ def test_periodic_shift_capability_is_explicit_and_boundaries_are_aligned() -> N
         cells=cells,
         boundaries_available=True,
         contacts=computed.contacts,
+        contact_capture=computed._contact_capture,
     )
     assert result.has_boundaries is True
     assert result.has_periodic_shifts is True
@@ -876,16 +877,16 @@ def test_periodic_shift_capability_is_explicit_and_boundaries_are_aligned() -> N
     assert len(boundaries) == 2
     assert all(boundaries)
     assert all(
-        'adjacent_shift' in edge
+        'occurrence' in edge
         for edge_list in boundaries
         for edge in edge_list
     )
 
     first_edge = boundaries[0][0]
-    saved_shift = first_edge.pop('adjacent_shift')
+    saved_occurrence = first_edge.pop('occurrence')
     assert result.require_boundaries()
     assert result.has_periodic_shifts  # raw mutation cannot alter evidence
-    first_edge['adjacent_shift'] = saved_shift
+    first_edge['occurrence'] = saved_occurrence
 
     boundaries[0].append([])
     with pytest.raises(ValueError, match='records must be dictionaries'):
@@ -982,6 +983,7 @@ def test_deepcopy_and_pickle_restore_read_only_arrays_and_capabilities() -> None
         ),
         boundaries_available=True,
         contacts=computed.contacts,
+        contact_capture=computed._contact_capture,
     )
     measure_snapshot = result.cell_measures.copy()
     result.cells[0]['area'] = 999.0

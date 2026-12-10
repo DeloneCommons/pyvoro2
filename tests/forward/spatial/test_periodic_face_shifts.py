@@ -4,11 +4,6 @@ import numpy as np
 from pyvoro2 import PeriodicCell, compute
 
 
-def _as_tuple3(x):
-    # adjacent_shift may be stored as tuple or list
-    return tuple(int(v) for v in x)
-
-
 def test_contacts_do_not_require_raw_faces_or_vertices():
     domain = PeriodicCell(np.eye(3))
     points = [[.1, .5, .5], [.9, .5, .5]]
@@ -24,9 +19,10 @@ def test_periodic_face_shifts_detect_wraparound_standard():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-    cells = (compute(pts, domain=cell, mode='standard', return_vertices=True,
-             return_faces=True, return_adjacency=False, contacts='reciprocal',
-                     boundary_measures=True)).cells
+    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
+    cells = result.cells
 
     c0 = next(c for c in cells if c['id'] == 0)
     c1 = next(c for c in cells if c['id'] == 1)
@@ -36,10 +32,10 @@ def test_periodic_face_shifts_detect_wraparound_standard():
     assert np.allclose(np.asarray(c1['site'], dtype=float), pts[1])
 
     s01 = {
-        _as_tuple3(f['adjacent_shift']) for f in c0['faces'] if f['adjacent_cell'] == 1
+        r.anchor_shift for r in result.contacts.for_cell(0) if r.adjacent_cell == 1
     }
     s10 = {
-        _as_tuple3(f['adjacent_shift']) for f in c1['faces'] if f['adjacent_cell'] == 0
+        r.anchor_shift for r in result.contacts.for_cell(1) if r.adjacent_cell == 0
     }
 
     # At least one face should correspond to the nearest periodic image across x.
@@ -60,17 +56,14 @@ def test_periodic_face_shifts_power_mode():
 
     # Small weight difference; both cells remain non-empty.
     radii = np.array([1.0, 1.1], dtype=float)
-    cells = (compute(pts, domain=cell, mode='power', radii=radii, return_vertices=True,
-             return_faces=True, return_adjacency=False, contacts='reciprocal',
-                     boundary_measures=True)).cells
-
-    c0 = next(c for c in cells if c['id'] == 0)
-    c1 = next(c for c in cells if c['id'] == 1)
+    result = compute(pts, domain=cell, mode='power', radii=radii, return_vertices=True,
+                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+                     boundary_measures=True)
     s01 = {
-        _as_tuple3(f['adjacent_shift']) for f in c0['faces'] if f['adjacent_cell'] == 1
+        r.anchor_shift for r in result.contacts.for_cell(0) if r.adjacent_cell == 1
     }
     s10 = {
-        _as_tuple3(f['adjacent_shift']) for f in c1['faces'] if f['adjacent_cell'] == 0
+        r.anchor_shift for r in result.contacts.for_cell(1) if r.adjacent_cell == 0
     }
 
     assert (-1, 0, 0) in s01

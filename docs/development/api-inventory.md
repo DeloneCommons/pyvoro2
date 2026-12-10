@@ -1913,3 +1913,14 @@ G1p-P1 (#179) replaces the development `return_contacts` keyword with selectable
 and [migration guide](../guide/periodic-contacts.md). P1 is independently accepted
 and integrated through [PR #180](https://github.com/DeloneCommons/pyvoro2/pull/180);
 the development APIs remain provisional, with no release scope activated.
+
+
+Issue #186 refines these provisional development APIs: result derivation now
+publishes cumulative immutable tables, while table derivation stays detached.
+`has_contact_evidence` reports retained capture. Captured structured records expose
+`native_label` and public `occurrence` instead of projected adjacency/attribution;
+normalized wrappers retain selection and attached planar views are shallowly
+replaced on publication. Plain/raw-only and inverse-return compatibility remains
+as specified in the [lifecycle migration](api-lifecycle.md#result-lifecycle-consolidation-186).
+Implementation is proposed for independent acceptance, without API promotion or
+release activation. The historical v0.8 inventory above remains a baseline.

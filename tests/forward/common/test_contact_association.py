@@ -10,10 +10,10 @@ import pytest
 from pyvoro2.edge_properties import annotate_edge_properties
 from pyvoro2.face_properties import annotate_face_properties
 from pyvoro2._internal.boundary_association import BoundaryAssociation
-from pyvoro2._internal.boundary_attribution import project_contacts
+from pyvoro2._internal.boundary_attribution import bind_contacts, project_contacts
 
 
-def fixture(dim, reflected=False):
+def fixture(dim, reflected=False, projected=False):
     api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     if reflected:
         basis = np.array([[-1., .2, .3], [.1, 1.4, .2], [.2, .3, 1.7]])
@@ -24,6 +24,8 @@ def fixture(dim, reflected=False):
         points = np.array([[.3, .4, .3], [1.2, .7, .9], [1.7, .2, .6]])[:, :dim]
     result = api.compute(points, domain=domain,
                          contacts='reciprocal', boundary_measures=True)
+    if projected:
+        project_contacts(result.cells, result.contacts)
     kind = 'edges' if dim == 2 else 'faces'
     annotate = annotate_edge_properties if dim == 2 else annotate_face_properties
     return api, domain, points, result, kind, annotate
@@ -39,7 +41,8 @@ def test_normalization_copy_and_inplace_ownership(dim, structured, copy_cells):
                          contacts='reciprocal', boundary_measures=True)
     before = tuple(result.contacts.rows)
     normalized = api.normalize_topology(result if structured else result.cells,
-                                        domain=domain, copy_cells=copy_cells)
+                                        domain=domain, copy_cells=copy_cells,
+                                        contacts=result.contacts)
     assert (normalized.cells is result.cells) is (not copy_cells)
     assert ('vertex_global_id' in result.cells[0]) is (not copy_cells)
     assert 'edge_global_id' in normalized.cells[0]
@@ -60,7 +63,7 @@ def test_properties_follow_reordered_occurrences(dim, reflected, copy_method):
     annotate(result, domain)
     fields = ('length', 'midpoint', 'normal', 'other_site') if dim == 2 else (
         'area', 'centroid', 'normal', 'other_site')
-    before = {b['attribution'].occurrence: tuple(copy.deepcopy(b[k]) for k in fields)
+    before = {b['occurrence']: tuple(copy.deepcopy(b[k]) for k in fields)
               for c in result.cells for b in c[kind]}
     for cell in result.cells:
         cell[kind].reverse()
@@ -71,7 +74,7 @@ def test_properties_follow_reordered_occurrences(dim, reflected, copy_method):
     for cell in result.cells:
         for boundary in cell[kind]:
             assert tuple(boundary[k] for k in fields) == before[
-                boundary['attribution'].occurrence]
+                boundary['occurrence']]
             assert boundary['user_note'] == 'retained'
     assert tuple(result.contacts.rows) == original_rows
 
@@ -79,9 +82,10 @@ def test_properties_follow_reordered_occurrences(dim, reflected, copy_method):
 @pytest.mark.parametrize('dim', [2, 3])
 @pytest.mark.parametrize('consumer', ['properties', 'normalization', 'diagnostics'])
 def test_foreign_or_swapped_attached_rows_refuse(dim, consumer):
-    api, domain, points, result, kind, annotate = fixture(dim)
+    api, domain, points, result, kind, annotate = fixture(dim, projected=True)
     other = api.compute(points + .01, domain=domain,
                         contacts='reciprocal', boundary_measures=True)
+    project_contacts(other.cells, other.contacts)
     cell = result.cells[0]
     original = cell[kind][0]['attribution']
     for wrong in (cell[kind][1]['attribution'], other.cells[0][kind][0]['attribution']):
@@ -114,7 +118,7 @@ def test_explicit_foreign_table_refuses(dim, consumer, structured):
 
 @pytest.mark.parametrize('dim', [2, 3])
 def test_properties_without_attached_attribution_drop_historical_image_claims(dim):
-    _, domain, _, result, kind, annotate = fixture(dim)
+    _, domain, _, result, kind, annotate = fixture(dim, projected=True)
     annotate(result, domain)
     for cell in result.cells:
         for boundary in cell[kind]:
@@ -128,7 +132,7 @@ def test_properties_without_attached_attribution_drop_historical_image_claims(di
 @pytest.mark.parametrize('field,value', [
     ('adjacent_cell', 999), ('native_label', 999), ('adjacent_shift', None)])
 def test_consumed_identity_projection_must_agree(dim, field, value):
-    api, domain, _, result, kind, annotate = fixture(dim)
+    api, domain, _, result, kind, annotate = fixture(dim, projected=True)
     boundary = next(b for c in result.cells for b in c[kind]
                     if b['attribution'].adjacent_cell is not None)
     boundary[field] = value
@@ -168,7 +172,7 @@ def test_diagnostic_marks_follow_occurrences_without_consuming_geometry(dim):
     for cell in result.cells:
         for boundary in cell[kind]:
             assert boundary.get('orphan', False) is (
-                boundary['attribution'].occurrence == target.occurrence)
+                boundary['occurrence'] == target.occurrence)
 
 
 def test_face_properties_ignore_unconsumed_wall_site():
@@ -199,6 +203,7 @@ def test_unattributed_degenerate_face_clears_previous_image_properties():
     domain = pv.Box(((0., 1.),)*3)
     result = pv.compute([[.25, .5, .5], [.75, .5, .5]], domain=domain,
                         contacts='reciprocal', boundary_measures=True)
+    project_contacts(result.cells, result.contacts)
     rows = tuple(result.contacts.rows)
     annotate_face_properties(result, domain)
     face = next(f for f in result.cells[0]['faces']
@@ -218,7 +223,7 @@ def test_unattributed_degenerate_face_clears_previous_image_properties():
 
 def annotation_case(field, expected):
     """Control original metadata independently of the attribution predicates."""
-    _, domain, _, result, kind, _ = fixture(2)
+    _, domain, _, result, kind, _ = fixture(2, projected=True)
     cell, boundary = next((c, b) for c in result.cells for b in c[kind]
                           if b['attribution'].adjacent_cell is not None)
     original = boundary['attribution']
@@ -236,6 +241,7 @@ def annotation_case(field, expected):
     row = replace(original, **{row_field: expected})
     table = replace(result.contacts, _capture=capture, rows=tuple(
         row if r is original else r for r in result.contacts))
+    bind_contacts(result.cells, table._capture)
     project_contacts(result.cells, table)
     return BoundaryAssociation(table, domain), cell, boundary
 
@@ -313,14 +319,14 @@ def test_unrequested_identity_annotations_only_match_none(field, edited):
     cell = result.cells[0]
     boundary = cell['edges'][0]
     association = BoundaryAssociation()
-    assert boundary[field] is None
+    assert field not in boundary
     assert association.resolve(cell, boundary)[1].anchor_shift is None
     boundary[field] = edited
-    with pytest.raises(ValueError, match='disagrees'):
+    with pytest.raises(ValueError, match='attribution'):
         association.resolve(cell, boundary)
 
 
-@pytest.mark.parametrize('edited_field', ['id', '_contact_occurrence'])
+@pytest.mark.parametrize('edited_field', ['id', 'occurrence'])
 def test_wide_owner_identity_is_exact(edited_field):
     import pyvoro2.planar as pv
     owner = 2**53 + 1
@@ -328,15 +334,15 @@ def test_wide_owner_identity_is_exact(edited_field):
                         domain=pv.Box(((0, 1),)*2), contacts='identity')
     cell = result.cells[0]
     boundary = cell['edges'][0]
-    ordinal = boundary['_contact_occurrence'][1]
+    ordinal = boundary['occurrence'][1]
     cell['id'] = np.uint64(owner)
-    boundary['_contact_occurrence'] = (np.uint64(owner), ordinal)
+    boundary['occurrence'] = (np.uint64(owner), ordinal)
     association = BoundaryAssociation(result.contacts)
     assert association.resolve(cell, boundary)[1].occurrence == (owner, ordinal)
     if edited_field == 'id':
         cell['id'] = np.uint64(owner - 1)
     else:
-        boundary['_contact_occurrence'] = (np.uint64(owner - 1), ordinal)
+        boundary['occurrence'] = (np.uint64(owner - 1), ordinal)
     with pytest.raises(ValueError, match='foreign to its captured owner'):
         association.resolve(cell, boundary)
 
@@ -375,15 +381,13 @@ def test_association_indexes_each_capture_owner_and_boundary_once(n, product):
     table = replace(table, _capture=capture) if table is not None else None
     for cell in result.cells:
         cell['_contact_capture'] = capture
-        if product == 'identity':
-            cell['_contacts'] = table
     owners.visits = 0  # The materialized table already built its owner index.
-    association = BoundaryAssociation(table if product == 'deferred' else None)
+    association = BoundaryAssociation(table)
     for _ in range(2):
         for cell in result.cells[::-1]:
             for boundary in cell['edges'][::-1]:
                 _, row = association.resolve(cell, boundary)
-                assert row.occurrence == boundary['_contact_occurrence']
+                assert row.occurrence == boundary['occurrence']
     assert owners.visits == (n if product == 'retain' else 0)
     assert all(g.boundaries.visits == len(g.boundaries) for g in generators)
     # The retained lookup belongs to this consumer, not a persistent registry.
@@ -407,9 +411,9 @@ def test_retained_foreign_whole_boundary_refuses(dim, different_points, consumer
     other = donor.derive_contacts('reciprocal')
     kind = 'edges' if dim == 2 else 'faces'
     target = next(i for i, b in enumerate(result.cells[0][kind])
-                  if table[b['_contact_occurrence']].adjacent_cell == 1)
+                  if table[b['occurrence']].adjacent_cell == 1)
     boundary = next(b for b in donor.cells[0][kind]
-                    if other[b['_contact_occurrence']].adjacent_cell == 1)
+                    if other[b['occurrence']].adjacent_cell == 1)
     result.cells[0][kind][target] = boundary
     consume = ((annotate_edge_properties if dim == 2 else annotate_face_properties)
                if consumer == 'properties' else api.analyze_tessellation)
@@ -428,10 +432,10 @@ def test_retained_occurrence_tag_swap_refuses(dim, consumer):
     a, b = result.cells[0]['edges' if dim == 2 else 'faces'][:2]
     if dim == 3:
         assert a['native_label'] == b['native_label']
-    assert table[a['_contact_occurrence']].anchor_shift != table[
-        b['_contact_occurrence']].anchor_shift
-    a['_contact_occurrence'], b['_contact_occurrence'] = (
-        b['_contact_occurrence'], a['_contact_occurrence'])
+    assert table[a['occurrence']].anchor_shift != table[
+        b['occurrence']].anchor_shift
+    a['occurrence'], b['occurrence'] = (
+        b['occurrence'], a['occurrence'])
     consume = ((annotate_edge_properties if dim == 2 else annotate_face_properties)
                if consumer == 'properties' else api.analyze_tessellation)
     with pytest.raises(ValueError, match='original|capture|attribution'):
@@ -441,9 +445,10 @@ def test_retained_occurrence_tag_swap_refuses(dim, consumer):
 @pytest.mark.parametrize('dim', [2, 3])
 @pytest.mark.parametrize('consumer', ['properties', 'marking'])
 def test_foreign_historical_projection_refuses_genuine_derivative(dim, consumer):
-    api, domain, points, result, kind, annotate = fixture(dim)
+    api, domain, points, result, kind, annotate = fixture(dim, projected=True)
     donor = api.compute(points, domain=domain, contacts='reciprocal',
                         boundary_measures=True)
+    project_contacts(donor.cells, donor.contacts)
     selected = result.contacts.derive_contacts('identity')
     cell = result.cells[0]
     cell['_contacts'] = donor.contacts

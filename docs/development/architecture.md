@@ -469,17 +469,24 @@ and charge all their own probes/prefixes; a hit establishes no completeness.
 Same-direction multiplicity adds `duplicate_directed_identity` without merging
 rows or invalidating an otherwise established Boolean identity.
 
-The existing `TessellationResult` carries the optional table and explicit
-capability methods. Raw boundary dictionaries are disposable projections;
-normalization, diagnostics, properties and separator realization consume the
-same evidence. Realization requires complete effective observed identities,
-including unrequested rows, while normalization requires only consumed anchor
-identities. `_internal.boundary_association` checks attached rows against the
-selected/originating table, using the existing immutable indexes. Raw cells with
-boundaries retain a reference to that same table, not a new snapshot. Geometry
-consumers reconstruct the producer's reporting order once per consumed owner;
-diagnostic marking does not validate unused geometry. Structured in-place
-normalization unwraps the raw list before staged processing.
+`TessellationResult` progressively publishes cumulative immutable contact tables
+through one private publication method; table derivation remains detached. It
+stages any attached planar wrapper replacements before publishing and never
+rebuilds geometry. The result remains frozen/slotted, with independent shallow
+publication forks and shared mutable raw cells. Constructor association requires
+the identical existing capture, including empty results.
+
+One capture-time binder assigns public original occurrences and native labels
+after ID/reporting transforms. Captured structured records carry no selected
+table or derived adjacency. Properties, diagnostics and normalization consume the
+result or an explicit table for extracted same-capture lists. Normalized wrappers
+hold selection without writing it into cells. `_internal.boundary_association`
+checks capture, domain, original membership/labels and consumed reporting
+geometry, including reflection. Diagnostic marking does not validate unused
+vertices. Only raw-only implicit diagnostics and inverse outgoing cells use the
+fixed terminal projector, joined by original occurrence. Realization retains
+complete effective coverage; normalization needs consumed anchor identity.
+See [ADR 0036's approved supersession](decisions/0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10).
 
 Normalization merges only identical canonical vertex-ID/shift representations.
 It retains separate boundaries when existing mappings differ, and exactly checks
