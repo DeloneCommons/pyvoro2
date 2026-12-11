@@ -138,3 +138,82 @@ def test_shared_planar_edges_clear_stale_properties_on_explicit_reannotation(
                    for edge in edges)
     else:
         assert all(edge[key] is None for edge in edges for key in owned)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('copy_cells', [False, True])
+@pytest.mark.parametrize('entry', ['normalize_vertices', 'normalize_topology'])
+def test_empty_raw_normalization_requires_source(dim, copy_cells, entry):
+    api, domain, other, _, _ = finite_case(dim)
+    cells = []
+    assert other.contacts.rows
+    with pytest.raises(ValueError, match='no capture association'):
+        getattr(api, entry)(cells, domain=domain, contacts=other.contacts,
+                            copy_cells=copy_cells)
+    assert cells == []
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('copy_cells', [False, True])
+@pytest.mark.parametrize('entry', ['normalize_vertices', 'normalize_topology'])
+@pytest.mark.parametrize('source_kind', [
+    'empty_result', 'cleared_result', 'selected_vertices', 'selected_topology'])
+def test_associated_empty_normalization_keeps_source(
+        dim, copy_cells, entry, source_kind):
+    api, domain, result, _, build = finite_case(dim)
+    if source_kind == 'empty_result':
+        result = api.compute(np.empty((0, dim)), domain=domain, contacts='reciprocal')
+    source = result
+    if source_kind.startswith('selected_'):
+        normalize = (api.normalize_vertices if source_kind == 'selected_vertices'
+                     else api.normalize_topology)
+        source = normalize(result, domain=domain)
+        assert source._contacts is result.contacts
+    source.cells.clear()
+    table = result.contacts
+    assert bool(table.rows) is (source_kind != 'empty_result')
+    for selection in (None, table):
+        normalized = getattr(api, entry)(source, domain=domain, contacts=selection,
+                                         copy_cells=copy_cells)
+        assert normalized.cells == [] and normalized._contacts is table
+        assert (normalized.cells is source.cells) is (not copy_cells)
+        staged = build(normalized, domain=domain, copy_cells=copy_cells)
+        assert staged.cells == [] and staged._contacts is table
+        assert (staged.cells is normalized.cells) is (not copy_cells)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('copy_cells', [False, True])
+@pytest.mark.parametrize('entry', ['normalize_vertices', 'normalize_topology'])
+def test_empty_raw_normalization_without_nonempty_table(dim, copy_cells, entry):
+    api, domain, _, _, build = finite_case(dim)
+    empty = api.compute(np.empty((0, dim)), domain=domain, contacts='reciprocal')
+    assert not empty.contacts.rows
+    for selection in (None, empty.contacts):
+        cells = []
+        normalized = getattr(api, entry)(cells, domain=domain, contacts=selection,
+                                         copy_cells=copy_cells)
+        assert normalized.cells == [] and normalized._contacts is selection
+        assert (normalized.cells is cells) is (not copy_cells)
+        staged = build(normalized, domain=domain, copy_cells=copy_cells)
+        assert staged.cells == [] and staged._contacts is selection
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('copy_cells', [False, True])
+@pytest.mark.parametrize('entry', ['normalize_vertices', 'normalize_topology'])
+def test_nonempty_subset_normalization_preserves_selection(dim, copy_cells, entry):
+    api, domain, _, _, _ = finite_case(dim)
+    points = [[.25]+[.5]*(dim-1), [.75]+[.5]*(dim-1)]
+    result = api.compute(points, domain=domain, contacts='reciprocal')
+    foreign = api.compute(points, domain=domain, contacts='reciprocal').contacts
+    cells = result.cells[:1]
+    normalize = getattr(api, entry)
+    normalized = normalize(cells, domain=domain, contacts=result.contacts,
+                           copy_cells=copy_cells)
+    assert normalized._contacts is result.contacts
+    assert [cell['id'] for cell in normalized.cells] == [result.cells[0]['id']]
+    assert (normalized.cells is cells) is (not copy_cells)
+    for source in (result, normalized, cells):
+        with pytest.raises(ValueError, match='attribution|contacts'):
+            normalize(source, domain=domain, contacts=foreign, copy_cells=copy_cells)

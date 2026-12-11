@@ -304,7 +304,7 @@ def normalize_vertices(
     Raises:
         ValueError: if required fields are missing.
     """
-    cells, contacts = unpack_cells(cells, contacts, domain=domain)
+    cells, contacts = unpack_cells(cells, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -826,10 +826,11 @@ def normalize_topology(
     contacts=None,
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then edges/faces."""
-    cells, contacts = unpack_cells(cells, contacts, domain=domain)
+    source = cells
+    cells, contacts = unpack_cells(source, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     nv = normalize_vertices(
-        cells,
+        source,
         domain=domain,
         tol=tol,
         copy_cells=True,
