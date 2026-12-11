@@ -9,7 +9,8 @@ def test_annotate_edge_properties_basic():
                      contacts='reciprocal', boundary_measures=True)
     annotate_edge_properties(result, domain)
     edge = next(b for b in result.cells[0]['edges']
-                if b['adjacent_cell'] == 1 and b['adjacent_shift'] == (0, 0))
+                if result.contacts[b['occurrence']].adjacent_cell == 1
+                and result.contacts[b['occurrence']].anchor_shift == (0, 0))
     np.testing.assert_allclose(edge['midpoint'], [.5, .5])
     assert edge['length'] == 1.
     np.testing.assert_allclose(edge['normal'], [1., 0.])

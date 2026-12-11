@@ -27,9 +27,9 @@ boundaries = result.require_boundaries()  # aligned with result.ids
 assert all(boundaries)
 assert all(c['vertices'] for c in result.cells)
 contacts = [
-    (int(site_id), face['adjacent_cell'], tuple(face['adjacent_shift']))
-    for site_id, faces in zip(result.ids, boundaries)
-    for face in faces
+    (row.occurrence[0], row.adjacent_cell, row.anchor_shift)
+    for row in result.require_contacts()
+    if row.anchor_shift is not None
 ]
 assert all(len(shift) == 3 for _, _, shift in contacts)
 assert any(any(shift) for _, _, shift in contacts)
@@ -56,7 +56,7 @@ contract; requested vertices and face vertex indices are cell-local.
 Spatial normalization is an explicit additional operation:
 
 ```python
-topology = pv.normalize_topology(result.cells, domain=cell)
+topology = pv.normalize_topology(result, domain=cell)
 assert isinstance(topology, pv.NormalizedTopology)
 assert len(topology.global_vertices) > 0
 assert topology.global_edges and topology.global_faces

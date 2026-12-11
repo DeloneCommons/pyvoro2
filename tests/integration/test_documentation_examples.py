@@ -35,9 +35,10 @@ def test_triclinic_quickstart_measure_and_image_geometry():
     for site_id, faces in zip(result.ids, result.require_boundaries()):
         assert faces
         for face in faces:
-            shift = tuple(face['adjacent_shift'])
+            row = result.contacts[face['occurrence']]
+            shift = row.anchor_shift
             assert len(shift) == 3
-            contacts.add((int(site_id), face['adjacent_cell'], shift))
+            contacts.add((int(site_id), row.adjacent_cell, shift))
     assert any(any(shift) for _, _, shift in contacts)
     for i, j, shift in contacts:
         assert (j, i, tuple(-s for s in shift)) in contacts

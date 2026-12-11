@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 import warnings
 
 import numpy as np
 
+from ..contacts import BoundaryAttribution
 from .._internal.boundary_association import (
-    BoundaryAssociation, unpack_cells, _select_contacts,
+    BoundaryAssociation, unpack_cells,
 )
 
 from .._internal.normalization import (
@@ -49,6 +50,8 @@ class NormalizedVertices:
 
     global_vertices: np.ndarray
     cells: list[dict[str, Any]]
+    _contacts: BoundaryAttribution | None = field(
+        default=None, kw_only=True, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -69,6 +72,8 @@ class NormalizedTopology:
     global_vertices: np.ndarray
     global_edges: list[dict[str, Any]]
     cells: list[dict[str, Any]]
+    _contacts: BoundaryAttribution | None = field(
+        default=None, kw_only=True, repr=False, compare=False)
 
 
 def _domain_length_scale(domain: Domain2D) -> float:
@@ -117,6 +122,9 @@ def _prepare_vertex_cells(
         edge_data: list[dict[str, Any]] = []
         remapped = vertices
         remap_shifts = np.zeros(vertices.shape, dtype=np.int64)
+
+        if not periodic:
+            association.check_vertices(cell, vertices)
 
         if periodic:
             edges = cell.get('edges')
@@ -243,7 +251,7 @@ def normalize_vertices(
 ) -> NormalizedVertices:
     """Build a global planar vertex pool and per-cell vertex mappings."""
 
-    cells, contacts = unpack_cells(cells, contacts)
+    cells, contacts = unpack_cells(cells, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -305,7 +313,6 @@ def normalize_vertices(
             prepared, global_vertices, mappings, domain, tol)
 
         out_cells = [dict(cell) for cell in cells] if copy_cells else cells
-        _select_contacts(out_cells, contacts)
         for position, (gids, shifts) in mappings.items():
             out_cells[position]['vertex_global_id'] = gids
             out_cells[position]['vertex_shift'] = shifts
@@ -317,6 +324,7 @@ def normalize_vertices(
                 else np.zeros((0, 2), dtype=np.float64)
             ),
             cells=out_cells,
+            _contacts=contacts,
         )
 
     for item in sorted(prepared, key=lambda record: record['id']):
@@ -370,7 +378,6 @@ def normalize_vertices(
         prepared, global_vertices, mappings, domain, tol)
 
     out_cells = [dict(cell) for cell in cells] if copy_cells else cells
-    _select_contacts(out_cells, contacts)
     for position, (gids, shifts) in mappings.items():
         out_cells[position]['vertex_global_id'] = gids
         out_cells[position]['vertex_shift'] = shifts
@@ -382,6 +389,7 @@ def normalize_vertices(
             else np.zeros((0, 2), dtype=np.float64)
         ),
         cells=out_cells,
+        _contacts=contacts,
     )
 
 
@@ -552,6 +560,7 @@ def normalize_edges(
 ) -> NormalizedTopology:
     """Build a global edge pool based on an existing planar normalization."""
 
+    _, contacts = unpack_cells(nv, contacts, domain=domain)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
@@ -629,7 +638,6 @@ def normalize_edges(
         annotations[item['position']] = edge_ids
 
     cells = [dict(cell) for cell in nv.cells] if copy_cells else nv.cells
-    _select_contacts(cells, contacts)
     for position, edge_ids in annotations.items():
         cells[position]['edge_global_id'] = edge_ids
 
@@ -637,6 +645,7 @@ def normalize_edges(
         global_vertices=nv.global_vertices,
         global_edges=global_edges,
         cells=cells,
+        _contacts=contacts,
     )
 
 
@@ -650,10 +659,11 @@ def normalize_topology(
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then deduplicate edges."""
 
-    cells, contacts = unpack_cells(cells, contacts)
+    source = cells
+    cells, contacts = unpack_cells(source, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
     nv = normalize_vertices(
-        cells,
+        source,
         domain=domain,
         tol=tol,
         copy_cells=True,
@@ -674,12 +684,12 @@ def normalize_topology(
         'vertex_shift',
         'edge_global_id',
     )
-    _select_contacts(cells, contacts)
     for source, result in zip(cells, normalized.cells):
-        for field in annotation_fields:
-            source[field] = result[field]
+        for name in annotation_fields:
+            source[name] = result[name]
     return NormalizedTopology(
         global_vertices=normalized.global_vertices,
         global_edges=normalized.global_edges,
         cells=cells,
+        _contacts=contacts,
     )

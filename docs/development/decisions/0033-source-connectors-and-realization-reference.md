@@ -134,3 +134,12 @@ documentation corrections (durable evidence link and complete-map refusal
 scope); the migration example was optional. This decision accepts the bounded
 R/S implementation, not A3-P, integrated F1-A qualification, source-complete
 contacts or release readiness.
+
+## Raw projection refinement — 2026-12-10
+
+Issue #186 and [ADR 0036's lifecycle supersession](0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10)
+restrict the fixed `adjacent_shift` projection above to raw-only compute with
+implicit diagnostics and inverse `return_cells=True`. Captured structured cells
+instead join immutable contact rows by `occurrence`. Outgoing inverse shifts
+remain anchor-relative; matching retains effective coverage and every accepted
+reference convention. No connector or realization algorithm changes.

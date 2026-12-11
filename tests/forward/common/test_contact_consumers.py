@@ -25,7 +25,10 @@ def test_inverse_collector_accepts_one_sided_and_refuses_unrequested_unknowns():
     second = replace(ev.generators[1], computed=False, boundaries=(), local_vertices=())
     table = attribute(replace(ev, generators=(ev.generators[0], second)))
     result = planar.compute([[.25, .5], [.75, .5]], domain=ev.domain)
-    result = replace(result, contacts=table)
+    # Synthetic collector fixture supplies its known operation capture.
+    for cell in result.cells:
+        cell['_contact_capture'] = table._capture
+    result = replace(result, contacts=table, _contact_capture=table._capture)
     _, shifts, measures = _collect_boundary_maps(result, return_boundary_measure=True)
     assert shifts == {(0, 1): {(0, 0)}}
     assert measures == {(0, 1, (0, 0)): 1.0}
@@ -64,7 +67,8 @@ def test_property_outward_orientation_for_offsite_power_and_unknown_neighbor(dim
     function = annotate_edge_properties if dim == 2 else annotate_face_properties
     function(result, domain)
     kind = 'edges' if dim == 2 else 'faces'
-    row = next(b for b in result.cells[0][kind] if b['adjacent_cell'] == 1)
+    row = next(b for b in result.cells[0][kind]
+               if result.contacts[b['occurrence']].adjacent_cell == 1)
     np.testing.assert_array_equal(row['normal'], [1.] + [0.] * (dim - 1))
     assert row['other_site'] == points[1]
     plain = api.compute(points, domain=domain)
@@ -165,7 +169,10 @@ def test_duplicate_issue_preserves_mixed_reciprocal_and_one_sided_coverage():
     assert len(table.keys(reference='effective')) == 1
     table.require_complete(reference='effective')
     result = planar.compute([[.25, .5], [.75, .5]], domain=evidence.domain, ids=[90, 8])
-    result = replace(result, contacts=table)
+    # Synthetic collector fixture supplies its known operation capture.
+    for cell in result.cells:
+        cell['_contact_capture'] = table._capture
+    result = replace(result, contacts=table, _contact_capture=table._capture)
     _collect_boundary_maps(result, return_boundary_measure=False)
     with pytest.raises(ValueError, match='multiple.*occurrences'):
         _collect_boundary_maps(result, return_boundary_measure=True)

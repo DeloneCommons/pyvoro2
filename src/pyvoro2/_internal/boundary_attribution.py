@@ -429,32 +429,45 @@ def _preserve_identity(old, new):
     return new
 
 
-def project_contacts(cells, contacts=None, *, capture=None):
-    """Attach stable capture-time occurrences and the requested projection only.
-
-    This is the compute-time projection, before raw lists become mutable. Explicit
-    annotation helpers subsequently validate original membership, never ordinals.
-    """
-    capture = contacts._capture if contacts is not None else capture
+def bind_contacts(cells, capture):
+    """Bind original occurrences once, before exposing mutable raw geometry."""
     evidence = capture.evidence
     kind = 'edges' if len(evidence._periodic_axes) == 2 else 'faces'
     by_id = dict(zip(evidence.external_ids, evidence.generators))
     for cell in cells:
         cell['_contact_capture'] = capture
         cell.pop('_selected_contacts', None)
-        if contacts is not None and cell.get(kind):
-            cell['_contacts'] = contacts
-        else:
-            cell.pop('_contacts', None)
+        cell.pop('_contacts', None)
         for ordinal, boundary in enumerate(cell.get(kind, ())):
             occurrence = cell['id'], ordinal
             native = by_id[cell['id']].boundaries[ordinal]
-            boundary['_contact_occurrence'] = occurrence
+            boundary['occurrence'] = occurrence
             boundary['_contact_boundary'] = native
             boundary['native_label'] = native.native_label
-            row = contacts[occurrence] if contacts is not None else None
-            if row is not None:
-                boundary['attribution'] = row
+            for key in ('adjacent_cell', 'adjacent_shift', 'attribution'):
+                boundary.pop(key, None)
+
+
+def project_contacts(cells, contacts):
+    """Fixed terminal projection for raw-only compute and inverse cell returns.
+
+    Join bound original occurrences, never the exposed list order. Structured
+    results and subsequent derivation do not call this compatibility projector.
+    """
+    from .boundary_association import BoundaryAssociation, unpack_cells
+
+    cells, _ = unpack_cells(cells, contacts)
+    association = BoundaryAssociation(contacts)
+    kind = 'edges' if contacts.dimension == 2 else 'faces'
+    for cell in cells:
+        rows = [(boundary, association.resolve(cell, boundary)[1])
+                for boundary in cell.get(kind, ())]
+        if rows:
+            cell['_contacts'] = contacts
+        for boundary, row in rows:
+            if row is None:
+                raise ValueError('cannot project detached boundary attribution')
+            boundary['attribution'] = row
             boundary['adjacent_cell'] = (row.native_label if row.wall else
-                                         row.adjacent_cell) if row else None
-            boundary['adjacent_shift'] = row.anchor_shift if row else None
+                                         row.adjacent_cell)
+            boundary['adjacent_shift'] = row.anchor_shift

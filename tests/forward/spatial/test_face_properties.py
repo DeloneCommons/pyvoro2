@@ -8,11 +8,11 @@ from pyvoro2 import (
 )
 
 
-def _find_face(cell_dict, *, adjacent_cell, adjacent_shift):
+def _find_face(cell_dict, contacts, *, adjacent_cell, adjacent_shift):
     for f in cell_dict.get('faces', []):
-        if int(f.get('adjacent_cell', -999999)) != int(adjacent_cell):
+        if contacts[f['occurrence']].adjacent_cell != int(adjacent_cell):
             continue
-        s = f.get('adjacent_shift', (0, 0, 0))
+        s = contacts[f['occurrence']].anchor_shift
         s = (int(s[0]), int(s[1]), int(s[2]))
         if s == tuple(int(x) for x in adjacent_shift):
             return f
@@ -37,7 +37,7 @@ def test_face_properties_standard_periodic_midface():
     c0 = next(c for c in cells if int(c['id']) == 0)
 
     # Face between 0 and 1 without wrapping: should be the x=0.5 plane.
-    f = _find_face(c0, adjacent_cell=1, adjacent_shift=(0, 0, 0))
+    f = _find_face(c0, result.contacts, adjacent_cell=1, adjacent_shift=(0, 0, 0))
     cent = np.asarray(f['centroid'], dtype=float)
     assert np.allclose(cent, [0.5, 0.5, 0.5], atol=1e-10)
 

@@ -26,9 +26,10 @@ def polygon(cell, face):
     return np.asarray(cell['vertices'])[face['vertices']]
 
 
-def find_face(cells, i, j, shift):
-    matches = [f for f in cells[i]['faces'] if f['adjacent_cell'] == j
-               and tuple(f['adjacent_shift']) == tuple(shift)]
+def find_face(cells, contacts, i, j, shift):
+    matches = [f for f in cells[i]['faces']
+               if contacts[f['occurrence']].adjacent_cell == j
+               and contacts[f['occurrence']].anchor_shift == tuple(shift)]
     assert len(matches) == 1, (i, j, shift, len(matches))
     return matches[0]
 
@@ -44,6 +45,7 @@ def compute_and_check():
         contacts='identity',
     )
     cells = {c['id']: c for c in result.cells}
+    contacts = result.require_contacts().require_complete(reference='anchor')
     assert len(result.cells) == 4 and set(cells) == set(IDS)
     np.testing.assert_array_equal(result.ids, IDS)
     assert not result.empty_mask.any()
@@ -66,7 +68,8 @@ def compute_and_check():
             for k in range(1, len(p) - 1):
                 volume += abs(np.dot(p[0] - site, np.cross(
                     p[k] - site, p[k + 1] - site))) / 6
-            j, shift = face['adjacent_cell'], np.asarray(face['adjacent_shift'])
+            row = contacts[face['occurrence']]
+            j, shift = row.adjacent_cell, np.asarray(row.anchor_shift)
             assert shift.shape == (3,) and np.equal(shift, np.rint(shift)).all()
             delta = shift @ VECTORS
             neighbor = np.asarray(cells[j]['site']) + delta
@@ -75,7 +78,7 @@ def compute_and_check():
             error /= np.linalg.norm(normal)
             plane_error = max(plane_error, float(error))
             assert error < 1e-10, (i, j, shift, error)
-            reciprocal = find_face(cells, j, i, -shift)
+            reciprocal = find_face(cells, contacts, j, i, -shift)
             q = polygon(cells[j], reciprocal) + delta
             assert p.shape == q.shape
             distances = np.linalg.norm(p[:, None] - q[None, :], axis=2)
@@ -87,7 +90,7 @@ def compute_and_check():
         np.testing.assert_allclose(volume, cell['volume'], atol=1e-12, rtol=1e-10)
     i, j, shift = CONTACT
     assert any(shift)
-    face = find_face(cells, i, j, shift)
+    face = find_face(cells, contacts, i, j, shift)
     p = polygon(cells[i], face)
     si = np.asarray(cells[i]['site'])
     sj = np.asarray(cells[j]['site']) + np.asarray(shift) @ VECTORS
@@ -120,10 +123,12 @@ def compute_and_check():
         connector_midpoint_inside_face=True,
         nearest_site_stencil='[-2,2]^3; face vertices, centroid, connector midpoint',
     )
-    return cells, report
+    return result, report
 
 
-def render(cells, output, *, dark=False):
+def render(result, output, *, dark=False):
+    cells = {c['id']: c for c in result.cells}
+    contacts = result.require_contacts()
     import pyvista as p
     from PIL import Image
 
@@ -161,8 +166,8 @@ def render(cells, output, *, dark=False):
             contributions += 1
             loop = face['vertices']
             edges.update(tuple(sorted(edge)) for edge in zip(loop, loop[1:] + loop[:1]))
-            j = face['adjacent_cell']
-            shift = tuple(face['adjacent_shift'])
+            row = contacts[face['occurrence']]
+            j, shift = row.adjacent_cell, row.anchor_shift
             # Anchor the key to the actual displayed images in Cartesian space.
             key = tuple(sorted(((i, (0, 0, 0)), (j, shift))))
             if key in seen:
@@ -257,8 +262,14 @@ def main():
         parser.error('Output would overwrite the other theme asset')
     if not __debug__:
         parser.error('Run with assertions enabled to check the scientific geometry.')
-    cells, report = compute_and_check()
-    geometry = json.dumps(cells, sort_keys=True, separators=(',', ':')).encode()
+    result, report = compute_and_check()
+    cells = {c['id']: c for c in result.cells}
+    # Hash public local geometry only; immutable capture is not a JSON export.
+    geometry = json.dumps({i: {
+        k: ([{key: value for key, value in f.items() if not key.startswith('_')}
+             for f in v] if k == 'faces' else v)
+        for k, v in c.items() if not k.startswith('_')}
+        for i, c in cells.items()}, sort_keys=True, separators=(',', ':')).encode()
     report['geometry_sha256'] = hashlib.sha256(geometry).hexdigest()
     baseline = json.loads((ROOT / 'tools/landing/reference.json').read_text())
     for field in ('vectors', 'fractional_sites', 'ids'):
@@ -272,7 +283,7 @@ def main():
         import PIL
         import pyvista
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        report['render'] = render(cells, args.output, dark=args.theme == 'dark')
+        report['render'] = render(result, args.output, dark=args.theme == 'dark')
         report['versions'] = dict(pyvoro2=pv.__version__, numpy=np.__version__,
                                   pyvista=pyvista.__version__, pillow=PIL.__version__,
                                   vtk=pyvista.vtk_version_info,

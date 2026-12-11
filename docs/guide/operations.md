@@ -236,11 +236,10 @@ result = pyvoro2.compute(points, domain=cell, return_faces=True, return_vertices
 `result.require_contacts()` returns authoritative partial evidence; require
 coverage explicitly before interpreting missing graph keys.
 `result.require_boundaries()` accesses raw geometry aligned with input order.
-Raw projections can include:
-
-- `adjacent_cell`: neighbor id
-- `adjacent_shift`: anchor coefficient `(na, nb, nc)`, or `None` when unavailable
-  or when the occurrence is a verified wall. See [both references](periodic-contacts.md).
+Captured structured boundaries expose `native_label` and `occurrence` alongside
+local geometry. Use `row = result.contacts[face['occurrence']]` for the established
+neighbor and `row.anchor_shift` or `row.effective_shift`. See
+[both references and raw-return migration](periodic-contacts.md).
 
 ### Structured and raw cell output
 

@@ -468,7 +468,7 @@ def test_raw_projection_edits_and_disabled_marking_preserve_authority(dim):
     case = _case(dim)
     result = _periodic_result(case)
     boundary = result.cells[0][case.boundary][0]
-    boundary.pop('adjacent_shift')
+    boundary['adjacent_shift'] = (99,)*dim
     boundary.update(orphan=True, reciprocal_missing=True, reciprocal_mismatch=True)
     diag = case.api.analyze_tessellation(
         result, case.periodic_domain, **{case.mark_option: False})
@@ -480,7 +480,7 @@ def test_raw_projection_edits_and_disabled_marking_preserve_authority(dim):
 def test_planar_warning_only_normalized_topology_is_nonfatal() -> None:
     case = _case(2)
     topology = planar.normalize_topology(
-        _periodic_cells(case),
+        _periodic_result(case),
         domain=case.periodic_domain,
     )
     bad_polygon = copy.deepcopy(topology)
@@ -528,7 +528,7 @@ def test_planar_warning_only_normalized_topology_is_nonfatal() -> None:
 def test_planar_normalized_error_findings_remain_fatal() -> None:
     case = _case(2)
     topology = planar.normalize_topology(
-        _periodic_cells(case),
+        _periodic_result(case),
         domain=case.periodic_domain,
     )
 
@@ -587,7 +587,7 @@ def _spatial_periodic_topology() -> tuple[object, object]:
     points = np.random.default_rng(2408).uniform(0.0, 9.0, size=(30, 3))
     topology = pyvoro2.normalize_topology(
         (pyvoro2.compute(points, domain=domain, return_vertices=True,
-         return_faces=True, contacts='reciprocal', boundary_measures=True)).cells,
+         return_faces=True, contacts='reciprocal', boundary_measures=True)),
         domain=domain,
     )
     return domain, topology

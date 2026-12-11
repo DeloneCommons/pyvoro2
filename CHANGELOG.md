@@ -21,6 +21,17 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Consolidate the provisional result lifecycle (#186): result derivation publishes
+  cumulative immutable contact products; table derivation remains detached.
+  Add `has_contact_evidence`, preserve shallow-copy forks and joint restoration,
+  and require same-operation capture on construction. Captured structured raw
+  boundaries now expose `native_label` and `occurrence` for table joins instead
+  of projected adjacency. Normalized wrappers retain explicit selection and
+  attached planar views follow publication without rebuilding geometry. Plain
+  raw labels, raw-only diagnostic projections and inverse returned-cell anchor
+  projections remain supported. See the contact migration guide; independent
+  implementation acceptance is pending.
+
 - Reuse exact owner/boundary operands and raw reciprocal eligibility within one
   contact attribution call (#181, G1p-P3). Preserve selected-product demand,
   rational predicates, tolerance boundaries, occurrence order and logical work.

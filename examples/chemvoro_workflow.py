@@ -73,7 +73,7 @@ def run_workflow(
         contacts='reciprocal', boundary_measures=True,
         tessellation_check='diagnose',
     )
-    boundaries_by_input = tessellation.require_boundaries()
+    contacts = tessellation.require_contacts().require_complete(reference='anchor')
 
     realization = separator.match_realized_pairs(
         points,
@@ -89,16 +89,16 @@ def run_workflow(
         site_id = int(site_id_value)
         empty = bool(tessellation.empty_mask[position])
         neighbor_images = []
-        for boundary in boundaries_by_input[position]:
-            neighbor_id = int(boundary.get('adjacent_cell', -1))
-            if neighbor_id < 0:
+        for boundary in contacts.for_cell(site_id):
+            neighbor_id = boundary.adjacent_cell
+            if neighbor_id is None:
                 continue
             neighbor_images.append(
                 {
                     'site_id': neighbor_id,
                     'shift': tuple(
                         int(value)
-                        for value in boundary['adjacent_shift']
+                        for value in boundary.anchor_shift
                     ),
                 }
             )

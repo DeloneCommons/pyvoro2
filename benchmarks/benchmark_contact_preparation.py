@@ -4,6 +4,7 @@ from collections import Counter
 from contextlib import ExitStack
 from fractions import Fraction as F
 import gc
+import copy
 import gzip
 import importlib
 import json
@@ -143,9 +144,10 @@ def setup(name, baseline, output):
             if requested:
                 functions[label+':attribute:'+product] = (
                     lambda e=eng, r=requested: e.attribute(evidence, products=r))
+        # Each deferred sample includes a shallow fork of pristine retained state.
         functions[label+':deferred'] = (
             lambda r=base_retained if label == 'p1' else retained:
-            r.derive_contacts('identity').derive_contacts('reciprocal')
+            copy.copy(r).derive_contacts('identity').derive_contacts('reciprocal')
             .derive_contacts(measures=True))
     for label in PRODUCTS:
         a, b = functions['p1:'+label](), functions['p3:'+label]()

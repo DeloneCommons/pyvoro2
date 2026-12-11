@@ -2833,7 +2833,7 @@ wireframe geometry for the currently shown cells.
 ```python
 from pyvoro2 import normalize_vertices
 
-nv = normalize_vertices(periodic_result.cells, domain=cell)
+nv = normalize_vertices(periodic_result, domain=cell)
 
 view_tessellation(
     nv,

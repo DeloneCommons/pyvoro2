@@ -22,6 +22,7 @@ from .constraints import (
 )
 from ...api import compute as compute3d
 from ...contacts import canonical_key
+from ..._internal.boundary_attribution import project_contacts
 from ...diagnostics import TessellationDiagnostics as TessellationDiagnostics3D
 from ...domains import Box as Box3D, OrthorhombicCell, PeriodicCell
 from ...planar.api import compute as compute2d
@@ -489,6 +490,9 @@ def match_realized_pairs(
                 warning_messages.append(message)
             elif unaccounted_pair_check == 'raise':
                 raise UnaccountedRealizedPairError(message, unaccounted_pairs)
+
+    if return_cells_value:
+        project_contacts(cells, result.require_contacts())
 
     diagnostics = RealizedPairDiagnostics(
         realized=realized,

@@ -57,7 +57,7 @@ def test_planar_ghost_shift_options_are_removed():
 
 
 @pytest.mark.parametrize('dim', [2, 3])
-def test_raw_projection_refers_to_authoritative_rows(dim):
+def test_raw_occurrence_joins_authoritative_rows(dim):
     api, domain, _ = setup_case(dim, 'box', (False,) * dim)
     result = api.compute([[.25] * dim, [.75] * dim],
                          domain=domain, contacts='reciprocal', boundary_measures=True)
@@ -66,8 +66,9 @@ def test_raw_projection_refers_to_authoritative_rows(dim):
     for cell in result.cells:
         for ordinal, boundary in enumerate(cell[key]):
             row = table[(cell['id'], ordinal)]
-            assert boundary['attribution'] is row
-            assert boundary['adjacent_shift'] == row.anchor_shift
+            assert table[boundary['occurrence']] is row
+            assert boundary['native_label'] == row.native_label
+            assert 'attribution' not in boundary and 'adjacent_shift' not in boundary
     result.cells[0][key][0]['adjacent_shift'] = (99,) * dim
     assert all(r.anchor_shift is None or r.anchor_shift == (0,) * dim for r in table)
 

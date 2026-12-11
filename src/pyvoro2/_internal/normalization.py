@@ -313,7 +313,7 @@ def normalized_boundary_records(normalized, domain, dim):
     This is a local representation check, not an arbitrary-object certification
     or a replay of construction's exact finite reconstruction tolerance.
     """
-    from .boundary_association import BoundaryAssociation
+    from .boundary_association import BoundaryAssociation, unpack_cells
     from ..contacts import canonical_key
 
     kind = 'edges' if dim == 2 else 'faces'
@@ -321,10 +321,11 @@ def normalized_boundary_records(normalized, domain, dim):
     global_boundaries = getattr(normalized, 'global_'+kind, None)
     pool = coerce_normalization_vertices(normalized.global_vertices,
                                          name='global_vertices', dim=dim)
-    association = BoundaryAssociation(domain=domain)
+    cells, contacts = unpack_cells(normalized, domain=domain)
+    association = BoundaryAssociation(contacts, domain)
     records = []
     seen_cells, seen_occurrences = set(), set()
-    for cell in normalized.cells:
+    for cell in cells:
         cid = require_cell_id(cell['id'], name='cell.id')
         if cid in seen_cells:
             raise ValueError('normalized cell IDs must be unique')

@@ -42,6 +42,15 @@ available normalized planar objects.
 ## Contact products
 
 The common `TessellationResult.derive_contacts(product=None, *, measures=False)`
-returns a `BoundaryAttribution` on retained immutable evidence. `require_contacts`
-only checks availability; `has_contacts` includes measures-only tables.
+publishes and returns the current cumulative immutable `BoundaryAttribution`.
+The frozen result protects all fields from user reassignment; upgrades replace
+only the table and selections of attached planar normalized wrappers, reusing
+geometry and mappings. Earlier tables/views are unchanged. Table derivation is
+detached. Satisfied requests return the current object, including partial attempts.
+`has_contact_evidence` tests capture presence; `require_contacts` only checks table
+availability and `has_contacts` includes measures-only tables. Raw captured
+boundaries expose `native_label` and `occurrence` for joins, without derived
+adjacency fields. Callers serialize upgrades; shallow copies fork publication
+while sharing raw cells and immutable evidence. Constructors require identical
+capture association, including for empty results.
 See [product selection, coverage and migration](../guide/periodic-contacts.md).

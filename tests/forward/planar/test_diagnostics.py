@@ -62,7 +62,7 @@ def test_planar_periodic_hidden_adjacency_is_resolved() -> None:
     cells = result.cells
 
     assert all(
-        int(edge['adjacent_cell']) >= 0
+        result.contacts[edge['occurrence']].adjacent_cell >= 0
         for cell in cells
         for edge in cell['edges']
     )
@@ -73,14 +73,17 @@ def test_planar_periodic_hidden_adjacency_is_resolved() -> None:
     assert diag.n_edges_mismatched == 0
 
 
-def test_planar_partially_periodic_walls_remain_negative() -> None:
+def test_planar_partially_periodic_walls_are_verified() -> None:
     pts = np.array([[0.2, 0.2], [0.8, 0.25], [0.4, 0.8]], dtype=float)
     domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, False))
-    cells = (pv2.compute(pts, domain=domain, return_vertices=True,
-             return_edges=True, contacts='reciprocal', boundary_measures=True)).cells
+    result = pv2.compute(pts, domain=domain, return_vertices=True,
+                         return_edges=True, contacts='reciprocal',
+                         boundary_measures=True)
+    cells = result.cells
 
     assert any(
-        int(edge['adjacent_cell']) < 0
+        result.contacts[edge['occurrence']].wall is not None
+        and edge['native_label'] < 0
         for cell in cells
         for edge in cell['edges']
     )

@@ -12,11 +12,11 @@ if importlib.util.find_spec('pyvoro2._core2d') is None:
 import pyvoro2.planar as pv2
 
 
-def _periodic_cells() -> tuple[list[dict], pv2.RectangularCell]:
+def _periodic_cells() -> tuple[pv2.TessellationResult, pv2.RectangularCell]:
     pts = np.array([[0.2, 0.2], [0.8, 0.25], [0.4, 0.8]], dtype=float)
     domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, True))
     cells = (pv2.compute(pts, domain=domain, return_vertices=True,
-             return_edges=True, contacts='reciprocal', boundary_measures=True)).cells
+             return_edges=True, contacts='reciprocal', boundary_measures=True))
     return cells, domain
 
 

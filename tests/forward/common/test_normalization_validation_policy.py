@@ -7,7 +7,6 @@ import pickle
 import numpy as np
 import pytest
 
-from pyvoro2._internal.boundary_attribution import project_contacts
 from test_normalization_coherence import check_representation
 
 
@@ -123,7 +122,7 @@ def test_internal_errors_remain_strict_without_shared_requirements(dim, field):
         cell[key][0] = (cell[key][0]+1) % size
     elif field == 'identity':
         boundary = cell['edges' if dim == 2 else 'faces'][0]
-        s = boundary['adjacent_shift']
+        s = normalized._contacts[boundary['occurrence']].anchor_shift
         boundary['adjacent_shift'] = (s[0]+1,)+tuple(s[1:])
     else:
         boundary = (normalized.global_edges if dim == 2 else
@@ -145,7 +144,7 @@ def test_same_directed_identity_cannot_supply_a_reciprocal_pointer(dim):
     kind = 'edges' if dim == 2 else 'faces'
     cell = normalized.cells[0]
     original = cell[kind][0]
-    duplicate = replace(original['attribution'], occurrence=(0, 100),
+    duplicate = replace(result.contacts[original['occurrence']], occurrence=(0, 100),
                         reciprocal=None, slot_map=None,
                         issues=('duplicate_directed_identity',))
     # Make the duplicate an actual captured occurrence, rather than forging a
@@ -159,10 +158,11 @@ def test_same_directed_identity_cannot_supply_a_reciprocal_pointer(dim):
     capture = replace(result.contacts._capture, evidence=evidence)
     table = replace(result.contacts, rows=result.contacts.rows+(duplicate,),
                     _capture=capture)
-    project_contacts(normalized.cells, table)
+    from pyvoro2._internal.boundary_attribution import bind_contacts
+    bind_contacts(normalized.cells, capture)
+    normalized = replace(normalized, _contacts=table)
     boundary = copy.copy(original)
-    boundary['attribution'] = duplicate
-    boundary['_contact_occurrence'] = duplicate.occurrence
+    boundary['occurrence'] = duplicate.occurrence
     boundary['_contact_boundary'] = evidence.generators[0].boundaries[-1]
     cell[kind].append(boundary)
     key = 'edge_global_id' if dim == 2 else 'face_global_id'
@@ -275,7 +275,9 @@ def test_shared_validator_matches_same_capture_derivatives(dim):
     second = api.normalize_vertices(result.cells[1:], domain=domain, contacts=full)
     combined = first.cells + second.cells
     opts = {'check_vertex_edge_shift' if dim == 2 else 'check_vertex_face_shift': True}
-    mixed = api.normalize_topology(combined, domain=domain)
+    with pytest.raises(ValueError, match='anchor identity'):
+        api.normalize_topology(combined, domain=domain)
+    mixed = api.normalize_topology(combined, domain=domain, contacts=table)
     unified = api.normalize_topology(combined, domain=domain, contacts=full)
     assert api.validate_normalized_topology(mixed, domain).ok
     a = api.validate_normalized_topology(mixed, domain, **opts)

@@ -317,3 +317,14 @@ cutter error or original-weight equivalence. Successful observed
 accounting is not mathematical source completeness, physical bonding or
 globally consistent incidence. Defaults and private search allowances have
 bounded research support and require actual production acceptance.
+
+## Structured/raw separation refinement — 2026-12-10
+
+The approved issue #186 lifecycle correction is recorded in
+[ADR 0036's dated supersession](0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10).
+It makes the progressively enriched result and immutable scientific products
+primary, with raw occurrence joins and only two terminal compatibility
+projections. This refines API publication/selection under the pre-v0.9 policy;
+it leaves established identity, predicates, tolerances, resource accounting,
+native safety and previous acceptance evidence unchanged. Independent acceptance
+of the lifecycle implementation remains pending.

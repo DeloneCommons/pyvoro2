@@ -121,8 +121,9 @@ fit_report = fit.to_report(observations, use_ids=True)
 returned by `require_boundaries()` share input-site order. A downstream package
 can therefore build its own ID-labelled rows with an explicit
 `None if empty else measure` policy without reading raw backend order. Boundary
-records preserve external neighbor IDs and `adjacent_shift`; fit and
-realization records use external IDs when `use_ids=True`.
+records join `result.contacts` by `occurrence` for external neighbor IDs and
+anchor/effective shifts. Inverse returned cells retain a fixed anchor projection;
+fit and realization records use external IDs when `use_ids=True`.
 
 Inspect `fit.identification` before comparing fitted state across observation
 components. `fit.state.global_representation_shift` records only the common

@@ -480,7 +480,9 @@ def _boundary_geometry_signature(
                     for index in boundary.get('vertices', ())
                 )
             )
-            shift_value = boundary.get('adjacent_shift')
+            row = (result.contacts[boundary['occurrence']]
+                   if result.has_contacts else None)
+            shift_value = row.anchor_shift if row is not None else None
             shift = (
                 None
                 if shift_value is None
@@ -489,7 +491,9 @@ def _boundary_geometry_signature(
             signatures.append(
                 (
                     site_id,
-                    int(boundary.get('adjacent_cell', -1)),
+                    (row.native_label if row.wall else
+                     row.adjacent_cell if row.adjacent_cell is not None else -1)
+                    if row is not None else int(boundary.get('adjacent_cell', -1)),
                     shift,
                     face_vertices,
                 )

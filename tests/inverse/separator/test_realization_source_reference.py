@@ -111,7 +111,10 @@ def _corrupt_contacts(result, corruption):
         values[1, 0] += .125
     arrays[slot] = _ArraySnapshot.capture(values)
     evidence = replace(evidence, _reference_arrays=tuple(arrays))
-    return replace(result, contacts=attribute(evidence), _contact_capture=None)
+    table = attribute(evidence)
+    from pyvoro2._internal.boundary_attribution import bind_contacts
+    bind_contacts(result.cells, table._capture)
+    return replace(result, contacts=table, _contact_capture=table._capture)
 
 
 @pytest.mark.parametrize('kind', ['planar', 'orthorhombic'])
@@ -202,7 +205,10 @@ def test_wide_matching_maps_preserve_measure_keys_and_reverse_union():
     arrays[1] = _ArraySnapshot.capture(np.array(
         [[-maximum, 0], [maximum, 0]], dtype=np.int64))
     evidence = replace(evidence, _reference_arrays=tuple(arrays))
-    result = replace(result, contacts=attribute(evidence), _contact_capture=None)
+    table = attribute(evidence)
+    from pyvoro2._internal.boundary_attribution import bind_contacts
+    bind_contacts(result.cells, table._capture)
+    result = replace(result, contacts=table, _contact_capture=table._capture)
     _, shifts, measures = _collect_boundary_maps(result, return_boundary_measure=True)
     assert shifts[(0, 1)] == {(-2 * maximum, 0), (-2 * maximum - 1, 0)}
     assert shifts[(1, 0)] == {(2 * maximum, 0), (2 * maximum + 1, 0)}
@@ -234,3 +240,18 @@ def test_raw_projection_mutation_does_not_change_inverse_identity():
             boundary['adjacent_shift'] = (999, 999)
             boundary['adjacent_cell'] = None
     assert _collect_boundary_maps(result, return_boundary_measure=True) == expected
+
+
+@pytest.mark.parametrize('kind', ['planar', 'orthorhombic', 'triclinic'])
+def test_no_cells_matching_skips_terminal_projection(kind, monkeypatch):
+    import importlib
+    module = importlib.import_module('pyvoro2.inverse.separator.realize')
+    monkeypatch.setattr(module, 'project_contacts',
+                        lambda *a, **k: pytest.fail('unrequested projection'))
+    domain, dim = _domain(kind)
+    points = np.full((2, dim), .25)
+    points[:, 0] = [.125, 3.375]
+    obs = resolve_separator_observations(points, [(0, 1, .5)], domain=domain)
+    result = match_realized_pairs(points, domain=domain, constraints=obs,
+                                  weights=np.zeros(2), return_cells=False)
+    assert result.cells is None and result.realized_same_shift.tolist() == [True]

@@ -8,7 +8,7 @@ import warnings
 
 import numpy as np
 
-from .._internal.boundary_attribution import attribute, project_contacts
+from .._internal.boundary_attribution import attribute, bind_contacts, project_contacts
 from ..contacts import BoundaryAttribution, _requested_products
 from .._internal.native_evidence import (
     ContactCapture, NativeEvidence, capture_native_evidence,
@@ -85,7 +85,6 @@ def _strip_internal_geometry_inplace(
         if not keep_edges:
             cell.pop('edges', None)
             cell.pop('_contacts', None)
-            cell.pop('_selected_contacts', None)
             continue
 
 
@@ -203,6 +202,8 @@ def _finish_compute_output(
     """Return structured output or the explicit raw output shape."""
 
     if output == 'cells':
+        if contacts is not None:
+            project_contacts(cells, contacts)
         if return_diagnostics:
             assert diagnostics is not None
             return cells, diagnostics
@@ -289,6 +290,10 @@ def compute(
     reciprocity; topology and periodic vertex normalization promote identity. Private
     evidence is captured even when raw geometry is disabled; raw geometry flags
     still control returned dictionaries. Normalized copies retain their inputs.
+    Captured structured edges expose ``native_label`` and ``occurrence`` for
+    contact-table joins, without derived adjacency fields. Result derivation
+    publishes cumulative products and replaces attached normalization selections
+    without rebuilding geometry. Plain output retains low-level adjacency labels.
 
     ``tessellation_check='diagnose'`` attaches the completed diagnostics without
     acting on failure. ``'warn'`` emits one summary warning when the final
@@ -594,7 +599,7 @@ def _compute(
         if products:
             contacts = attribute(reference, contact_tol_value, products=products,
                                  _capture=contact_capture)
-        project_contacts(cells, contacts, capture=contact_capture)
+        bind_contacts(cells, contact_capture)
 
     diag: TessellationDiagnostics | None = None
     if need_diag:
@@ -638,7 +643,7 @@ def _compute(
             cells,
             domain=domain,
             tol=normalization_tol_value,
-
+            contacts=contacts,
             copy_cells=True,
         )
         if need_norm_topology:

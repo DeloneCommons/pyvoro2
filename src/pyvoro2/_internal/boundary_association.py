@@ -1,4 +1,5 @@
 """Associate mutable raw records with their existing immutable contact table."""
+from collections import Counter
 from collections.abc import Sequence
 from operator import index
 
@@ -26,22 +27,36 @@ def _identity_annotation(value, *, shift=False):
 
 def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
     structured = hasattr(cells, 'require_contacts')
+    has_source = structured
     if structured:
         capture = cells._contact_capture
         if contacts is not None and contacts._capture is not capture:
             raise ValueError('contacts disagree with originating result attribution')
         contacts = contacts if contacts is not None else cells.contacts
         cells = cells.cells
-    for cell in cells:
+    elif hasattr(cells, '_contacts'):
+        has_source = cells._contacts is not None
+        require_source = True
+        if (contacts is not None and cells._contacts is not None
+                and contacts._capture is not cells._contacts._capture):
+            raise ValueError('contacts disagree with normalized attribution')
+        contacts = contacts if contacts is not None else cells._contacts
+        cells = cells.cells
+    for cell_index, cell in enumerate(cells):
+        if not isinstance(cell, dict):
+            raise ValueError(f'cells[{cell_index}] must be a dict')
         origin = cell.get('_contact_capture')
         if structured and origin is not capture:
             raise ValueError('raw cell attribution disagrees with originating result')
         if contacts is not None and origin is not contacts._capture:
             raise ValueError('raw cell attribution disagrees with selected contacts')
+        if (origin is not None and domain is not None
+                and origin.evidence.domain != domain):
+            raise ValueError('boundary attribution belongs to a different domain')
     if contacts is not None:
         if domain is not None and contacts._evidence.domain != domain:
             raise ValueError('boundary attribution belongs to a different domain')
-        if require_source and not structured and len(cells) == 0 and contacts.rows:
+        if require_source and not has_source and len(cells) == 0 and contacts.rows:
             raise ValueError(
                 'raw cells have no capture association for selected contacts')
     return cells, contacts
@@ -50,7 +65,7 @@ def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
 class BoundaryAssociation:
     """One consumer call's membership checks and disposable reporting operands.
 
-    Raw cells retain only a reference to the same table, not a second snapshot.
+    Raw cells retain the capture; only terminal projections retain a fixed table.
     Reported pools are reconstructed once per consumed owner with the producer's
     floating operation order. Geometry is checked only when the caller uses it.
     Owner and original-ordinal indexes are reused or built within this call only.
@@ -66,15 +81,16 @@ class BoundaryAssociation:
     def resolve(self, cell, boundary, *, geometry=None, site=False):
         origin = cell.get('_contacts')
         capture = cell.get('_contact_capture')
-        table = self.contacts if self.contacts is not None else cell.get(
-            '_selected_contacts', origin)
+        table = self.contacts if self.contacts is not None else origin
+        if '_selected_contacts' in cell:
+            raise ValueError('unexpected selected attribution on raw cell')
         if origin is not None and origin._capture is not capture:
             raise ValueError(
                 'original projected attribution belongs to a different capture')
         if table is not None and table._capture is not capture:
             raise ValueError('contacts disagree with the raw cell attribution')
         projected = boundary.get('attribution')
-        occurrence = boundary.get('_contact_occurrence')
+        occurrence = boundary.get('occurrence')
         if capture is None:
             if projected is not None or table is not None:
                 raise ValueError(
@@ -120,15 +136,16 @@ class BoundaryAssociation:
                     or origin._by_occurrence.get(occurrence) is not projected):
                 raise ValueError(
                     'boundary attribution is foreign to its original occurrence')
-        elif projected is not None:
+        elif any(key in boundary for key in (
+                'attribution', 'adjacent_cell', 'adjacent_shift')):
             raise ValueError('unexpected projected boundary attribution')
         if self.domain is not None and evidence.domain != self.domain:
             raise ValueError('boundary attribution belongs to a different domain')
-        expected = dict(native_label=native.native_label,
-                        adjacent_cell=((projected.native_label if projected.wall else
-                                        projected.adjacent_cell)
-                                       if projected else None),
-                        adjacent_shift=projected.anchor_shift if projected else None)
+        expected = dict(native_label=native.native_label)
+        if projected is not None:
+            expected.update(adjacent_cell=(projected.native_label if projected.wall
+                                           else projected.adjacent_cell),
+                            adjacent_shift=projected.anchor_shift)
         for key, value in expected.items():
             try:
                 raw = _identity_annotation(boundary.get(key),
@@ -141,18 +158,7 @@ class BoundaryAssociation:
         row = (table[occurrence] if table is not None else ContactBoundary(
             occurrence, native.native_label, native.vertices, generator.local_vertices))
         if geometry is not None or site:
-            key = (id(capture), row.occurrence[0])
-            if key not in self._reported:
-                anchor = evidence.reference.anchors[i]
-                vertices = np.asarray(evidence.generators[i].local_vertices) + anchor
-                reported_site = anchor
-                if not hasattr(evidence.domain, 'bounds'):
-                    matrix = np.asarray(evidence.reporting_matrix)
-                    origin = np.asarray(evidence.reporting_origin)
-                    vertices = (matrix.T @ vertices.T).T + origin[None, :]
-                    reported_site = (matrix.T @ anchor.reshape(-1, 1)).T[0] + origin
-                self._reported[key] = vertices, reported_site
-            vertices, reported_site = self._reported[key]
+            vertices, reported_site = self._reported_geometry(capture, i, owner)
             if geometry is not None:
                 slots = row.vertex_indices
                 if evidence.reporting_parity < 0:
@@ -163,10 +169,42 @@ class BoundaryAssociation:
                 raise ValueError('consumed site geometry disagrees with attribution')
         return table, row
 
+    def _reported_geometry(self, capture, i, owner):
+        key = capture, owner
+        if key not in self._reported:
+            evidence = capture.evidence
+            anchor = evidence.reference.anchors[i]
+            local = np.asarray(evidence.generators[i].local_vertices).reshape(
+                -1, len(evidence._periodic_axes))
+            vertices = local + anchor
+            reported_site = anchor
+            if not hasattr(evidence.domain, 'bounds'):
+                matrix = np.asarray(evidence.reporting_matrix)
+                origin = np.asarray(evidence.reporting_origin)
+                vertices = (matrix.T @ vertices.T).T + origin[None, :]
+                reported_site = (matrix.T @ anchor.reshape(-1, 1)).T[0] + origin
+            self._reported[key] = vertices, reported_site
+        return self._reported[key]
 
-def _select_contacts(cells, contacts):
-    """Keep the chosen derivative on normalized output, not on earlier copies."""
-    if contacts is not None:
-        for cell in cells:
-            if cell.get('_contact_capture') is contacts._capture:
-                cell['_selected_contacts'] = contacts
+    def check_vertices(self, cell, vertices):
+        """Finite vertex-only normalization consumes the pool, without identities."""
+        capture = cell.get('_contact_capture')
+        if capture is None:
+            return
+        if capture not in self._owners:
+            self._owners[capture] = {
+                pid: k for k, pid in enumerate(capture.evidence.external_ids)}
+        owner = _integer(cell['id'])
+        i = self._owners[capture].get(owner)
+        if i is None:
+            raise ValueError('cell is foreign to its captured owner')
+        expected, _ = self._reported_geometry(capture, i, owner)
+        if np.array_equal(vertices, expected, equal_nan=True):
+            return
+        # Local vertex numbering is storage, not geometry. Ordered boundary
+        # correspondence is checked separately wherever occurrences are consumed.
+        if (vertices.shape != expected.shape
+                or not np.all(np.isfinite(vertices))
+                or not np.all(np.isfinite(expected))
+                or Counter(map(tuple, vertices)) != Counter(map(tuple, expected))):
+            raise ValueError('cell geometry disagrees with attribution')
