@@ -164,7 +164,9 @@ The former v0.9 attempt is historical evidence under
 [ADR 0027](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/development/decisions/0027-v0.9-reboot-from-v0.8.md).
 [ADR 0029](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/development/decisions/0029-image-qualified-geometry-and-optional-global-complex.md)
 selects separate local-cell, observed-contact and optional global-complex
-responsibilities; concrete production APIs and release scope remain undecided.
+responsibilities. The provisional [observed complex](docs/guide/observed-complex.md)
+adds image-aware incidence through `complex="established"` on this development
+line. Independent acceptance and release decisions remain open.
 The [current operation guide](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/guide/operations.md)
 describes bounded native `locate` admission, fully periodic insertion checks,
 independent ghost insertion and their remaining numerical and legacy-label

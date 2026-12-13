@@ -34,6 +34,16 @@ available normalized planar objects.
 ::: pyvoro2.result.TessellationResult
 :::
 
+## Observed incidence
+
+The provisional `complex` field holds an [ObservedComplex](complex.md)
+or `None`. Use `complex="established"` on either compute function or
+`derive_complex(*, source="established")` on a captured result. Derivation
+publishes reciprocal contacts first, then a completed assembly or refusal.
+The constructor does not take this field. Captured results retain an immutable
+snapshot of native cell measures for deferred use, independent of public
+array headers and raw dictionaries.
+
 ## Observed-boundary attribution
 
 ::: pyvoro2.contacts

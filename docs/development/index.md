@@ -40,7 +40,8 @@ curated historical knowledge migration. The former v0.9 attempt and ADRs
 0018–0026 are evidence, not adopted architecture. Its Checkpoint C remains
 unaccepted. [ADR 0029](decisions/0029-image-qualified-geometry-and-optional-global-complex.md)
 selects the geometry layers and [G1b production contract](g1b-observed-complex.md).
-G1b awaits separate implementation approval. Release scope remains undecided.
+The provisional implementation under #190 awaits independent acceptance.
+Release scope remains undecided.
 Prescribed measures and mixed inversion are research candidates only.
 
 The v0.7 and v0.8 plans are completed and archived. Existing v0.8 behavior and

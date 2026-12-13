@@ -84,3 +84,17 @@ def test_periodic_contact_recipe_requires_complete_observed_identity():
     partial = replace(table, rows=(unknown,)+table.rows[1:])
     with pytest.raises(ValueError, match='incomplete effective'):
         partial.require_complete(reference='effective')
+
+
+def test_observed_complex_contract_workflows():
+    recipe = _run_recipe('development/g1b-observed-complex.md')
+    assert recipe['h'].cell_site_ids.tolist() == [37]
+    assert recipe['segments'].shape == (3, 2, 3)
+    assert recipe['g'].cell_site_ids.tolist() == [4, 91]
+    assert recipe['bad'].complex.issues[0].code == 'ambiguous_slots'
+
+
+def test_observed_complex_guide():
+    recipe = _run_recipe('guide/observed-complex.md')
+    assert len(recipe['exterior']) == 10
+    assert recipe['edge_xyz'].shape == (3, 2, 3)

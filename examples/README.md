@@ -1,9 +1,12 @@
 # Preferred-API integration and regression examples
 
-These repository-owned scripts exercise the current v0.8 public API the way a
+These repository-owned scripts exercise the current development API the way a
 downstream scientific package can use it. They are chemistry-neutral and make
 no interpretation of backend radii as fitted scientific quantities.
 
+- `observed_complex.py` walks through a periodic square and combines two lifted
+  cube boundaries using signed image attachments. See the [guide](../docs/guide/observed-complex.md)
+  for refusal, observation and array examples.
 - `chemvoro_workflow.py` is the canonical small periodic workflow. It keeps
   downstream metadata in an external-ID-keyed sidecar, resolves separator
   observations by those IDs, fits mathematical weights, computes the forward
@@ -22,6 +25,7 @@ no interpretation of backend radii as fitted scientific quantities.
 From the repository root, run the NumPy-only workflow and ladder with:
 
 ```bash
+python examples/observed_complex.py
 python examples/chemvoro_workflow.py
 python examples/paper_regressions.py --skip-sparse
 ```

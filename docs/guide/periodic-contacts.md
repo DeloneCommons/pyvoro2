@@ -6,11 +6,12 @@ not reconstruct missing source facets or certify a source-complete diagram.
 
 | Request | Product and work |
 | --- | --- |
-| `contacts=None, boundary_measures=False` (default) | Local cells; no optional capture unless an implicit consumer requires it. |
+| `contacts=None, boundary_measures=False, complex=None` (default) | Local cells; no optional capture unless an implicit consumer requires it. |
 | `contacts="retain"` | Immutable same-operation evidence and tolerance policy; no attribution table, owner preparation, search or boundary scalars. |
 | `contacts="identity"` | Established anchor/effective identities and physical walls, with partial coverage and reasons. |
 | `contacts="reciprocal"` | Identity plus attempted mutually unique whole-boundary correspondence and unique slot maps where available. |
 | `boundary_measures=True` | Independent directed observed area (3D) or length (2D); may be requested alone or with any contact product. |
+| `complex="established"` | [Observed complex](observed-complex.md) plus reciprocal contacts. Assembly leaves directed scalar publication optional. |
 
 Actual products are the union of explicit requests and implicit consumer needs.
 Compute-time diagnostics request identity and reciprocity, without measures.

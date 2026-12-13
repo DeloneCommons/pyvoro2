@@ -24,8 +24,9 @@ adopted automatically. Historical Checkpoint C remains pending/unaccepted;
 pre-Phase-D recovery and WP12/WP13 remain unfinished.
 
 [ADR 0029](../development/decisions/0029-image-qualified-geometry-and-optional-global-complex.md)
-selects the layered geometry direction and the G1b contract. Implementation
-approval and release scope remain separate. ADR 0017's
+selects the layered geometry direction and the G1b contract. The provisional
+[implementation](../guide/observed-complex.md) awaits independent acceptance.
+Release scope remains undecided. ADR 0017's
 v0.9, 1.0, v1.1, and v1.2 sequence is superseded, and ADR 0006's earlier
 sequence is not reactivated. Historical rationale remains in
 [ADR 0017](../development/decisions/0017-v0.9-functional-stabilization-before-1.0.md).
@@ -60,8 +61,8 @@ acceleration. Broader queries and correctness work remain independent.
 Contact identity, reciprocal geometry and global assembly serve
 different consumers; I2 still does not require G1b. Native lineage is not a
 mandatory dependency of G1b or the inverse tracks. This practical queue is
-**not** a dependency between all tracks, a release commitment or authorization
-to implement G1b.
+independent of release commitments. [Issue #190](https://github.com/DeloneCommons/pyvoro2/issues/190)
+authorizes the bounded established-input implementation.
 [ADR 0028](../development/decisions/0028-upstream-voro-vendor-policy.md)
 defines temporary, per-defect maintenance of the vendored Voro++ while upstream
 `dev` evolves; it does not authorize blanket patching or immediate migration.

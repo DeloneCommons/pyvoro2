@@ -286,6 +286,7 @@ def compute(
     return_faces: bool = True,
     contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
     boundary_measures: bool = False,
+    complex: Literal['established'] | None = None,
     contact_tol: float | None = None,
     include_empty: bool = False,
     return_diagnostics: bool = False,
@@ -376,6 +377,10 @@ def compute(
             request reciprocal evidence. Raw flags do not limit private capture.
         boundary_measures: Independently request directed observed areas. Requires
             structured output; does not by itself request identity or reciprocity.
+        complex: "established" requests oriented observed incidence and reciprocal
+            contacts on structured output. Check result.complex.ok for structural
+            success and result.complex.metric.ok for coordinate agreement.
+            None (default) skips assembly.
         contact_tol: Optional finite nonnegative owner distance allowance,
             replacing the default 1e-10 times the enclosed local box diagonal.
         include_empty: Include explicit records for inserted native-empty sites,
@@ -430,6 +435,7 @@ def compute(
         return_faces=return_faces,
         contacts=contacts,
         boundary_measures=boundary_measures,
+        complex=complex,
         contact_tol=contact_tol,
         include_empty=include_empty,
         return_diagnostics=return_diagnostics,
@@ -439,6 +445,8 @@ def compute(
         tessellation_volume_tol_rel=tessellation_volume_tol_rel,
         tessellation_volume_tol_abs=tessellation_volume_tol_abs,
     )
+    if complex is not None:
+        result.derive_complex(source=complex)
     return result
 
 
@@ -467,6 +475,7 @@ def _compute(
     return_faces: bool = True,
     contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
     boundary_measures: bool = False,
+    complex: Literal['established'] | None = None,
     contact_tol: float | None = None,
     include_empty: bool = False,
     return_diagnostics: bool = False,
@@ -489,12 +498,15 @@ def _compute(
         choices=('none', 'diagnose', 'warn', 'raise'),
     )
     products = _requested_products(contacts, boundary_measures, retain=True)
+    if complex is not None:
+        require_string_choice(complex, name='complex', choices=('established',))
+        products |= {'identity', 'reciprocal'}
     retain_contacts = contacts is not None or bool(products)
     contact_tol_value = require_optional_nonnegative_finite_real(
         contact_tol, name='contact_tol')
     if retain_contacts and resolved_output != 'result':
         raise ValueError(
-            'contacts/boundary_measures require structured output="result"')
+            'contacts/boundary_measures/complex require structured output="result"')
     if return_diagnostics or tessellation_check != 'none':
         products |= {'identity', 'reciprocal'}
     contact_capture = None

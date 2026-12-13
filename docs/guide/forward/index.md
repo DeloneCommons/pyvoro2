@@ -75,6 +75,11 @@ edges. Planar `compute(normalize='vertices'|'topology')` can attach these
 structures to the result; `normalize='none'` is the default. Do not assume the
 3D and 2D convenience options are interchangeable.
 
+For signed incidence and image-aware walks in either dimension, the provisional
+[observed complex](../observed-complex.md) builds on established reciprocal
+contacts. Ask for `complex="established"` or use `result.derive_complex()`
+on a captured result. Inspect structural status before reading incidence.
+
 ## Choose the next operation
 
 - [3D domains](../domains.md): finite `Box`, fully or partially periodic

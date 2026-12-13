@@ -22,6 +22,9 @@ INTERNAL_ROOT = PACKAGE_ROOT / '_internal'
 INTERNAL_MODULES = (
     'pyvoro2._internal.lattice_box',
     'pyvoro2._internal.contact_geometry',
+    'pyvoro2._internal.complex_input',
+    'pyvoro2._internal.complex_assembly',
+    'pyvoro2._internal.complex_geometry',
     'pyvoro2._internal.boundary_attribution',
     'pyvoro2._internal.boundary_association',
     'pyvoro2._internal.boundary_properties',

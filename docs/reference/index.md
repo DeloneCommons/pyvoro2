@@ -20,6 +20,7 @@ own return contracts.
 | Compute 2D standard/power cells | `pyvoro2.planar.compute` | [Planar operations](planar/api.md) |
 | Fully periodic triclinic cell | `from pyvoro2 import PeriodicCell` | [3D domains](domains.md) |
 | Input-aligned IDs, measures and empty state | `from pyvoro2 import TessellationResult` | [Shared result](result.md) |
+| Oriented incidence, lattice images and observed properties | `result.derive_complex()`, `pyvoro2.ObservedComplex` | [Observed complex](complex.md) |
 | Global 3D vertices, edges and faces | `pyvoro2.normalize_topology`, `pyvoro2.NormalizedTopology` | [Spatial normalization](normalize.md) |
 | Global 2D vertices and edges | `pyvoro2.planar.normalize_topology`, `pyvoro2.planar.NormalizedTopology`; `pyvoro2.planar.compute(normalize='topology')` | [Planar normalization](planar/normalize.md), [compute](planar/api.md) |
 | Image-qualified periodic contacts | `pyvoro2.compute(contacts="reciprocal", boundary_measures=True)`; `pyvoro2.planar.compute(contacts="reciprocal", boundary_measures=True)` | [3D](api.md), [2D](planar/api.md), and [contact recipe](../guide/periodic-contacts.md) |

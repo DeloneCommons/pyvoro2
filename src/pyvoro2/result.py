@@ -8,8 +8,9 @@ from typing import Any, Literal, Sequence
 
 import numpy as np
 
+from .complex import ObservedComplex, _build_complex
 from .contacts import BoundaryAttribution, _derive_capture, _requested_products
-from ._internal.native_evidence import ContactCapture
+from ._internal.native_evidence import ContactCapture, _ArraySnapshot
 from ._internal.power_input import ResolvedPowerInput
 from ._internal.validation import require_string_choice
 from ._internal.weight_transforms import weights_to_radii
@@ -94,6 +95,7 @@ class TessellationResult:
         cells: Raw user-visible cell dictionaries after external-ID remapping.
             Captured boundaries join the contact table by their occurrence key.
         contacts: Current cumulative immutable contact table, when materialized.
+        complex: Published observed complex or structural refusal, if requested.
         cell_measures: Read-only ``(n,)`` snapshot of input-aligned areas in 2D
             or volumes in 3D. Hidden cells have measure zero.
         empty_mask: Read-only input-aligned boolean snapshot. It includes
@@ -151,6 +153,9 @@ class TessellationResult:
     normalized_vertices: object | None = None
     normalized_topology: object | None = None
     contacts: BoundaryAttribution | None = None
+    complex: ObservedComplex | None = field(default=None, init=False, repr=False)
+    _native_measures: _ArraySnapshot | None = field(
+        default=None, init=False, repr=False)
     _contact_capture: ContactCapture | None = field(default=None, repr=False,
                                                     kw_only=True)
     _boundaries_available: bool = field(
@@ -301,6 +306,9 @@ class TessellationResult:
                 'empty_mask must match raw cells in input-ID order'
             )
 
+        if self._contact_capture is not None:
+            object.__setattr__(self, '_native_measures',
+                               _ArraySnapshot.capture(measures))
         object.__setattr__(self, 'sites', sites)
         object.__setattr__(self, 'ids', ids)
         object.__setattr__(self, 'cell_measures', measures)
@@ -415,6 +423,26 @@ class TessellationResult:
                     'no retained contact evidence; compute with contacts="retain"')
             candidate = _derive_capture(self._contact_capture, products)
         self._publish_contacts(candidate)
+        return candidate
+
+    def derive_complex(
+        self, *, source: Literal['established'] = 'established'
+    ) -> ObservedComplex:
+        """Publish reciprocal contacts, then a complete assembly or refusal.
+
+        Uses only retained evidence. Check the returned object's structural
+        status separately from coordinate agreement. Repeated calls reuse
+        either outcome. Serialize updates to this result.
+        """
+        require_string_choice(source, name='source', choices=('established',))
+        if self.complex is not None:
+            return self.complex
+        if self._contact_capture is None:
+            raise ValueError('compute with contacts="retain" or complex="established"')
+        contacts = self.derive_contacts('reciprocal')
+        candidate = _build_complex(self._contact_capture, contacts,
+                                   self._native_measures)
+        object.__setattr__(self, 'complex', candidate)
         return candidate
 
     def _publish_contacts(self, candidate: BoundaryAttribution) -> None:
@@ -548,6 +576,8 @@ class TessellationResult:
             'normalized_vertices': self.normalized_vertices,
             'normalized_topology': self.normalized_topology,
             'contacts': self.contacts,
+            'complex': self.complex,
+            '_native_measures': self._native_measures,
             '_contact_capture': self._contact_capture,
             '_boundaries_available': self._boundaries_available,
         }

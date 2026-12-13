@@ -34,6 +34,10 @@ TEST_WHEEL_FILES = (
     'pyvoro2/_internal/inputs.py',
     'pyvoro2/_internal/power_input.py',
     'pyvoro2/contacts.py',
+    'pyvoro2/complex.py',
+    'pyvoro2/_internal/complex_input.py',
+    'pyvoro2/_internal/complex_assembly.py',
+    'pyvoro2/_internal/complex_geometry.py',
     'pyvoro2/_internal/lattice_box.py',
     'pyvoro2/_internal/contact_geometry.py',
     'pyvoro2/_internal/boundary_attribution.py',
@@ -77,6 +81,10 @@ src/pyvoro2/_internal/cell_output.py
 src/pyvoro2/_internal/inputs.py
 src/pyvoro2/_internal/power_input.py
 src/pyvoro2/contacts.py
+src/pyvoro2/complex.py
+src/pyvoro2/_internal/complex_input.py
+src/pyvoro2/_internal/complex_assembly.py
+src/pyvoro2/_internal/complex_geometry.py
 src/pyvoro2/_internal/lattice_box.py
 src/pyvoro2/_internal/contact_geometry.py
 src/pyvoro2/_internal/boundary_attribution.py

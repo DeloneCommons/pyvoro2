@@ -257,7 +257,11 @@ def observed_measure(vertices):
     squared = observed_measure_squared(vertices)
     if squared is None:
         return None
-    numerator, denominator = squared
+    return rounded_magnitude(*squared)
+
+
+def rounded_magnitude(numerator, denominator):
+    """Round a nonnegative rational square root directly to binary64."""
     if not numerator:
         return 0.0
     # Round sqrt(square) directly at exact binary64 midpoints. The outward
