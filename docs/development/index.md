@@ -38,8 +38,10 @@ behavior. User guides and reference pages describe that behavior for callers.
 reboot from published v0.8.0. PR1 restores development operations; PR2 owns
 curated historical knowledge migration. The former v0.9 attempt and ADRs
 0018–0026 are evidence, not adopted architecture. Its Checkpoint C remains
-unaccepted. Future geometry architecture and release scope are undecided;
-prescribed measures and mixed inversion are research candidates only.
+unaccepted. [ADR 0029](decisions/0029-image-qualified-geometry-and-optional-global-complex.md)
+selects the geometry layers and [G1b production contract](g1b-observed-complex.md).
+G1b awaits separate implementation approval. Release scope remains undecided.
+Prescribed measures and mixed inversion are research candidates only.
 
 The v0.7 and v0.8 plans are completed and archived. Existing v0.8 behavior and
 its API inventory remain the baseline; the development version does not imply

@@ -1922,5 +1922,6 @@ publishes cumulative immutable tables, while table derivation stays detached.
 normalized wrappers retain selection and attached planar views are shallowly
 replaced on publication. Plain/raw-only and inverse-return compatibility remains
 as specified in the [lifecycle migration](api-lifecycle.md#result-lifecycle-consolidation-186).
-Implementation is proposed for independent acceptance, without API promotion or
-release activation. The historical v0.8 inventory above remains a baseline.
+The correction was accepted and integrated through
+[PR #187](https://github.com/DeloneCommons/pyvoro2/pull/187). The provisional
+status, historical v0.8 inventory and release scope remain unchanged.

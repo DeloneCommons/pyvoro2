@@ -1,14 +1,14 @@
 # Functional research and implementation sequencing
 
-- **Status:** Draft — G0/P0 research, F1-A, bounded F2-A1/A2, both G1a packages
-  and G1p-P2/P1/P3 accepted and integrated. The selected shared-contact performance
-  campaign is complete; #181 is closed. G1b-D0 admission research is complete;
-  established-input G1b with a common initial 2D/3D architecture is selected.
+- **Status:** Draft — G0/P0 research is complete. F1-A, bounded F2-A1/A2, both
+  G1a packages, G1p-P2/P1/P3 and the result lifecycle are accepted and integrated.
+  The selected shared-contact performance campaign is complete and #181 is closed.
+  [G1b's production contract](../g1b-observed-complex.md) is selected after
+  G1b-D0. Implementation requires a separate approved issue.
   Prefer separately scoped native lineage after G1b and before realization-heavy
   inverse development; [#182](https://github.com/DeloneCommons/pyvoro2/issues/182)
-  remains open. Detailed public contracts, implementation issues and release
-  scope remain separate
-- **Plan revision:** 0.11 (approved bounded result lifecycle correction before G1b)
+  remains open. No release scope is selected.
+- **Plan revision:** 0.12 (lifecycle closure, G1b contract and deferred forward API)
 - **Target release:** Not fixed; candidate work for the v0.8-based v0.9
   development line and, when justified, later releases
 - **Base release:** published v0.8.0; historical v0.9 attempt is evidence only
@@ -27,15 +27,14 @@ delivery. Independently useful forward/query work and algebraic inverse work
 remain technically independent. G1a/P2/P1/P3 are accepted and integrated;
 the selected shared-contact performance campaign has ended. Completed G1b-D0
 admission research supports **established-input G1b first, with a common initial
-2D/3D architecture and a clean future native-provider boundary**. Settle the
-remaining public contract before approving the implementation issue. Prefer
+2D/3D architecture and a clean future native-provider boundary**. The selected
+contract builds on the accepted lifecycle in PR #187. Prefer
 considering native-lineage implementation after G1b and before realization-heavy
 inverse development through a separate scope. Concrete I0 correctness repairs
 and algebraic I1 work remain independent. Vectorized graph-constraint work
 remains ahead of inverse-specific acceleration; no new contact-performance
-package is selected.
-It does not reconstruct the historical v0.9 qualification machinery or freeze
-public API spellings before the relevant research.
+package is selected. Historical v0.9 qualification machinery remains outside
+the plan.
 
 Preserve experimental scope and apply the bounded pre-v0.9.0 API policy in
 [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md). No
@@ -94,7 +93,7 @@ a future global-complex algorithm has an unconditional correctness guarantee.
 | **G1a — derived image-qualified adjacency** | **Accepted and integrated** through PRs #174/#175: one optional reciprocal-first + complete one-sided partial attribution product across all current compute families, both references. | [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md); preserve accepted predicates, evidence and documented limits. Post-G1a acceleration does not reopen acceptance. |
 | **G1p — selectable evidence and shared contact performance** | P2/P1/P3 accepted and integrated; D1 research complete. The selected campaign is complete; no further package selected. | [Issue #181](https://github.com/DeloneCommons/pyvoro2/issues/181) is closed after P3's independent acceptance under [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md). Separate from inverse-specific tuning. |
 | **NL — optional native owner/image lineage** | NL-D0 and the G1b-D0 workflow comparison are complete. Prefer considering separately scoped implementation after G1b and before realization-heavy inverse development. | [Proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/182) remains open; production scope, API, supported producer families and native safety need approval. No mandatory dependency for G1b or any inverse track. |
-| **G1b — optional global periodic complex** | G1b-D0 admission research complete; common initial established-input 2D/3D architecture selected, preserving a clean future native-provider boundary. | ADR 0029's dated disposition extends the dimensional direction while preserving scientific restrictions. Detailed public result, metric and failure-policy choices precede the separately approved implementation issue. Current immutable reciprocal evidence suffices; no evidence extension or new native computation required. |
+| **G1b — optional global periodic complex** | Common 2D/3D established-input [contract selected](../g1b-observed-complex.md). G1b-D0 and the pre-G1b lifecycle work are complete. | ADR 0029 records the decision. Implementation requires separate approval. Current immutable reciprocal evidence suffices without extending capture or computing native geometry again. |
 | **I0 — inverse correctness first** (R-I05, R-I06) | Reproduce historical final-state, hard-feasibility, affine-residual and numeric-diagnostic failures on the *current* v0.8-based source, repair only confirmed defects with independent oracles. | Technically independent and available for urgent confirmed defects; relevant baseline review precedes expansion of unstable inverse semantics. |
 | **I1 — algebraic inverse model/API** (R-I01–R-I03) | Review independent term spaces and vectorized row bounds/applicability/shape parameters with stable source-row identity and zero semantics. Prioritize this expressivity over inverse-specific acceleration. | Can design independently after relevant I0 review. Observation-graph parameters do not require G1b; a separate descriptor consuming global incidence would. Each model/API change needs its own contract and tests. |
 | **I2 — realization-aware facade** (R-I04) | Design a normal high-level workflow over fitting, actual contacts/images, final-state and outer termination while retaining appropriate advanced/experimental controls. | Requires reliable G1a contact semantics and validated inverse state; does **not** require full G1b. |
@@ -109,8 +108,8 @@ required B1.
 G1a-D0 has selected the concrete contract in [ADR 0035](../decisions/0035-unified-observed-boundary-attribution.md).
 B1 is deferred, C1 independent, C2/C3 required in package 1, and C4's required
 disposition is the G1a-specific private complete box enumerator in package 2.
-G1b remains optional; its admission research is complete and its detailed contract
-and implementation approval remain separate.
+G1b remains optional. Its contract adds admission and translated incidence
+checks beyond reciprocal correspondence.
 
 F2 API work, I0/I1 and per-defect upstream triage remain independent; I2 needs
 G1a and validated inverse state, not G1b.
@@ -143,11 +142,12 @@ G1a and validated inverse state, not G1b.
    tree `fa7bd6b6`, squash `3cfbb945` through PR #184. Issue #181 is closed;
    the selected shared-contact performance campaign is complete. The exact
    pins and independent measurements are recorded below.
-6. **G1b-D0 — completed admission research; direction selected:**
-   established-input G1b first with a common initial 2D/3D architecture and a clean
-   future native-provider boundary. Settle the remaining public contract, then approve
-   a bounded implementation issue. No production work is authorized here.
-7. **Subsequent priority:** prefer considering separately scoped native lineage
+6. **Lifecycle accepted and integrated.** PR #187 completed #186 at `7c7ded86`.
+   See the [acceptance record](../decisions/0036-selectable-contact-evidence-and-verification.md#lifecycle-acceptance-and-integration-2026-12-11).
+7. **G1b contract selected.** A separate issue must authorize implementation
+   of the established-input product. Revisit the remaining forward API after
+   G1b acceptance.
+8. **Subsequent priority:** prefer considering separately scoped native lineage
    after G1b and before realization-heavy inverse development. Concrete I0
    correctness and algebraic I1 work remain technically independent; urgent
    repairs must not wait. Keep I2's dependency on contact and inverse-state
@@ -394,24 +394,22 @@ optimization trajectories or solutions.
 
 ### Result lifecycle correction before G1b
 
-[Issue #186](https://github.com/DeloneCommons/pyvoro2/issues/186) is the authoritative
-approved contract for one Python-only lifecycle/consumer package. The progressively
-enriched result publishes cumulative immutable contact products; table derivation
-stays detached. Capture-time occurrence binding is separate from the two fixed
-raw projections. Explicit normalized selection and attached planar view replacement
-complete the consumer integration. [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10)
-records the approved supersession. This tree implements the package for independent
-acceptance; it does not self-accept it. Preserve accepted G1a/P1/P2/P3 science and
-historical pins. Stop after focused correctness and ordinary CI. G1b public
-contracts/implementation, native lineage and release scope remain separate.
+[Issue #186](https://github.com/DeloneCommons/pyvoro2/issues/186) remains open
+on GitHub. Its technical work is complete, accepted and integrated through
+[PR #187](https://github.com/DeloneCommons/pyvoro2/pull/187) as
+`7c7ded8638e9d09a9e0dff5091d8e8c121537d26`. Result publication, detached table
+derivation, occurrence binding, the two fixed projections and normalized
+selection are governed by [ADR 0036](../decisions/0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10).
+Its acceptance record distinguishes the independent closure review from the
+final empty-list correction. G1a/P1/P2/P3 science and evidence pins stand.
 
 ### G1b-D0: completed admission research and selected direction
 
 **Disposition (2026-12-10):** admission research is complete, with sufficient
 evidence to select the initial architectural direction. The maintainer selects
 **established-input G1b first, with one common initial 2D/3D assembly architecture
-and a clean input boundary for a later native-origin provider**. The detailed
-public contract and actual implementation issue remain to be approved.
+and a clean input boundary for a later native-origin provider**. This research
+decision preceded the [production disposition](#production-disposition-and-deferred-forward-api).
 
 #### Evidence and provenance
 
@@ -419,9 +417,7 @@ The report `pyvoro2-G1b-D0.md` (9 December 2026) and publication supplement
 `pyvoro2-G1b-D0-evidence.zip` use accepted P3 baseline
 `3cfbb945879427945c24edaa2a53fa69f579abff`, tree
 `fa7bd6b6d03ae514bf65642c07051d0bf59125e3`. They remain outside the maintained
-repository. The maintainer will attach them in the discussion of
-[PR #185](https://github.com/DeloneCommons/pyvoro2/pull/185), which records this
-disposition; the publication comment is forthcoming.
+repository. The maintainer [published both with their provenance on PR #185](https://github.com/DeloneCommons/pyvoro2/pull/185#issuecomment-7569896523).
 
 - Report SHA-256: `c0061a9527aa246598ab83b3d1791a20133e58429d81198262d421ed2fdf3ecc`.
 - Publication archive SHA-256: `3c003e02b5318abdf5a8613c8c7bf7e620174f8834c951c94099d3987055a217`.
@@ -511,26 +507,25 @@ These results support established-input G1b first while retaining the useful
 native-provider option and the sequencing preference above. They do not select
 another optimization campaign or qualify production native safety.
 
-#### Outstanding public contract decisions
+### Production disposition and deferred forward API
 
-G1b-D0 proposes explicit retained-evidence derivation methods, an immutable
-assembly-attempt wrapper, a separate observed-complex value, whole-complex
-refusal and representative-coordinate metric reporting. **These detailed public
-choices are not finalized.** Settle separately before the implementation issue:
+On 2026-12-13 the maintainer selected the [G1b production contract](../g1b-observed-complex.md)
+under [ADR 0029](../decisions/0029-image-qualified-geometry-and-optional-global-complex.md#g1b-production-disposition-2026-12-13).
+It resolves the public result, metric, property and failure decisions. D0's
+separate attempt wrapper, original-representative audit and prototype pairing
+checks remain historical. Use the contract's single result type, mean and
+two checks, and explicit admission restrictions for future implementation.
+No archived v0.9 timing comparison or new performance campaign is required.
 
-- Final method names, signatures and result types, including whether an
-  additional public assembly-attempt wrapper is necessary.
-- Detailed representative-coordinate access.
-- Precise required metric reporting and failure policy.
-- Additional public convenience interfaces.
-
-The distinction between abstract incidence and metric realization is selected
-regardless of those choices. A small historical performance comparison against
-the archived v0.9 implementation is also under consideration before implementation.
-It is not a reopened research campaign, a new acceptance gate or authority to
-optimize against legacy. No old-versus-new speedup or equivalent-product claim
-exists without paired evidence. Any G1b contract ADR belongs to the later explicit
-contract/implementation decision; no competing detailed specification is created here.
+[Backlog #188](https://github.com/DeloneCommons/pyvoro2/issues/188) records the
+preference for typed local cell, face and edge access, further property
+consolidation, possible normalization simplification and a more convenient
+aggregate result status. Keep G1b's observation keys and product boundaries
+usable by future local objects. Preserve the differences between finite
+normalization, established incidence and metric realization. After G1b
+acceptance, reassess these needs against concrete workflows and decide priority
+relative to #182 and inverse work. These preferences authorize no implementation
+and add no G1b prerequisite or release gate.
 
 ### I1 graph-constraint work and later I-P
 
@@ -768,10 +763,10 @@ negative controls. No extra historical qualification framework.
 
 The **G1a→G1b admission research (G1b-D0) is complete** and establishes the
 feasibility and necessary stronger local/attachment/transport checks described
-above. Contact labels alone do not prove global equivalence. The selected common
-2D/3D established-input direction still needs a separately approved public
-contract and implementation issue; partial-result and failure policy are not
-settled here. G1b and source diagnostics remain optional.
+above. Contact labels alone do not prove global equivalence. The selected
+contract requires whole-complex refusal for unsupported structure and
+preserves incidence on metric disagreement. G1b and source diagnostics
+remain optional.
 
 ### F2 — bounded query corrections before API extensions
 
@@ -891,8 +886,8 @@ a stable API does **not** promise universal active-set convergence.
   completeness, and an exact box result does not certify its producer's bound.
 - No requirement that ordinary `compute()` run a global topology algorithm
   or the historical N/E/S proof-admission framework. A global result must
-  explicitly distinguish verified, estimated/approximate and unavailable
-  information as its eventual contract specifies.
+  distinguish established incidence, metric agreement and unavailable
+  information under the selected contract.
 - A G0 research dead end must **not** block F2, I0, I1, baseline maintenance
   or an independently approved release scope.
 - Any vendored/native change follows the per-defect policy of
@@ -907,12 +902,9 @@ a stable API does **not** promise universal active-set convergence.
 
 ## Next explicit decisions
 
-1. Settle G1b's remaining public result, metric and failure-policy choices, then
-   approve a bounded implementation issue for the selected common initial
-   established-input 2D/3D architecture. Admission research and P3 acceptance
-   are complete; the shared-contact performance campaign is closed.
-2. Consider the small archived-v0.9 performance comparison without making it an
-   acceptance gate or assuming equivalent products or a speedup.
+1. Decide implementation authorization through a separate bounded G1b issue.
+   The contract and its focused acceptance matrix are selected.
+2. After G1b acceptance, revisit [#188 and relative priority](#production-disposition-and-deferred-forward-api).
 3. Consider separately scoped native-lineage implementation after G1b and before
    realization-heavy inverse development. Keep #182 open until its production
    scope, API, producer families and native-safety requirements are approved.
@@ -937,7 +929,7 @@ post-1.0 research possibilities, not gates for this plan.
 
 ## Record
 
-Entries preserve the decisions at each historical revision; revision 0.11 above
+Entries preserve the decisions at each historical revision. Revision 0.12 above
 records the current disposition.
 
 | Date | Change |
@@ -955,7 +947,8 @@ records the current disposition.
 | 2026-12-09 | Revision 0.8: #179 selects P1 after accepted P2: products, derivation, immutable lifetime, consumer migration and bounded finite specialization. P1 acceptance and further shared periodic acceleration remain separate; no release scope/milestone or G1b implementation is activated. |
 | 2026-12-09 | Revision 0.9: record P1 independent acceptance at `9a111307`, final compatibility/test delta at `e2352632` and integration at `5b34f8f0`; preserve historical measurement pins. D1/NL-D0 research is complete and published in #181/#182. Select only P3 exact preparation/reuse under #181, then independent acceptance, stop this performance campaign, and proceed to G1b admission/design and an explicit maintainer sequencing decision. Native-lineage production scope and earlier/later placement remain open; no new unconditional dependency, release scope or milestone. |
 | 2026-12-10 | Revision 0.10: record P3 independent acceptance at `9fd17c19`, tree `fa7bd6b6`, integration at `3cfbb945` through #184 and closure of #181 and the selected shared-contact performance campaign. G1b-D0 admission research is complete; select established-input G1b first with a common initial 2D/3D architecture and a clean future native-provider boundary. Prefer separately scoped native lineage after G1b and before realization-heavy inverse development, preserving I0/I1 independence. Public result, metric and failure-policy choices and both production implementation scopes remain unapproved; no release scope or milestone. |
-| 2026-12-10 | Revision 0.11: issue #186 approves the bounded result lifecycle/public API and consumer correction before G1b. Implementation awaits independent acceptance; G1b, native lineage, performance and release boundaries remain unchanged. |
+| 2026-12-10 | Revision 0.11 recorded approval of the bounded result lifecycle/public API and consumer correction under #186 before G1b. Independent acceptance was pending at that revision. G1b, native lineage, performance and release boundaries were unchanged. |
+| 2026-12-13 | Revision 0.12 records lifecycle acceptance and integration through #187, the published G1b-D0 evidence, the established-input G1b contract under ADR 0029 and deferred #188 reassessment after G1b acceptance. Preserve #182 sequencing and inverse independence. No implementation or release scope is activated. |
 
 Package 2 closure: [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175)
 received independent acceptance at `9029ac86` and was integrated into `dev` as

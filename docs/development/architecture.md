@@ -26,31 +26,28 @@ accepted and integrated through PRs #174/#175. Selectable evidence under
 independently accepted and integrated through PR #180. The
 [sequencing plan](plans/functional-sequencing.md) records P3's independent acceptance
 and integration through #184, closure of #181 and completion of the selected
-shared-contact performance campaign. G1b-D0 admission research is complete;
-the common initial established-input 2D/3D architecture is selected in ADR 0029's
-dated disposition. Detailed public contracts, implementation approval and release
-commitments remain separate. The
-independently reviewed F1-A1 user-lattice contract was accepted
+shared-contact performance campaign. The result lifecycle was accepted and
+integrated through [PR #187](https://github.com/DeloneCommons/pyvoro2/pull/187).
+The independently reviewed F1-A1 user-lattice contract was accepted
 in [ADR 0030](decisions/0030-exact-user-lattice-and-native-admission.md).
 PR2 owns the curated historical inventory. Earlier future-facing prescriptions
 do not fix the architecture of possible new inverse models.
 
 ### Selected G1b target
 
-G1b-D0 supports an oriented periodic incidence quotient presented by local
-cellular charts and translated attachment occurrences. Current immutable
-established-reciprocal evidence suffices; additional local admission and global
-consistency checks are required. The selected common initial 2D/3D direction
-preserves ADR 0029's restrictions, original observations and ordered attachment
-multiplicity. Abstract incidence, metric agreement, globally injective embedding
-and source completeness remain distinct claims. This is a target architecture,
-not an implemented product or finalized API.
+ADR 0029 selects the [G1b production contract](g1b-observed-complex.md),
+pending separate implementation approval. One 2D/3D engine will assemble an
+oriented periodic incidence quotient from admitted local charts and translated
+attachment occurrences. Established reciprocal correspondence supplies the
+first input, subject to complete catalogue, local and global consistency checks.
+Abstract incidence, metric agreement, globally injective embedding and source
+completeness remain distinct claims.
 
 Preserve a clean input boundary for a later native-origin provider with explicit
 input-origin guarantees. Prefer considering separately scoped native lineage
 after G1b and before realization-heavy inverse development; #182 remains open.
 Concrete I0 correctness and algebraic I1 work remain independent. See the
-[admission evidence and open decisions](plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction).
+[admission evidence and sequencing](plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction).
 
 ## Architectural principles
 

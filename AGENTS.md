@@ -27,24 +27,22 @@
   record no Blocking, Important or Minor production findings. Issue #181 is
   closed; the selected shared-contact performance campaign is complete. Do not
   select another optimization package from the completed D1 research.
-- G1b-D0 admission research is complete. The selected direction is
-  established-input G1b first, with one common initial 2D/3D assembly architecture and a clean
-  input boundary for a later native-origin provider. See ADR 0029's dated
-  disposition and [sequencing revision 0.10](docs/development/plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction).
-  Detailed public result, metric and failure-policy choices and the implementation
-  issue remain unapproved. [Proposal #182](https://github.com/DeloneCommons/pyvoro2/issues/182)
-  remains open: prefer separately scoped native-lineage implementation after G1b
-  and before realization-heavy inverse development. Concrete I0 correctness and
-  algebraic I1 work remain technically independent; native lineage is no mandatory
-  dependency of G1b or any inverse track. No production G1b/native-lineage work,
-  release scope or milestone is authorized by this documentation disposition.
-- Issue #186 authorizes the bounded Python-only result lifecycle correction
-  before G1b. Result derivation publishes cumulative immutable tables; table
-  derivation stays detached. Captured structured cells use occurrence joins,
-  with fixed projections only on raw-only diagnostic and inverse-cell returns.
-  Normalized wrappers own selection. Follow ADR 0036's dated supersession;
-  this implementation awaits independent acceptance. No G1b, native lineage,
-  new optimization campaign or release scope is activated.
+- The [result lifecycle](docs/development/decisions/0036-selectable-contact-evidence-and-verification.md#lifecycle-acceptance-and-integration-2026-12-11)
+  is accepted and integrated through PR #187 at `7c7ded86`. Issue #186 remains
+  open but its technical work is complete. Result derivation publishes cumulative
+  immutable tables. Table derivation stays detached. Preserve occurrence joins,
+  normalized wrapper selection and fixed projections only on raw-only diagnostic
+  and inverse-cell returns.
+- ADR 0029 selects the [G1b production contract](docs/development/g1b-observed-complex.md)
+  after G1b-D0. Use a common 2D/3D observed quotient with established reciprocal
+  input first. Keep structural refusal distinct from metric disagreement.
+  G1b is unimplemented and requires a separately approved issue.
+- Follow [sequencing revision 0.12](docs/development/plans/functional-sequencing.md).
+  Reassess [#188](https://github.com/DeloneCommons/pyvoro2/issues/188) after G1b
+  acceptance. Prefer separate [native lineage](https://github.com/DeloneCommons/pyvoro2/issues/182)
+  after G1b and before realization-heavy inverse development. It remains optional
+  for G1b and inverse tracks. I0 correctness and algebraic I1 remain independent.
+  No further implementation, release scope or milestone is authorized here.
 - Before v0.9.0 publication, make justified, approved API changes directly;
   do not add compatibility-only layers or redundant safeguards/algorithms.
   See ADR 0035 and the API lifecycle. Existing scientific and native-safety

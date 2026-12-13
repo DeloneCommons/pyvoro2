@@ -247,8 +247,10 @@ without rebuilding geometry during publication. Plain low-level labels, raw-only
 implicit diagnostic projections and inverse returned-cell anchor projections
 remain supported. See [migration](../guide/periodic-contacts.md) and
 [ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10).
-The new behavior is implemented for independent acceptance; no release scope,
-G1b/native-lineage implementation or promotion to stable is implied.
+The maintainer accepted this correction and integrated it through
+[PR #187](https://github.com/DeloneCommons/pyvoro2/pull/187). The development
+APIs remain provisional. Release scope and implementation of G1b or native
+lineage require separate decisions.
 
 ## What counts as a breaking change
 

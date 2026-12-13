@@ -158,5 +158,5 @@ contact publication and replacement of attached planar selections. Foundational
 fields stay protected, contact values immutable and raw geometry mutable. This
 supersedes the original blanket no-replacement policy only for those product
 slots. Captured structured records expose occurrence joins; supported raw-only
-and inverse-return projections remain fixed. Independent implementation
-acceptance is separate from this approved contract.
+and inverse-return projections remain fixed. See
+[ADR 0036 for acceptance and integration through PR #187](0036-selectable-contact-evidence-and-verification.md#lifecycle-acceptance-and-integration-2026-12-11).

@@ -24,8 +24,8 @@ adopted automatically. Historical Checkpoint C remains pending/unaccepted;
 pre-Phase-D recovery and WP12/WP13 remain unfinished.
 
 [ADR 0029](../development/decisions/0029-image-qualified-geometry-and-optional-global-complex.md)
-selects the layered geometry direction; remaining production scope and release
-scope are undecided. ADR 0017's
+selects the layered geometry direction and the G1b contract. Implementation
+approval and release scope remain separate. ADR 0017's
 v0.9, 1.0, v1.1, and v1.2 sequence is superseded, and ADR 0006's earlier
 sequence is not reactivated. Historical rationale remains in
 [ADR 0017](../development/decisions/0017-v0.9-functional-stabilization-before-1.0.md).
@@ -48,10 +48,10 @@ Accepted [ADR 0036](../development/decisions/0036-selectable-contact-evidence-an
 records selectable contact evidence integrated through PR #180. The
 [sequencing plan](../development/plans/functional-sequencing.md) records P3's
 independent acceptance and integration through #184 and completion of the selected
-shared-contact performance campaign; #181 is closed. Completed G1b-D0 admission
-research supports established-input G1b first with a common initial 2D/3D
-architecture and a clean future native-provider boundary. Detailed public result,
-metric and failure-policy choices and implementation approval remain separate.
+shared-contact performance campaign. PR #187 integrates the accepted result
+lifecycle. The selected [G1b design](../development/g1b-observed-complex.md)
+uses established correspondence first in a common 2D/3D architecture with
+room for a separate future native provider.
 Prefer considering separately scoped native lineage after G1b and before
 realization-heavy inverse development; [#182](https://github.com/DeloneCommons/pyvoro2/issues/182)
 remains open. Concrete I0 correctness and algebraic I1 work remain technically
@@ -60,8 +60,8 @@ acceleration. Broader queries and correctness work remain independent.
 Contact identity, reciprocal geometry and global assembly serve
 different consumers; I2 still does not require G1b. Native lineage is not a
 mandatory dependency of G1b or the inverse tracks. This practical queue is
-**not** a dependency between all tracks, a release commitment or approval of
-a production globalization algorithm.
+**not** a dependency between all tracks, a release commitment or authorization
+to implement G1b.
 [ADR 0028](../development/decisions/0028-upstream-voro-vendor-policy.md)
 defines temporary, per-defect maintenance of the vendored Voro++ while upstream
 `dev` evolves; it does not authorize blanket patching or immediate migration.
