@@ -234,9 +234,8 @@ The pre-v0.9 `return_contacts` keyword is removed without an alias. Its exact fu
 replacement is `contacts="reciprocal", boundary_measures=True`. Choose identity
 for graphs/Boolean realization, reciprocal for correspondence, and measures
 only when the consumer needs boundary scalars. This is an intentional change on
-the unpublished development line. P1 is independently accepted; issue #186
-revises its lifecycle/projection API, with separate independent acceptance pending.
-
+the unpublished development line. The lifecycle and projection changes to
+accepted P1 are integrated through [PR #187](https://github.com/DeloneCommons/pyvoro2/pull/187).
 
 The old `return_face_shifts`, `return_edge_shifts`, `face_shift_search`,
 `edge_shift_search`, `validate_*_shifts`, `repair_*_shifts` and `*_shift_tol`

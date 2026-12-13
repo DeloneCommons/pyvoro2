@@ -174,9 +174,10 @@ walls count as classified. Inserted native-empty sites without boundaries
 do not by themselves block observed coverage. Missing key in partial
 coverage is unknown; in complete coverage it means not observed in the
 numerical result, not proved absent from source. Preserve unrelated
-successful evidence. Future partial G1b may use verified pairs with unique
-slot maps and independent coherent periodic equivalence cycles; reciprocity
-alone does not establish those stronger conditions.
+successful evidence. The original G1a design left open partial G1b using
+verified pairs with unique slot maps and independent coherent periodic
+equivalence cycles. Reciprocity alone does not establish those stronger
+conditions. See the [subsequent G1b decision](#g1b-scope-clarification-2026-12-13).
 
 Illustrative API (concise names/layout may be refined):
 
@@ -315,16 +316,27 @@ as well.
 Exact predicates cannot recover preparation loss, omitted facets, native
 cutter error or original-weight equivalence. Successful observed
 accounting is not mathematical source completeness, physical bonding or
-globally consistent incidence. Defaults and private search allowances have
-bounded research support and require actual production acceptance.
+globally consistent incidence. The defaults and private search allowances
+have bounded research support and were accepted within the G1a scope.
 
 ## Structured/raw separation refinement — 2026-12-10
 
-The approved issue #186 lifecycle correction is recorded in
+The accepted issue #186 lifecycle correction is recorded in
 [ADR 0036's dated supersession](0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10).
 It makes the progressively enriched result and immutable scientific products
 primary, with raw occurrence joins and only two terminal compatibility
 projections. This refines API publication/selection under the pre-v0.9 policy;
 it leaves established identity, predicates, tolerances, resource accounting,
-native safety and previous acceptance evidence unchanged. Independent acceptance
-of the lifecycle implementation remains pending.
+native safety and previous acceptance evidence unchanged.
+[PR #187 completed the lifecycle work](0036-selectable-contact-evidence-and-verification.md#lifecycle-acceptance-and-integration-2026-12-11).
+
+## G1b scope clarification (2026-12-13)
+
+The [selected G1b contract](../g1b-observed-complex.md) requires whole-complex
+refusal on structural failure. G1a still retains partial attribution. In
+particular, duplicate directed observations remain distinct here even when
+they prevent assembly. The future spatial face's
+[`observed_area` and related descriptors](../g1b-observed-complex.md#properties-of-the-original-observations)
+summarize original observations on demand. Each directed contact row stays
+intact. Reading a face summary leaves measure publication and the unrequested
+and unavailable meanings of `ContactBoundary.measure` unchanged.

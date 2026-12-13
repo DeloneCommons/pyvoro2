@@ -29,13 +29,14 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   of projected adjacency. Normalized wrappers retain explicit selection and
   attached planar views follow publication without rebuilding geometry. Plain
   raw labels, raw-only diagnostic projections and inverse returned-cell anchor
-  projections remain supported. See the contact migration guide; independent
-  implementation acceptance is pending.
+  projections remain supported. Accepted and integrated through PR #187.
+  See the contact migration guide.
 
 - Reuse exact owner/boundary operands and raw reciprocal eligibility within one
   contact attribution call (#181, G1p-P3). Preserve selected-product demand,
   rational predicates, tolerance boundaries, occurrence order and logical work.
-  Prepared geometry is released after each call; independent acceptance is pending.
+  Prepared geometry is released after each call. Independently accepted and
+  integrated through PR #184.
 
 - Select contact evidence with `contacts=None | "retain" | "identity" |
   "reciprocal"` and request directed scalars independently with
@@ -46,7 +47,7 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   optional unique slots. Consumers request their required products; retained
   raw occurrences remain associated with later derivatives. Finite identity
   validates only image zero; periodic identity retains the accepted schedule.
-  Independent P1 acceptance is pending.
+  P1 was independently accepted and integrated through PR #180.
 
 - Accelerate full observed-boundary attribution with exact integer owner rank,
   projection, directed support, whole-boundary distance and measure rounding
@@ -146,8 +147,8 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   than returning false-empty power/ghost cells or missing owners. Genuine
   native-empty cells and F2 safety/lifecycle semantics remain intact.
   Optional private same-operation capture supplies actual stored operands and
-  original local boundary evidence for G1a package 2; the public attribution
-  engine and consumer migration are still pending (ADR 0035).
+  original local boundary evidence for the attribution engine and consumer
+  migration integrated through PR #175 (ADR 0035).
 
 
 - Spatial ghost queries now use independent fresh native containers and ordinary

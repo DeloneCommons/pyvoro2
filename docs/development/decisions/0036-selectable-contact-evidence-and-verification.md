@@ -1,6 +1,6 @@
 # 0036 — Selectable contact evidence and verification
 
-- **Status:** Accepted — P1 independently accepted and integrated through PR #180
+- **Status:** Accepted — P1 integrated through PR #180 and the lifecycle refinement through PR #187
 - **Date:** 2026-12-09
 - **Authority:** [Issue #179](https://github.com/DeloneCommons/pyvoro2/issues/179), [PR #180](https://github.com/DeloneCommons/pyvoro2/pull/180) and maintainer authorization to record acceptance
 - **Base:** accepted P2, `27d4b7a01d092d2a8c47b534ff1a16c826a553cd`
@@ -27,11 +27,10 @@ identity and tolerance semantics.
 
 ## Lifecycle/projection supersession — 2026-12-10
 
-[Issue #186](https://github.com/DeloneCommons/pyvoro2/issues/186) approves one bounded
+[Issue #186](https://github.com/DeloneCommons/pyvoro2/issues/186) defined the
 Python-only lifecycle correction before G1b. It supersedes the publication,
 structured projection and normalization-selection portions below. The P1/P3
-scientific contracts and historical acceptance/evidence pins remain unchanged;
-this implementation awaits its own independent acceptance.
+scientific contracts and historical acceptance and evidence pins remain unchanged.
 
 - `TessellationResult.derive_contacts` publishes and returns the cumulative
   immutable table. Validate before satisfied hits; partial attempts are retained
@@ -67,8 +66,31 @@ this implementation awaits its own independent acceptance.
   change. Measures-only additions do no identity search.
 
 Migration and executable examples are in the
-[contact guide](../../guide/periodic-contacts.md). No G1b, native lineage, local
-object API, status framework, performance campaign or release is authorized.
+[contact guide](../../guide/periodic-contacts.md).
+
+### Lifecycle acceptance and integration (2026-12-11)
+
+The maintainer accepted the lifecycle work and integrated
+[PR #187](https://github.com/DeloneCommons/pyvoro2/pull/187) into `dev` as
+[squash `7c7ded8638e9d09a9e0dff5091d8e8c121537d26`](https://github.com/DeloneCommons/pyvoro2/commit/7c7ded8638e9d09a9e0dff5091d8e8c121537d26).
+The technical work is complete. Issue #186 remains open on GitHub.
+
+1. The initial independent audit covered `f313ccfd4a5c8a21672cb85150cd1b9b3a8df5ce`.
+2. The final independent closure review of corrected HEAD
+   `a5f3f7615d1d9b5f4c6aea8f1b7319d3456f2c3d` returned **Ready for acceptance**.
+   It closed I1, M1, M3, M4, O1 and the original M2 counterexample.
+3. Final HEAD `c5693d6d8e378ed11c57632c2e13a9fd7584cbc2` corrected the remaining
+   non-gating M2 inconsistency in both dimensions. Vertex and direct topology
+   normalization reject an unassociated empty raw list paired with a nonempty
+   table. A result or wrapper can still establish association when its raw
+   list is empty. ChatGPT reviewed this narrow change and the maintainer
+   accepted it. The independent Pro review ended at the preceding HEAD.
+   [CI run 48690109882](https://github.com/DeloneCommons/pyvoro2/actions/runs/48690109882)
+   passed all six required jobs on the final HEAD.
+
+This acceptance covers the result lifecycle and existing consumers. G1b,
+native lineage and further forward API changes require separate implementation
+approval. No new performance campaign or release scope follows.
 
 ## Selected P1 public contract (historical publication rule)
 
@@ -235,5 +257,8 @@ unique slots still require additional local admission and global consistency
 checks. Reciprocal attachment relations are mathematical prerequisites; this
 ADR's public reciprocal product is only one possible provider. Abstract incidence,
 metric agreement, injective embedding and source completeness remain distinct.
-Detailed public result, metric and failure-policy choices and the implementation
-issue remain unapproved. No G1b API is added to this contact-evidence contract.
+The [selected G1b contract](../g1b-observed-complex.md#one-path-with-two-publication-points)
+uses this lifecycle to publish reciprocal contacts before publishing a
+separate complex attempt. A structural refusal preserves the contacts.
+The contact table gains no assembly method or implicit measure request.
+Implementation requires separate approval.

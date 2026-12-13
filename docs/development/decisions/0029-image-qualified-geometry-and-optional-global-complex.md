@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-22
-- **Scope:** architectural direction from G0, not an implementation or public-API specification
+- **Scope:** G0 architecture and the [selected G1b production contract](../g1b-observed-complex.md), pending implementation
 - **Research and acceptance record:** [G0 issue #149](https://github.com/DeloneCommons/pyvoro2/issues/149)
 - **Frozen public evidence:** [G0 archive and SHA-256](https://github.com/DeloneCommons/pyvoro2/issues/149#issuecomment-7079961449)
 - **Related:** [ADR 0027](0027-v0.9-reboot-from-v0.8.md),
@@ -45,6 +45,9 @@ hypotheses. They do not qualify arbitrary floating native output or establish
 representative production performance.
 
 ## Decision
+
+The following records the original G0 decision. The dated G1b dispositions
+below extend its dimensional scope and settle the production contract.
 
 1. **Keep Voro++ as the local-cell engine.** Local geometry and measures are
    the foundational forward product. The target design must preserve their
@@ -113,14 +116,14 @@ representative production performance.
   revision pins; the private research workspace may remain available.
 - **F1** selects the smallest necessary frame, operand, occurrence, image,
   ownership and result-lifetime contracts in separate reviewed scopes.
-- **G1a** is the preferred first contact implementation. **G1b** remains a
-  separately accepted, optional restricted capability. Source diagnostics
+- **G1a** is the preferred first contact implementation. **G1b** remains an
+  optional restricted capability requiring separate acceptance. Source diagnostics
   can evolve independently as targeted checks.
 - **F2 and inverse I0/I1** are independent. Realization-aware inverse **I2**
   needs trustworthy G1a contacts but not G1b.
 - Baseline v0.8 public behavior remains in force unless a specific approved
   change says otherwise. No public class, schema, release version, CI gate or
-  vendor patch is authorized by this ADR.
+  vendor patch was authorized by the original G0 decision.
 - Full source-topology reconstruction, noisy-coordinate recovery, general
   nonconforming/collinear faces, mixed-dimensional/coincident-owner complexes,
   oblique partial periodicity, automatic geometric repair and universal deep
@@ -138,8 +141,7 @@ the historical G0 decision and its scientific restrictions remain intact.
 Planar inclusion does not admit arbitrary degeneracies, nonconforming boundaries,
 general dimensions or new domain/backend families. The
 [sequencing disposition](../plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction)
-records the research baseline, publication provenance, measured comparison and
-remaining contract decisions.
+records the research baseline, publication provenance and measured comparison.
 
 The proposed object is an oriented periodic incidence quotient presented by
 local cellular charts and translated attachment occurrences. Current immutable
@@ -157,10 +159,38 @@ geometry from the source diagram, global incidence from an injective embedding,
 abstract consistency from metric agreement, and identity contradictions from
 legitimate winding. Assembly must explicitly refuse unsupported or inconsistent input;
 no mandatory N/E/S certification, native replay, source reconstruction or
-automatic repair is introduced. Detailed public results, metric reporting and
-failure policy still require a separate decision before the implementation issue.
-This disposition selects architecture and sequencing, not production implementation
-or a public API.
+automatic repair is introduced. The admission decision left detailed public
+results, metric reporting and failure policy open.
+
+## G1b production disposition (2026-12-13)
+
+The maintainer adopts the independent product and API review of the
+[integrated lifecycle baseline](https://github.com/DeloneCommons/pyvoro2/commit/7c7ded8638e9d09a9e0dff5091d8e8c121537d26).
+The [G1b production contract](../g1b-observed-complex.md) is the authoritative
+specification for the future Python implementation and its focused acceptance.
+This decision resolves the open design choices above. Implementation still
+requires a separate approved issue.
+
+- Use the same observed incidence quotient in 2D and 3D, initially from
+  established reciprocal correspondence. Check the entire original catalogue,
+  local charts and translated oriented uses with multiplicity. Retain G0's
+  exclusions of fragmented directed interfaces and coincident distinct computed
+  owners. Unsupported or inconsistent structure refuses the whole complex.
+- Select one immutable `ObservedComplex` for success or refusal in place of
+  D0's proposed separate attempt wrapper. Eager and deferred requests use
+  the same result lifecycle. Publish contacts first so a refusal preserves
+  useful evidence. Image views connect ordered uses to original observations.
+- Use an exact aligned mean per vertex class with one vote per original
+  occurrence. Check native agreement and actual reported coordinates
+  separately against each owner's budget. Metric failure preserves incidence.
+  Observation summaries remain distinct from graph geometry and directed
+  contact measures.
+
+The [native-lineage proposal](https://github.com/DeloneCommons/pyvoro2/issues/182)
+remains a separate potential product and correspondence provider.
+[Further forward API consolidation](https://github.com/DeloneCommons/pyvoro2/issues/188)
+is deferred. Neither is a prerequisite. This decision adds no runtime API,
+release gate, timing campaign or milestone.
 
 ## Alternatives considered
 
