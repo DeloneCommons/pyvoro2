@@ -157,6 +157,26 @@ def test_power_signed_centroid_outside_anchor_and_unpublished_measures(d, kind, 
     assert 'measures' not in r.contacts.products
 
 
+def _surface_centroid(evidence, shift, parity):
+    # Independent divergence theorem control. For each coordinate x integrate
+    # x n_x and x² n_x / 2 on the captured fan triangles, giving volume and
+    # first moment. A common reversal of all normals cancels in the ratio.
+    chart, = evidence.generators
+    exact = np.vectorize(F, otypes=[object])
+    points = exact(chart.local_vertices) + exact(evidence.reference.anchors[0])
+    points = (points + shift) * (1, 1, parity)
+    volume = moment = 0
+    for boundary in chart.boundaries:
+        a, *ring = points[list(boundary.vertices)]
+        for b, c in zip(ring, ring[1:]):
+            normal = np.cross(b-a, c-a)
+            s = a + b + c
+            volume = volume + normal*s/6
+            moment = moment + normal*(s**2 + a**2 + b**2 + c**2)/48
+    assert volume[0] == volume[1] == volume[2] != 0
+    return tuple(map(float, moment/volume))
+
+
 @pytest.mark.parametrize('parity', [-1, 1])
 def test_translated_spatial_seams_and_reported_outward_orientation(parity):
     basis = np.diag([1., 1., float(parity)])
@@ -167,7 +187,10 @@ def test_translated_spatial_seams_and_reported_outward_orientation(parity):
     assert np.array_equal(g.reporting_matrix, basis)
     assert np.array_equal(g.native_lattice, np.eye(3))
     c = g.cells[0].translated((1, -2, 3))
-    assert c.observed_centroid == (1.5, -1.5, parity*3.5)
+    expected = _surface_centroid(r.contacts._evidence, c.shift, parity)
+    assert c.observed_centroid == expected
+    np.testing.assert_allclose(c.observed_centroid, (1.5, -1.5, parity*3.5),
+                               rtol=0, atol=1e-15)
     for a in c.boundary:
         f = a.child
         sides = f.observations

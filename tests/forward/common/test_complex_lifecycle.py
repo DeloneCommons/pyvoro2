@@ -64,7 +64,8 @@ def test_plain_retain_and_validation_before_hit_or_native_work(d, monkeypatch):
     assert retained.complex is g
     with pytest.raises(FrozenInstanceError):
         retained.complex = None
-    with pytest.raises(ValueError):
+    # dataclasses.replace raises ValueError on Python 3.12 and TypeError on 3.14.
+    with pytest.raises((ValueError, TypeError), match='complex.*init=False'):
         replace(retained, complex=g)
     assert replace(retained).complex is None
 
