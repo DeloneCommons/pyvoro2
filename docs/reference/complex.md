@@ -1,0 +1,142 @@
+# Observed complex (2D and 3D)
+
+Both `pyvoro2` and `pyvoro2.planar` export the same provisional
+`ObservedComplex` and `ComplexError`. The view and record types below live
+in `pyvoro2.complex`. Obtain them through the [structured result](result.md).
+Constructors are private. See [working with images](../guide/observed-complex.md)
+for executable examples.
+
+## Requests and status
+
+Both compute functions take the keyword-only `complex=None` (default) or
+`complex="established"`. The latter requires `output="result"` and includes
+reciprocal contacts. `TessellationResult.complex` is read-only and initially
+`None` without a request. `result.derive_complex(*, source="established")`
+requires retained contact evidence and publishes and returns the same product.
+Invalid choices, explicit `source=None` and absent capture raise `ValueError`.
+No consumer implicitly requests assembly.
+
+A contact upgrade publishes first, including selection on attached planar
+normalizations. A failed upgrade leaves earlier products intact. A structural
+refusal or unexpected assembly exception preserves the published contacts.
+Only completed attempts are cached. Later contact measures leave the complex
+unchanged. Shallow copies fork publication. Joint deep copies and same-version
+pickle preserve associations. Views can outlive the result. Serialize updates
+on each result.
+
+| Member of `g` | Meaning |
+| --- | --- |
+| `source`, `dimension`, `periodic_axes` | `"established"`, 2 or 3, and a tuple of active-axis flags. |
+| `status`, `ok` | `"assembled"` and true, or `"refused"` and false. |
+| `issues` | Tuple of frozen `ComplexIssue(code, message, keys, roles, witness)` records. Empty on success. Keys locate original observations. Witnesses include contact reasons or a cycle residual. |
+| `raise_for_status()` | Returns `None` on success. On refusal this and all data access below raise `ComplexError`, a `ValueError` with `.issues`. |
+
+Refusal includes incomplete reciprocal evidence, ambiguous slots, fragmented
+interfaces, coincident computed owners modulo the native lattice, invalid
+local charts and inconsistent translated or oriented attachments. It exposes
+no partial IDs. Empty catalogues can succeed with zero checks and empty arrays.
+
+## Images and ordered uses
+
+`g.vertices`, `g.edges`, `g.faces`, `g.cells` are read-only sequences of
+`Vertex`, `Edge`, `Face`, `Cell` zero images. They use dense IDs ordered by the
+least original key per class, with cells ordered by external ID. IDs apply
+only within this complex. In 2D cells occupy rank two and faces are empty.
+In 3D faces occupy rank two and cells rank three.
+
+Each image has `id`, `shift` and `translated(delta)`. Shifts are tuples of
+unbounded integers with inactive entries zero. Use exact non-Boolean indices.
+Invalid shifts raise `ValueError`. Equality and hashing use complex identity,
+kind, ID and shift. All navigation results below are tuples.
+
+| Member | Order and multiplicity |
+| --- | --- |
+| `x.boundary` | `Attachment(parent, child, ordinal, sign)` for every immediate use. Vertices have none. |
+| `x.coboundary` | Same uses sorted by parent ID, parent shift and parent ordinal. Cells have none. For a use `a`, `a.parent.boundary[a.ordinal] == a`. |
+| `e.vertices` | Tail and head with signs −1 and +1, including loops. |
+| `f.edges`, planar `c.edges`, spatial `c.faces` | Children in attachment order, retaining repeats and their own orientation. Spatial faces point out of the representative owner. |
+| `f.vertices`, planar `c.vertices` | Oriented edge starts, without a closing duplicate. Planar cells run counterclockwise. |
+| Spatial `c.vertices`, `c.edges` | Distinct images in first encounter order through the cell's faces, reversing negatively attached faces. |
+| `v.edges`, `v.faces`, `v.cells`, `e.faces`, `e.cells`, `f.cells` | Distinct incident images sorted by ID and shift. |
+| `f.wall`, planar `e.wall` | `PhysicalWall` or `None`. |
+
+## Original observations
+
+`g.site_ids` is the input-order tuple of all external IDs.
+`g.native_anchor(site_id)` returns the stored native point.
+`g.cell_for_site(site_id)` returns the zero-image cell or `None` for an
+inserted native-empty generator. Unknown sites or keys raise `KeyError`.
+
+Each lower image has `observations` in original-key order and `representative`
+equal to its first observation. All records have `key`, `potential`, `sign`
+and `cell`. An observation of image shift $s$ belongs to cell shift $s-p$ for
+potential $p$. Each forward lookup below returns the image in the original
+owner's zero cell. For an observation `o`, translate by `o.cell.shift` to
+recover the selected image.
+
+| Lookup and record | Additional members |
+| --- | --- |
+| `g.vertex_for((site_id, slot))` → `Vertex`, with `VertexObservation` | Native offset `local_position`, reported `position`, exact `tolerance`, `native_residual_squared`, `reported_residual_squared`. |
+| `g.boundary_for((site_id, ordinal))` → planar `Edge` or spatial `Face`, with `BoundaryObservation` | `native_label`, original `vertex_indices`, native `local_vertices`, `measure`, `centroid`, `normal`. The key is the same operation's contact `occurrence`. |
+| `g.edge_for((site_id, lo, hi))` → spatial `Edge`, with `EdgeObservation` | `local_vertices` in increasing native slot order, once per local edge. Requires `lo < hi`. |
+
+`c.site_id` identifies the generator. `c.anchor` reports its stored anchor
+in this image. `c.native_measure` is the original input-aligned native area
+or volume. `c.observed_centroid` uses signed simplex moments, with the
+original outward fan in 3D, even for an anchor outside the cell.
+
+Directed boundary measures use native segment length or vector-area magnitude.
+Directed centroids use the midpoint or the unsigned triangle-area weighted
+fan rooted at the first native slot. Normals are outward unit vectors in the
+reporting frame. Spatial `f.observed_area` averages the two directed magnitudes.
+`f.observed_centroid` averages aligned centroids before export.
+`f.observed_normal` uses equally weighted, orientation-aligned unit normals
+and requires a positive dot product of the aligned native area vectors.
+A wall uses its sole side. A missing required contribution withholds the
+corresponding descriptor. These on-demand properties never publish measures
+or update raw records.
+
+## Graph geometry and agreement
+
+`native_lattice` $L$, `reporting_matrix` $M$, `reporting_origin` $b$ and
+`reporting_parity` describe the captured frame. For each vertex, align
+original slots as $q=a+u-pL$ (anchor, local offset, potential) and take their
+exact mean $m$, one vote per occurrence. `v.position` rounds $b+(m+sL)M$
+once at shift $s$. `e.endpoints` reports each endpoint independently.
+`e.vector`, `e.length`, `e.midpoint` use the unrounded lifted endpoints,
+with independent final rounding. A positive unrepresentable length is
+unavailable. Exact collapse has length zero. Coordinates and vectors are
+float tuples. Unavailable properties return `None`.
+
+`g.metric` and `v.metric` are shift-independent `MetricSummary` records.
+`native` checks the squared distance between $q$ and $m$. `reported` checks
+the larger squared error at shifts zero and $p$ between the actual rounded
+mean export and the unrounded transformed observation. Both compare inclusively
+with the squared tolerance of that occurrence's owner. These checks do not
+gate incidence or certify arbitrary lifts.
+
+Each `MetricCheck` has `n_checked`, `n_failed` (over budget among checked),
+`n_unavailable`, `max_squared` (exact `Fraction`), `max_distance_upper`
+(rational upper bound), and `worst` (`MetricWitness.vertex_id`, `.key`,
+`.shift`, with shift `None` for native). Ties use lexicographic order.
+Unavailable members count once and have no reported residual. Extrema and
+witnesses are `None` without checked members. `ok` requires zero failures and
+zero unavailable members in the check or both checks for the summary.
+
+## Compact read-only NumPy exports
+
+| Access | Shape and dtype |
+| --- | --- |
+| `g.vertex_positions` | `(V,d)` float64 zero-image positions. |
+| `g.positions(vertex_ids, shifts)` | Integer IDs of shape `S` and absolute shifts of shape `S + (d,)` give that latter shape, float64. No broadcasting or negative IDs. |
+| `g.edge_vectors`, `g.edge_lengths` | `(E,d)` and `(E,)` float64 in global edge order. |
+| `g.cell_site_ids` | `(C,)` int64 in cell ID order, excluding hidden sites. |
+| `g.boundary_arrays(k)` | `BoundaryArrays(offsets, child_ids, shifts, signs)` for parent rank `1 <= k <= d`. |
+
+For parent ID `i` use `offsets[i]:offsets[i+1]` in the three payloads.
+Offsets are intp of length parent count plus one, including `[0]` for an empty
+rank. For $m$ uses, child IDs are intp and signs int8 of length $m$. Relative
+shifts have shape `(m,d)` and dtype int64, or object containing Python integers
+if any coefficient exceeds range. Add them on descent and subtract on ascent.
+Widen operands before fixed-width arithmetic. Unavailable geometry gives NaN
+scalars or all-NaN rows. See the [mathematical contract](../development/g1b-observed-complex.md).

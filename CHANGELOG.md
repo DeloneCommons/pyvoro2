@@ -8,6 +8,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Added
 
+- Provisional 2D and 3D observed complexes (#190). Request
+  `complex="established"` on structured compute or call `derive_complex()`
+  with retained evidence. Inspect reciprocal contacts, oriented image
+  attachments, original observations, coordinate agreement and NumPy exports.
+  Structural refusal preserves contact evidence. Coordinate disagreement
+  preserves incidence. Independent acceptance remains pending.
+
 - Unified observed-boundary attribution in 2D/3D standard and power compute:
   `return_contacts`, `contact_tol`, immutable occurrence rows, anchor/effective
   identities, reciprocal correspondence, directed measures and explicit coverage.

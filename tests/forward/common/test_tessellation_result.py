@@ -80,6 +80,7 @@ def test_public_imports_are_the_identical_class() -> None:
         'normalized_vertices',
         'normalized_topology',
         'contacts',
+        'complex',
     )
 
 

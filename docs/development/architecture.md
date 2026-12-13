@@ -33,18 +33,25 @@ in [ADR 0030](decisions/0030-exact-user-lattice-and-native-admission.md).
 PR2 owns the curated historical inventory. Earlier future-facing prescriptions
 do not fix the architecture of possible new inverse models.
 
-### Selected G1b target
+### Observed complex
 
-ADR 0029 selects the [G1b production contract](g1b-observed-complex.md),
-pending separate implementation approval. One 2D/3D engine will assemble an
+The provisional [observed complex](../guide/observed-complex.md) implements
+[ADR 0029's selected contract](g1b-observed-complex.md) under
+[#190](https://github.com/DeloneCommons/pyvoro2/issues/190). Independent
+acceptance remains pending. One 2D/3D engine assembles an
 oriented periodic incidence quotient from admitted local charts and translated
 attachment occurrences. Established reciprocal correspondence supplies the
 first input, subject to complete catalogue, local and global consistency checks.
 Abstract incidence, metric agreement, globally injective embedding and source
 completeness remain distinct claims.
 
-Preserve a clean input boundary for a later native-origin provider with explicit
-input-origin guarantees. Prefer considering separately scoped native lineage
+The result publishes reciprocal contacts before the independent complex
+attempt. `_internal/complex_input.py` checks the partition and owner charts.
+`_internal/complex_assembly.py` solves integer transports and checks signed
+translated attachments. `_internal/complex_geometry.py` handles exact means,
+reporting and original property calculations. `complex.py` exposes immutable
+image views and compact exports. The assembly engine consumes checked charts
+without depending on contact search. Prefer considering separately scoped native lineage
 after G1b and before realization-heavy inverse development; #182 remains open.
 Concrete I0 correctness and algebraic I1 work remain independent. See the
 [admission evidence and sequencing](plans/functional-sequencing.md#g1b-d0-completed-admission-research-and-selected-direction).
@@ -493,8 +500,8 @@ This is a local representation check, not global equivalence or G1b assembly.
 Realization and its existing active-set wrapper forward `contact_tol` to all
 relevant compute calls while retaining strict effective coverage. Obsolete
 face/edge matchers and private realization capture routes
-are removed. Typed ghost attribution, G1b and source completeness remain outside
-this implementation. The integrated audit and focused correction reviews
+are removed. Typed ghost attribution, global assembly and source completeness
+remain outside G1a. The integrated audit and focused correction reviews
 completed G1a acceptance, including I3-V validation policy, through PR #175.
 
 ### Central generator preparation and duplicate safety

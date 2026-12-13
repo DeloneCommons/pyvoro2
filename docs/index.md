@@ -36,7 +36,7 @@ Standard Voronoi and power/Laguerre diagrams, with dedicated 2D and 3D interface
   <dt>Domains &amp; contacts</dt>
   <dd>Bounded domains. Rectangular periodic 2D; orthorhombic or fully periodic triclinic 3D. Contacts retain the neighbor’s lattice image.</dd>
   <dt>Geometry &amp; measures</dt>
-  <dd>Cell shapes, areas and volumes. Global vertices and edges in 2D; separate normalization helpers for vertices, edges and faces in 3D.</dd>
+  <dd>Cell shapes, areas and volumes. Optional oriented incidence with lattice images in 2D and 3D. Separate normalization helpers.</dd>
   <dt>Diagnostics &amp; validation</dt>
   <dd>Check area or volume totals and periodic-contact consistency.</dd>
 </dl>

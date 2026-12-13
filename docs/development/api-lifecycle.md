@@ -249,8 +249,15 @@ remain supported. See [migration](../guide/periodic-contacts.md) and
 [ADR 0036](decisions/0036-selectable-contact-evidence-and-verification.md#lifecycleprojection-supersession-2026-12-10).
 The maintainer accepted this correction and integrated it through
 [PR #187](https://github.com/DeloneCommons/pyvoro2/pull/187). The development
-APIs remain provisional. Release scope and implementation of G1b or native
-lineage require separate decisions.
+APIs remain provisional.
+
+## Observed complex (#190)
+
+The [observed complex](../reference/complex.md), its views and records,
+`ComplexError`, compute's keyword-only `complex` request, and the result's
+`complex` field and `derive_complex` method are provisional. The implementation
+follows the [selected contract](g1b-observed-complex.md) and awaits independent
+acceptance. Native lineage and release scope remain separate decisions.
 
 ## What counts as a breaking change
 

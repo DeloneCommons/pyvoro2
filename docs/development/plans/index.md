@@ -40,8 +40,8 @@ and maintainer approval.
   bounded F2-A1/A2, both G1a packages, G1p-P2/P1/P3 and the result lifecycle (#187).
   The selected shared-contact performance campaign is complete. The
   [G1b contract](../g1b-observed-complex.md) is selected for common 2D/3D
-  assembly with established input first. Implementation requires separate
-  approval. Revisit #188 after G1b acceptance.
+  assembly with established input first. The implementation under #190
+  awaits independent acceptance. Revisit #188 after G1b acceptance.
   Prefer separately scoped native lineage after G1b and before realization-heavy
   inverse development; [#182](https://github.com/DeloneCommons/pyvoro2/issues/182)
   remains open, with production scope and API unapproved. Concrete I0 correctness

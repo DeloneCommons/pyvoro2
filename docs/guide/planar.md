@@ -130,6 +130,10 @@ Use `result.require_contacts()` to inspect partial identities, reciprocal
 correspondence and explicit coverage in either reference. Native seed labels
 are interpreted by verified support geometry; no geometry or identity repair
 is performed. See the shared [observed-contact contract](periodic-contacts.md).
+To follow winding paths through edge images, request the provisional
+[observed complex](observed-complex.md) with `complex="established"`.
+Use `result.complex.edges` for these images. The `global_edges` convenience
+still belongs to planar normalization.
 
 ## `locate(...)` and `ghost_cells(...)`
 

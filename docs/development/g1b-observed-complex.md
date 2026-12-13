@@ -1,12 +1,13 @@
 # G1b production contract for the observed complex
 
-**Selected 13 December 2026. Pending implementation.** This is the detailed
+**Selected 13 December 2026. Independent implementation acceptance pending.** This is the detailed
 development contract adopted by [ADR 0029](decisions/0029-image-qualified-geometry-and-optional-global-complex.md).
 It records the recommendation of `pyvoro2-G1b-product-and-API-review.md`,
 the independent design review of [the integrated lifecycle baseline](https://github.com/DeloneCommons/pyvoro2/commit/7c7ded8638e9d09a9e0dff5091d8e8c121537d26).
-All G1b names, operations and examples below describe future behavior.
-Implementation needs a separately approved issue. The intended API will be
-provisional. No release scope or milestone follows.
+[Issue #190](https://github.com/DeloneCommons/pyvoro2/issues/190) authorized
+the provisional implementation on this branch. See the [guide](../guide/observed-complex.md)
+and [reference](../reference/complex.md) for current behavior. This document
+retains the selected requirements. No release scope or milestone follows.
 
 ## What assembly establishes
 
@@ -627,8 +628,8 @@ checks preclude assuming linear total cost.
 
 ## Prospective workflows
 
-These examples specify future acceptance behavior. **They do not run against
-the current API.** The snippets share names.
+These contract examples now run together as a maintained integration test.
+The snippets share names.
 
 ### Eager assembly, deferred assembly and refusal
 

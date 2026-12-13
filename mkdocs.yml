@@ -86,6 +86,7 @@ nav:
           - Compute, locate and ghost cells: guide/operations.md
           - Planar 2D: guide/planar.md
           - Periodic contacts and image shifts: guide/periodic-contacts.md
+          - Observed complex and image walks: guide/observed-complex.md
           - Visualization: guide/visualization.md
       - Inverse fitting:
           - Getting started: guide/inverse/index.md
@@ -115,6 +116,7 @@ nav:
   - API Reference:
       - Overview: reference/index.md
       - TessellationResult (2D/3D): reference/result.md
+      - Observed complex (2D/3D): reference/complex.md
       - 3D API — pyvoro2:
           - Domains: reference/domains.md
           - Compute, locate and ghost cells: reference/api.md
@@ -144,7 +146,7 @@ nav:
           - Notebook maintenance: development/notebook-workflow.md
       - Architecture and API policy:
           - Architecture: development/architecture.md
-          - G1b observed complex (selected design): development/g1b-observed-complex.md
+          - G1b observed complex contract: development/g1b-observed-complex.md
           - API lifecycle: development/api-lifecycle.md
           - v0.8 API inventory: development/api-inventory.md
       - Plans:

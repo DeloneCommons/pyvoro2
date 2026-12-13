@@ -26,6 +26,10 @@ Application code should receive this result from `compute(...)`; direct
 construction remains provisional and is not a backend-record normalization or
 geometric-verification API.
 
+Use the provisional [observed complex](observed-complex.md) for oriented
+incidence and translated image walks. `complex="established"` requests it
+on either compute function. The default `None` skips assembly.
+
 Select `output='cells'` only when a low-level workflow intentionally wants the
 raw backend-shaped cell dictionaries:
 

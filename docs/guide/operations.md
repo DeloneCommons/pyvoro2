@@ -241,6 +241,11 @@ local geometry. Use `row = result.contacts[face['occurrence']]` for the establis
 neighbor and `row.anchor_shift` or `row.effective_shift`. See
 [both references and raw-return migration](periodic-contacts.md).
 
+For oriented uses, lifted vertices and reverse incidence, request
+`complex="established"` or call `result.derive_complex()` on a captured result.
+Check [structural status and coordinate agreement](observed-complex.md)
+separately.
+
 ### Structured and raw cell output
 
 The structured result is the normal path. Code that deliberately needs the raw

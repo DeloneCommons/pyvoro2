@@ -36,7 +36,7 @@
 - ADR 0029 selects the [G1b production contract](docs/development/g1b-observed-complex.md)
   after G1b-D0. Use a common 2D/3D observed quotient with established reciprocal
   input first. Keep structural refusal distinct from metric disagreement.
-  G1b is unimplemented and requires a separately approved issue.
+  The provisional implementation under #190 awaits independent acceptance.
 - Follow [sequencing revision 0.12](docs/development/plans/functional-sequencing.md).
   Reassess [#188](https://github.com/DeloneCommons/pyvoro2/issues/188) after G1b
   acceptance. Prefer separate [native lineage](https://github.com/DeloneCommons/pyvoro2/issues/182)

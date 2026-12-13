@@ -1,0 +1,143 @@
+# Follow images through an observed complex
+
+A periodic cell can meet another copy of itself. To follow a path or combine
+several cells, keep both the element ID and the lattice image at every step.
+The optional **observed complex** joins original local boundaries using
+[established reciprocal contacts](periodic-contacts.md). It works in 2D and
+3D, in finite and periodic domains, for standard and power diagrams. This
+development API is provisional and awaits independent acceptance.
+
+## Choose when to assemble
+
+```python
+import numpy as np
+import pyvoro2 as pv
+from pyvoro2 import planar
+
+cube = pv.OrthorhombicCell(((0., 1.),)*3, periodic=(True,)*3)
+r = pv.compute([[.5, .5, .5]], domain=cube, ids=[37], complex="established")
+g = r.complex
+g.raise_for_status()
+assert g is r.derive_complex()
+assert (len(g.vertices), len(g.edges), len(g.faces), len(g.cells)) == (1, 3, 3, 1)
+assert r.contacts.products == {"identity", "reciprocal"}
+```
+
+For deferred work, request `contacts="retain"` and call
+`result.derive_complex()` later. Any structured result with
+`has_contact_evidence` also supports that call. Reading `result.complex`
+does no work. It stays `None` until a request finishes. Explicit assembly
+requires structured output. It works even with raw geometry disabled or
+later edited. A plain result without capture requires a fresh compute.
+
+A request first publishes reciprocal contacts. It then publishes either the
+complete incidence structure or a **refusal**. Inspect `g.ok` before using
+structure, or call `g.raise_for_status()` to raise `pv.ComplexError` on
+refusal. The exception carries the same `issues`. For example, an oversized
+absolute tolerance can leave one mate but several plausible corner matches.
+
+```python
+box = pv.Box(((0., 1.),)*3)
+points = [[.25, .5, .5], [.75, .5, .5]]
+bad = pv.compute(points, domain=box, contact_tol=2., complex="established")
+assert bad.complex.status == "refused"
+assert any(issue.code == "ambiguous_slots" for issue in bad.complex.issues)
+assert bad.contacts.is_complete(reference="anchor", reciprocal=True)
+assert bad.cell_measures.tolist() == [.5, .5]
+```
+
+Refusal keeps local measures and contacts available. Inspect original
+`issue.keys`, `issue.roles` and `issue.witness` to locate the obstruction.
+Deriving again returns the same attempt, including a refusal. A tolerance
+change requires a new computation. Normalization remains independent, and
+`result.global_vertices` and `result.global_edges` still refer to planar
+normalization alone.
+
+## Walk through a periodic seam
+
+```python
+square = planar.RectangularCell(((0., 1.),)*2, periodic=(True, True))
+later = planar.compute([[.5, .5]], domain=square, contacts="retain",
+                       return_vertices=False, return_edges=False)
+s = later.derive_complex()
+s.raise_for_status()
+edge = s.edges[0]
+start, junction = edge.vertices
+assert junction.id == start.id and junction != start
+assert len(junction.edges) == 4
+step = next(e for e in junction.edges if e.id == edge.id and e.vertices[0] == junction)
+finish = step.vertices[1]
+winding = tuple(b-a for a, b in zip(start.shift, finish.shift))
+assert sum(map(abs, winding)) == 2
+```
+
+The square has one vertex orbit. Its images distinguish the start, junction
+and finish. `translated(delta)` adds integer coefficients without wrapping.
+In the reporting frame a shift moves a point by
+`(shift @ native_lattice) @ reporting_matrix`. Shifts are relative to the stored
+native anchors. Keep them separate from effective contact shifts.
+
+## Combine two lifted cubes
+
+Each entry of `boundary` is one oriented use. Reverse uses in `coboundary`
+identify the parent and the original ordinal. For a common face the two signs
+oppose each other. Accumulate by full image so that only a shared face cancels.
+
+```python
+from collections import Counter
+
+cell = g.cell_for_site(37)
+coefficients = Counter()
+for image in (cell, cell.translated((1, 0, 0))):
+    for use in image.boundary:
+        coefficients[use.child] += use.sign
+exterior = [(f, n) for f, n in coefficients.items() if n]
+assert len(exterior) == 10 and all(abs(n) == 1 for f, n in exterior)
+for face, n in exterior:
+    outward = face.vertices if n > 0 else face.vertices[::-1]
+    assert len(outward) == 4
+```
+
+In general retain nonunit coefficients. Cavity walls also contribute.
+The planar analogue gives oriented edge images. To export segments, use both
+endpoint shifts in the rank-one boundary arrays.
+
+```python
+uses = g.boundary_arrays(1)
+edge_xyz = g.positions(uses.child_ids.reshape(-1, 2),
+                       uses.shifts.reshape(-1, 2, g.dimension))
+finite = np.isfinite(edge_xyz).all(axis=(1, 2))
+assert np.array_equal(edge_xyz[0], g.edges[0].endpoints)
+```
+
+## Compare agreed positions and original observations
+
+The graph places each vertex at the equal-weight mean of its aligned original
+slots. Inspect `g.metric.native` for displacement before reporting and
+`g.metric.reported` for the actual rounded positions against the unrounded
+observations. The checks use each owner's own tolerance. A failed check
+leaves incidence available. Use `v.metric` and `v.observations` to trace
+disagreement. Check availability even when translating a successful graph
+to a distant image. The fixed checks cover the zero and original owner lifts.
+
+```python
+pair = pv.compute(points, domain=box, ids=[91, 4], complex="established")
+graph = pair.complex
+face = next(f for f in graph.faces if f.wall is None)
+for side in face.observations:
+    row = pair.contacts[side.key]
+    assert graph.boundary_for(row.occurrence).translated(side.cell.shift) == face
+    assert row.measure is None and side.measure == 1.
+assert face.observed_centroid == (.5, .5, .5)
+assert graph.cell_for_site(91).native_measure == .5
+```
+
+Original directed measures, centroids and normals remain independent of
+averaging graph coordinates. These properties use the captured local geometry
+on demand and leave the contact products unchanged. Even exact agreement can
+miss a positive source facet. Successful assembly alone gives no guarantee of
+an embedded mesh, conservation or source completeness.
+
+See the [API reference](../reference/complex.md) for precise indexing, array
+types, metric and property definitions, and the [production contract](../development/g1b-observed-complex.md)
+for mathematical checks and additional executable examples.
