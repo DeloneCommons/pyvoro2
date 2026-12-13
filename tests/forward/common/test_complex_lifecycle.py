@@ -223,6 +223,19 @@ def test_structural_refusal_is_published_without_partial_access(monkeypatch):
     assert r.cell_measures.tolist() == [.5, .5]
 
 
+@pytest.mark.parametrize('copier', [
+    copy.copy, copy.deepcopy, lambda x: pickle.loads(pickle.dumps(x))])
+def test_complex_error_preserves_issues_and_message(copier):
+    api, domain, points = case(3)
+    g = api.compute(points, domain=domain, contact_tol=2.,
+                    complex='established').complex
+    with pytest.raises(pv.ComplexError) as caught:
+        g.raise_for_status()
+    other = copier(caught.value)
+    assert type(other) is pv.ComplexError
+    assert other.issues == g.issues and str(other) == str(caught.value)
+
+
 def test_difficult_captured_refusal_uses_observed_contacts():
     motif = np.array([[0, 0, 0], [0, .5, .5], [.5, 0, .5], [.5, .5, 0]])
     points = np.concatenate([motif+o for o in product((0, 1), repeat=3)])

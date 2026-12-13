@@ -20,7 +20,9 @@ from ._internal.complex_geometry import MetricCheck, MetricSummary, MetricWitnes
 from ._internal.complex_input import ComplexIssue, Refusal, established
 from ._internal.contact_geometry import observed_measure, sub, vector
 from ._internal.native_evidence import ContactCapture, _ArraySnapshot
-from ._internal.validation import INT64_MAX, INT64_MIN, require_index
+from ._internal.validation import (
+    INT64_MAX, INT64_MIN, _as_original_array, require_index,
+)
 
 
 __all__ = [
@@ -62,6 +64,9 @@ class ComplexError(ValueError):
         self.issues = issues
         first = issues[0]
         super().__init__(f'{first.code} at {first.keys}: {first.message}')
+
+    def __reduce__(self):
+        return type(self), (self.issues,)
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,9 +269,8 @@ class ObservedComplex:
     def positions(self, vertex_ids, shifts) -> np.ndarray:
         """Export absolute vertex images with shapes S and S + (dimension,)."""
         data = self._store
-        # Avoid implicit dtype promotion of mixed Python integers and Booleans.
-        ids = np.asarray(vertex_ids, dtype=object)
-        offsets = np.asarray(shifts, dtype=object)
+        ids = _as_original_array(vertex_ids, name='vertex_ids')
+        offsets = _as_original_array(shifts, name='shifts')
         if offsets.shape != ids.shape + (self.dimension,):
             raise ValueError('shifts must match vertex_ids.shape + (dimension,)')
 
@@ -336,6 +340,8 @@ class _Images(Sequence):
 
     def __getitem__(self, i):
         if isinstance(i, slice):
+            i = slice(*(require_index(v, name='index') if v is not None else None
+                        for v in (i.start, i.stop, i.step)))
             return tuple(self[j] for j in range(self.size)[i])
         i = range(self.size)[require_index(i, name='index')]
         return self.owner._image(self.rank, i, (0,) * self.owner.dimension)
@@ -359,6 +365,9 @@ class _Image:
     _g: ObservedComplex = field(repr=False)
     id: int
     shift: tuple[int, ...]
+
+    def __hash__(self):
+        return hash((self._g, type(self), self.id, self.shift))
 
     def translated(self, delta):
         """Add a lattice coefficient vector without wrapping."""

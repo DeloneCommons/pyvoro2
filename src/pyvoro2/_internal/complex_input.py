@@ -107,8 +107,10 @@ def _catalogue(table, reference, anchors, lattice):
         site, ordinal = row.occurrence
         g = ev.generators[table._owner_index[site]]
         b = g.boundaries[ordinal]
-        if (row.vertex_indices != b.vertices or row.native_label != b.native_label
-                or row._local_pool != g.local_vertices):
+        # Equal coordinates from another run can carry different slot proofs.
+        if row._local_pool is not g.local_vertices:
+            raise ValueError(f'contact {row.occurrence} has a foreign vertex pool')
+        if row.vertex_indices != b.vertices or row.native_label != b.native_label:
             refuse('catalogue_mismatch', 'Row differs from capture', row.occurrence,
                    'boundary')
     return expected

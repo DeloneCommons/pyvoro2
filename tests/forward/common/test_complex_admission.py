@@ -116,6 +116,26 @@ def test_anchor_only_is_sufficient_and_foreign_table_is_an_error():
         _build_complex(t._capture, split().contacts, None)
 
 
+def test_foreign_rows_cannot_supply_a_missing_slot_proof():
+    args = dict(points=[[.25, .5, .5], [.75, .5, .5]],
+                domain=pv.Box(((0., 1.),)*3), contacts='reciprocal')
+    receiver = pv.compute(**args, contact_tol=2.)
+    donor = pv.compute(**args, contact_tol=0.)
+    refused = receiver.derive_complex()
+    assert not refused.ok and all(i.code == 'ambiguous_slots' for i in refused.issues)
+    assert donor.derive_complex().ok
+
+    # Transplant only the intact reciprocal pair, leaving the capture in place.
+    rows = tuple(donor.contacts[o.occurrence] if o.reciprocal else o
+                 for o in receiver.contacts)
+    mixed = replace(receiver, contacts=replace(receiver.contacts, rows=rows))
+    key = next(o.occurrence for o in rows if o.reciprocal)
+    with pytest.raises(ValueError, match='pool') as exc:
+        mixed.derive_complex()
+    assert str(key) in str(exc.value)
+    assert mixed.complex is None
+
+
 @pytest.mark.parametrize('sign,shift,code', [
     (1, (0, 1), 'translation_cycle'), (-1, (0, 0), 'orientation_cycle')])
 def test_conflicting_relation_retains_original_cycle(sign, shift, code):

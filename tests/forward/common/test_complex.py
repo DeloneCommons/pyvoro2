@@ -245,6 +245,41 @@ def test_strict_addresses_and_shift_shapes():
     assert g.vertices[-1] == g.vertices[:][-1]
     assert g.positions(0, [2**1100, 0]).shape == (2,)
     assert np.isnan(g.positions(0, [2**1100, 0])).all()
+    wide = (2**100, 0)
+    expected = g.vertices[0].translated(wide).position
+    assert np.array_equal(g.positions(0, wide), expected)
+    assert np.array_equal(g.positions([0], [wide]), [expected])
+
+
+@pytest.mark.parametrize('dtype', ['datetime64[ns]', 'timedelta64[ns]'])
+@pytest.mark.parametrize('field', ['ids', 'shifts', 'nested'])
+def test_positions_reject_temporal_arrays(dtype, field):
+    api, domain = rectangular((True, True))
+    g = api.compute([[.5, .5]], domain=domain, complex='established').complex
+    ids, shifts = [0], [[1, 0]]
+    if field == 'ids':
+        ids = np.array(ids, dtype=dtype)
+    elif field == 'shifts':
+        shifts = np.array(shifts, dtype=dtype)
+    else:
+        shifts = [np.array(shifts[0], dtype=dtype)]
+    with pytest.raises(ValueError):
+        g.positions(ids, shifts)
+
+
+def test_image_slices_and_identity():
+    g = pv.compute([[.5]*3], domain=pv.Box(((0., 1.),)*3),
+                   complex='established').complex
+    edges = g.edges
+    for bad in (slice(False, None), slice(None, True),
+                slice(None, None, np.bool_(True))):
+        with pytest.raises(ValueError):
+            edges[bad]
+    for valid in (slice(None, None, -1), slice(-9, -1, 2), slice(-50, 50, np.int64(3))):
+        assert edges[valid] == tuple(edges)[valid]
+    images = {s[0] for s in (g.vertices, g.edges, g.faces, g.cells)}
+    assert len(images) == 4
+    assert all(x.translated((0, 0, 0)) in images for x in images)
 
 
 @pytest.mark.parametrize('d', [2, 3])
