@@ -1188,6 +1188,15 @@ Degenerate fits that need no component solve, including empty observation sets
 and models with only singleton components, report `solver='none'`,
 `linear_backend=None`, and `n_iter=0`.
 
+**Post-v0.8 correction ([#192](https://github.com/DeloneCommons/pyvoro2/issues/192)).**
+Standalone model-coupling singletons take their exact reference or zero,
+including at zero L2 strength. Optimal or converged fits must satisfy every
+hard row on the final prediction after gauge changes. A failed mandatory
+change yields `numerical_failure`, while a rejected optional active alignment
+preserves the valid refit with a warning. For external inspection of a
+violating candidate pass a non-optimal status and `converged=False` together.
+Signatures, defaults and lifecycle assignments are unchanged.
+
 ### Current retained names and report schema
 
 `PowerFitBounds`, `PowerFitPredictions`, `PowerFitObjectiveBreakdown`, and

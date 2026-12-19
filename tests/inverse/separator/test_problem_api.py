@@ -121,6 +121,7 @@ def test_build_power_fit_result_can_package_imperfect_external_weights():
         np.array([0.0, 8.0]),
         solver='external',
         status='external_failure',
+        converged=False,
         status_detail='line search failed',
     )
 
@@ -156,6 +157,7 @@ def test_fit_report_includes_objective_breakdown_and_status_detail():
         np.array([0.0, 2.0]),
         solver='external',
         status='external_failure',
+        converged=False,
         status_detail='test detail',
     )
 

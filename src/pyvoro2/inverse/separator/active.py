@@ -47,6 +47,7 @@ from .realize import (
 )
 from .problem import (
     _build_active_set_connectivity_diagnostics,
+    _InvalidFitSuccessError,
     _standalone_gauge_policy_description,
     build_power_fit_problem,
     build_power_fit_result,
@@ -1679,14 +1680,25 @@ def solve_self_consistent_power_weights(
                 prev_weights_eval,
                 _active_alignment_components(active_constraints, model),
             )
-        final_fit = _rebuild_fit_with_weights(
-            final_fit,
-            active_constraints,
-            final_weights,
-            model=model,
-            r_min=r_min_value,
-            weight_shift=weight_shift_value,
-        )
+        # Even identical exact contrasts can round to different predictions.
+        # Keep the validated refit until its proposed alignment passes too.
+        try:
+            final_fit = _rebuild_fit_with_weights(
+                final_fit,
+                active_constraints,
+                final_weights,
+                model=model,
+                r_min=r_min_value,
+                weight_shift=weight_shift_value,
+            )
+        except _InvalidFitSuccessError as exc:
+            if np.array_equal(final_weights, final_fit.weights):
+                raise
+            warning = (
+                f'Skipped final active-set alignment because {exc.reason}. '
+                'Kept the unaligned refit.'
+            )
+            final_fit = replace(final_fit, warnings=final_fit.warnings + (warning,))
         _bind_originating_observations(final_fit, active_constraints)
 
     state = _assemble_accepted_active_set_state(
@@ -1788,9 +1800,9 @@ def _self_consistent_gauge_policy_description(model: FitModel) -> str:
     if float(model.regularization.strength) > 0.0:
         return _standalone_gauge_policy_description(model)
     return (
-        'each active model-coupling component is aligned to the previous '
-        'iterate; the first iterate falls back to the standalone solver and '
-        'component-alignment conventions'
+        'active model-coupling components are aligned to the previous iterate '
+        'when exact contrasts and final fit validity are preserved. The first '
+        'iterate uses the standalone solver and component-alignment conventions'
     )
 
 

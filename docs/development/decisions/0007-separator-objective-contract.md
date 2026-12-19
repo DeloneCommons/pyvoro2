@@ -391,11 +391,6 @@ package a falsely optimal or converged non-finite soft objective. Direct
 objective evaluation may still return positive infinity for hard
 infeasibility or a genuine extended-real objective.
 
-For a hard-constrained native solve, primal/dual convergence is necessary but
-not sufficient for success. Final predicted measurements must also satisfy the
-authoritative hard-row predicate. Otherwise iteration continues, and
-exhaustion of `max_iter` returns the existing non-success status.
-
 Residual and ADMM convergence summaries use scale-safe Euclidean norm,
 sum-of-squares, RMS, and mean-absolute reductions so a finite statistic is not
 reported as infinity merely because an intermediate square overflowed.
@@ -406,6 +401,39 @@ omitted without executing an underflowing division.
 The direct ADMM warm start is optional acceleration. Its supported
 linear-algebra failure falls back to the existing reference or zero
 initialization; unrelated exceptions are not swallowed.
+
+### Final weight checks (development clarification for [#192](https://github.com/DeloneCommons/pyvoro2/issues/192))
+
+ADMM requires both primal/dual convergence and the hard-row predicate on
+the current iterate. Otherwise it continues within the same budget. Genuine
+exhaustion with a usable iterate returns weighted `max_iter` with
+`converged=False`.
+
+Result construction checks the outgoing weights after the last gauge change.
+For `optimal` or `converged=True`, every hard row must pass its own predicate
+on the public prediction, including rows with zero confidence. A successful
+precheck, preserved exact contrasts and the two reported maxima cannot
+establish this. Even an exact common shift can change the last bit of the
+evaluated prediction. The finite soft-objective requirement still applies.
+
+If a required representation invalidates a completed solve and the policy
+provides no valid representative, return `numerical_failure`. Keep the method,
+backend, completed iteration count, warnings, source and precheck outcome.
+Omit weights, radii, shift, fitted objective and dependent diagnostics.
+Failure of one representative gives no evidence of a contradiction. The
+external result builder rejects unsupported success claims with `ValueError`
+under either gauge option. Explicit non-success candidates remain inspectable.
+
+For an optional zero-L2 final active alignment, first require the exact
+contrast check above. If the proposed copy would invalidate a successful
+refit, warn and keep that same unaligned refit. Build all final layers from
+the retained vector. A failed refit follows the unavailable-state policy in
+[ADR 0015](0015-atomic-separator-active-state.md).
+
+In the standalone fit a singleton of the model-coupling graph takes its
+reference entry exactly, or zero when absent, including at zero L2 strength.
+Hard rows and positive-strength penalties couple endpoints even at zero
+confidence. This convention adds no term to the objective.
 
 ### Universal quadratic success certification
 

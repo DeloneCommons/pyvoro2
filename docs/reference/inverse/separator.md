@@ -197,6 +197,10 @@ observation graph or claim unique offset selection. Exact hard equalities may
 fix offsets, but the current identification view does not provide a general
 constraint-identifiability classification.
 
+The standalone solver assigns an isolated site in the model-coupling graph
+its reference entry exactly, or zero without a reference. A zero-strength
+reference chooses this offset without contributing to the objective.
+
 `global_representation_shift` is a backend representation choice made by adding
 one common constant, so it selects a representative within the global geometric
 gauge. It is distinct from independent offsets between disconnected observation
@@ -301,6 +305,14 @@ The exact `PowerFitObjectiveBreakdown` fields are `total`, `mismatch`,
 convention, L2 is `0.5 * strength * ||weights - reference||**2`, and
 `hard_max_tolerance` is the maximum shared float64 absolute-plus-relative
 classification tolerance actually used, or zero without hard-bound rows.
+The `hard_feasible` flag records the precheck. For `status='optimal'` or
+`converged=True`, every final measurement must pass its own hard bounds
+and the reported soft objective must be finite. `build_power_fit_result`
+rejects invalid success claims with `ValueError` for either value of
+`canonicalize_gauge`. Use a non-optimal status and `converged=False` for
+inspection. A required gauge change that invalidates a completed solve gives
+`numerical_failure`. A rejected optional active alignment retains the
+successful unaligned refit with a warning.
 See the
 [separator-fitting guide](../../guide/inverse/separator-fitting.md#step-2-define-the-fitting-model)
 and

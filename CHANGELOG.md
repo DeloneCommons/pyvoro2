@@ -145,6 +145,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Check hard separator rows on the final weights (#192). A failed required
+  shift now yields `numerical_failure`. An unsafe optional active alignment
+  keeps the valid refit with a warning. To inspect a violating external
+  candidate, pass a non-optimal status and `converged=False`. Isolated sites
+  retain their reference even at zero L2 strength, which can change realized
+  cells.
+
 - Correct contained rectangular generators whose inactive-axis block index
   rounds to the excluded upper block, in both dimensions and standard/power
   compute, locate and ghost operations. The narrow upstream backport changes

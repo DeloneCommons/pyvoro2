@@ -891,8 +891,10 @@ objective semantics used by direct evaluation, quadratic solves, ADMM,
 packaging, and reports: squared/Huber quadratic mismatch and L2 use the
 conventional half factors; reciprocal penalties use a finite tangent
 continuation; zero-strength penalties are absent; hard bounds use one shared
-scale-aware float64 tolerance; and successful solver results require finite
-reported soft objectives.
+scale-aware float64 tolerance. Result packaging checks each hard row and
+soft-objective finiteness on the outgoing weights before accepting success.
+The fixed solver maps a failed final check to numerical failure. The active
+wrapper can discard an optional alignment and keep the same valid refit.
 
 SciPy is imported only when sparse conversion or
 `linear_backend='sparse'` is explicitly requested and is not a runtime

@@ -372,13 +372,13 @@ objective.
 
 For an unregularized component, the internal gauge fixes the site with the
 largest scaled weighted degree and solves the remaining contrasts. The result is
-then shifted uniformly to the documented public gauge, so this conditioning
-choice does not change any predicted separator. Positive L2 removes the gauge
-mathematically; the implementation centers variables around the reference mean
-while retaining
-all site coordinates and the full \(\sqrt{\lambda}I\) block. It does not
-change one or two selected coordinates after solving in order to force an exact
-floating-point component sum.
+then shifted uniformly to the documented public gauge. This preserves the
+separator in exact arithmetic. Rounding the shifted weights or evaluating
+their affine prediction can change the binary64 result. Positive L2 removes
+the gauge mathematically. The implementation centers variables around the
+reference mean while retaining all site coordinates and the full
+\(\sqrt{\lambda}I\) block. It does not change one or two selected coordinates
+after solving in order to force an exact floating-point component sum.
 
 The augmented design remains the authoritative representation. For ordinary
 components with a conservative design-condition bound comfortably below the
@@ -579,8 +579,9 @@ bounds do not raise merely because their relative contribution rounds away
 next to the absolute term.
 
 Reports retain the maximum raw violation and separately expose the maximum
-tolerance actually used. A hard-constrained solver reports success only after
-both its primal/dual convergence tests and this row predicate pass.
+tolerance actually used. A hard-constrained solver requires primal/dual
+convergence and checks each row again on the final weights after any gauge
+change. The two maxima alone cannot certify all rows.
 
 ## Algebraic fitting and geometric realization
 
@@ -695,9 +696,11 @@ to be globally convergent for every candidate set.
 
 After the final active set is refitted, component-offset alignment is applied
 only to zero-L2 gauge components and only when exact binary64-input checks show
-that all component weight differences are unchanged. Positive L2 fixes the
-component means as part of the objective, so aligning such a fit to a previous
-iterate would change the optimization problem and is not performed.
+that all component weight differences are unchanged. A successful refit must
+also retain a finite soft objective and satisfy every active hard row on the
+rounded predictions. Otherwise the unaligned refit is retained. Positive L2
+fixes the component means as part of the objective, so aligning such a fit to
+a previous iterate would change the optimization problem and is not performed.
 
 ## Interpreting a result
 

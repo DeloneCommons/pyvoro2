@@ -81,8 +81,15 @@ from .types import (
 )
 
 
-class _NonFiniteOptimalObjectiveError(ValueError):
-    """Raised when result packaging would claim success for a non-finite objective."""
+class _InvalidFitSuccessError(ValueError):
+    """The final candidate does not support an optimal or converged result."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(
+            f"Cannot claim status='optimal' or converged=True because {reason}. "
+            'Use a non-optimal status and converged=False to inspect the candidate.'
+        )
 
 
 _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES: ContextVar[bool] = ContextVar(
@@ -496,8 +503,10 @@ def build_power_fit_result(
 ) -> SeparatorFitResult:
     """Package candidate weights into a standard power-fit result object.
 
-    An optimal or converged request is rejected when any reported
-    soft-objective component or total is non-finite.
+    An optimal or converged request requires a successful hard precheck,
+    satisfaction of every hard row by the outgoing weights, and a finite
+    reported soft objective. To inspect a violating candidate, pass a
+    non-optimal status and ``converged=False``.
     """
 
     solver = require_string(solver, name='solver')
@@ -536,14 +545,19 @@ def build_power_fit_result(
         predictions=predictions,
     )
     objective_breakdown = _objective_breakdown(problem, predictions, w)
-    if (
-        (status == 'optimal' or converged_value)
-        and not _soft_objective_is_finite(objective_breakdown)
-    ):
-        raise _NonFiniteOptimalObjectiveError(
-            'cannot package an optimal or converged result with a non-finite '
-            'soft objective'
-        )
+    if status == 'optimal' or converged_value:
+        if not problem.hard_feasible:
+            raise _InvalidFitSuccessError(
+                'the hard feasibility precheck found contradictory constraints'
+            )
+        if not objective_breakdown.hard_constraints_satisfied:
+            raise _InvalidFitSuccessError(
+                'the proposed weights violate hard measurement bounds'
+            )
+        if not _soft_objective_is_finite(objective_breakdown):
+            raise _InvalidFitSuccessError(
+                'the proposed weights yield a non-finite soft objective'
+            )
     warnings_list = list(warnings)
     if not objective_breakdown.hard_constraints_satisfied:
         warnings_list.append(
