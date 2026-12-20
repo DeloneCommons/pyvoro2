@@ -47,6 +47,9 @@ from .realize import (
 )
 from .problem import (
     _build_active_set_connectivity_diagnostics,
+    _fit_weights_to_radii,
+    _FitRadiusConversionError,
+    _InvalidFitSuccessError,
     _standalone_gauge_policy_description,
     build_power_fit_problem,
     build_power_fit_result,
@@ -1503,33 +1506,44 @@ def solve_self_consistent_power_weights(
             )
             return state.to_result()
 
-        weights_exact = fit.weights.copy()
+        aligned = fit.weights
         if prev_weights_eval is not None:
-            weights_exact = _align_weights_to_reference(
-                weights_exact,
+            aligned = _align_weights_to_reference(
+                fit.weights,
                 prev_weights_eval,
                 _active_alignment_components(active_constraints, model),
             )
-            weights_eval = (
-                (1.0 - float(options.relax)) * prev_weights_eval
-                + float(options.relax) * weights_exact
+
+        # Relaxation can make an otherwise unusable alignment representable.
+        # Choose the evaluated weights before measuring the step or realizing it.
+        weights_eval = _relax_weights(prev_weights_eval, aligned, options.relax)
+        try:
+            radii_eval, _ = _fit_weights_to_radii(
+                weights_eval, r_min=r_min_value, weight_shift=weight_shift_value,
             )
-            weight_step = _stable_sum(weights_eval, -prev_weights_eval)
-            step_norm = _stable_norm(weight_step)
-        else:
-            weights_eval = weights_exact
-            step_norm = 0.0
+        except _FitRadiusConversionError as exc:
+            if np.array_equal(aligned, fit.weights):
+                raise
+            weights_eval = _relax_weights(prev_weights_eval, fit.weights, options.relax)
+            radii_eval, _ = _fit_weights_to_radii(
+                weights_eval, r_min=r_min_value, weight_shift=weight_shift_value,
+            )
+            warnings_list.append(
+                f'Skipped active-set alignment at outer iteration {outer_iter} '
+                f'because {exc.reason}. Applied the same relaxation to the '
+                'unaligned fit.'
+            )
+        step_norm = (
+            0.0
+            if prev_weights_eval is None
+            else _stable_norm(_stable_sum(weights_eval, -prev_weights_eval))
+        )
 
         fit_active_connectivity = _build_active_set_connectivity_diagnostics(
             resolved,
             active,
             model=model,
             gauge_policy=gauge_policy,
-        )
-        radii_eval, _ = weights_to_radii(
-            weights_eval,
-            r_min=r_min_value,
-            weight_shift=weight_shift_value,
         )
         diag = match_realized_pairs(
             pts,
@@ -1679,14 +1693,25 @@ def solve_self_consistent_power_weights(
                 prev_weights_eval,
                 _active_alignment_components(active_constraints, model),
             )
-        final_fit = _rebuild_fit_with_weights(
-            final_fit,
-            active_constraints,
-            final_weights,
-            model=model,
-            r_min=r_min_value,
-            weight_shift=weight_shift_value,
-        )
+        # Even identical exact contrasts can round to different predictions.
+        # Keep the validated refit until its proposed alignment passes too.
+        try:
+            final_fit = _rebuild_fit_with_weights(
+                final_fit,
+                active_constraints,
+                final_weights,
+                model=model,
+                r_min=r_min_value,
+                weight_shift=weight_shift_value,
+            )
+        except (_InvalidFitSuccessError, _FitRadiusConversionError) as exc:
+            if np.array_equal(final_weights, final_fit.weights):
+                raise
+            warning = (
+                f'Skipped final active-set alignment because {exc.reason}. '
+                'Kept the unaligned refit.'
+            )
+            final_fit = replace(final_fit, warnings=final_fit.warnings + (warning,))
         _bind_originating_observations(final_fit, active_constraints)
 
     state = _assemble_accepted_active_set_state(
@@ -1722,6 +1747,14 @@ def solve_self_consistent_power_weights(
         warnings_list=warnings_list,
     )
     return state.to_result()
+
+
+def _relax_weights(
+    previous: np.ndarray | None, target: np.ndarray, relax: float
+) -> np.ndarray:
+    if previous is None:
+        return target.copy()
+    return (1.0 - relax) * previous + relax * target
 
 
 def _align_weights_to_reference(
@@ -1788,9 +1821,9 @@ def _self_consistent_gauge_policy_description(model: FitModel) -> str:
     if float(model.regularization.strength) > 0.0:
         return _standalone_gauge_policy_description(model)
     return (
-        'each active model-coupling component is aligned to the previous '
-        'iterate; the first iterate falls back to the standalone solver and '
-        'component-alignment conventions'
+        'active model-coupling components are aligned to the previous iterate '
+        'when exact contrasts and final fit validity are preserved. The first '
+        'iterate uses the standalone solver and component-alignment conventions'
     )
 
 

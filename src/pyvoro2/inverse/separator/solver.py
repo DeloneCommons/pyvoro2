@@ -65,7 +65,7 @@ from .model import FitModel, HuberLoss, SquaredLoss
 from .problem import (
     _compute_edge_diagnostics,
     _connected_components,
-    _NonFiniteOptimalObjectiveError,
+    _InvalidFitSuccessError,
     _requires_admm,
     _soft_objective_is_finite,
     SeparatorFitProblem,
@@ -118,11 +118,12 @@ def _numerical_failure_result(
 ) -> SeparatorFitResult:
     """Build the existing structured result for a numerical solver failure."""
 
-    warnings_list.append(f'numerical solver failure: {error}')
+    detail = error.reason if isinstance(error, _InvalidFitSuccessError) else str(error)
+    warnings_list.append(f'numerical solver failure: {detail}')
     result = SeparatorFitResult(
         status='numerical_failure',
-        status_detail=str(error),
-        hard_feasible=True,
+        status_detail=detail,
+        hard_feasible=problem.hard_feasible,
         weights=None,
         radii=None,
         weight_shift=None,
@@ -298,6 +299,8 @@ def fit_weights_from_separators(
     ``linear_backend=None``.  ``linear_backend`` selects dense NumPy or
     explicitly requested sparse SciPy linear algebra without size-based
     switching.  Zero-strength penalties are absent and do not force ADMM.
+    A site isolated in the model-coupling graph takes its reference weight
+    or zero. Successful fits satisfy the hard rows after final gauge changes.
     Supported numerical failure of the optional direct ADMM warm start falls
     back to the reference or zero initialization.
     """
@@ -560,7 +563,7 @@ def _fit_power_weights_resolved(
                 r_min=r_min,
                 weight_shift=weight_shift,
             )
-        except _NonFiniteOptimalObjectiveError as exc:
+        except _InvalidFitSuccessError as exc:
             return _numerical_failure_result(
                 problem,
                 constraints,
@@ -576,7 +579,9 @@ def _fit_power_weights_resolved(
             return _bind_originating_observations(result, constraints)
         return result
 
-    weights = np.zeros(n, dtype=np.float64)
+    # Multisite solves overwrite their entries. Isolated sites keep their
+    # exact reference (zero by default), including at zero L2 strength.
+    weights = problem.regularization_reference.copy()
     converged_all = True
     n_iter_max = 0
     solver_ran = False
@@ -591,10 +596,6 @@ def _fit_power_weights_resolved(
         for nodes in comps:
             idx_nodes = np.asarray(nodes, dtype=np.int64)
             if idx_nodes.size <= 1:
-                if lam > 0.0 and idx_nodes.size == 1:
-                    weights[idx_nodes[0]] = (
-                        problem.regularization_reference[idx_nodes[0]]
-                    )
                 continue
 
             node_set = set(nodes)
@@ -743,7 +744,7 @@ def _fit_power_weights_resolved(
         OverflowError,
         QuadraticNumericalError,
         _NumericalFailure,
-        _NonFiniteOptimalObjectiveError,
+        _InvalidFitSuccessError,
     ) as exc:
         return _numerical_failure_result(
             problem,

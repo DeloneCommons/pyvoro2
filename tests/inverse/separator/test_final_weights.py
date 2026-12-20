@@ -1,0 +1,432 @@
+"""Final separator checks after gauge changes and component assembly."""
+
+from fractions import Fraction
+
+import numpy as np
+import pytest
+
+from pyvoro2 import Box as Box3D
+from pyvoro2.inverse import separator as sep
+from pyvoro2.planar import Box as Box2D
+
+
+POINTS = np.array([[0.0, 0.0], [1.0, 0.0], [3.0, 0.0]])
+ROW = [(0, 1, 0.8)]
+BOX = Box2D(((-2.0, 5.0), (-1.0, 1.0)))
+ATOL = 1e-12
+RTOL = 64 * 2.0**-52
+
+
+@pytest.fixture(params=['dense', 'sparse'])
+def backend(request):
+    if request.param == 'sparse':
+        pytest.importorskip('scipy.sparse.linalg')
+    return request.param
+
+
+def _fixed_model(reference=None):
+    return sep.FitModel(
+        feasible=sep.FixedValue(0.3),
+        regularization=sep.L2Regularization(0.0, reference),
+    )
+
+
+def _unit_prediction(weights):
+    """Exact dyadic diagnostic, separate from the public binary64 predicate."""
+    left, right = (Fraction(float(x)) for x in weights[:2])
+    return (1 + left - right) / 2
+
+
+def _passes_fixed(predictions):
+    return all(
+        np.isfinite(y) and abs(y - 0.3) <= ATOL + RTOL * max(abs(y), 0.3)
+        for y in predictions
+    )
+
+
+def _projected_second_weight():
+    # The first projection reaches the upper endpoint y = .3 + atol + rtol*y.
+    upper = (Fraction(0.3) + Fraction(ATOL)) / (1 - Fraction(RTOL))
+    return 1 - 2 * float(upper)  # w1 for w0 = 0
+
+
+@pytest.mark.parametrize('confidence', [0.0, 1.0])
+@pytest.mark.parametrize('mean', [0.125, 1.0, 2.0**20])
+def test_final_component_mean_must_preserve_hard_rows(backend, confidence, mean):
+    observations = sep.resolve_separator_observations(
+        POINTS, ROW, confidence=[confidence],
+    )
+    model = _fixed_model([mean, mean, 0.0])
+    problem = sep.build_power_fit_problem(observations, model=model)
+    candidate = np.array([0.0, _projected_second_weight(), 0.0])
+    candidate[:2] += mean - candidate[1] / 2
+    prediction = problem.predict_measurement(candidate)
+    exact = _unit_prediction(candidate)
+    expected = mean == 0.125
+    assert _passes_fixed(prediction) is expected
+    assert problem.objective_breakdown(candidate).hard_constraints_satisfied is expected
+    assert Fraction(float(prediction[0])) - exact == (
+        Fraction(1, 2**54) if mean == 1 else 0
+    )
+    tolerance = Fraction(ATOL) + Fraction(RTOL) * exact
+    assert (abs(exact - Fraction(0.3)) <= tolerance) is expected
+
+    fit = sep.fit_weights_from_separators(
+        POINTS, observations, model=model, solver='admm', linear_backend=backend,
+        admm_abs_tol=1e-11, admm_rel_tol=1e-11,
+    )
+    assert (fit.solver, fit.linear_backend, fit.n_iter) == ('admm', backend, 1)
+    assert fit.hard_feasible and fit.conflict is None
+    assert fit.converged is expected
+    if expected:
+        assert fit.status == 'optimal'
+        np.testing.assert_array_equal(fit.weights, candidate)
+        np.testing.assert_array_equal(fit.predicted, prediction)
+        assert _passes_fixed(fit.predicted)
+        assert np.isfinite(fit.objective.total)
+        return
+
+    assert fit.status == 'numerical_failure'
+    assert 'hard measurement bounds' in fit.status_detail
+    assert any('unconstrained points' in warning for warning in fit.warnings)
+    assert fit.weights is fit.radii is fit.weight_shift is fit.objective is None
+    assert fit.predicted is fit.predicted_fraction is fit.predicted_position is None
+    assert fit.residuals is fit.rms_residual is fit.max_residual is None
+    assert fit.edge_diagnostics.z_fit is fit.edge_diagnostics.residual is None
+    report = fit.to_report(observations)
+    assert report['source']['points'] == POINTS.tolist()
+    assert report['fit_records'][0]['predicted'] is None
+    assert report['fit_records'][0]['row_id'] == observations.to_records()[0]['row_id']
+    assert report['objective_breakdown'] is report['conflict'] is None
+
+
+def test_builder_checks_the_outgoing_representative_after_canonicalization():
+    observations = sep.resolve_separator_observations(POINTS, ROW)
+    problem = sep.build_power_fit_problem(observations, model=_fixed_model([1, 1, 0]))
+    weights = np.array([0.0, _projected_second_weight(), 0.0])
+    raw = sep.build_power_fit_result(problem, weights, canonicalize_gauge=False)
+    assert _passes_fixed(raw.predicted)
+    with pytest.raises(ValueError, match='hard measurement bounds'):
+        sep.build_power_fit_result(problem, weights)
+    # This failure says nothing about other representatives at the same mean.
+    valid = sep.build_power_fit_result(problem, np.array([0.8, 1.2, 0.0]))
+    assert _passes_fixed(valid.predicted)
+
+
+@pytest.mark.parametrize('canonicalize', [True, False])
+def test_only_explicit_non_success_can_package_a_violating_row(canonicalize):
+    observations = sep.resolve_separator_observations(POINTS[:2], ROW)
+    problem = sep.build_power_fit_problem(observations, model=_fixed_model())
+    claims = [('optimal', False), ('max_iter', True), ('external', True)]
+    for status, converged in claims:
+        with pytest.raises(ValueError, match='hard measurement bounds'):
+            sep.build_power_fit_result(
+                problem, np.zeros(2), status=status, converged=converged,
+                canonicalize_gauge=canonicalize,
+            )
+    valid = sep.build_power_fit_result(
+        problem, np.array([0.0, 0.4]), canonicalize_gauge=canonicalize,
+    )
+    assert valid.converged and _passes_fixed(valid.predicted)
+    invalid = sep.build_power_fit_result(
+        problem, np.zeros(2), status='external_failure', converged=False,
+        canonicalize_gauge=canonicalize,
+    )
+    assert invalid.hard_feasible and not invalid.objective.hard_constraints_satisfied
+    assert not _passes_fixed(invalid.predicted)
+
+
+def test_contradictory_precheck_is_distinct_from_a_bad_candidate():
+    # Opposite fractions must add to one, so both cannot be .3.0
+    observations = sep.resolve_separator_observations(
+        POINTS[:2], ROW + [(1, 0, 0.8)],
+    )
+    problem = sep.build_power_fit_problem(observations, model=_fixed_model())
+    assert not problem.hard_feasible
+    candidate = sep.build_power_fit_result(
+        problem, np.zeros(2), status='external_failure', converged=False,
+    )
+    assert not candidate.hard_feasible and candidate.conflict is not None
+    with pytest.raises(ValueError, match='precheck'):
+        sep.build_power_fit_result(problem, np.zeros(2))
+    fit = sep.fit_weights_from_separators(
+        POINTS[:2], observations, solver='admm', model=problem.model,
+    )
+    assert fit.status == 'infeasible_hard_constraints'
+    assert fit.conflict is not None and not fit.hard_feasible
+    assert fit.n_iter == 0 and fit.weights is None
+
+
+def test_iteration_exhaustion_keeps_the_finite_violating_iterate(backend):
+    fit = sep.fit_weights_from_separators(
+        POINTS[:2], ROW, solver='admm', linear_backend=backend, admm_max_iter=1,
+        model=sep.FitModel(
+            feasible=sep.FixedValue(0.3),
+            regularization=sep.L2Regularization(1.0),
+        ),
+    )
+    assert fit.status == 'max_iter' and not fit.converged and fit.n_iter == 1
+    assert np.isfinite(fit.weights).all() and np.isfinite(fit.objective.total)
+    assert not _passes_fixed(fit.predicted)
+    assert not fit.objective.hard_constraints_satisfied
+
+
+@pytest.mark.parametrize('limit, stop', [(1, 'max_outer_iter'), (3, 'self_consistent')])
+def test_active_alignment_keeps_valid_refit_if_rounding_breaks_a_row(
+    backend, limit, stop,
+):
+    points = POINTS[:2]
+    model = _fixed_model([0.25, 0.25])
+    raw = sep.fit_weights_from_separators(
+        points, ROW, model=model, solver='admm', linear_backend=backend,
+        admm_max_iter=5, admm_abs_tol=1e-11, admm_rel_tol=1e-11,
+    )
+    aligned = raw.weights + (0.25 - raw.weights[1] / 2)
+    assert _unit_prediction(raw.weights) == _unit_prediction(aligned)
+    assert _passes_fixed(raw.predicted)
+    problem = sep.build_power_fit_problem(
+        sep.resolve_separator_observations(points, ROW), model=model,
+    )
+    proposed = problem.predict_measurement(aligned)
+    assert proposed[0] == np.nextafter(raw.predicted[0], np.inf)
+    assert not _passes_fixed(proposed)
+
+    result = sep.solve_self_consistent_power_weights(
+        points, ROW, domain=BOX, model=model, active0=[False],
+        options=sep.ActiveSetOptions(max_iter=limit),
+        fit_solver='admm', fit_linear_backend=backend, fit_admm_max_iter=5,
+        fit_admm_abs_tol=1e-11, fit_admm_rel_tol=1e-11, return_history=True,
+        return_cells=True, return_boundary_measure=True,
+        return_tessellation_diagnostics=True,
+    )
+    assert result.termination == stop and result.n_outer_iter == limit
+    assert result.converged is (stop == 'self_consistent')
+    assert result.fit.status == 'optimal' and result.final_refit_converged
+    assert result.fit.objective.hard_constraints_satisfied
+    assert _passes_fixed(result.fit.predicted)
+    assert any('alignment' in w and 'hard' in w for w in result.warnings)
+    np.testing.assert_array_equal(result.fit.weights, raw.weights)
+    np.testing.assert_array_equal(result.fit.radii, raw.radii)
+    np.testing.assert_array_equal(result.diagnostics.predicted, raw.predicted)
+    assert result.realized.realized_same_shift.tolist() == [True]
+    assert result.realized.boundary_measure[0] == pytest.approx(2.0)
+    cut = float(_unit_prediction(raw.weights))
+    areas = [cell['area'] for cell in result.realized.cells]
+    np.testing.assert_allclose(areas, [2 * (cut + 2), 2 * (5 - cut)], rtol=1e-14)
+    assert result.tessellation_diagnostics is not None
+    report = result.to_report()
+    assert report['fit']['weights'] == raw.weights.tolist()
+    assert report['diagnostics'][0]['predicted'] == raw.predicted[0]
+
+
+def _shifted_active_fit(
+    limit, shift, *, dim=2, backend='dense', relax=1.0, r_min=0.0, target=0.25,
+):
+    points = np.zeros((2, dim))
+    points[1, 0] = 1.0
+    bounds = ((-2.0, 5.0),) + ((-1.0, 1.0),) * (dim - 1)
+    return sep.solve_self_consistent_power_weights(
+        points, [(0, 1, target), (1, 0, 1 - target)],
+        domain=(Box2D if dim == 2 else Box3D)(bounds),
+        confidence=[1.0, 0.0], active0=[False, True],
+        model=sep.FitModel(
+            mismatch=sep.HuberLoss(),
+            regularization=sep.L2Regularization(0.0, [-0.125, -0.125]),
+        ),
+        options=sep.ActiveSetOptions(max_iter=limit, relax=relax),
+        weight_shift=shift, r_min=r_min, fit_solver='admm', fit_linear_backend=backend,
+        return_history=True, return_cells=True, return_boundary_measure=True,
+        return_tessellation_diagnostics=True,
+    )
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('limit, stop', [(1, 'max_outer_iter'), (3, 'self_consistent')])
+@pytest.mark.parametrize('shift', [0.25, 0.3125, 0.375, None])
+def test_optional_alignment_respects_radius_conversion(
+    backend, dim, limit, stop, shift,
+):
+    result = _shifted_active_fit(limit, shift, dim=dim, backend=backend)
+    # The first fit has two singletons at -1/8. Centering the new contrast
+    # of -1/2 there requires a shift of at least 3/8 for these cases.
+    skip = shift in (0.25, 0.3125)
+    weights = np.array([0.0, 0.5] if skip else [-0.375, 0.125])
+    expected_shift = 0.375 if shift is None else shift
+    assert result.termination == stop and result.n_outer_iter == limit
+    assert result.converged is (limit == 3)
+    assert result.fit.is_optimal and result.final_refit_converged
+    assert result.fit.weight_shift == expected_shift
+    np.testing.assert_array_equal(result.fit.weights, weights)
+    np.testing.assert_allclose(
+        result.fit.radii**2, weights + expected_shift, atol=0.0, rtol=1e-15,
+    )
+    np.testing.assert_array_equal(result.fit.predicted, [0.25, 0.75])
+    np.testing.assert_array_equal(result.diagnostics.predicted, [0.25, 0.75])
+    assert result.rms_residual_all == result.max_residual_all == 0.0
+    assert result.active_mask.tolist() == [True, True]
+    assert result.realized.realized_same_shift.tolist() == [True, True]
+    assert result.diagnostics.toggle_count.tolist() == [1, 0]
+    assert result.tessellation_diagnostics is not None
+    # Equal power scores put the cut at x = 1/4, with transverse extent 2.
+    left, right = result.realized.cells
+    assert max(v[0] for v in left['vertices']) == pytest.approx(0.25, abs=1e-14)
+    assert min(v[0] for v in right['vertices']) == pytest.approx(0.25, abs=1e-14)
+    np.testing.assert_allclose(result.realized.boundary_measure, [2**(dim - 1)] * 2)
+
+    warnings = [w for w in result.warnings if 'alignment' in w and 'radii' in w]
+    assert bool(warnings) is skip
+    if skip:
+        assert ('final' if limit == 1 else 'iteration 2') in warnings[0]
+    report = result.to_report()
+    assert report['warnings'] == list(result.warnings)
+    assert report['summary']['termination'] == stop
+    assert report['fit']['weight_shift'] == expected_shift
+    assert report['fit']['weights'] == weights.tolist()
+    assert report['fit']['radii'] == result.fit.radii.tolist()
+    assert [row['predicted'] for row in report['diagnostics']] == [0.25, 0.75]
+    step = np.linalg.norm(weights + 0.125)
+    assert [h.n_active_fit for h in result.history] == [1, 2, 2][:limit]
+    assert [h.rms_residual_all for h in result.history] == [0.25, 0.0, 0.0][:limit]
+    np.testing.assert_allclose(
+        [h['weight_step_norm'] for h in report['history']],
+        [0.0, step, 0.0][:limit], atol=0.0, rtol=1e-15,
+    )
+
+
+@pytest.mark.parametrize('shift, r_min', [(None, 0.5), (np.nextafter(0.375, 0.0), 0.0)])
+def test_alignment_respects_minimum_radius_and_conversion_roundoff(
+    shift, r_min,
+):
+    # A negative last bit in the squared radius is within the converter's
+    # existing tolerance. A separate sign check would reject this alignment.
+    result = _shifted_active_fit(3, shift, r_min=r_min)
+    np.testing.assert_array_equal(result.fit.weights, [-0.375, 0.125])
+    assert result.fit.weight_shift == (0.625 if shift is None else shift)
+    assert result.fit.radii[0] == r_min
+    assert not any('alignment' in w for w in result.warnings)
+
+
+def test_radius_check_uses_relaxed_weights_and_retries_the_same_step(backend):
+    result = _shifted_active_fit(3, 0.25, relax=0.5, backend=backend)
+    # Step 2 can use half of the proposed alignment. Step 3 would put the
+    # left weight at -5/16, so take half a step toward [0, 1/2] instead.
+    path = np.array([[-0.125, -0.125], [-0.25, 0.0], [-0.125, 0.25]])
+    assert result.termination == 'max_outer_iter'
+    np.testing.assert_allclose(
+        [h.weight_step_norm for h in result.history[1:]],
+        np.linalg.norm(np.diff(path, axis=0), axis=1), atol=0.0, rtol=1e-15,
+    )
+    assert [h.max_residual_all for h in result.history] == [0.25, 0.125, 0.0625]
+    warnings = [w for w in result.warnings if 'alignment' in w and 'radii' in w]
+    assert len(warnings) == 1 and 'iteration 3' in warnings[0]
+    # The final full contrast aligned to the accepted mean of 1/16 is valid.
+    np.testing.assert_array_equal(result.fit.weights, [-0.1875, 0.3125])
+    assert result.fit.weight_shift == 0.25
+    assert result.to_report()['summary']['max_residual_all'] == 0.0
+
+
+def test_alignment_does_not_rescue_invalid_inputs_or_unaligned_fits():
+    with pytest.raises(ValueError, match='at most one'):
+        _shifted_active_fit(1, 0.25, r_min=0.1)
+    with pytest.raises(ValueError, match='negative values'):
+        _shifted_active_fit(3, 0.0)  # The initial references cannot be represented.
+    with pytest.raises(ValueError, match='negative values'):
+        _shifted_active_fit(1, 0.25, target=0.75)  # The refit itself gives [0, -0.5].
+
+
+def test_unrelated_rebuild_error_propagates_even_for_changed_alignment(monkeypatch):
+    import pyvoro2.inverse.separator.active as active
+
+    def fail_rebuild(*args, **kwargs):
+        raise ValueError('unrelated rebuild error')
+
+    monkeypatch.setattr(active, 'build_power_fit_result', fail_rebuild)
+    with pytest.raises(ValueError, match='unrelated rebuild error'):
+        _shifted_active_fit(1, 0.375)
+
+
+def test_realization_failure_does_not_trigger_an_alignment_retry(monkeypatch):
+    import pyvoro2.inverse.separator.active as active
+
+    realize = active.match_realized_pairs
+
+    def fail_on_aligned_radii(*args, **kwargs):
+        if kwargs['radii'][0] == 0.0:
+            raise ValueError('unrelated realization error')
+        return realize(*args, **kwargs)
+
+    monkeypatch.setattr(active, 'match_realized_pairs', fail_on_aligned_radii)
+    with pytest.raises(ValueError, match='unrelated realization error'):
+        _shifted_active_fit(3, 0.375)
+
+
+def test_invalid_mandatory_final_refit_does_not_reuse_outer_geometry():
+    result = sep.solve_self_consistent_power_weights(
+        POINTS, ROW, domain=BOX, model=_fixed_model([1.0, 1.0, 0.0]), active0=[False],
+        options=sep.ActiveSetOptions(max_iter=1), fit_solver='admm',
+        fit_admm_abs_tol=1e-11, fit_admm_rel_tol=1e-11, return_history=True,
+        return_cells=True, return_tessellation_diagnostics=True,
+    )
+    assert result.termination == 'max_outer_iter' and result.history[0].n_added == 1
+    assert result.fit.status == 'numerical_failure' and result.fit.n_iter == 1
+    assert result.fit.hard_feasible and result.fit.conflict is None
+    assert not result.final_state_available
+    assert result.fit.weights is result.realized is result.diagnostics is None
+    assert result.tessellation_diagnostics is result.to_records() is None
+    assert result.to_report()['availability']['reason'] == 'numerical_failure'
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('hard', [None, sep.FixedValue(0.25)])
+def test_isolated_reference_controls_middle_cell_emptiness(backend, dim, hard):
+    points = np.zeros((3, dim))
+    points[:, 0] = [0.0, 1.0, 3.0]
+    bounds = ((-1.0, 4.0),) + ((-1.0, 1.0),) * (dim - 1)
+    domain = (Box2D if dim == 2 else Box3D)(bounds)
+    observations = sep.resolve_separator_observations(
+        points, [(0, 1, 0.25)], domain=domain,
+    )
+    model = sep.FitModel(
+        feasible=hard, regularization=sep.L2Regularization(0.0, [0.0, 0.0, 9.0]),
+    )
+    fit = sep.fit_weights_from_separators(
+        points, observations, solver='admm', linear_backend=backend, model=model,
+    )
+    assert fit.status == 'optimal'
+    np.testing.assert_allclose(fit.weights[:2], [-0.25, 0.25], atol=1e-14, rtol=0.0)
+    assert fit.weights[2] == 9.0
+    # Comparing power scores, site 1 requires x >= cut01 and x <= cut12.
+    a, b, c = fit.weights
+    assert (1 + a - b) / 2 == pytest.approx(0.25)
+    assert (8 + b - c) / 4 == pytest.approx(-0.1875)
+    realized = sep.match_realized_pairs(
+        points, domain=domain, constraints=observations, weights=fit.weights,
+    )
+    assert realized.endpoint_j_empty.tolist() == [True]
+    assert realized.realized.tolist() == [False]
+
+
+@pytest.mark.parametrize('loss', [sep.SquaredLoss(), sep.HuberLoss()])
+@pytest.mark.parametrize('strength', [0.0, 1.0])
+def test_uncoupled_sites_receive_exact_reference_without_solver(loss, strength):
+    model = sep.FitModel(
+        mismatch=loss, regularization=sep.L2Regularization(strength, [7.0, 9.0]),
+    )
+    fit = sep.fit_weights_from_separators(
+        POINTS[:2], ROW, confidence=[0.0], model=model, solver='admm',
+    )
+    np.testing.assert_array_equal(fit.weights, [7.0, 9.0])
+    assert fit.objective.total == 0.0 and fit.converged
+    assert (fit.solver, fit.linear_backend, fit.n_iter) == ('none', None, 0)
+
+
+@pytest.mark.parametrize('n', [0, 1, 3])
+@pytest.mark.parametrize('strength', [0.0, 1.0])
+@pytest.mark.parametrize('with_reference', [False, True])
+def test_empty_fit_preserves_no_work_policy(n, strength, with_reference):
+    ref = np.arange(n) + 7.0 if with_reference else None
+    model = sep.FitModel(regularization=sep.L2Regularization(strength, ref))
+    fit = sep.fit_weights_from_separators(POINTS[:n], [], model=model, solver='admm')
+    np.testing.assert_array_equal(fit.weights, ref if with_reference else np.zeros(n))
+    assert fit.status == 'optimal' and fit.objective.total == 0.0
+    assert (fit.solver, fit.linear_backend, fit.n_iter) == ('none', None, 0)

@@ -419,9 +419,8 @@ quadratic success certificate. The method and backend are inspectable through
 `fit.solver_termination`. A degenerate fit that needs no component solve, such
 as an empty observation set or an all-zero-confidence model with only singleton
 components, reports `solver='none'`, `linear_backend=None`, and `n_iter=0`.
-When ADMM has completed iterations but final quadratic certification fails,
-`n_iter` retains the completed iteration count in the structured numerical
-failure result.
+When final quadratic certification or a required gauge change fails after
+ADMM has completed iterations, `n_iter` retains the completed count.
 
 ADMM scalar updates are themselves certified. Mismatch-only squared and Huber
 rows keep their vectorized proximal path. A row that needs a positive-strength
@@ -591,7 +590,16 @@ simultaneously, the fit returns:
 - `conflict` with a compact contradiction witness
 - `conflicting_constraint_indices` for the participating rows
 
-instead of pretending the issue is merely slow convergence.
+The `hard_feasible` flag records this precheck. To examine a weighted
+candidate, use `fit.objective.hard_constraints_satisfied`. Each row is
+checked separately on the final prediction, including zero-confidence rows.
+The maximum violation and maximum tolerance can describe different rows.
+
+If ADMM runs out of iterations with a usable candidate, `max_iter` retains
+the weights with `converged=False`. If ADMM completes but the required
+component shift makes a row fail, the fit returns `numerical_failure` without
+weights or a fitted objective. In that case `hard_feasible` remains true.
+Another representative might satisfy the same restrictions.
 
 Both low-level fits and active-set results also provide `to_records(...)` helpers
 that turn per-constraint diagnostics into plain Python rows for downstream
@@ -671,20 +679,35 @@ The current solver therefore chooses and reports a component-alignment policy:
   observationally unidentified component offsets are reported, warned about,
   or raised.
 
+In a standalone fit, a site isolated in the model-coupling graph gets its
+reference entry exactly, or zero without a reference. This applies even at
+zero strength and with no observations.
+
 The model-coupling mask is exposed under the historical problem-field name
 `offset_identifying_constraint_mask`; despite that name, it is a solver
 decomposition detail and is not an identifiability claim. Hard restrictions may
 bound offsets, and penalties or numerical conventions may choose a returned
 representative without guaranteeing a unique optimum. None of those values is
 information identified by disconnected separator observations. Inspect
-realization results when cross-component competition matters.
+realization results when cross-component competition matters. If a previous
+fit returned zero for an isolated site with a nonzero reference at zero
+strength, recompute its geometry with the corrected offset.
 
 The experimental active-set wrapper carries offsets from one iterate to the
-next only for true zero-L2 gauge components. Its final post-refit alignment is
-kept only when exact binary64-input checks prove that all within-component
-weight differences are unchanged. Positive L2 removes this gauge, so the final
-certified L2 solution is returned without alignment to the previous outer
-iterate.
+next only for zero-L2 gauge components. Alignment requires an exact check
+that all within-component weight differences are unchanged. Positive L2
+fixes the offsets and disables alignment.
+
+Each outer step converts the relaxed weights to radii. If an optional
+alignment makes that conversion fail, the solver warns and repeats the
+same relaxation from the previous iterate toward the unaligned fit. Only
+the accepted step contributes to geometry, history and stopping decisions.
+
+After the final refit, even an exact alignment can change the rounded
+predictions or prevent radius conversion. If it would invalidate the refit,
+the solver warns and retains the unaligned refit for all final outputs.
+Both steps honor `weight_shift` and `r_min`. A conversion error on the
+unaligned weights still raises `ValueError`.
 
 Connectivity is computed on the graph of **site unknowns**, not on a graph of
 periodic images. A periodic shift changes the geometry of one observation row
@@ -1179,30 +1202,42 @@ For research workflows or external solvers, `pyvoro2` now exposes the resolved
 inverse problem itself:
 
 ```python
-observations = inverse.resolve_separator_observations(points, raw_observations)
+import numpy as np
+from pyvoro2.inverse import separator
+
+points = np.array([[0.0, 0.0], [1.0, 0.0]])
+observations = separator.resolve_separator_observations(points, [(0, 1, 0.8)])
+model = separator.FitModel(feasible=separator.FixedValue(0.3))
 problem = separator.build_power_fit_problem(observations, model=model)
 
-weights = some_external_solver(problem)
+weights = np.zeros(observations.n_points)  # example candidate from a failed solve
 result = separator.build_power_fit_result(
     problem,
     weights,
     solver='external',
     status='external_failure',
+    converged=False,
     status_detail='candidate iterate only',
 )
+assert not result.objective.hard_constraints_satisfied
 ```
 
 This keeps `fit_weights_from_separators(...)` solver-owned while giving downstream
 code a public export of the mathematics, prediction formulas, objective
 evaluation, and result packaging.
 
-The result builder rejects `status='optimal'` or `converged=True` when any
-reported soft-objective component or total is NaN or infinite. Native solver
-paths turn such outcomes into `status='numerical_failure'`. Direct
-`problem.evaluate_objective(...)` may still return positive infinity for hard
-infeasibility or a genuine extended-real objective. Failure of the optional
-direct ADMM warm start falls back to the reference or zero initialization and
-does not by itself end the solve.
+**Migration for external solvers.** The defaults remain `status='optimal'`
+and `converged=True`. Set **both** a non-optimal status and `converged=False`
+to inspect a failed candidate. Either success claim raises `ValueError` if
+the precheck found a contradiction, the outgoing weights violate a hard
+row, or a reported soft-objective component or total is non-finite.
+`canonicalize_gauge=False` skips the shift and still checks the supplied
+weights.
+
+Direct evaluation via `problem.evaluate_objective(...)` may still return
+positive infinity for hard infeasibility or a genuine extended-real objective.
+If the optional direct ADMM warm start fails, the solver initializes from
+the reference or zero.
 
 ## Current scope
 
