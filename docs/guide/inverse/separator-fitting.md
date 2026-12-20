@@ -610,10 +610,17 @@ contains its stable `row_id` in addition to the existing fields.
 
 `SeparatorFitResult` exposes two complementary diagnostic views.
 
-Measurement-space quantities live in the same space as the chosen separator
-targets:
+The measurement-space fields `target`, `predicted`, and `residuals` use the
+chosen fraction or position units. The fit evaluates the complete expression
+\(\beta + \alpha (w_i - w_j) - y_{\mathrm{target}}\) from the weights.
+It rounds the prediction separately.
 
-- `target`, `predicted`, `residuals`
+**Migration for residual consumers.** Read `residuals` or the record's
+`residual` field. Subtracting `target` from `predicted` can lose a small
+discrepancy. For two sites one unit apart with fraction target 0.5 and
+weights \((2^{-55}, -2^{-55})\), the prediction rounds to 0.5 and the
+residual is \(2^{-55}\). Active-set summaries and reports now retain this
+discrepancy. The hard-row test still uses the rounded measurement.
 
 Difference-space quantities live in the implied weight-difference model
 
@@ -1010,6 +1017,12 @@ Useful fields include:
 - `result.tessellation_diagnostics`: final tessellation-wide checks,
 - `result.marginal_constraints`: indices of toggling / cycle / wrong-shift
   pairs.
+
+Each history row summarizes all candidates at the weights used to realize
+that iteration, including any relaxation. Final candidate summaries use the
+final refit weights, which can differ from the last relaxed iterate. The
+nested fit summarizes only its active rows. Both RMS and maximum absolute
+residual are unweighted and include zero-confidence rows in the relevant set.
 
 The layered aliases make the inner/outer boundary explicit:
 

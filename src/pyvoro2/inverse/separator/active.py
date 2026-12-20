@@ -28,7 +28,6 @@ from ..._internal.weight_transforms import (
 )
 from ._numerics import (
     _stable_norm,
-    _stable_rms,
     _stable_sum,
     _stable_sum_products_sign,
     _stable_sum_scalar,
@@ -50,9 +49,12 @@ from .problem import (
     _fit_weights_to_radii,
     _FitRadiusConversionError,
     _InvalidFitSuccessError,
+    _measurement_residuals,
+    _residual_summary,
     _standalone_gauge_policy_description,
     build_power_fit_problem,
     build_power_fit_result,
+    SeparatorFitProblem,
 )
 from .solver import (
     ConnectivityDiagnostics,
@@ -555,6 +557,12 @@ class _AcceptedActiveSetState:
         if any(
             value is not None
             for value in (
+                self.fit.predicted,
+                self.fit.predicted_fraction,
+                self.fit.predicted_position,
+                self.fit.residuals,
+                self.fit.rms_residual,
+                self.fit.max_residual,
                 self.realized,
                 self.diagnostics,
                 self.rms_residual_all,
@@ -714,13 +722,9 @@ class _AcceptedActiveSetState:
                 'accepted active-state tessellation diagnostics do not match '
                 'the final realization'
             )
-        expected_prediction = build_power_fit_problem(candidate).predict(weights)
-        expected_target = (
-            candidate.target_fraction
-            if candidate.measurement == 'fraction'
-            else candidate.target_position
-        )
-        expected_residuals = expected_prediction.measurement - expected_target
+        problem = build_power_fit_problem(candidate)
+        expected_prediction = problem.predict(weights)
+        expected_residuals = _measurement_residuals(problem, weights)
         for name, actual, expected in (
             ('predicted', self.diagnostics.predicted, expected_prediction.measurement),
             (
@@ -753,21 +757,22 @@ class _AcceptedActiveSetState:
                 self.fit.predicted_position,
                 expected_prediction.position,
             ),
+            ('residuals', self.fit.residuals, expected_residuals),
         ):
             if actual is None or not np.array_equal(actual, expected[active_mask]):
                 raise ValueError(
                     'accepted active-state final fit was not rebuilt from '
                     f'the final weights ({name})'
                 )
-        expected_rms = _stable_rms(expected_residuals)
-        expected_max = (
-            float(np.max(np.abs(expected_residuals)))
-            if expected_residuals.size
-            else 0.0
-        )
-        if (
-            self.rms_residual_all != expected_rms
-            or self.max_residual_all != expected_max
+        if (self.fit.rms_residual, self.fit.max_residual) != _residual_summary(
+            expected_residuals[active_mask]
+        ):
+            raise ValueError(
+                'accepted active-state final fit residual summaries were not '
+                'derived from the final weights'
+            )
+        if (self.rms_residual_all, self.max_residual_all) != _residual_summary(
+            expected_residuals
         ):
             raise ValueError(
                 'accepted active-state residual summaries were not derived '
@@ -1082,7 +1087,7 @@ def _assemble_accepted_active_set_state(
     active_constraints: SeparatorObservations,
     active_mask: np.ndarray,
     fit: SeparatorFitResult,
-    full_problem: object,
+    full_problem: SeparatorFitProblem,
     toggle_count: np.ndarray,
     realized_toggle_count: np.ndarray,
     first_realized_iter: np.ndarray,
@@ -1158,12 +1163,7 @@ def _assemble_accepted_active_set_state(
             dtype=np.float64,
         )
         predicted = np.asarray(prediction.measurement, dtype=np.float64)
-        target = (
-            constraints.target_fraction
-            if constraints.measurement == 'fraction'
-            else constraints.target_position
-        )
-        residuals = predicted - target
+        residuals = _measurement_residuals(full_problem, accepted_weights)
         if not all(
             np.all(np.isfinite(values))
             for values in (
@@ -1177,10 +1177,7 @@ def _assemble_accepted_active_set_state(
                 'finite final weights produced non-finite active candidate '
                 'diagnostics'
             )
-        rms_residual_all = _stable_rms(residuals)
-        max_residual_all = (
-            float(np.max(np.abs(residuals))) if residuals.size else 0.0
-        )
+        rms_residual_all, max_residual_all = _residual_summary(residuals)
 
         marginal = path_marginal | realized.realized_other_shift
         status = _build_constraint_statuses(
@@ -1593,14 +1590,9 @@ def solve_self_consistent_power_weights(
         n_added = int(np.count_nonzero((~active) & new_active))
         n_removed = int(np.count_nonzero(active & (~new_active)))
 
-        pred_all = full_problem.predict(weights_eval)
-        pred = np.asarray(pred_all.measurement, dtype=np.float64)
-        target = (
-            resolved.target_fraction
-            if resolved.measurement == 'fraction'
-            else resolved.target_position
+        rms_residual_all, max_residual_all = _residual_summary(
+            _measurement_residuals(full_problem, weights_eval)
         )
-        residuals = pred - target
         history_rows.append(
             ActiveSetIteration(
                 iteration=outer_iter,
@@ -1608,10 +1600,8 @@ def solve_self_consistent_power_weights(
                 n_realized=int(np.count_nonzero(realized_same)),
                 n_added=n_added,
                 n_removed=n_removed,
-                rms_residual_all=_stable_rms(residuals),
-                max_residual_all=float(np.max(np.abs(residuals)))
-                if residuals.size
-                else 0.0,
+                rms_residual_all=rms_residual_all,
+                max_residual_all=max_residual_all,
                 weight_step_norm=step_norm,
                 n_active_fit=int(np.count_nonzero(active)),
                 fit_active_graph_n_components=(

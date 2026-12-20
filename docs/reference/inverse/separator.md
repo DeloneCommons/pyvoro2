@@ -165,6 +165,14 @@ weights. In that state `final_realization`, `candidate_diagnostics`, and
 existing final fit status, and final inner-fit convergence. Outer `converged`
 continues to mean `termination == 'self_consistent'`.
 
+Measurement residuals use the complete affine expression evaluated from the
+weights. A separately rounded prediction can equal its target while the
+residual is nonzero. Active result validation and report construction check
+the candidate residuals, the nested fit's active subset and both sets of
+summaries against the final weights. History retains the all-candidate
+summaries computed at each evaluated iterate, including relaxed iterates.
+See [measurement diagnostics](../../guide/inverse/separator-fitting.md#measurement-space-and-difference-space-diagnostics).
+
 `observation_view(...)` uses the shared exact origin policy before combining
 observation-owned arrays with fit-owned predictions. Two unbound objects match
 only when they have the exact same observation model; two bound objects match

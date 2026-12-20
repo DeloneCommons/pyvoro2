@@ -1195,7 +1195,11 @@ hard row on the final prediction after gauge changes. A failed mandatory
 change yields `numerical_failure`, while a rejected optional active alignment
 preserves the valid refit with a warning. For external inspection of a
 violating candidate pass a non-optimal status and `converged=False` together.
-Signatures, defaults and lifecycle assignments are unchanged.
+Active diagnostics and reports use the same complete affine residual as
+fixed fits. History summaries use each evaluated vector, while final
+summaries use the refit weights. Read the residual fields directly because
+rounded predictions can conceal small errors. Signatures, defaults, lifecycle
+assignments and report schema v1 are unchanged.
 
 ### Current retained names and report schema
 
