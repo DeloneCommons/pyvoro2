@@ -574,8 +574,7 @@ def build_power_fit_result(
         r_min=r_min_value,
         weight_shift=weight_shift_value,
     )
-    rms = _stable_rms(residuals)
-    mx = float(np.max(np.abs(residuals))) if residuals.size else 0.0
+    rms, mx = _residual_summary(residuals)
     result = SeparatorFitResult(
         status=status,
         status_detail=status_detail,
@@ -704,6 +703,13 @@ def _measurement_residuals(
         problem.measurement_target,
         active=active,
     )
+
+
+def _residual_summary(residuals: np.ndarray) -> tuple[float, float]:
+    """Return the unweighted RMS and maximum absolute measurement error."""
+
+    maximum = float(np.max(np.abs(residuals))) if residuals.size else 0.0
+    return _stable_rms(residuals), maximum
 
 
 def _compute_edge_diagnostics(

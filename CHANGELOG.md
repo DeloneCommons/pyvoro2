@@ -155,6 +155,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   retain their reference even at zero L2 strength, which can change realized
   cells.
 
+- Preserve small separator residuals in active-set diagnostics, history and
+  reports (#192). Each evaluation uses the complete affine expression, as in
+  fixed fits. Read `residuals` or each record's `residual` directly. Subtracting
+  the target from a rounded prediction can give zero. Report schema v1 is
+  unchanged.
+
 - Correct contained rectangular generators whose inactive-axis block index
   rounds to the excluded upper block, in both dimensions and standard/power
   compute, locate and ghost operations. The narrow upstream backport changes

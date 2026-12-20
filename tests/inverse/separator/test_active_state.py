@@ -388,8 +388,11 @@ def test_available_final_state_matches_independent_prediction_realization_and_or
     assert result.fit.weights is not None
     problem = build_power_fit_problem(result.constraints)
     prediction = problem.predict(result.fit.weights)
-    target = result.constraints.target_fraction
-    residuals = prediction.measurement - target
+    # Every fraction target is 0.5, so the affine offset cancels exactly.
+    i, j = result.constraints.i, result.constraints.j
+    residuals = (
+        result.fit.weights[i] - result.fit.weights[j]
+    ) / (2 * result.constraints.distance2)
     independently_realized = match_realized_pairs(
         points,
         domain=domain,
@@ -489,10 +492,10 @@ def test_extreme_finite_max_iter_state_has_scale_safe_residual_summaries(
         connectivity_check='diagnose',
     )
 
-    expected_prediction = 0.5 + (
+    expected_residual = (
         result.fit.weights[0] - result.fit.weights[1]
     ) / (2.0 * 2.0**2)
-    expected_residual = expected_prediction - 0.5
+    expected_prediction = 0.5 + expected_residual
     expected_rms = 1.25e199
 
     assert result.termination == 'self_consistent'
