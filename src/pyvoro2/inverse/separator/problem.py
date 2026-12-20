@@ -81,6 +81,12 @@ from .types import (
 )
 
 
+class _FitRadiusConversionError(ValueError):
+    """Distinguish a failed radius conversion from other fit builder errors."""
+
+    reason = 'the proposed weights cannot be converted to radii with the given options'
+
+
 class _InvalidFitSuccessError(ValueError):
     """The final candidate does not support an optimal or converged result."""
 
@@ -563,7 +569,7 @@ def build_power_fit_result(
         warnings_list.append(
             'candidate weights violate hard measurement bounds'
         )
-    radii, shift = weights_to_radii(
+    radii, shift = _fit_weights_to_radii(
         w,
         r_min=r_min_value,
         weight_shift=weight_shift_value,
@@ -597,6 +603,20 @@ def build_power_fit_result(
         objective_breakdown=objective_breakdown,
     )
     return _bind_originating_observations(result, problem.constraints)
+
+
+def _fit_weights_to_radii(
+    weights: np.ndarray,
+    *,
+    r_min: float,
+    weight_shift: float | None,
+) -> tuple[np.ndarray, float]:
+    """Tag only conversion failures so an optional alignment can be discarded."""
+
+    try:
+        return weights_to_radii(weights, r_min=r_min, weight_shift=weight_shift)
+    except ValueError as exc:
+        raise _FitRadiusConversionError(str(exc)) from exc
 
 
 def _validated_weight_vector(

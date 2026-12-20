@@ -694,12 +694,20 @@ fit returned zero for an isolated site with a nonzero reference at zero
 strength, recompute its geometry with the corrected offset.
 
 The experimental active-set wrapper carries offsets from one iterate to the
-next only for true zero-L2 gauge components. Its final post-refit alignment is
-kept only when exact binary64-input checks prove that all within-component
-weight differences are unchanged. Even then, the rounded predictions may
-change. If alignment would invalidate a successful refit, the result warns
-and uses the unaligned refit for every final diagnostic and the geometry.
-Positive L2 fixes the offsets and disables alignment.
+next only for zero-L2 gauge components. Alignment requires an exact check
+that all within-component weight differences are unchanged. Positive L2
+fixes the offsets and disables alignment.
+
+Each outer step converts the relaxed weights to radii. If an optional
+alignment makes that conversion fail, the solver warns and repeats the
+same relaxation from the previous iterate toward the unaligned fit. Only
+the accepted step contributes to geometry, history and stopping decisions.
+
+After the final refit, even an exact alignment can change the rounded
+predictions or prevent radius conversion. If it would invalidate the refit,
+the solver warns and retains the unaligned refit for all final outputs.
+Both steps honor `weight_shift` and `r_min`. A conversion error on the
+unaligned weights still raises `ValueError`.
 
 Connectivity is computed on the graph of **site unknowns**, not on a graph of
 periodic images. A periodic shift changes the geometry of one observation row

@@ -219,6 +219,147 @@ def test_active_alignment_keeps_valid_refit_if_rounding_breaks_a_row(
     assert report['diagnostics'][0]['predicted'] == raw.predicted[0]
 
 
+def _shifted_active_fit(
+    limit, shift, *, dim=2, backend='dense', relax=1.0, r_min=0.0, target=0.25,
+):
+    points = np.zeros((2, dim))
+    points[1, 0] = 1.0
+    bounds = ((-2.0, 5.0),) + ((-1.0, 1.0),) * (dim - 1)
+    return sep.solve_self_consistent_power_weights(
+        points, [(0, 1, target), (1, 0, 1 - target)],
+        domain=(Box2D if dim == 2 else Box3D)(bounds),
+        confidence=[1.0, 0.0], active0=[False, True],
+        model=sep.FitModel(
+            mismatch=sep.HuberLoss(),
+            regularization=sep.L2Regularization(0.0, [-0.125, -0.125]),
+        ),
+        options=sep.ActiveSetOptions(max_iter=limit, relax=relax),
+        weight_shift=shift, r_min=r_min, fit_solver='admm', fit_linear_backend=backend,
+        return_history=True, return_cells=True, return_boundary_measure=True,
+        return_tessellation_diagnostics=True,
+    )
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('limit, stop', [(1, 'max_outer_iter'), (3, 'self_consistent')])
+@pytest.mark.parametrize('shift', [0.25, 0.3125, 0.375, None])
+def test_optional_alignment_respects_radius_conversion(
+    backend, dim, limit, stop, shift,
+):
+    result = _shifted_active_fit(limit, shift, dim=dim, backend=backend)
+    # The first fit has two singletons at -1/8. Centering the new contrast
+    # of -1/2 there requires a shift of at least 3/8 for these cases.
+    skip = shift in (0.25, 0.3125)
+    weights = np.array([0.0, 0.5] if skip else [-0.375, 0.125])
+    expected_shift = 0.375 if shift is None else shift
+    assert result.termination == stop and result.n_outer_iter == limit
+    assert result.converged is (limit == 3)
+    assert result.fit.is_optimal and result.final_refit_converged
+    assert result.fit.weight_shift == expected_shift
+    np.testing.assert_array_equal(result.fit.weights, weights)
+    np.testing.assert_allclose(
+        result.fit.radii**2, weights + expected_shift, atol=0.0, rtol=1e-15,
+    )
+    np.testing.assert_array_equal(result.fit.predicted, [0.25, 0.75])
+    np.testing.assert_array_equal(result.diagnostics.predicted, [0.25, 0.75])
+    assert result.rms_residual_all == result.max_residual_all == 0.0
+    assert result.active_mask.tolist() == [True, True]
+    assert result.realized.realized_same_shift.tolist() == [True, True]
+    assert result.diagnostics.toggle_count.tolist() == [1, 0]
+    assert result.tessellation_diagnostics is not None
+    # Equal power scores put the cut at x = 1/4, with transverse extent 2.
+    left, right = result.realized.cells
+    assert max(v[0] for v in left['vertices']) == pytest.approx(0.25, abs=1e-14)
+    assert min(v[0] for v in right['vertices']) == pytest.approx(0.25, abs=1e-14)
+    np.testing.assert_allclose(result.realized.boundary_measure, [2**(dim - 1)] * 2)
+
+    warnings = [w for w in result.warnings if 'alignment' in w and 'radii' in w]
+    assert bool(warnings) is skip
+    if skip:
+        assert ('final' if limit == 1 else 'iteration 2') in warnings[0]
+    report = result.to_report()
+    assert report['warnings'] == list(result.warnings)
+    assert report['summary']['termination'] == stop
+    assert report['fit']['weight_shift'] == expected_shift
+    assert report['fit']['weights'] == weights.tolist()
+    assert report['fit']['radii'] == result.fit.radii.tolist()
+    assert [row['predicted'] for row in report['diagnostics']] == [0.25, 0.75]
+    step = np.linalg.norm(weights + 0.125)
+    assert [h.n_active_fit for h in result.history] == [1, 2, 2][:limit]
+    assert [h.rms_residual_all for h in result.history] == [0.25, 0.0, 0.0][:limit]
+    np.testing.assert_allclose(
+        [h['weight_step_norm'] for h in report['history']],
+        [0.0, step, 0.0][:limit], atol=0.0, rtol=1e-15,
+    )
+
+
+@pytest.mark.parametrize('shift, r_min', [(None, 0.5), (np.nextafter(0.375, 0.0), 0.0)])
+def test_alignment_respects_minimum_radius_and_conversion_roundoff(
+    shift, r_min,
+):
+    # A negative last bit in the squared radius is within the converter's
+    # existing tolerance. A separate sign check would reject this alignment.
+    result = _shifted_active_fit(3, shift, r_min=r_min)
+    np.testing.assert_array_equal(result.fit.weights, [-0.375, 0.125])
+    assert result.fit.weight_shift == (0.625 if shift is None else shift)
+    assert result.fit.radii[0] == r_min
+    assert not any('alignment' in w for w in result.warnings)
+
+
+def test_radius_check_uses_relaxed_weights_and_retries_the_same_step(backend):
+    result = _shifted_active_fit(3, 0.25, relax=0.5, backend=backend)
+    # Step 2 can use half of the proposed alignment. Step 3 would put the
+    # left weight at -5/16, so take half a step toward [0, 1/2] instead.
+    path = np.array([[-0.125, -0.125], [-0.25, 0.0], [-0.125, 0.25]])
+    assert result.termination == 'max_outer_iter'
+    np.testing.assert_allclose(
+        [h.weight_step_norm for h in result.history[1:]],
+        np.linalg.norm(np.diff(path, axis=0), axis=1), atol=0.0, rtol=1e-15,
+    )
+    assert [h.max_residual_all for h in result.history] == [0.25, 0.125, 0.0625]
+    warnings = [w for w in result.warnings if 'alignment' in w and 'radii' in w]
+    assert len(warnings) == 1 and 'iteration 3' in warnings[0]
+    # The final full contrast aligned to the accepted mean of 1/16 is valid.
+    np.testing.assert_array_equal(result.fit.weights, [-0.1875, 0.3125])
+    assert result.fit.weight_shift == 0.25
+    assert result.to_report()['summary']['max_residual_all'] == 0.0
+
+
+def test_alignment_does_not_rescue_invalid_inputs_or_unaligned_fits():
+    with pytest.raises(ValueError, match='at most one'):
+        _shifted_active_fit(1, 0.25, r_min=0.1)
+    with pytest.raises(ValueError, match='negative values'):
+        _shifted_active_fit(3, 0.0)  # The initial references cannot be represented.
+    with pytest.raises(ValueError, match='negative values'):
+        _shifted_active_fit(1, 0.25, target=0.75)  # The refit itself gives [0, -0.5].
+
+
+def test_unrelated_rebuild_error_propagates_even_for_changed_alignment(monkeypatch):
+    import pyvoro2.inverse.separator.active as active
+
+    def fail_rebuild(*args, **kwargs):
+        raise ValueError('unrelated rebuild error')
+
+    monkeypatch.setattr(active, 'build_power_fit_result', fail_rebuild)
+    with pytest.raises(ValueError, match='unrelated rebuild error'):
+        _shifted_active_fit(1, 0.375)
+
+
+def test_realization_failure_does_not_trigger_an_alignment_retry(monkeypatch):
+    import pyvoro2.inverse.separator.active as active
+
+    realize = active.match_realized_pairs
+
+    def fail_on_aligned_radii(*args, **kwargs):
+        if kwargs['radii'][0] == 0.0:
+            raise ValueError('unrelated realization error')
+        return realize(*args, **kwargs)
+
+    monkeypatch.setattr(active, 'match_realized_pairs', fail_on_aligned_radii)
+    with pytest.raises(ValueError, match='unrelated realization error'):
+        _shifted_active_fit(3, 0.375)
+
+
 def test_invalid_mandatory_final_refit_does_not_reuse_outer_geometry():
     result = sep.solve_self_consistent_power_weights(
         POINTS, ROW, domain=BOX, model=_fixed_model([1.0, 1.0, 0.0]), active0=[False],
