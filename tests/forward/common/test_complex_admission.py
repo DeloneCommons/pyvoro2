@@ -143,7 +143,8 @@ def test_conflicting_relation_retains_original_cycle(sign, shift, code):
     a, b, c = (10, 0), (12, 0), (14, 0)
     relations = [(a, b, (1, 0), 1), (b, c, (-1, 0), 1), (c, a, shift, sign)]
     with pytest.raises(provider.Refusal) as exc:
-        tuple(assembly._solve([c, b, a], relations, (0, 0), 'edge'))
+        tuple(assembly._solve([c, b, a], relations, (0, 0), 'edge',
+                              {10: 0, 12: 1, 14: 2}))
     issue, = exc.value.issues
     assert issue.code == code and set(issue.keys) == {a, b, c}
     assert issue.keys[0] == issue.keys[-1]

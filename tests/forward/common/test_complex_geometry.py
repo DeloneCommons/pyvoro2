@@ -38,8 +38,9 @@ def test_drift_unequal_budgets_and_inclusive_threshold():
     def check(points, budgets):
         aligned = tuple((F(x), F(0)) for x in points)
         center = mean(aligned)
-        summary = audit(frame, ((7, (i, 0), (0, 0), center, q, F(tau))
-                                for i, (q, tau) in enumerate(zip(aligned, budgets))))
+        members = ((7, (i, 0), (0, 0), center, q, F(tau))
+                   for i, (q, tau) in enumerate(zip(aligned, budgets)))
+        summary = audit(frame, {i: i for i in range(len(points))}, members)
         return center[0], summary
 
     center, result = check([0, .75, 1.5, 2.25, 3, 2.25, 1.5, .75], [1]*8)
@@ -53,6 +54,23 @@ def test_drift_unequal_budgets_and_inclusive_threshold():
     assert check([0, 1], [.5, .5])[1].ok
     assert check([0, .75, 1.5], [1, 0, 1])[1].ok
     assert check([0, 1, 3], [2, .25, 2])[1].native.n_failed == 1
+
+
+def test_nonzero_witness_ties_use_vertex_row_slot_and_shift_in_any_visit_order():
+    from pyvoro2._internal.complex_geometry import Frame, audit
+    frame = Frame.from_evidence(split(2, True)._contact_capture.evidence)
+    center = (F(0), F(0))
+    # Equal exact errors on opposite sides of both centers. Row 0 has ID 91.
+    members = [(v, (site, slot), shift, center, (F(x), F(0)), F(1))
+               for v, site, slot, shift, x in [
+                   (1, 91, 0, (0, 0), 1), (1, 4, 0, (0, 0), -1),
+                   (0, 4, 1, (0, 0), 1), (0, 91, 3, (0, 0), 1),
+                   (0, 91, 2, (-1, 0), -1), (0, 4, 2, (0, 0), -1)]]
+    for order in (members, reversed(members)):
+        m = audit(frame, {91: 0, 4: 1}, order)
+        assert m.ok and m.native.max_squared == m.reported.max_squared == 1
+        assert m.native.worst == (0, (91, 2), None)
+        assert m.reported.worst == (0, (91, 2), (-1, 0))
 
 
 def test_one_third_single_rounding_and_positive_length_out_of_range():
@@ -144,12 +162,12 @@ def test_power_signed_centroid_outside_anchor_and_unpublished_measures(d, kind, 
     for o in interior.observations:
         assert o.measure == 1.
         assert o.centroid == (57/64,) + (.5,)*(d-1)
-        assert o.normal == (-o.sign,) + (0.,)*(d-1)
+        assert o.normal == (o.sign,) + (0.,)*(d-1)
         assert r.contacts[o.key].measure is None
     if d == 3:
         assert interior.observed_area == 1.
         assert interior.observed_centroid == (57/64, .5, .5)
-        assert interior.observed_normal == (-1., 0., 0.)
+        assert interior.observed_normal == (1., 0., 0.)
         for wall in (f for f in c.faces if f.wall is not None):
             assert wall.observed_centroid == wall.representative.centroid
             assert wall.observed_normal == wall.representative.normal
@@ -316,12 +334,12 @@ def test_unequal_native_sides_contribute_equally_to_face_summaries():
     g = build(table)
     face = next(f for f in g.faces if not f.wall)
     first, second = face.observations
-    assert first.measure == np.hypot(1-h, h) and second.measure == 1.
+    assert first.measure == 1. and second.measure == np.hypot(1-h, h)
     assert first.measure != second.measure
-    assert face.observed_area == float((F(first.measure) + F(1))/2)
+    assert face.observed_area == float((F(1) + F(second.measure))/2)
     assert face.observed_centroid == (.5, .5-h/4, .5)
-    normal = np.array([-(1-h), h, 0.])
-    normal = normal/np.linalg.norm(normal) + [-1., 0., 0.]
+    normal = np.array([1-h, -h, 0.])
+    normal = normal/np.linalg.norm(normal) + [1., 0., 0.]
     np.testing.assert_allclose(face.observed_normal, normal/np.linalg.norm(normal),
                                rtol=1e-14)
     assert all(o.measure == table[o.key].measure for o in face.observations)

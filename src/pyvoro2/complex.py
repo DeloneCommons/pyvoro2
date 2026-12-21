@@ -129,7 +129,7 @@ def _build_complex(capture, table, measures):
                 tau = charts.tolerances[charts.index[m.key[0]]]
                 yield i, m.key, m.potential, center, q, tau
 
-    metric = geo.audit(frame, members())
+    metric = geo.audit(frame, charts.index, members())
     data = _Data(capture, measures, layers, walls, charts.tolerances, frame,
                  tuple(means), metric, charts.index)
     return ObservedComplex(axes, (), data)
@@ -451,7 +451,7 @@ class _Lower(_Image):
 
     @property
     def observations(self) -> tuple[_Observation, ...]:
-        """Original occurrences in key order in this lift."""
+        """Original occurrences ordered by input row, then native slots or ordinal."""
         group = self._g._store.layers[self._rank].groups[self.id]
         return tuple(self._observation(m) for m in group)
 
@@ -473,7 +473,7 @@ class Vertex(_Lower):
     @property
     def metric(self) -> MetricSummary:
         data = self._g._store
-        return geo.audit(data.frame, (
+        return geo.audit(data.frame, data.index, (
             (self.id, m.key, m.potential, data.means[self.id],
              data.aligned(m.key, m.potential), data.tolerances[data.index[m.key[0]]])
             for m in data.layers[0].groups[self.id]))

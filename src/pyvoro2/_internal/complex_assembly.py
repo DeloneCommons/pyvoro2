@@ -82,14 +82,18 @@ def _conflict(parent, a, b, expected, actual, role):
                                (role,) * len(cycle), residual))
 
 
-def _solve(keys, relations, zero, role):
+def _solve(keys, relations, zero, role, owner_index):
+    def order(key):
+        # Choose the gauge by input row. Keep the original key on every member.
+        return (owner_index[key[0]], *key[1:])
+
     graph = defaultdict(list)
     for a, b, shift, sign in relations:
         graph[a].append((b, shift, sign))
         graph[b].append((a, neg(shift), sign))
 
     seen = {}
-    for root in sorted(keys):
+    for root in sorted(keys, key=order):
         if root in seen:
             continue
         seen[root] = Member(root, zero, 1)
@@ -104,7 +108,7 @@ def _solve(keys, relations, zero, role):
                     group.append(other)
                 elif seen[key] != other:
                     _conflict(parent, m.key, key, other, seen[key], role)
-        yield tuple(sorted(group))
+        yield tuple(sorted(group, key=lambda m: order(m.key)))
 
 
 def _uses(chart, children):
@@ -183,7 +187,7 @@ def assemble(charts):
     for rank, relations in enumerate(_relations(charts)):
         local = charts.local[rank]
         role = ('vertex', 'edge', 'face')[rank]
-        groups = tuple(_solve(local, relations, (0,) * d, role))
+        groups = tuple(_solve(local, relations, (0,) * d, role, charts.index))
         children = layers[-1] if rank else None
         rows = tuple(_uses(local[group[0].key], children) for group in groups)
         layers.append(Layer(groups, rows, len(children.groups) if rank else 0))
