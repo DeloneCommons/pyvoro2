@@ -259,6 +259,12 @@ The [observed complex](../reference/complex.md), its views and records,
 follows the [selected contract](g1b-observed-complex.md) and awaits independent
 acceptance. Native lineage and release scope remain separate decisions.
 
+Under [#195](https://github.com/DeloneCommons/pyvoro2/issues/195), the
+provisional cell sequence and top boundary rows align with all input sites.
+`g.cells.by_id(k)` replaces `g.cell_for_site(k)`. `g.site_ids` and
+`g.empty_mask` replace the active-only `g.cell_site_ids` export. See the
+[migration example](../guide/observed-complex.md#find-a-cell-by-input-row-or-external-id).
+
 ## What counts as a breaking change
 
 Examples include:

@@ -9,13 +9,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from types import MappingProxyType
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, SupportsIndex, TypeVar, overload
 
 import numpy as np
+from numpy.typing import NDArray
 
 from .contacts import PhysicalWall
 from ._internal import complex_geometry as geo
-from ._internal.complex_assembly import assemble
+from ._internal.complex_assembly import Member, assemble
 from ._internal.complex_geometry import MetricCheck, MetricSummary, MetricWitness, add
 from ._internal.complex_input import ComplexIssue, Refusal, established
 from ._internal.contact_geometry import observed_measure, sub, vector
@@ -27,7 +28,8 @@ from ._internal.validation import (
 
 __all__ = [
     'ObservedComplex', 'ComplexError', 'ComplexIssue', 'Attachment',
-    'Vertex', 'Edge', 'Face', 'Cell', 'VertexObservation', 'EdgeObservation',
+    'Vertex', 'Edge', 'Face', 'Cell', 'CellSequence',
+    'VertexObservation', 'EdgeObservation',
     'BoundaryObservation', 'MetricSummary', 'MetricCheck', 'MetricWitness',
     'BoundaryArrays',
 ]
@@ -79,16 +81,11 @@ class _Data:
     frame: geo.Frame
     means: tuple
     metric: MetricSummary
-    index: MappingProxyType = field(init=False, repr=False)
-
-    def __post_init__(self):
-        ids = self.capture.evidence.external_ids
-        object.__setattr__(self, 'index', MappingProxyType(
-            {site: i for i, site in enumerate(ids)}))
+    index: MappingProxyType = field(repr=False)
 
     def __reduce__(self):
-        return type(self), (self.capture, self.measures, self.layers, self.walls,
-                            self.tolerances, self.frame, self.means, self.metric)
+        return _restore_data, (self.capture, self.measures, self.layers, self.walls,
+                               self.tolerances, self.frame, self.means, self.metric)
 
     def aligned(self, key, potential):
         return geo.aligned_vertex(self.frame, self.capture.evidence, self.index,
@@ -101,6 +98,13 @@ class _Data:
     def difference(self, i):
         a, b = self.edge_points(i)
         return sub(b, a)
+
+
+def _restore_data(capture, *fields):
+    # The shared owner index is disposable. A complex can outlive its table.
+    ids = capture.evidence.external_ids
+    index = MappingProxyType({site: i for i, site in enumerate(ids)})
+    return _Data(capture, *fields, index)
 
 
 def _build_complex(capture, table, measures):
@@ -127,7 +131,7 @@ def _build_complex(capture, table, measures):
 
     metric = geo.audit(frame, members())
     data = _Data(capture, measures, layers, walls, charts.tolerances, frame,
-                 tuple(means), metric)
+                 tuple(means), metric, charts.index)
     return ObservedComplex(axes, (), data)
 
 
@@ -195,14 +199,6 @@ class ObservedComplex:
         index = data.index[require_index(site_id, name='site_id')]
         return tuple(map(float, data.frame.anchors[index]))
 
-    def cell_for_site(self, site_id) -> Cell | None:
-        """Zero-image chart or None for a native-empty inserted generator."""
-        data = self._store
-        site = require_index(site_id, name='site_id')
-        if not data.capture.evidence.generators[data.index[site]].computed:
-            return None
-        return self._lookup(self.dimension, (site,))
-
     def _lookup(self, rank, key):
         data = self._store
         key = tuple(require_index(k, name='occurrence') for k in key)
@@ -245,8 +241,9 @@ class ObservedComplex:
         return self._sequence(2 if self.dimension == 3 else None)
 
     @property
-    def cells(self) -> Sequence[Cell]:
-        return self._sequence(self.dimension)
+    def cells(self) -> CellSequence:
+        """One zero-image cell per input row, including native-empty sites."""
+        return CellSequence(self, self.dimension, len(self.site_ids))
 
     def _shift(self, values):
         try:
@@ -297,9 +294,11 @@ class ObservedComplex:
                                    for i in range(n)], dtype=np.float64))
 
     @property
-    def cell_site_ids(self) -> np.ndarray:
-        groups = self._store.layers[-1].groups
-        return _readonly(np.array([g[0].key[0] for g in groups], dtype=np.int64))
+    def empty_mask(self) -> NDArray[np.bool_]:
+        """Read-only native-empty flags in input order."""
+        generators = self._store.capture.evidence.generators
+        return _readonly(np.fromiter((not g.computed for g in generators),
+                                     dtype=np.bool_, count=len(generators)))
 
     def boundary_arrays(self, k) -> BoundaryArrays:
         """All immediate uses at parent rank k, including both endpoint shifts."""
@@ -322,29 +321,51 @@ class ObservedComplex:
 
     def __repr__(self):
         if self.ok:
-            counts = tuple(len(r.groups) for r in self._data.layers)
-            details = f'counts={counts}, metric_ok={self.metric.ok}'
+            generators = self._store.capture.evidence.generators
+            active = sum(g.computed for g in generators)
+            details = (f'sites={len(generators)}, active_regions={active}, '
+                       f'vertices={len(self.vertices)}, edges={len(self.edges)}, '
+                       f'faces={len(self.faces)}, metric_ok={self.metric.ok}')
         else:
             details = f'refused={self.issues[0].code}, issues={len(self.issues)}'
         return f'ObservedComplex({self.source}, {self.dimension}D, {details})'
 
 
+_T = TypeVar('_T')
+
+
 @dataclass(frozen=True, slots=True)
-class _Images(Sequence):
+class _Images(Sequence[_T]):
     owner: ObservedComplex
     rank: int | None
     size: int
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.size
 
-    def __getitem__(self, i):
+    @overload
+    def __getitem__(self, i: SupportsIndex) -> _T: ...
+
+    @overload
+    def __getitem__(self, i: slice) -> tuple[_T, ...]: ...
+
+    def __getitem__(self, i: SupportsIndex | slice) -> _T | tuple[_T, ...]:
         if isinstance(i, slice):
             i = slice(*(require_index(v, name='index') if v is not None else None
                         for v in (i.start, i.stop, i.step)))
             return tuple(self[j] for j in range(self.size)[i])
         i = range(self.size)[require_index(i, name='index')]
         return self.owner._image(self.rank, i, (0,) * self.owner.dimension)
+
+
+class CellSequence(_Images['Cell']):
+    """Read-only cells indexed by input row, with explicit external-ID lookup."""
+    __slots__ = ()
+
+    def by_id(self, site_id: SupportsIndex) -> Cell:
+        """Return the zero image for an inserted external site ID."""
+        site = require_index(site_id, name='site_id')
+        return self[self.owner._store.index[site]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,15 +437,17 @@ class _Lower(_Image):
     def cells(self) -> tuple[Cell, ...]:
         return self._up(self._g.dimension)
 
-    def _observation(self, member) -> _Observation:
+    def _observation(self, member: Member) -> _Observation:
+        kind: type[_Observation]
         if self._rank == 0:
             kind = VertexObservation
         elif self._rank == self._g.dimension-1:
             kind = BoundaryObservation
         else:
             kind = EdgeObservation
-        cell = self._g.cell_for_site(member.key[0])
-        return kind(*member, cell.translated(sub(self.shift, member.potential)))
+        row = self._g._store.index[member.key[0]]
+        cell = Cell(self._g, row, sub(self.shift, member.potential))
+        return kind(member.key, member.potential, member.sign, cell)
 
     @property
     def observations(self) -> tuple[_Observation, ...]:
@@ -536,7 +559,7 @@ class Face(_Lower):
 
 
 class Cell(_Image):
-    """One computed owner in a specified lattice image."""
+    """One input site in a specified lattice image, possibly native-empty."""
     __slots__ = ()
 
     @property
@@ -544,39 +567,47 @@ class Cell(_Image):
         return self._g.dimension
 
     @property
+    def site_index(self) -> int:
+        """Input row, identical to the top-rank ID in every image."""
+        return self.id
+
+    @property
     def site_id(self) -> int:
-        return self._g._store.layers[-1].groups[self.id][0].key[0]
+        return self._g.site_ids[self.id]
 
     @property
     def faces(self) -> tuple[Face, ...]:
         return self._children() if self._rank == 3 else ()
 
     @property
-    def _index(self):
-        return self._g._store.index[self.site_id]
+    def _generator(self):
+        return self._g._store.capture.evidence.generators[self.id]
 
     @property
-    def _generator(self):
-        return self._g._store.capture.evidence.generators[self._index]
+    def is_empty(self) -> bool:
+        """True only when the inserted generator had no native cell."""
+        return not self._generator.computed
 
     @property
     def anchor(self) -> _Point | None:
         frame = self._g._store.frame
-        return frame.position(frame.anchors[self._index], self.shift)
+        return frame.position(frame.anchors[self.id], self.shift)
 
     @property
     def native_measure(self) -> float:
         """Original input-aligned native area or volume."""
-        return float(self._g._store.measures.view()[self._index])
+        return float(self._g._store.measures.view()[self.id])
 
     @property
     def observed_centroid(self) -> _Point | None:
         """Signed simplex centroid of this original chart in this image."""
+        if self.is_empty:
+            return None
         frame = self._g._store.frame
         z = geo.cell_centroid(self._generator, self._rank)
         if z is None:
             return None
-        return frame.position(add(frame.anchors[self._index], z), self.shift)
+        return frame.position(add(frame.anchors[self.id], z), self.shift)
 
     def _through_faces(self, attr):
         result = {}
@@ -614,12 +645,12 @@ class VertexObservation(_Observation):
     @property
     def position(self) -> _Point | None:
         frame = self.cell._g._store.frame
-        native = add(frame.anchors[self.cell._index], vector(self.local_position))
+        native = add(frame.anchors[self.cell.id], vector(self.local_position))
         return frame.position(native, self.cell.shift)
 
     @property
     def tolerance(self) -> Fraction:
-        return self.cell._g._store.tolerances[self.cell._index]
+        return self.cell._g._store.tolerances[self.cell.id]
 
     def _residuals(self):
         data = self.cell._g._store
@@ -680,7 +711,7 @@ class BoundaryObservation(_Observation):
         z = geo.local_centroid(self.local_vertices)
         if z is None:
             return None
-        return frame.lift(add(frame.anchors[self.cell._index], z), self.cell.shift)
+        return frame.lift(add(frame.anchors[self.cell.id], z), self.cell.shift)
 
     @property
     def centroid(self) -> _Point | None:

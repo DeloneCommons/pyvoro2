@@ -53,6 +53,46 @@ change requires a new computation. Normalization remains independent, and
 `result.global_vertices` and `result.global_edges` still refer to planar
 normalization alone.
 
+## Find a cell by input row or external ID
+
+After assembly, row `i` refers to the same site in `result.sites`, `result.ids`,
+`result.cell_measures`, `result.empty_mask` and `result.complex.cells`. A hidden
+power generator keeps its slot and anchor. Its slot has no boundary or
+observed centroid. Use the mask to count regions or select generators of a
+top-dimensional chain. Only computed sites supply local charts.
+
+```python
+power = pv.compute([[x, .5, .5] for x in (.25, .5, .75)], domain=box,
+                   mode="power", radii=[.5, 0., .5], ids=[91, 37, 4],
+                   contacts="retain")
+grid = power.derive_complex()
+grid.raise_for_status()
+assert grid.site_ids == (91, 37, 4)
+assert [c.site_id for c in grid.cells] == [91, 37, 4]
+assert grid.cells[1].is_empty and grid.cells.by_id(37) == grid.cells[1]
+assert grid.cells[-1].id == grid.cells.by_id(4).site_index == 2
+assert grid.empty_mask.tolist() == [False, True, False]
+assert grid.boundary_arrays(3).offsets.tolist() == [0, 6, 6, 12]
+assert np.count_nonzero(~grid.empty_mask) == 2
+active = [grid.cells[i] for i in np.flatnonzero(~grid.empty_mask)]
+by_label = sorted(active, key=lambda c: c.site_id)
+assert [c.site_id for c in by_label] == [4, 91]
+```
+
+**Migrating from the earlier provisional API.** Replace `g.cell_for_site(k)`
+with `g.cells.by_id(k)` and test `c.is_empty` in place of testing for `None`.
+Use `g.site_ids` for all labels. To recover the former `g.cell_site_ids` array,
+use `np.asarray([c.site_id for c in by_label], dtype=np.int64)` as above.
+Reindex stored top rows and reverse parent IDs by owner. With labels
+`[1, 0]`, `g.cells[0]` selects the first input and `g.cells.by_id(0)` the second.
+Lower ranks still choose representatives by external ID and original slots
+or ordinals. Relabeling can change orientations, zero images and rounded
+metric outcomes.
+
+The mutable raw list `result.cells` retains its existing order and
+`include_empty` behavior. It can omit hidden sites or follow native block order.
+Use the input arrays for positional joins, even when both lists have equal length.
+
 ## Walk through a periodic seam
 
 ```python
@@ -86,7 +126,7 @@ oppose each other. Accumulate by full image so that only a shared face cancels.
 ```python
 from collections import Counter
 
-cell = g.cell_for_site(37)
+cell = g.cells.by_id(37)
 coefficients = Counter()
 for image in (cell, cell.translated((1, 0, 0))):
     for use in image.boundary:
@@ -129,7 +169,7 @@ for side in face.observations:
     assert graph.boundary_for(row.occurrence).translated(side.cell.shift) == face
     assert row.measure is None and side.measure == 1.
 assert face.observed_centroid == (.5, .5, .5)
-assert graph.cell_for_site(91).native_measure == .5
+assert graph.cells.by_id(91).native_measure == .5
 ```
 
 Original directed measures, centroids and normals remain independent of

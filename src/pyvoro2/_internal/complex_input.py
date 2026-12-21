@@ -46,6 +46,7 @@ class Charts(NamedTuple):
     walls: MappingProxyType
     tolerances: tuple
     frame: Frame
+    site_ids: tuple
     index: MappingProxyType
 
 
@@ -342,4 +343,5 @@ def established(capture, table):
         else:
             _spatial(site, g, local, evidence.reporting_parity)
     return Charts(tuple(map(MappingProxyType, local)), pairs, walls,
-                  tuple(owner.tau for owner in owners), frame, table._owner_index)
+                  tuple(owner.tau for owner in owners), frame, evidence.external_ids,
+                  table._owner_index)

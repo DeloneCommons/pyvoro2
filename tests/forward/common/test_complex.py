@@ -57,9 +57,9 @@ def test_original_occurrence_maps_commute_in_every_lift(d):
                     complex='established')
     g = r.complex
     assert g.site_ids == (91, 4)
-    assert [c.site_id for c in g.cells] == [4, 91]
+    assert [c.site_id for c in g.cells] == [91, 4]
     assert g.native_anchor(91) == (.25,) + (.5,)*(d-1)
-    assert g.cell_for_site(91) == g.cells[1]
+    assert g.cells.by_id(91) == g.cells[0]
     assert len({row.anchor_shift for row in r.contacts.for_cell(4)
                 if row.adjacent_cell == 91}) == 2
     edge_lookup = g.edge_for if d == 3 else g.boundary_for
@@ -97,7 +97,7 @@ def test_original_occurrence_maps_commute_in_every_lift(d):
         with pytest.raises(KeyError):
             lookup((999, 0))
     with pytest.raises(KeyError):
-        g.cell_for_site(0)
+        g.cells.by_id(0)
     with pytest.raises(KeyError):
         g.native_anchor(0)
 
@@ -185,7 +185,14 @@ def test_arrays_agree_with_every_use_and_empty_shapes(d, empty):
         assert g.metric.native.n_checked == g.metric.reported.n_checked == 0
         assert g.metric.ok and g.metric.native.worst is None
         assert g.metric.reported.max_distance_upper is None
-    assert g.cell_site_ids.tolist() == sorted(ids) and g.cell_site_ids.dtype == np.int64
+        assert g.boundary_arrays(d).offsets.tolist() == [0]
+        assert not g.cells and g.cells[:] == ()
+        with pytest.raises(IndexError):
+            g.cells[-1]
+        with pytest.raises(KeyError):
+            g.cells.by_id(0)
+    assert g.site_ids == tuple(ids) and g.empty_mask.shape == (len(ids),)
+    assert g.empty_mask.dtype == np.bool_ and not g.empty_mask.any()
     assert g.vertex_positions.shape == (len(g.vertices), d)
     assert g.edge_vectors.shape == (len(g.edges), d)
     assert g.edge_lengths.shape == (len(g.edges),)
@@ -210,7 +217,7 @@ def test_arrays_agree_with_every_use_and_empty_shapes(d, empty):
                             b.signs[uses])) == [
                 (a.child.id, a.child.shift, a.sign) for a in parent.boundary]
         for x in (b.offsets, b.child_ids, b.shifts, b.signs, g.vertex_positions,
-                  g.edge_vectors, g.edge_lengths, g.cell_site_ids):
+                  g.edge_vectors, g.edge_lengths, g.empty_mask):
             assert not x.flags.writeable
     b = g.boundary_arrays(1)
     xyz = g.positions(b.child_ids.reshape(-1, 2), b.shifts.reshape(-1, 2, d))
@@ -292,11 +299,11 @@ def test_hidden_owners_with_and_without_raw_records(d, include):
                     complex='established')
     g = r.complex
     assert len(r.cells) == 1 + include
-    assert g.cell_for_site(20) is None and g.native_anchor(20) == tuple(points[0])
-    assert g.cell_site_ids.tolist() == [10] and g.site_ids == (20, 10)
-    assert g.cells[0].observed_centroid == (.5,)*d
+    assert g.cells.by_id(20).is_empty and g.native_anchor(20) == tuple(points[0])
+    assert g.empty_mask.tolist() == [True, False] and g.site_ids == (20, 10)
+    assert g.cells[1].observed_centroid == (.5,)*d
     assert all(a.child.wall and len(a.child.coboundary) == 1
-               for a in g.cells[0].boundary)
+               for a in g.cells[1].boundary)
 
 
 @pytest.mark.parametrize('parity', [-1, 1])

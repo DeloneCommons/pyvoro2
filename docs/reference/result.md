@@ -43,6 +43,9 @@ publishes reciprocal contacts first, then a completed assembly or refusal.
 The constructor does not take this field. Captured results retain an immutable
 snapshot of native cell measures for deferred use, independent of public
 array headers and raw dictionaries.
+On successful assembly `result.complex.cells[i]` follows the same input row as
+`result.ids[i]` and `result.empty_mask[i]`. The raw `result.cells` list retains
+its own ordering and `include_empty` behavior.
 
 ## Observed-boundary attribution
 

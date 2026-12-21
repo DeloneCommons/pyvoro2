@@ -6,8 +6,10 @@ It records the recommendation of `pyvoro2-G1b-product-and-API-review.md`,
 the independent design review of [the integrated lifecycle baseline](https://github.com/DeloneCommons/pyvoro2/commit/7c7ded8638e9d09a9e0dff5091d8e8c121537d26).
 [Issue #190](https://github.com/DeloneCommons/pyvoro2/issues/190) authorized
 the provisional implementation on this branch. See the [guide](../guide/observed-complex.md)
-and [reference](../reference/complex.md) for current behavior. This document
-retains the selected requirements. No release scope or milestone follows.
+and [reference](../reference/complex.md) for current behavior.
+[Issue #195](https://github.com/DeloneCommons/pyvoro2/issues/195) revises
+cell addressing on the unpublished development line. No release scope or
+milestone follows.
 
 ## What assembly establishes
 
@@ -98,15 +100,16 @@ or loss of earlier proofs.
 | No capture | `r.has_contact_evidence` is false. Derivation raises `ValueError` naming `contacts="retain"` and the eager alternative. The slot stays `None`. |
 | Expected structural refusal | `g.status == "refused"`, `g.ok is False`, nonempty `g.issues`. Repeated derivation returns this attempt. Structure, mappings, arrays and `g.metric` raise `ComplexError`, even for dimensionally empty access. No partial complex or provisional IDs escape. |
 | Success | `g.status == "assembled"`, `g.ok is True`, `g.issues == ()`. Reuse this attempt even if `g.metric.ok` is false. All incidence remains available. |
-| Admitted empty cell catalogue | Success with zero elements, shaped empty arrays, zero checks, vacuous agreement and no maxima or worst observations. Native-empty generators remain queryable. |
+| No inserted sites | Success with zero elements, shaped empty arrays, zero checks, vacuous agreement and no maxima or worst observations. |
 | Invalid arguments, broken private invariants or unexpected errors | Raise normally. Publish no new complex and never cache an exception as a refusal. |
 
 Both outcomes expose `source`, `dimension`, `periodic_axes`, `status`, `ok`
 and `issues`. `g.raise_for_status()` checks structure only. It returns `None`
 on success and otherwise raises `ComplexError`, a `ValueError` carrying the
 immutable issues. Use `g is None` for absence and `g.ok` for success without a
-custom truth rule. A short `repr` gives source, dimension and counts with the
-metric outcome, or the first refusal and issue count.
+custom truth rule. A short `repr` gives source, dimension, separate site and
+active-region counts, lower counts and metric outcome, or the first refusal
+and issue count.
 
 Use frozen `ComplexIssue` records with stable `code`, plain `message`, original
 keys and roles, and an optional immutable witness. Keep contact reasons and
@@ -236,10 +239,10 @@ Keep parallel edges and repeated lower elements.
 
 ### Gauge and orientation
 
-- In each class set the lexicographically least original key to shift zero
+- In each lower class set the lexicographically least original key to shift zero
   and positive orientation. Sort representatives for dense zero-based IDs
-  per rank. Cells have zero potential and positive sign, in external site ID
-  order. Vertex signs are positive.
+  per rank. Vertex signs are positive. Cells have zero potential and positive
+  sign. Their IDs are input rows, including native-empty slots.
 - In 2D orient each local edge along its directed boundary. In 3D orient
   each local edge from smaller to larger native slot. Its relation sign
   $\epsilon_{AB}$ records whether endpoint mapping preserves this order.
@@ -331,7 +334,7 @@ from owner image $t$.
 | `g.vertex_for((site_id, native_vertex_slot))` | `VertexObservation` gives unchanged native offset `local_position`, original reported `position` in the selected lift and residual details. |
 | `g.boundary_for((site_id, original_boundary_ordinal))` | A planar edge or spatial face has `BoundaryObservation` records with `key` equal to `ContactBoundary.occurrence`, `native_label`, `vertex_indices`, `local_vertices` and directed descriptors. |
 | `g.edge_for((site_id, lo_slot, hi_slot))` | Spatial edge with `lo_slot < hi_slot`. `EdgeObservation.local_vertices` gives the two original offsets in local edge order. Count this edge once across its two local faces. |
-| `g.cell_for_site(site_id)` | One chart, with `c.site_id` and image `c.shift`. Return `None` for an inserted native-empty site. |
+| `g.cells.by_id(site_id)` | The zero image at the external ID's input row, including a native-empty site. |
 
 Each lower element's `x.observations` is an original-key-ordered tuple of
 immutable records. `x.representative` is the first actual observation and
@@ -341,12 +344,22 @@ can differ from the graph mean. Each record exposes invariant `key`,
 Slots and local offsets stay fixed. Reported positions and centroids follow
 that owner image.
 
-`g.site_ids` lists all external IDs as a tuple in input order.
+`g.site_ids` lists all external IDs as a tuple in input order. The read-only
+`CellSequence` in `g.cells` has one slot per input row. For every cell image
+`c.id == c.site_index` and `c.site_id == g.site_ids[c.id]`. Negative positions
+and tuple slices are supported. Positions and ID lookups use exact non-Boolean
+indices, including NumPy integers. Invalid scalar types raise `ValueError`
+and out-of-range positions raise `IndexError`.
+
 `g.native_anchor(site_id)` gives the genuine stored anchor even for hidden
 sites. `c.anchor` reports the translated Cartesian anchor, which may differ
-from `r.sites`. Determine cell existence by `NativeGenerator.computed`,
-independently of scalar value or raw visibility. Unknown site IDs or
-occurrence keys raise `KeyError`.
+from `r.sites`. Both `c.is_empty` and `g.empty_mask[c.id]` negate the captured
+`NativeGenerator.computed` flag. Empty slots have zero measure, no observed
+centroid and no incidence. Only active rows have charts and count as regions
+or top-dimensional chain generators. A computed zero-measure cell retains
+its disposition and must pass the same admission checks. Neither raw omission
+nor refusal establishes emptiness. Unknown site IDs or occurrence keys raise
+`KeyError`.
 
 An integer address cannot authenticate another operation with the same IDs.
 Join a captured raw boundary by `occurrence` to its own table, then use the
@@ -556,7 +569,7 @@ detached read-only copies. Export directly without constructing every view.
 | `g.vertex_positions` | `(V,d)` float64 zero-image reported means. |
 | `g.positions(vertex_ids, shifts)` | For integer IDs of shape `S` and absolute shifts of shape `S + (d,)` return `S + (d,)` float64 using the view rounding routine. Validate IDs and shifts. No implicit broadcasting. |
 | `g.edge_vectors` and `g.edge_lengths` | On demand, `(E,d)` and `(E,)` float64 in global edge orientation, matching the views. |
-| `g.cell_site_ids` | `(C,)` int64 external IDs in cell ID order, excluding native-empty sites. |
+| `g.empty_mask` | `(n,)` Boolean array aligned with the result's original `empty_mask`, including all inserted sites. |
 | `g.boundary_arrays(k)` | `BoundaryArrays(offsets, child_ids, shifts, signs)` for all immediate uses at parent rank `1 <= k <= d`. |
 
 Use all-NaN rows for unavailable coordinates or vectors and NaN entries for
@@ -568,6 +581,8 @@ Slice `offsets[i]:offsets[i+1]` into `child_ids` of type `intp[m]`, `shifts`
 of shape `(m,d)` and `signs` of type `int8[m]`. Preserve order and repeats.
 Both endpoint shifts, like all attachment shifts, are relative to the parent.
 Empty layers have offsets `[0]` and zero-length payloads.
+The top export has `n+1` offsets. Each empty row repeats the preceding offset
+without adding a use. Reverse uses address the same input rows directly.
 
 Check before exporting shifts as int64. If any coefficient exceeds range,
 export that shift array as a detached object array of Python integers.
@@ -592,7 +607,8 @@ proposed locations.
   construction using `_ArraySnapshot` or equivalent. This costs eight bytes
   per site plus metadata and protects deferred values against public header
   changes or re-enabled writes. Share it into the complex and preserve it on
-  copy. Index via captured external IDs, never cell IDs as input positions.
+  copy. Index it directly by cell ID. Reuse the captured owner lookup for
+  external keys. Keep no separate dense numbering of active cells.
   No new native payload, table field, raw scan on derive or plain-compute
   work is needed.
 - **`_internal/complex_input.py`.** Adapt attribution to the checked
@@ -703,7 +719,7 @@ for side in face.observations:
     print(side.sign, side.measure, side.centroid, side.normal)
 assert face.observed_area == 1. and "measures" not in r.contacts.products
 print(face.observed_centroid, face.observed_normal)
-owner = g.cell_for_site(91)
+owner = g.cells.by_id(91)
 print(owner.anchor, owner.native_measure, owner.observed_centroid)
 
 print(h.metric.native, h.metric.reported)
@@ -748,14 +764,18 @@ test. The planar analogue yields oriented edge images.
 ```python
 w = pv.compute(points, domain=box, ids=[20, 10], mode="power", radii=[1., 2.],
                include_empty=False, complex="established").complex
-assert w.site_ids == (20, 10) and w.cell_for_site(20) is None
-assert len(w.cells) == 1 and w.cells[0].site_id == 10
+assert w.site_ids == (20, 10) and w.cells.by_id(20).is_empty
+assert len(w.cells) == 2 and w.cells[1].site_id == 10
+assert w.cells[0].observed_centroid is None and not w.cells[0].boundary
+assert np.count_nonzero(~w.empty_mask) == 1
+assert w.boundary_arrays(3).offsets.tolist() == [0, 0, 6]
 assert len(w.faces) == 6
 assert all(f.wall is not None and len(f.coboundary) == 1 for f in w.faces)
-print(w.native_anchor(20), w.cells[0].observed_centroid)
+print(w.native_anchor(20), w.cells[1].observed_centroid)
 
 empty = pv.compute(np.empty((0, 3)), domain=box, complex="established").complex
 assert empty.ok and len(empty.vertices) == len(empty.cells) == 0
+assert empty.boundary_arrays(3).offsets.tolist() == [0]
 assert empty.metric.native.n_checked == 0
 ```
 

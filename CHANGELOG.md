@@ -28,6 +28,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Align provisional observed-complex cells, top boundary rows and reverse
+  parent IDs with input positions in 2D and 3D (#195). Hidden generators
+  retain slots with empty incidence. Use `g.cells.by_id(k)` and `c.is_empty`
+  in place of `g.cell_for_site(k)`. Use `g.site_ids` and `g.empty_mask`
+  in place of `g.cell_site_ids`. Raw result ordering is unchanged.
+
 - Consolidate the provisional result lifecycle (#186): result derivation publishes
   cumulative immutable contact products; table derivation remains detached.
   Add `has_contact_evidence`, preserve shallow-copy forks and joint restoration,

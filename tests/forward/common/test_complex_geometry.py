@@ -134,12 +134,12 @@ def test_power_signed_centroid_outside_anchor_and_unpublished_measures(d, kind, 
     r = api.compute(points, domain=api.Box(((0., 1.),)*d), ids=[91, 4], mode='power',
                     complex='established', **{kind: values})
     g = r.complex
-    c = g.cell_for_site(4)
+    c = g.cells.by_id(4)
     assert c.anchor == tuple(points[1])
     assert c.native_measure == r.cell_measures[1] == 7/64
     expected = (121/128,) + (.5,)*(d-1)
     assert c.observed_centroid == expected
-    assert g.cell_for_site(91).observed_centroid[0] == 57/128
+    assert g.cells.by_id(91).observed_centroid[0] == 57/128
     interior = next(a.child for a in c.boundary if a.child.wall is None)
     for o in interior.observations:
         assert o.measure == 1.
