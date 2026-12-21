@@ -177,7 +177,7 @@ def test_joint_copy_edited_raw_snapshot_and_detached_lifetime(d, copier):
     r.cell_measures.resize((2, 1))
     r.cells.clear()
     g = r.derive_complex()
-    assert g.ok and g.cell_for_site(91).native_measure == .5
+    assert g.ok and g.cells.by_id(91).native_measure == .5
     assert fork.cells is r.cells and fork.contacts is fork.complex is None
     assert copy.copy(r).complex is g
     assert fork.derive_complex().vertices[0] != g.vertices[0]
@@ -215,7 +215,8 @@ def test_structural_refusal_is_published_without_partial_access(monkeypatch):
     assert all(i.code == 'ambiguous_slots' for i in g.issues)
     assert 'ambiguous_slots' in repr(g)
     for read in (g.raise_for_status, lambda: g.vertices, lambda: g.site_ids,
-                 lambda: g.metric, lambda: g.cell_for_site(0), lambda: g.faces,
+                 lambda: g.metric, lambda: g.cells, lambda: g.empty_mask,
+                 lambda: g.faces, lambda: g.native_anchor(0),
                  lambda: g.boundary_arrays(1), lambda: g.positions([], [])):
         with pytest.raises(pv.ComplexError) as err:
             read()

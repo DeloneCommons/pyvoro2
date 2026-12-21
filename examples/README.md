@@ -4,8 +4,9 @@ These repository-owned scripts exercise the current development API the way a
 downstream scientific package can use it. They are chemistry-neutral and make
 no interpretation of backend radii as fitted scientific quantities.
 
-- `observed_complex.py` walks through a periodic square and combines two lifted
-  cube boundaries using signed image attachments. See the [guide](../docs/guide/observed-complex.md)
+- `observed_complex.py` selects active power cells in input order, walks through
+  a periodic square and combines two lifted cube boundaries using signed image
+  attachments. See the [guide](../docs/guide/observed-complex.md)
   for refusal, observation and array examples.
 - `chemvoro_workflow.py` is the canonical small periodic workflow. It keeps
   downstream metadata in an external-ID-keyed sidecar, resolves separator

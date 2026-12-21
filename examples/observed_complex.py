@@ -1,9 +1,22 @@
-"""Follow a winding edge and extract the signed boundary of two cube images."""
+"""Find active sites, follow a winding edge and combine two cube images."""
 from collections import Counter
 
 import numpy as np
 import pyvoro2 as pv
 from pyvoro2 import planar
+
+
+def active_cells():
+    points = [[x, .5, .5] for x in (.25, .5, .75)]
+    result = pv.compute(points, domain=pv.Box(((0., 1.),)*3), mode='power',
+                        radii=[.5, 0., .5], ids=[91, 37, 4], contacts='retain')
+    graph = result.derive_complex()
+    graph.raise_for_status()
+    assert graph.cells[1] == graph.cells.by_id(37)
+    assert graph.cells[1].is_empty
+    assert graph.boundary_arrays(3).offsets.tolist() == [0, 6, 6, 12]
+    return [(graph.cells[i].site_id, float(result.cell_measures[i]))
+            for i in np.flatnonzero(~graph.empty_mask)]
 
 
 def winding():
@@ -25,7 +38,7 @@ def two_cubes():
     result = pv.compute([[.5]*3], domain=domain, ids=[37], complex='established')
     graph = result.complex
     graph.raise_for_status()
-    cell = graph.cell_for_site(37)
+    cell = graph.cells.by_id(37)
     coefficients = Counter()
     for image in (cell, cell.translated((1, 0, 0))):
         for use in image.boundary:
@@ -41,6 +54,7 @@ def two_cubes():
 
 
 if __name__ == '__main__':
+    print('Active IDs and volumes in input order', active_cells())
     print('Two-step winding', winding())
     faces = list(two_cubes())
     assert len(faces) == 10 and all(abs(n) == 1 for _, n, _ in faces)

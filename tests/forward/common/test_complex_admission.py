@@ -19,7 +19,8 @@ def split(d=3, periodic=False):
 
 
 def build(table):
-    measures = _ArraySnapshot.capture([.5] * len(table._evidence.generators))
+    measures = _ArraySnapshot.capture([.5 if g.computed else 0.
+                                       for g in table._evidence.generators])
     return _build_complex(table._capture, table, measures)
 
 
@@ -149,22 +150,26 @@ def test_conflicting_relation_retains_original_cycle(sign, shift, code):
     assert issue.witness in ((0, 1), (0, -1)) if sign == 1 else issue.witness == -1
 
 
-@pytest.mark.parametrize('rank', [1, 2])
-def test_boundary_squared_distinguishes_translation_despite_id_cancellation(rank):
-    t = split(3, True).contacts
+@pytest.mark.parametrize('d,rank', [(3, 1), (3, 2), (3, 3), (2, 2)])
+def test_boundary_squared_distinguishes_translation_despite_id_cancellation(d, rank):
+    t = split(d, True).contacts
     charts = provider.established(t._capture, t)
     layers = list(assembly.assemble(charts))
     layer = layers[rank]
     rows = list(layer.boundaries)
     first, *rest = rows[0]
-    rows[0] = (first._replace(shift=(37, 1, -3)), *rest)
+    rows[0] = (first._replace(shift=(37, 1, -3)[:d]), *rest)
     layers[rank] = replace(layer, boundaries=tuple(rows))
     with pytest.raises(provider.Refusal) as exc:
-        assembly._check_squared(layers)
+        assembly._check_squared(layers, charts.site_ids)
     assert exc.value.issues[0].code == 'boundary_squared'
+    if rank == d:
+        assert exc.value.issues[0].keys == ((91,),)
     with pytest.raises(provider.Refusal) as exc:
         assembly._reconstruct(charts, layers)
     assert exc.value.issues[0].code == 'attachment_mismatch'
+    if rank == d:
+        assert exc.value.issues[0].keys == ((91,),)
 
 
 def test_strict_polygons_and_disconnected_planar_cycles():
@@ -241,4 +246,5 @@ def test_native_empty_site_can_share_a_computed_anchor():
                    mode='power', radii=[1., 2.], contacts='reciprocal')
     ev = with_array(r.contacts._evidence, 3, [[.75, .5, .5]]*2)
     g = build(attribute(ev))
-    assert g.ok and g.cell_for_site(0) is None and len(g.cells) == 1
+    assert g.ok and g.cells.by_id(0).is_empty and len(g.cells) == 2
+    assert g.cells[0].anchor == g.cells[1].anchor and not g.cells[1].is_empty

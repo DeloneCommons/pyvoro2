@@ -39,9 +39,9 @@ no partial IDs. Empty catalogues can succeed with zero checks and empty arrays.
 ## Images and ordered uses
 
 `g.vertices`, `g.edges`, `g.faces`, `g.cells` are read-only sequences of
-`Vertex`, `Edge`, `Face`, `Cell` zero images. They use dense IDs ordered by the
-least original key per class, with cells ordered by external ID. IDs apply
-only within this complex. In 2D cells occupy rank two and faces are empty.
+`Vertex`, `Edge`, `Face`, `Cell` zero images. Lower ranks use dense IDs ordered
+by the least original key per class. Cell IDs are input rows. IDs apply only
+within this complex. In 2D cells occupy rank two and faces are empty.
 In 3D faces occupy rank two and cells rank three.
 
 Each image has `id`, `shift` and `translated(delta)`. Shifts are tuples of
@@ -60,19 +60,32 @@ kind, ID and shift. All navigation results below are tuples.
 | `v.edges`, `v.faces`, `v.cells`, `e.faces`, `e.cells`, `f.cells` | Distinct incident images sorted by ID and shift. |
 | `f.wall`, planar `e.wall` | `PhysicalWall` or `None`. |
 
-## Original observations
+## Input-aligned cells
 
-`g.site_ids` is the input-order tuple of all external IDs.
-`g.native_anchor(site_id)` returns the stored native point.
-`g.cell_for_site(site_id)` returns the zero-image cell or `None` for an
-inserted native-empty generator. Unknown sites or keys raise `KeyError`.
+`g.cells: CellSequence` is a read-only `Sequence[Cell]` of length `n`, the
+number of inserted sites. `g.cells[i]` returns a `Cell` by input row, with
+negative indexing. A slice returns a `tuple[Cell, ...]`. The method
+`g.cells.by_id(site_id) -> Cell` uses the external ID. Both addresses accept
+exact non-Boolean integer indices, including NumPy integers. Invalid scalar
+types raise `ValueError`, out-of-range positions raise `IndexError` and
+unknown integer IDs raise `KeyError`.
+
+In every image, `c.id == c.site_index` and `c.site_id == g.site_ids[c.id]`.
+`g.site_ids` is the input-order tuple of external IDs. `g.native_anchor(site_id)`
+returns the stored native point. The Boolean `c.is_empty` records native
+disposition, independent of raw output, measure and metric agreement. An empty
+slot supports translation and retains its anchor, zero native measure, `None`
+centroid and empty incidence. Only active rows contribute regions. See the
+[migration example](../guide/observed-complex.md#find-a-cell-by-input-row-or-external-id).
+
+## Original observations
 
 Each lower image has `observations` in original-key order and `representative`
 equal to its first observation. All records have `key`, `potential`, `sign`
 and `cell`. An observation of image shift $s$ belongs to cell shift $s-p$ for
-potential $p$. Each forward lookup below returns the image in the original
-owner's zero cell. For an observation `o`, translate by `o.cell.shift` to
-recover the selected image.
+potential $p$. Unknown keys raise `KeyError`. Each forward lookup below returns
+the image in the original owner's zero cell. For an observation `o`,
+translate by `o.cell.shift` to recover the selected image.
 
 | Lookup and record | Additional members |
 | --- | --- |
@@ -130,12 +143,13 @@ zero unavailable members in the check or both checks for the summary.
 | `g.vertex_positions` | `(V,d)` float64 zero-image positions. |
 | `g.positions(vertex_ids, shifts)` | Integer IDs of shape `S` and absolute shifts of shape `S + (d,)` give that latter shape, float64. No broadcasting or negative IDs. |
 | `g.edge_vectors`, `g.edge_lengths` | `(E,d)` and `(E,)` float64 in global edge order. |
-| `g.cell_site_ids` | `(C,)` int64 in cell ID order, excluding hidden sites. |
+| `g.empty_mask` | `(n,)` bool in input order, true for native-empty sites. |
 | `g.boundary_arrays(k)` | `BoundaryArrays(offsets, child_ids, shifts, signs)` for parent rank `1 <= k <= d`. |
 
 For parent ID `i` use `offsets[i]:offsets[i+1]` in the three payloads.
 Offsets are intp of length parent count plus one, including `[0]` for an empty
-rank. For $m$ uses, child IDs are intp and signs int8 of length $m$. Relative
+rank. The top rank has `n + 1` offsets, repeated across each empty input row.
+For $m$ uses, child IDs are intp and signs int8 of length $m$. Relative
 shifts have shape `(m,d)` and dtype int64, or object containing Python integers
 if any coefficient exceeds range. Add them on descent and subtract on ascent.
 Widen operands before fixed-width arithmetic. Unavailable geometry gives NaN

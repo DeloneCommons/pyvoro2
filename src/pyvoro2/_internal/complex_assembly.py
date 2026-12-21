@@ -23,7 +23,7 @@ class Use(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class Layer:
-    """One canonical store of uses. Reverse entries only address those uses."""
+    """One store of uses. Only lower ranks have occurrence groups and keys."""
     groups: tuple
     boundaries: tuple
     child_count: int
@@ -45,7 +45,7 @@ class Layer:
 
 def _relations(charts):
     d = len(charts.local) - 1
-    relations = [[] for _ in charts.local]
+    relations = [[] for _ in range(d)]
     for a, b, shift, slots in charts.pairs:
         relations[d-1].append((a, b, shift, -1))
         for i, j in slots:
@@ -122,10 +122,13 @@ def _reconstruct(charts, layers):
         layer, children = layers[rank], layers[rank-1]
         role = 'cell' if rank == d else ('edge' if rank == 1 else 'face')
         for key, chart in charts.local[rank].items():
-            i, m = layer.index[key]
-            row = layer.boundaries[i]
-            actual = tuple(Use(u.child, add(m.potential, u.shift), m.sign*u.sign)
-                           for u in row[::m.sign])
+            if rank == d:
+                actual = layer.boundaries[charts.index[key[0]]]
+            else:
+                i, m = layer.index[key]
+                row = layer.boundaries[i]
+                actual = tuple(Use(u.child, add(m.potential, u.shift), m.sign*u.sign)
+                               for u in row[::m.sign])
             expected = _uses(chart, children)
             if actual == expected:
                 continue
@@ -152,11 +155,12 @@ def _reconstruct(charts, layers):
             start = layers[1].boundaries[current.child][int(current.sign < 0)]
             if (end.child != start.child or
                     add(previous.shift, end.shift) != add(current.shift, start.shift)):
+                key = layers[2].groups[i][0].key if d == 3 else (charts.site_ids[i],)
                 refuse('attachment_mismatch', 'Open lifted walk',
-                       layers[2].groups[i][0].key, 'face' if d == 3 else 'cell')
+                       key, 'face' if d == 3 else 'cell')
 
 
-def _check_squared(layers):
+def _check_squared(layers, site_ids):
     for rank in range(2, len(layers)):
         for i, row in enumerate(layers[rank].boundaries):
             coefficients = defaultdict(int)
@@ -165,23 +169,30 @@ def _check_squared(layers):
                     coefficients[v.child, add(u.shift, v.shift)] += u.sign * v.sign
             for (child, shift), total in coefficients.items():
                 if total:
-                    key = layers[rank].groups[i][0].key
+                    top = rank == len(layers)-1
+                    key = (site_ids[i],) if top else layers[rank].groups[i][0].key
                     lower = layers[rank-2].groups[child][0].key
                     refuse('boundary_squared', 'Uncancelled translated boundary', key,
-                           'cell' if rank == len(layers)-1 else 'face',
-                           (lower, shift, total))
+                           'cell' if top else 'face', (lower, shift, total))
 
 
 def assemble(charts):
     """Quotient local incidence, retaining repeated attachments and winding."""
     d = len(charts.local) - 1
     layers = []
-    for rank, (local, relations) in enumerate(zip(charts.local, _relations(charts))):
-        role = 'cell' if rank == d else ('vertex', 'edge', 'face')[rank]
+    for rank, relations in enumerate(_relations(charts)):
+        local = charts.local[rank]
+        role = ('vertex', 'edge', 'face')[rank]
         groups = tuple(_solve(local, relations, (0,) * d, role))
         children = layers[-1] if rank else None
         rows = tuple(_uses(local[group[0].key], children) for group in groups)
         layers.append(Layer(groups, rows, len(children.groups) if rank else 0))
+    # Top IDs are input rows, including sites without a chart. There is no
+    # quotient to solve or second numbering to translate on reverse lookup.
+    top_rows = [()] * len(charts.site_ids)
+    for (site,), chart in charts.local[d].items():
+        top_rows[charts.index[site]] = _uses(chart, layers[-1])
+    layers.append(Layer((), tuple(top_rows), len(layers[-1].groups)))
     _reconstruct(charts, layers)
-    _check_squared(layers)
+    _check_squared(layers, charts.site_ids)
     return tuple(layers)

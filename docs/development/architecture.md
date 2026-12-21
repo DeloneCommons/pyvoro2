@@ -48,7 +48,9 @@ completeness remain distinct claims.
 The result publishes reciprocal contacts before the independent complex
 attempt. `_internal/complex_input.py` checks the partition and owner charts.
 `_internal/complex_assembly.py` solves integer transports and checks signed
-translated attachments. `_internal/complex_geometry.py` handles exact means,
+translated attachments. Top rows use the captured input order, including empty
+slots for generators without charts. Only the lower ranks need occurrence
+classes. `_internal/complex_geometry.py` handles exact means,
 reporting and original property calculations. `complex.py` exposes immutable
 image views and compact exports. The assembly engine consumes checked charts
 without depending on contact search. Prefer considering separately scoped native lineage
