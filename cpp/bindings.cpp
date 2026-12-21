@@ -194,9 +194,26 @@ py::tuple capture_boundaries(voronoicell_neighbor& cell) {
   return boundaries;
 }
 
+py::tuple local_adjacency(voronoicell_neighbor& cell) {
+  py::tuple adjacency(cell.p);
+  for (int i = 0; i < cell.p; ++i) {
+    py::tuple row(cell.nu[i]);
+    for (int j = 0; j < cell.nu[i]; ++j) {
+      const int index = cell.ed[i][j];
+      if (index < 0 || index >= cell.p)
+        throw std::runtime_error("malformed native evidence: adjacency index");
+      row[j] = index;
+    }
+    adjacency[i] = std::move(row);
+  }
+  return adjacency;
+}
+
 template <class ContainerT, class LoopT>
 py::list compute_cells_impl(ContainerT& con, LoopT& loop, const OutputOpts& opts,
-                           std::optional<py::list>& capture) {
+                           std::optional<py::list>& capture, bool local) {
+  if (local && capture)
+    throw std::invalid_argument("local output already owns native geometry");
   py::list cells;
   voronoicell_neighbor cell;
   if (loop.start()) do {
@@ -205,12 +222,23 @@ py::list compute_cells_impl(ContainerT& con, LoopT& loop, const OutputOpts& opts
     // Read the live primary record independently of its cell disposition.
     loop.pos(pid, x, y, z, r);
     const bool computed = con.compute_cell(cell, loop);
-    if (capture) {
+    if (local || capture) {
+      auto anchor = py::make_tuple(x, y, z);
+      py::object radius = loop.ps == 4 ? py::object(py::float_(r)) : py::none();
+      auto vertices = computed && (capture || opts.vertices)
+          ? pyvoro2::native_capture::local_vertices<3>(cell) : py::tuple();
+      auto boundaries = computed && (capture || opts.faces)
+          ? capture_boundaries(cell) : py::tuple();
+      if (local) {
+        // One row per insertion, including genuine native-empty anchors.
+        cells.append(py::make_tuple(
+            pid, anchor, radius, computed, vertices, boundaries,
+            computed && opts.adjacency ? local_adjacency(cell) : py::tuple(),
+            computed ? cell.volume() : 0.0));
+        continue;
+      }
       capture->append(py::make_tuple(
-          pid, py::make_tuple(x, y, z),
-          loop.ps == 4 ? py::object(py::float_(r)) : py::none(), computed,
-          computed ? pyvoro2::native_capture::local_vertices<3>(cell) : py::tuple(),
-          computed ? capture_boundaries(cell) : py::tuple()));
+          pid, anchor, radius, computed, vertices, boundaries));
     }
     if (computed) cells.append(build_cell_dict(cell, pid, x, y, z, opts));
   } while (loop.inc());
@@ -401,7 +429,7 @@ PYBIND11_MODULE(_core, m) {
          std::array<bool, 3> periodic,
          int init_mem,
          std::tuple<bool, bool, bool> opts_tuple,
-         std::optional<py::list> capture) {
+         std::optional<py::list> capture, bool local) {
         native::preflight_box<3>(points, ids, nullptr, bounds, blocks,
                                  periodic, init_mem, 3);
         const auto n = points.shape(0);
@@ -431,7 +459,7 @@ PYBIND11_MODULE(_core, m) {
             con, static_cast<std::size_t>(n), "compute_box_standard");
 
         c_loop_all loop(con);
-        return compute_cells_impl(con, loop, opts, capture);
+        return compute_cells_impl(con, loop, opts, capture, local);
       },
       py::arg("points"),
       py::arg("ids"),
@@ -440,7 +468,8 @@ PYBIND11_MODULE(_core, m) {
       py::arg("periodic") = std::array<bool, 3>{false, false, false},
       py::arg("init_mem"),
       py::arg("opts"),
-      py::arg("_capture") = py::none());
+      py::arg("_capture") = py::none(),
+      py::arg("_local") = false);
 
   m.def(
       "compute_box_power",
@@ -452,7 +481,7 @@ PYBIND11_MODULE(_core, m) {
          std::array<bool, 3> periodic,
          int init_mem,
          std::tuple<bool, bool, bool> opts_tuple,
-         std::optional<py::list> capture) {
+         std::optional<py::list> capture, bool local) {
         native::preflight_box<3>(points, ids, &radii, bounds, blocks,
                                  periodic, init_mem, 4);
         const auto n = points.shape(0);
@@ -483,7 +512,7 @@ PYBIND11_MODULE(_core, m) {
             con, static_cast<std::size_t>(n), "compute_box_power");
 
         c_loop_all loop(con);
-        return compute_cells_impl(con, loop, opts, capture);
+        return compute_cells_impl(con, loop, opts, capture, local);
       },
       py::arg("points"),
       py::arg("ids"),
@@ -493,7 +522,8 @@ PYBIND11_MODULE(_core, m) {
       py::arg("periodic") = std::array<bool, 3>{false, false, false},
       py::arg("init_mem"),
       py::arg("opts"),
-      py::arg("_capture") = py::none());
+      py::arg("_capture") = py::none(),
+      py::arg("_local") = false);
 
   // Periodic cell variants
   m.def(
@@ -504,7 +534,7 @@ PYBIND11_MODULE(_core, m) {
          std::array<int, 3> blocks,
          int init_mem,
          std::tuple<bool, bool, bool> opts_tuple,
-         std::optional<py::list> capture) {
+         std::optional<py::list> capture, bool local) {
         native::preflight_periodic_3d(points, ids, nullptr, cell_params,
                                       blocks, init_mem, 3);
         const auto n = points.shape(0);
@@ -531,7 +561,7 @@ PYBIND11_MODULE(_core, m) {
             con, static_cast<std::size_t>(n), "compute_periodic_standard");
 
         c_loop_all_periodic loop(con);
-        return compute_cells_impl(con, loop, opts, capture);
+        return compute_cells_impl(con, loop, opts, capture, local);
       },
       py::arg("points"),
       py::arg("ids"),
@@ -539,7 +569,8 @@ PYBIND11_MODULE(_core, m) {
       py::arg("blocks"),
       py::arg("init_mem"),
       py::arg("opts"),
-      py::arg("_capture") = py::none());
+      py::arg("_capture") = py::none(),
+      py::arg("_local") = false);
 
   m.def(
       "compute_periodic_power",
@@ -550,7 +581,7 @@ PYBIND11_MODULE(_core, m) {
          std::array<int, 3> blocks,
          int init_mem,
          std::tuple<bool, bool, bool> opts_tuple,
-         std::optional<py::list> capture) {
+         std::optional<py::list> capture, bool local) {
         native::preflight_periodic_3d(points, ids, &radii, cell_params,
                                       blocks, init_mem, 4);
         const auto n = points.shape(0);
@@ -578,7 +609,7 @@ PYBIND11_MODULE(_core, m) {
             con, static_cast<std::size_t>(n), "compute_periodic_power");
 
         c_loop_all_periodic loop(con);
-        return compute_cells_impl(con, loop, opts, capture);
+        return compute_cells_impl(con, loop, opts, capture, local);
       },
       py::arg("points"),
       py::arg("ids"),
@@ -587,7 +618,8 @@ PYBIND11_MODULE(_core, m) {
       py::arg("blocks"),
       py::arg("init_mem"),
       py::arg("opts"),
-      py::arg("_capture") = py::none());
+      py::arg("_capture") = py::none(),
+      py::arg("_local") = false);
 
 // Batch point-location queries (find_voronoi_cell)
 m.def(
