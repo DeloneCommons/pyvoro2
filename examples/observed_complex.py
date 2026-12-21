@@ -1,4 +1,4 @@
-"""Find active sites, follow a winding edge and combine two cube images."""
+"""Find active sites, check orientations and walk through periodic images."""
 from collections import Counter
 
 import numpy as np
@@ -17,6 +17,19 @@ def active_cells():
     assert graph.boundary_arrays(3).offsets.tolist() == [0, 6, 6, 12]
     return [(graph.cells[i].site_id, float(result.cell_measures[i]))
             for i in np.flatnonzero(~graph.empty_mask)]
+
+
+def shared_normal(labels):
+    domain = pv.Box(((0., 1.),)*3)
+    result = pv.compute([[.75, .5, .5], [.25, .5, .5]], domain=domain, ids=labels,
+                        blocks=(2, 1, 1), include_empty=True, complex='established')
+    graph = result.complex
+    graph.raise_for_status()
+    face, = (f for f in graph.faces if f.wall is None)
+    assert face.representative.cell == graph.cells[0]
+    witness = graph.metric.reported.worst
+    assert graph.cells.by_id(witness.key[0]) == graph.cells[0]
+    return face.observed_normal
 
 
 def winding():
@@ -55,6 +68,7 @@ def two_cubes():
 
 if __name__ == '__main__':
     print('Active IDs and volumes in input order', active_cells())
+    assert shared_normal([0, 1]) == shared_normal([1, 0]) == (-1., 0., 0.)
     print('Two-step winding', winding())
     faces = list(two_cubes())
     assert len(faces) == 10 and all(abs(n) == 1 for _, n, _ in faces)

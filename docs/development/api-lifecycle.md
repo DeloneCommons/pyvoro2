@@ -264,6 +264,10 @@ provisional cell sequence and top boundary rows align with all input sites.
 `g.cells.by_id(k)` replaces `g.cell_for_site(k)`. `g.site_ids` and
 `g.empty_mask` replace the active-only `g.cell_site_ids` export. See the
 [migration example](../guide/observed-complex.md#find-a-cell-by-input-row-or-external-id).
+Lower representatives and metric witness ties also use input rows. This
+can change lower IDs, orientations, zero images and rounded reporting
+outcomes relative to the earlier development convention. The public
+occurrence keys retain their external IDs.
 
 ## What counts as a breaking change
 

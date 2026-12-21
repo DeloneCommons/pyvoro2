@@ -28,6 +28,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Choose observed-complex representatives and break equal metric errors by
+  input row while preserving external occurrence keys (#195). Relabeling
+  equivalent observations at fixed rows now preserves geometry and incidence.
+  Rebuild cached lower IDs, signs and lifts from older development builds.
+  The changed zero lift can affect reported rounding and metric verdicts.
+
 - Align provisional observed-complex cells, top boundary rows and reverse
   parent IDs with input positions in 2D and 3D (#195). Hidden generators
   retain slots with empty incidence. Use `g.cells.by_id(k)` and `c.is_empty`

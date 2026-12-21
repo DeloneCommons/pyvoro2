@@ -108,9 +108,14 @@ class MetricSummary:
 
 
 class _Accumulator:
-    def __init__(self):
+    def __init__(self, owner_index):
+        self.owner_index = owner_index
         self.checked = self.failed = self.unavailable = 0
         self.maximum = self.worst = None
+
+    def _order(self, witness):
+        site, slot = witness.key
+        return witness.vertex_id, self.owner_index[site], slot, witness.shift
 
     def observe(self, squared, budget, witness):
         if squared is None:
@@ -119,7 +124,8 @@ class _Accumulator:
         self.checked += 1
         self.failed += squared > budget
         if (self.maximum is None or squared > self.maximum
-                or (squared == self.maximum and witness < self.worst)):
+                or (squared == self.maximum
+                    and self._order(witness) < self._order(self.worst))):
             self.maximum, self.worst = squared, witness
 
     def finish(self):
@@ -144,8 +150,8 @@ def residuals(frame, potential, center, aligned):
     return native, maximum, worst
 
 
-def audit(frame, members):
-    native, reported = _Accumulator(), _Accumulator()
+def audit(frame, owner_index, members):
+    native, reported = _Accumulator(owner_index), _Accumulator(owner_index)
     for i, key, potential, center, aligned, tau in members:
         n, r, shift = residuals(frame, potential, center, aligned)
         budget = tau*tau

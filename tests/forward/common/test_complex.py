@@ -71,7 +71,8 @@ def test_original_occurrence_maps_commute_in_every_lift(d):
             obs = image.observations
             assert image.representative == obs[0]
             assert obs[0].potential == (0,)*d and obs[0].sign == 1
-            assert [o.key for o in obs] == sorted(o.key for o in obs)
+            addresses = [(o.cell.site_index, *o.key[1:]) for o in obs]
+            assert addresses == sorted(addresses)
             for o in obs:
                 assert o.key not in keys
                 keys.add(o.key)

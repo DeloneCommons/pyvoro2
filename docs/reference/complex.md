@@ -39,9 +39,9 @@ no partial IDs. Empty catalogues can succeed with zero checks and empty arrays.
 ## Images and ordered uses
 
 `g.vertices`, `g.edges`, `g.faces`, `g.cells` are read-only sequences of
-`Vertex`, `Edge`, `Face`, `Cell` zero images. Lower ranks use dense IDs ordered
-by the least original key per class. Cell IDs are input rows. IDs apply only
-within this complex. In 2D cells occupy rank two and faces are empty.
+`Vertex`, `Edge`, `Face`, `Cell` zero images. Lower ranks use dense IDs in
+representative order. Cell IDs are input rows. IDs apply only within this
+complex. In 2D cells occupy rank two and faces are empty.
 In 3D faces occupy rank two and cells rank three.
 
 Each image has `id`, `shift` and `translated(delta)`. Shifts are tuples of
@@ -80,8 +80,12 @@ centroid and empty incidence. Only active rows contribute regions. See the
 
 ## Original observations
 
-Each lower image has `observations` in original-key order and `representative`
-equal to its first observation. All records have `key`, `potential`, `sign`
+Each lower image has `observations` ordered by `(owner input row, *key[1:])`.
+The tail is a vertex slot, a planar edge or spatial face ordinal, or a spatial
+edge's increasing pair of native slots. The first observation is the
+`representative`, with zero potential and sign +1. Sort these representatives
+by the same order within each rank to obtain element IDs. Public keys still
+start with the external site ID. All records have `key`, `potential`, `sign`
 and `cell`. An observation of image shift $s$ belongs to cell shift $s-p$ for
 potential $p$. Unknown keys raise `KeyError`. Each forward lookup below returns
 the image in the original owner's zero cell. For an observation `o`,
@@ -131,7 +135,10 @@ gate incidence or certify arbitrary lifts.
 Each `MetricCheck` has `n_checked`, `n_failed` (over budget among checked),
 `n_unavailable`, `max_squared` (exact `Fraction`), `max_distance_upper`
 (rational upper bound), and `worst` (`MetricWitness.vertex_id`, `.key`,
-`.shift`, with shift `None` for native). Ties use lexicographic order.
+`.shift`, with shift `None` for native). At equal maximal squared error,
+both vertex and complex summaries choose the least vertex ID, then owner
+input row, native slot and audited shift. The witness key retains the
+external site ID. See [relabeling and migration](../guide/observed-complex.md#relabel-sites-without-reorienting-the-geometry).
 Unavailable members count once and have no reported residual. Extrema and
 witnesses are `None` without checked members. `ok` requires zero failures and
 zero unavailable members in the check or both checks for the summary.

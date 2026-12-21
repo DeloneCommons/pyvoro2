@@ -8,8 +8,8 @@ the independent design review of [the integrated lifecycle baseline](https://git
 the provisional implementation on this branch. See the [guide](../guide/observed-complex.md)
 and [reference](../reference/complex.md) for current behavior.
 [Issue #195](https://github.com/DeloneCommons/pyvoro2/issues/195) revises
-cell addressing on the unpublished development line. No release scope or
-milestone follows.
+cell addressing, representative order and metric ties on the unpublished
+development line. No release scope or milestone follows.
 
 ## What assembly establishes
 
@@ -152,7 +152,8 @@ inconsistent structural input refuses the **whole** complex.
   exchanged endpoints in 2D. Match `row.vertex_indices[k]` to
   `mate.vertex_indices[sigma[k]]` in their respective original pools. A
   boundary slot is not necessarily a pool index. Order each pair by original
-  key $A<B$, inverting the map and negating $c$ on exchange.
+  key $A<B$, inverting the map and negating $c$ on exchange. This ordering
+  records the relation. Either side can become its geometric representative.
 - Count **exactly one** occurrence on each side $(i,j,c)$ and $(j,i,-c)$.
   Reject missing, ambiguous or multiply covered sides, including fragments
   that individually have unique mates. This retains G0-P1's unsplit-interface
@@ -239,10 +240,14 @@ Keep parallel edges and repeated lower elements.
 
 ### Gauge and orientation
 
-- In each lower class set the lexicographically least original key to shift zero
-  and positive orientation. Sort representatives for dense zero-based IDs
-  per rank. Vertex signs are positive. Cells have zero potential and positive
-  sign. Their IDs are input rows, including native-empty slots.
+- Order lower occurrences lexicographically by input row followed by the
+  unchanged tail of their original key. The tail is the native vertex slot,
+  the boundary ordinal for planar edges or spatial faces, or the increasing
+  pair of native slots for spatial edges. Give the first member zero shift
+  and positive sign. Order classes by that same representative order for
+  dense zero-based IDs per rank. Vertex signs are positive. Cells have zero
+  potential and positive sign. Their IDs are input rows, including
+  native-empty slots.
 - In 2D orient each local edge along its directed boundary. In 3D orient
   each local edge from smaller to larger native slot. Its relation sign
   $\epsilon_{AB}$ records whether endpoint mapping preserves this order.
@@ -256,6 +261,16 @@ Keep parallel edges and repeated lower elements.
   slot. Always match with original slots, never the raw reporting reversal.
   Spatial cells list faces by original boundary ordinal without imposing a
   cyclic shell order.
+
+For fixed input rows, equivalent captured observations and the same admitted
+correspondence, relabeling preserves the ordered geometry, signed incidence
+arrays and metrics after mapping public owner IDs back to input rows. The
+occurrence keys and contact graph canonicalization still use external IDs.
+This statement excludes changes in row order, native slots, correspondence
+or arbitrary diagnostic text. A change from the earlier label-based gauge
+can reorient an interface and change its zero image. Compare outward cycles
+in the same owner image, applying the attachment sign and allowing a cyclic
+rotation. This preserves the directed geometry of each original side.
 
 ### Uses and consistency
 
@@ -336,8 +351,9 @@ from owner image $t$.
 | `g.edge_for((site_id, lo_slot, hi_slot))` | Spatial edge with `lo_slot < hi_slot`. `EdgeObservation.local_vertices` gives the two original offsets in local edge order. Count this edge once across its two local faces. |
 | `g.cells.by_id(site_id)` | The zero image at the external ID's input row, including a native-empty site. |
 
-Each lower element's `x.observations` is an original-key-ordered tuple of
-immutable records. `x.representative` is the first actual observation and
+Each lower element's `x.observations` is a tuple of immutable records in
+[representative order](#gauge-and-orientation).
+`x.representative` is the first actual observation and
 can differ from the graph mean. Each record exposes invariant `key`,
 `potential` (integer tuple) and `sign`. For `x.shift` equal to $s$, its
 `o.cell` is the supporting owner at **$s-p_o$**, including for self-interfaces.
@@ -441,8 +457,17 @@ as checked and, when over budget, failed. Each `ok` requires zero failures
 and zero unavailable members. `metric.ok` requires both checks to pass.
 Use only checked members for the exact `Fraction` maximum square and its
 rational `sqrt_upper` distance bound. Identify the vertex ID and original
-key in `worst`, including the maximizing shift for exports. Break ties
-lexicographically. Absent maxima and witnesses are `None`.
+key in `worst`, including the maximizing shift for exports. For equal maximal
+squares in either summary, minimize `(vertex ID, owner input row, native slot,
+audited shift)` lexicographically. Native witnesses use `None` for the shift.
+The key in the witness remains `(external site ID, native slot)`. Absent
+maxima and witnesses are `None`.
+
+The zero lift depends on the representative. Changing from the earlier
+external-ID convention can change the rounded error and hence the reported
+verdict, even if the contact rows agree. A translation can cross a binary64
+spacing boundary. The original owner lift, exact native distances, two-lift
+rule and inclusive comparison retain their meanings.
 
 On vertex observations expose `o.tolerance`, `o.native_residual_squared` and
 `o.reported_residual_squared` as exact `Fraction` values for these fixed lifts.
@@ -538,7 +563,8 @@ products. On a tolerated warp the fan can depend on its root. The sum of
 triangle magnitudes differs in meaning from vector-area magnitude.
 
 For local side centroid $z_o$, average the points $a_i+z_o+(s-p_o)L$
-before applying $H$ and rounding. In A's image, $p_A=0$ and $p_B=-c$ move
+before applying $H$ and rounding. Here $c$ is the shift directed from the
+representative A to its mate B. In A's image, $p_A=0$ and $p_B=-c$ move
 B by $+c$. Independently wrapped centroids would misplace periodic seams.
 
 **Cell centroids.** Use each counterclockwise 2D edge or each outward 3D
@@ -711,6 +737,9 @@ assert all(a.parent.boundary[a.ordinal].child == f for a in f.coboundary)
 
 ```python
 face = next(f for f in g.faces if f.wall is None)
+assert face.representative.key[0] == 91  # first input, despite the smaller ID 4
+assert face.observed_normal == (1., 0., 0.)
+assert g.metric.native.worst.key == (91, 0)
 for side in face.observations:
     row = r.contacts[side.key]
     assert g.boundary_for(row.occurrence).translated(side.cell.shift) == face

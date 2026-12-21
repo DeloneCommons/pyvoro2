@@ -85,13 +85,51 @@ Use `g.site_ids` for all labels. To recover the former `g.cell_site_ids` array,
 use `np.asarray([c.site_id for c in by_label], dtype=np.int64)` as above.
 Reindex stored top rows and reverse parent IDs by owner. With labels
 `[1, 0]`, `g.cells[0]` selects the first input and `g.cells.by_id(0)` the second.
-Lower ranks still choose representatives by external ID and original slots
-or ordinals. Relabeling can change orientations, zero images and rounded
-metric outcomes.
 
 The mutable raw list `result.cells` retains its existing order and
 `include_empty` behavior. It can omit hidden sites or follow native block order.
 Use the input arrays for positional joins, even when both lists have equal length.
+
+## Relabel sites without reorienting the geometry
+
+The shared face below points out of the first input cell towards negative X.
+Exchanging the labels leaves that choice and the physical worst observation
+unchanged. All errors are zero, so the tie rule determines the witness.
+
+```python
+for labels in ([0, 1], [1, 0]):
+    split = pv.compute([[.75, .5, .5], [.25, .5, .5]], domain=box,
+                       blocks=(2, 1, 1), include_empty=True, ids=labels,
+                       complex="established").complex
+    split.raise_for_status()
+    shared = next(f for f in split.faces if f.wall is None)
+    assert shared.representative.cell == split.cells[0]
+    assert shared.observed_normal == (-1., 0., 0.)
+    witness = split.metric.reported.worst
+    assert witness.vertex_id == 0 and witness.key == (labels[0], 0)
+    assert split.cells.by_id(witness.key[0]).site_index == 0
+```
+
+For fixed input rows, equivalent native observations and the same admitted
+matches, changing external IDs preserves the ordered geometry, attachments
+and metric summaries after mapping the labels. Contact keys, observation
+lookups and witnesses still use external IDs. Contact pairs keep their
+external-ID canonical order. This guarantee does not extend to permuting
+input rows, changing native slots or reproducing diagnostic wording.
+
+**Migrating stored geometry.** Earlier builds chose the smallest external
+ID first. Rebuild lower IDs, signs and shifts from the original occurrence
+keys for the same capture. A different representative can move the zero lift
+or reverse an orientation. To compare a face from the same owner image, apply
+the attachment sign to its normal and reverse the walk for a negative use.
+Allow the polygon to start at a different corner. The original owner-local
+geometry and directed measures retain their meaning.
+
+The reported audit includes the zero lift. Moving that lift can change
+binary64 rounding near a large origin and turn a pass into a failure or
+vice versa. Recheck `g.metric` after migrating. The exact mean still gives
+each occurrence one vote. The audit checks the zero lift and each
+occurrence's original owner lift against that owner's tolerance.
 
 ## Walk through a periodic seam
 
