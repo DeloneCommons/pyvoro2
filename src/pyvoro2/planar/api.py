@@ -33,6 +33,7 @@ from .._internal.generator_preparation import (
     validate_compute_internal_ids,
 )
 from .._internal.power_input import resolve_power_input
+from .._internal.tessellation_diagnostics import mark_contact_findings
 from .._internal.validation import (
     CPP_INT_MAX,
     require_bool,
@@ -702,6 +703,8 @@ def _compute(
     if normalize != 'none':
         editable = export_cells(
             data, normalize_vertices=True, normalize_edges=need_edges)
+        if periodic and diag is not None:
+            mark_contact_findings(editable, table, 'edges')
         vertices = normalize_vertices(
             editable, domain=domain, tol=normalization_tol_value, contacts=table,
             copy_cells=True)

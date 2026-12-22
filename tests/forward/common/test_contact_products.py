@@ -3,12 +3,14 @@ import copy
 from dataclasses import replace
 import importlib
 import pickle
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 from pyvoro2._internal import boundary_attribution as engine
 from pyvoro2._internal import contact_geometry as geometry
+from pyvoro2._internal import native_evidence
 from pyvoro2._internal.native_evidence import NativeBoundary
 from pyvoro2._internal.realization_reference import RealizationReference
 from test_native_evidence import VARIANTS, setup_case
@@ -62,11 +64,28 @@ def test_product_matrix_and_eager_deferred_parity(dim, kind, mask, power):
 
 
 @pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('product, counts', [
+    (None, (0, 0)), ('retain', (1, 0)), ('identity', (1, 1)),
+])
+def test_structured_capture_and_attribution_work(dim, product, counts):
+    api, domain, points = setup_case(dim, 'box', (False,) * dim)
+    with (
+        patch.object(native_evidence, 'ContactCapture',
+                     wraps=native_evidence.ContactCapture) as capture,
+        patch.object(engine, 'attribute', wraps=engine.attribute) as attribute,
+    ):
+        api.compute(points, domain=domain, contacts=product)
+    assert (capture.call_count, attribute.call_count) == counts
+
+
+@pytest.mark.parametrize('dim', [2, 3])
 def test_plain_retain_measure_and_identity_work_boundaries(dim, monkeypatch):
     api, domain, points = setup_case(dim, 'box', (False,) * dim)
     with monkeypatch.context() as m:
         m.setattr(api, 'capture_native_evidence', fail)
         m.setattr(api, 'bind_contacts', fail)
+        m.setattr(api, 'attribute', fail)
+        api.compute(points, domain=domain, output='cells', contact_tol=0)
         api.compute(points, domain=domain, contact_tol=0)
     with monkeypatch.context() as m:
         m.setattr(api, 'attribute', fail)

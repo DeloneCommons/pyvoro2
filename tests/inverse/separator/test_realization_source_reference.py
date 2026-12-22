@@ -242,8 +242,37 @@ def test_raw_projection_mutation_does_not_change_inverse_identity():
     assert _collect_boundary_maps(result, return_boundary_measure=True) == expected
 
 
+@pytest.mark.parametrize('kind', ['planar', 'orthorhombic'])
+def test_realized_mixed_periodic_cells_keep_diagnostic_wall_flags(kind):
+    import pyvoro2 as pv
+
+    domain, dim = _domain(kind)
+    points = np.full((2, dim), .5)
+    points[:, 0] = [.25, .75]
+    obs = resolve_separator_observations(points, [(0, 1, .5)], domain=domain)
+    options = dict(domain=domain, constraints=obs, weights=np.zeros(2),
+                   return_cells=True)
+    diagnosed = match_realized_pairs(points, **options)
+    plain = match_realized_pairs(points, **options, tessellation_check='none',
+                                 return_tessellation_diagnostics=False)
+    api, boundary = (pv.planar, 'edges') if dim == 2 else (pv, 'faces')
+    raw, diag = api.compute(points, domain=domain, mode='power', weights=np.zeros(2),
+                            output='cells', return_diagnostics=True)
+    assert diag.ok and diagnosed.tessellation_diagnostics is None
+    flags = ('orphan', 'reciprocal_missing', 'reciprocal_mismatch')
+    for cells in (diagnosed.cells, raw):
+        sides = [s for c in cells for s in c[boundary]]
+        assert sum(s['attribution'].wall is not None for s in sides) == 4*(dim-1)
+        assert sum(s['attribution'].adjacent_cell is not None for s in sides) == 4
+        assert all(s[key] is False for s in sides for key in flags)
+    assert all(key not in s for c in plain.cells for s in c[boundary] for key in flags)
+    assert diagnosed.realized.tolist() == plain.realized.tolist() == [True]
+    assert diagnosed.realized_shifts == plain.realized_shifts
+
+
 @pytest.mark.parametrize('kind', ['planar', 'orthorhombic', 'triclinic'])
-def test_no_cells_matching_skips_terminal_projection(kind, monkeypatch):
+@pytest.mark.parametrize('diagnostics', [False, True])
+def test_no_cells_matching_skips_terminal_projection(kind, diagnostics, monkeypatch):
     import importlib
     module = importlib.import_module('pyvoro2.inverse.separator.realize')
     from pyvoro2 import TessellationResult
@@ -256,5 +285,7 @@ def test_no_cells_matching_skips_terminal_projection(kind, monkeypatch):
     points[:, 0] = [.125, 3.375]
     obs = resolve_separator_observations(points, [(0, 1, .5)], domain=domain)
     result = match_realized_pairs(points, domain=domain, constraints=obs,
-                                  weights=np.zeros(2), return_cells=False)
+                                  weights=np.zeros(2), return_cells=False,
+                                  return_tessellation_diagnostics=diagnostics)
+    assert (result.tessellation_diagnostics is not None) is diagnostics
     assert result.cells is None and result.realized_same_shift.tolist() == [True]

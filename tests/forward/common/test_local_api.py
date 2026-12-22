@@ -2,12 +2,15 @@
 from dataclasses import replace
 from importlib import import_module
 from itertools import product
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 import pyvoro2 as pv
 from pyvoro2 import planar
+from pyvoro2._internal import boundary_attribution as engine
+from pyvoro2.contacts import _derive_capture
 
 
 @pytest.fixture(params=[(pv, 3, 'faces'), (planar, 2, 'edges')], ids=['3D', '2D'])
@@ -240,3 +243,99 @@ def test_reduced_normalization_exports_only_its_requested_payload(
     assert [c['id'] for c in normalized.cells] == [91, 37]
     for record in normalized.cells:
         assert {k for k in record if not k.startswith('_')} == expected
+
+
+_FINDINGS = {'orphan', 'reciprocal_missing', 'reciprocal_mismatch'}
+_PROJECTION = {'adjacent_cell', 'adjacent_shift', 'attribution'}
+
+
+def _mixed_pair(d):
+    box = planar.RectangularCell if d == 2 else pv.OrthorhombicCell
+    domain = box(((0., 1.),)*d, periodic=(True,) + (False,)*(d-1))
+    return [[x] + [.5]*(d-1) for x in (.25, .75)], domain
+
+
+def _check_diagnosed_copy(cells, result):
+    kind = result.boundary_kind
+    table = result.require_contacts()
+    sides = [s for c in cells for s in c[kind]]
+    assert len(sides) == len(table.rows)
+    assert {s['occurrence'] for s in sides} == {row.occurrence for row in table}
+    assert any(row.wall is not None for row in table)
+    for side in sides:
+        row = table[side['occurrence']]
+        assert _PROJECTION.isdisjoint(side)
+        assert side['orphan'] is ('missing_counterpart' in row.issues)
+        missing = row.wall is None and row.reciprocal is None
+        assert side['reciprocal_missing'] is missing
+        assert side['reciprocal_mismatch'] is ('incompatible_counterpart' in row.issues)
+    count = getattr(result.tessellation_diagnostics, f'n_{kind}_mismatched')
+    assert sum(s['reciprocal_mismatch'] for s in sides) == count > 0
+
+
+@pytest.mark.parametrize('normalize', ['vertices', 'topology'])
+@pytest.mark.parametrize('geometry', [True, False])
+@pytest.mark.parametrize('options', [
+    {'return_diagnostics': True}, {'tessellation_check': 'diagnose'},
+])
+def test_planar_normalization_preserves_diagnosed_edges(normalize, geometry, options):
+    points, domain = _mixed_pair(2)
+    with patch.object(engine, '_whole_match', return_value=(False, None)) as match:
+        r = planar.compute(points, domain=domain, normalize=normalize,
+                           return_geometry=geometry, **options)
+    assert match.called
+    assert any('incompatible_counterpart' in row.issues for row in r.contacts)
+    vertices = r.require_normalized_vertices()
+    _check_diagnosed_copy(vertices.cells, r)
+    if normalize == 'topology':
+        assert r.require_normalized_topology().cells is vertices.cells
+    original = r.contacts
+    upgraded = r.derive_contacts(measures=True)
+    assert vertices._contacts is original
+    assert r.normalized_vertices._contacts is upgraded
+    assert r.normalized_vertices.cells is vertices.cells
+    _check_diagnosed_copy(vertices.cells, r)
+    for cell in r.to_cells():
+        assert ('edges' in cell) is geometry
+        for edge in cell.get('edges', ()):
+            assert (_FINDINGS | _PROJECTION).isdisjoint(edge)
+
+
+@pytest.mark.parametrize('entry', ['normalize_vertices', 'normalize_topology'])
+def test_standalone_normalization_separates_selection_from_source_findings(case, entry):
+    api, d, sides = case
+    points, domain = _mixed_pair(d)
+    with patch.object(engine, '_whole_match', return_value=(False, None)):
+        r = api.compute(points, domain=domain, ids=[37, 91], return_diagnostics=True)
+    source = r.require_contacts()
+    # Independently verify the same capture without the injected mismatch.
+    verified = _derive_capture(source._capture, source.products)
+    assert verified.is_complete(reference='anchor', reciprocal=True)
+    check = 'check_vertex_edge_shift' if d == 2 else 'check_vertex_face_shift'
+    for selection in (None, verified):
+        normalized = getattr(api, entry)(r, domain=domain, contacts=selection)
+        assert normalized._contacts is (source if selection is None else verified)
+        diag = api.validate_normalized_topology(normalized, domain, **{check: True})
+        unavailable = any(i.code == 'RECIPROCAL_BOUNDARY_UNAVAILABLE'
+                          for i in diag.issues)
+        assert unavailable is (selection is None)
+        _check_diagnosed_copy(normalized.cells, r)
+    assert r.contacts is source
+    assert all((_FINDINGS | _PROJECTION).isdisjoint(s)
+               for cell in r.to_cells() for s in cell[sides])
+
+
+@pytest.mark.parametrize('periodic, diagnosed', [(True, False), (False, True)])
+def test_normalization_requires_periodic_diagnostics_to_mark(case, periodic, diagnosed):
+    api, d, sides = case
+    points, domain = _mixed_pair(d)
+    if not periodic:
+        domain = api.Box(((0., 1.),)*d)
+    r = api.compute(points, domain=domain, contacts='reciprocal',
+                    return_diagnostics=diagnosed,
+                    **({'normalize': 'topology'} if d == 2 else {}))
+    copies = [api.normalize_topology(r, domain=domain)]
+    if d == 2:
+        copies.append(r.require_normalized_topology())
+    for normalized in copies:
+        assert all(_FINDINGS.isdisjoint(s) for c in normalized.cells for s in c[sides])

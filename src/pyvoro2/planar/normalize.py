@@ -17,6 +17,7 @@ from .._internal.boundary_association import (
 
 from .._internal.normalization import (
     attributed_boundary_identity,
+    unpack_normalization_cells,
     validate_vertex_representation,
     checked_add_shift_arrays,
     checked_shift_difference,
@@ -253,8 +254,8 @@ def normalize_vertices(
     """Build a global planar vertex pool and per-cell vertex mappings."""
 
     copy_cells = require_bool(copy_cells, name='copy_cells')
-    cells, contacts = unpack_cells(
-        cells, contacts, domain=domain, require_source=True, editing=not copy_cells)
+    cells, contacts = unpack_normalization_cells(
+        cells, contacts, domain=domain, copy_cells=copy_cells)
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
 
