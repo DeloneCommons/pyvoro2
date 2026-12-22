@@ -140,8 +140,10 @@ def test_integer_lattice_compute_has_source_analytic_id_volumes(a, kind, output)
         tessellation_check='raise',
         **power_options(kind),
     )
-    cells = result if output == 'cells' else result.cells
-    actual = {cell['id']: cell['volume'] for cell in cells}
+    if output == 'cells':
+        actual = {cell['id']: cell['volume'] for cell in result}
+    else:
+        actual = {cell.site_id: cell.volume for cell in result.cells}
     assert actual == pytest.approx(slab_oracle(kind), rel=0, abs=2e-12)
 
 

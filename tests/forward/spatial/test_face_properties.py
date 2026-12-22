@@ -23,16 +23,17 @@ def test_face_properties_standard_periodic_midface():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+    result = compute(pts, domain=cell, mode='standard',
+                     contacts='reciprocal',
                      boundary_measures=True)
-    cells = result.cells
+    cells = result.to_cells()
     # Mark faces (orphan/mismatch flags)
     analyze_tessellation(
-        result, cell, expected_ids=[0, 1], mode='standard', mark_faces=True
+        cells, cell, contacts=result.contacts, expected_ids=[0, 1],
+        mode='standard', mark_faces=True
     )
 
-    annotate_face_properties(result, cell)
+    annotate_face_properties(cells, cell, contacts=result.contacts)
 
     c0 = next(c for c in cells if int(c['id']) == 0)
 

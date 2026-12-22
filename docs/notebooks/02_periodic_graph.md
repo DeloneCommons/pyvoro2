@@ -4,8 +4,9 @@
 # Periodic tessellation and observed neighbor graphs
 
 An observed periodic contact needs a neighbor ID and an image coefficient.
-`contacts='reciprocal', boundary_measures=True` adds one immutable table to `TessellationResult` in both
-2D and 3D. It preserves directed occurrences, partial identities and independent
+Retain the evidence, then derive an immutable table. Faces saved before
+the request see the new selection. The table covers the same observations
+as an eager `contacts='reciprocal', boundary_measures=True` call. It preserves directed occurrences, partial identities and independent
 reciprocal correspondence. This notebook checks observed coverage explicitly,
 then extracts graph keys without inventing zero shifts or discarding self-images.
 ```python
@@ -22,7 +23,10 @@ cell = pv.PeriodicCell(
     origin=(0.0, 0.0, 0.0),
 )
 
-result = pv.compute(points, domain=cell, return_faces=True, return_vertices=True, contacts='reciprocal', boundary_measures=True)
+result = pv.compute(points, domain=cell, contacts='retain')
+faces = result.cells[0].faces
+assert all(face.neighbor_status == 'not_requested' for face in faces)
+contacts = result.derive_contacts('reciprocal', measures=True)
 
 # The structured result records which optional geometry was requested.
 assert result.dimension == 3 and result.mode == 'standard'
@@ -41,8 +45,9 @@ transport these labels into the operation's source-indexed numerical image
 family in the original basis. They do not certify source/native Cartesian
 equality. A one-sided identity can be valid without a reciprocal polygon.
 ```python
-contacts = result.require_contacts()
-row = next(r for r in contacts.for_cell(0) if r.adjacent_cell is not None)
+face = next(f for f in faces if f.neighbor_status == 'neighbor')
+row = face.contact
+assert row is contacts[face.occurrence]
 (row.occurrence, row.adjacent_cell, row.anchor_shift,
  row.effective_shift, row.reciprocal, row.issues)
 ```

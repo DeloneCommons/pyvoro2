@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 import numpy as np
 
+from .contacts import BoundaryAttribution
 from ._internal.boundary_association import BoundaryAssociation, unpack_cells
 from ._internal.boundary_properties import local_measure, reported_other, row_normal
 from .planar.domains import Box, RectangularCell
@@ -13,14 +14,15 @@ def annotate_edge_properties(
     cells: list[dict[str, Any]],
     domain: Box | RectangularCell,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> None:
-    """Annotate raw cells or a result with midpoint, tangent, outward normal,
+    """Annotate editable records with midpoint, tangent, outward normal,
     length and other_site. Unknown image geometry stays None. Tiny positive
     segments remain positive; zero and unavailable measures remain distinct.
-    Supply a structured result (or contacts explicitly) to report other_site.
+    Use ``result.to_cells()`` and ``contacts=result.contacts`` to report
+    ``other_site`` from a structured result.
     """
-    cells, contacts = unpack_cells(cells, contacts, domain=domain)
+    cells, contacts = unpack_cells(cells, contacts, domain=domain, editing=True)
     association = BoundaryAssociation(contacts, domain)
     for cell in cells:
         vertices = np.asarray(cell.get('vertices', []), dtype=np.float64)

@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
-from typing import Any, Sequence, Literal
+from typing import Any, Literal, Sequence, overload
 
 import warnings
 
 import numpy as np
 
-from ._internal.boundary_attribution import attribute, bind_contacts, project_contacts
+from ._internal.boundary_attribution import attribute, project_contacts
 from .contacts import BoundaryAttribution, _requested_products
 from ._internal.native_evidence import (
-    ContactCapture, LocalData, NativeEvidence, capture_native_evidence, collect_local,
+    ContactCapture, NativeEvidence, capture_native_evidence, collect_local,
 )
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import domain_length_scale
+from ._internal.cell_output import (
+    DEFAULT_FALSE, DEFAULT_TRUE, bind_contacts, diagnostic_rows, geometry_options,
+)
 from ._internal.inputs import (
     coerce_native_block_parameters,
     coerce_nonnegative_scalar_or_vector,
@@ -31,7 +34,7 @@ from ._internal.generator_preparation import (
     validate_compute_internal_ids,
 )
 from ._internal.spatial.domain_geometry import _NativePeriodicSnapshot, geometry3d
-from ._internal.power_input import ResolvedPowerInput, resolve_power_input
+from ._internal.power_input import resolve_power_input
 from ._internal.validation import (
     CPP_INT_MAX,
     require_bool,
@@ -47,7 +50,7 @@ from .diagnostics import (
     _analyze_tessellation,
 )
 from .result import (
-    TessellationResult, _TypedResult, _build_tessellation_result, _local_contacts,
+    TessellationResult, _build_tessellation_result, _local_contacts,
 )
 
 # The compiled C++ extension is loaded only when a geometry operation needs it.
@@ -198,51 +201,6 @@ def _validate_output(output: object) -> Literal['result', 'cells']:
     )  # type: ignore[return-value]
 
 
-def _finish_compute_output(
-    *,
-    output: Literal['result', 'cells'],
-    return_diagnostics: bool,
-    dimension: Literal[3],
-    domain: Box | OrthorhombicCell | PeriodicCell,
-    mode: Literal['standard', 'power'],
-    sites: np.ndarray,
-    ids: np.ndarray | None,
-    cells: list[dict[str, Any]],
-    power_input: ResolvedPowerInput,
-    diagnostics: TessellationDiagnostics | None,
-    boundaries_available: bool,
-    contacts: BoundaryAttribution | None,
-    contact_capture: ContactCapture | None,
-) -> (
-    TessellationResult
-    | list[dict[str, Any]]
-    | tuple[list[dict[str, Any]], TessellationDiagnostics]
-):
-    """Return structured output or the explicit raw output shape."""
-
-    if output == 'cells':
-        if contacts is not None:
-            project_contacts(cells, contacts)
-        if return_diagnostics:
-            assert diagnostics is not None
-            return cells, diagnostics
-        return cells
-
-    return _build_tessellation_result(
-        dimension=dimension,
-        domain=domain,
-        mode=mode,
-        sites=sites,
-        ids=ids,
-        cells=cells,
-        power_input=power_input,
-        tessellation_diagnostics=diagnostics,
-        boundaries_available=boundaries_available,
-        contacts=contacts,
-        contact_capture=contact_capture,
-    )
-
-
 def _transport_periodic_cells_to_cart_inplace(
     cells: list[dict[str, Any]], snapshot: _NativePeriodicSnapshot,
 ) -> None:
@@ -268,11 +226,140 @@ def _transport_periodic_cells_to_cart_inplace(
                 cell['adjacency'] = [list(reversed(row)) for row in cell['adjacency']]
 
 
+_Cells = list[dict[str, Any]]
+_RawOutput = _Cells | tuple[_Cells, TessellationDiagnostics]
+
+
+@overload
+def compute(
+    points: Sequence[Sequence[float]] | np.ndarray, *,
+    domain: Box | OrthorhombicCell | PeriodicCell,
+    output: Literal['result'] = 'result',
+    ids: Sequence[int] | np.ndarray | None = None,
+    duplicate_check: Literal['off', 'warn', 'raise'] = 'off',
+    duplicate_threshold: float = 1e-5, duplicate_wrap: bool = True,
+    duplicate_max_pairs: int = 10, block_size: float | None = None,
+    blocks: tuple[int, int, int] | None = None, init_mem: int = 8,
+    mode: Literal['standard', 'power'] = 'standard',
+    weights: Sequence[float] | np.ndarray | None = None,
+    radii: Sequence[float] | np.ndarray | None = None,
+    return_geometry: bool = True,
+    contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
+    boundary_measures: bool = False, complex: Literal['established'] | None = None,
+    contact_tol: float | None = None, return_diagnostics: bool = False,
+    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
+    tessellation_require_reciprocity: bool | None = None,
+    tessellation_volume_tol_rel: float = 1e-8,
+    tessellation_volume_tol_abs: float = 1e-12,
+) -> TessellationResult: ...
+
+
+@overload
+def compute(
+    points: Sequence[Sequence[float]] | np.ndarray, *,
+    domain: Box | OrthorhombicCell | PeriodicCell,
+    output: Literal['cells'],
+    ids: Sequence[int] | np.ndarray | None = None,
+    duplicate_check: Literal['off', 'warn', 'raise'] = 'off',
+    duplicate_threshold: float = 1e-5, duplicate_wrap: bool = True,
+    duplicate_max_pairs: int = 10, block_size: float | None = None,
+    blocks: tuple[int, int, int] | None = None, init_mem: int = 8,
+    mode: Literal['standard', 'power'] = 'standard',
+    weights: Sequence[float] | np.ndarray | None = None,
+    radii: Sequence[float] | np.ndarray | None = None,
+    return_vertices: bool = True, return_adjacency: bool = True,
+    return_faces: bool = True, include_empty: bool = False,
+    contacts: None = None, boundary_measures: Literal[False] = False,
+    complex: None = None, contact_tol: float | None = None,
+    return_diagnostics: Literal[False] = False,
+    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
+    tessellation_require_reciprocity: bool | None = None,
+    tessellation_volume_tol_rel: float = 1e-8,
+    tessellation_volume_tol_abs: float = 1e-12,
+) -> _Cells: ...
+
+
+@overload
+def compute(
+    points: Sequence[Sequence[float]] | np.ndarray, *,
+    domain: Box | OrthorhombicCell | PeriodicCell,
+    output: Literal['cells'],
+    ids: Sequence[int] | np.ndarray | None = None,
+    duplicate_check: Literal['off', 'warn', 'raise'] = 'off',
+    duplicate_threshold: float = 1e-5, duplicate_wrap: bool = True,
+    duplicate_max_pairs: int = 10, block_size: float | None = None,
+    blocks: tuple[int, int, int] | None = None, init_mem: int = 8,
+    mode: Literal['standard', 'power'] = 'standard',
+    weights: Sequence[float] | np.ndarray | None = None,
+    radii: Sequence[float] | np.ndarray | None = None,
+    return_vertices: bool = True, return_adjacency: bool = True,
+    return_faces: bool = True, include_empty: bool = False,
+    contacts: None = None, boundary_measures: Literal[False] = False,
+    complex: None = None, contact_tol: float | None = None,
+    return_diagnostics: Literal[True],
+    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
+    tessellation_require_reciprocity: bool | None = None,
+    tessellation_volume_tol_rel: float = 1e-8,
+    tessellation_volume_tol_abs: float = 1e-12,
+) -> tuple[_Cells, TessellationDiagnostics]: ...
+
+
+@overload
+def compute(
+    points: Sequence[Sequence[float]] | np.ndarray, *,
+    domain: Box | OrthorhombicCell | PeriodicCell,
+    output: Literal['cells'],
+    ids: Sequence[int] | np.ndarray | None = None,
+    duplicate_check: Literal['off', 'warn', 'raise'] = 'off',
+    duplicate_threshold: float = 1e-5, duplicate_wrap: bool = True,
+    duplicate_max_pairs: int = 10, block_size: float | None = None,
+    blocks: tuple[int, int, int] | None = None, init_mem: int = 8,
+    mode: Literal['standard', 'power'] = 'standard',
+    weights: Sequence[float] | np.ndarray | None = None,
+    radii: Sequence[float] | np.ndarray | None = None,
+    return_vertices: bool = True, return_adjacency: bool = True,
+    return_faces: bool = True, include_empty: bool = False,
+    contacts: None = None, boundary_measures: Literal[False] = False,
+    complex: None = None, contact_tol: float | None = None,
+    return_diagnostics: bool,
+    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
+    tessellation_require_reciprocity: bool | None = None,
+    tessellation_volume_tol_rel: float = 1e-8,
+    tessellation_volume_tol_abs: float = 1e-12,
+) -> _RawOutput: ...
+
+
+@overload
+def compute(
+    points: Sequence[Sequence[float]] | np.ndarray, *,
+    domain: Box | OrthorhombicCell | PeriodicCell,
+    output: str,
+    ids: Sequence[int] | np.ndarray | None = None,
+    duplicate_check: Literal['off', 'warn', 'raise'] = 'off',
+    duplicate_threshold: float = 1e-5, duplicate_wrap: bool = True,
+    duplicate_max_pairs: int = 10, block_size: float | None = None,
+    blocks: tuple[int, int, int] | None = None, init_mem: int = 8,
+    mode: Literal['standard', 'power'] = 'standard',
+    weights: Sequence[float] | np.ndarray | None = None,
+    radii: Sequence[float] | np.ndarray | None = None,
+    return_geometry: bool = True,
+    contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
+    boundary_measures: bool = False, complex: Literal['established'] | None = None,
+    return_vertices: bool = True, return_adjacency: bool = True,
+    return_faces: bool = True, include_empty: bool = False,
+    contact_tol: float | None = None, return_diagnostics: bool = False,
+    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
+    tessellation_require_reciprocity: bool | None = None,
+    tessellation_volume_tol_rel: float = 1e-8,
+    tessellation_volume_tol_abs: float = 1e-12,
+) -> TessellationResult | _RawOutput: ...
+
+
 def compute(
     points: Sequence[Sequence[float]] | np.ndarray,
     *,
     domain: Box | OrthorhombicCell | PeriodicCell,
-    ids: Sequence[int] | None = None,
+    ids: Sequence[int] | np.ndarray | None = None,
     duplicate_check: Literal['off', 'warn', 'raise'] = 'off',
     duplicate_threshold: float = 1e-5,
     duplicate_wrap: bool = True,
@@ -283,16 +370,17 @@ def compute(
     mode: Literal['standard', 'power'] = 'standard',
     weights: Sequence[float] | np.ndarray | None = None,
     radii: Sequence[float] | np.ndarray | None = None,
-    return_vertices: bool = True,
-    return_adjacency: bool = True,
-    return_faces: bool = True,
+    return_geometry: bool = DEFAULT_TRUE,
+    return_vertices: bool = DEFAULT_TRUE,
+    return_adjacency: bool = DEFAULT_TRUE,
+    return_faces: bool = DEFAULT_TRUE,
     contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
     boundary_measures: bool = False,
     complex: Literal['established'] | None = None,
     contact_tol: float | None = None,
-    include_empty: bool = False,
+    include_empty: bool = DEFAULT_FALSE,
     return_diagnostics: bool = False,
-    output: Literal['result', 'cells'] = 'result',
+    output: str = 'result',
     tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
     tessellation_require_reciprocity: bool | None = None,
     tessellation_volume_tol_rel: float = 1e-8,
@@ -368,11 +456,12 @@ def compute(
             universal safe cutoff: the onset depends on scale, geometry,
             platform, and compiler, and periodic power tessellations are a
             particularly sensitive regime.
-        return_vertices: Include vertex coordinates.
-        return_adjacency: Include vertex adjacency.
-        return_faces: Include local face geometry. With capture, boundaries expose
-            native_label and occurrence for contact-table joins; plain output
-            retains low-level adjacent_cell labels.
+        return_geometry: Return typed local vertices, adjacency, faces and cell
+            centroids on structured results. False keeps all inserted rows,
+            coordinates, shifts, measures and empty states.
+        return_vertices: Include raw vertex coordinates with ``output="cells"``.
+        return_adjacency: Include raw vertex adjacency with ``output="cells"``.
+        return_faces: Include raw face records with ``output="cells"``.
         contacts: None (plain), "retain" (immutable evidence only), "identity"
             (established images/walls), or "reciprocal" (also correspondence).
             Explicit requests require structured output. Implicit diagnostics
@@ -385,8 +474,10 @@ def compute(
             None (default) skips assembly.
         contact_tol: Optional finite nonnegative owner distance allowance,
             replacing the default 1e-10 times the enclosed local box diagonal.
-        include_empty: Include explicit records for inserted native-empty sites,
-            with 'empty': True, zero volume and empty geometry lists.
+        include_empty: Include explicit empty records with ``output="cells"``.
+            Structured results always include every input row.
+        return_diagnostics: Attach diagnostics to the result or return the raw
+            list together with diagnostics.
         tessellation_check: ``"none"`` disables diagnostic analysis;
             ``"diagnose"`` attaches it without acting on failure; ``"warn"``
             emits one summary warning when the final diagnostic is not okay;
@@ -406,7 +497,8 @@ def compute(
     Returns:
         A :class:`~pyvoro2.TessellationResult` by default. The explicit
         ``output="cells"`` route returns raw cell dictionaries and is a
-        supported low-level output mode.
+        supported low-level output mode. Use ``result.to_cells()`` for a fresh
+        editable export of this operation in input order.
 
     Raises:
         ValueError: If inputs are inconsistent or an unknown mode is provided.
@@ -432,6 +524,7 @@ def compute(
         mode=mode,
         weights=weights,
         radii=radii,
+        return_geometry=return_geometry,
         return_vertices=return_vertices,
         return_adjacency=return_adjacency,
         return_faces=return_faces,
@@ -452,22 +545,9 @@ def compute(
     return result
 
 
-def _compute_typed(points, *, return_geometry=True, **kwargs) -> _TypedResult:
-    """Private typed route using the normal request union and native solve."""
-    geometry = require_bool(return_geometry, name='return_geometry')
-    result, _ = _compute(points, _local_geometry=geometry, **kwargs)
-    if kwargs.get('complex') is not None:
-        result.derive_complex(source=kwargs['complex'])
-    return result
-
-
-def _compute_local(points, **kwargs) -> LocalData:
-    """Read back the immutable operands of the private typed route."""
-    return _compute_typed(points, **kwargs)._data
-
-
 def _compute_with_native_evidence(points, **kwargs):
     """Compute once with owned native operands and local geometry for G1a."""
+    kwargs.setdefault('output', 'cells')
     return _compute(points, _capture_native=True, **kwargs)
 
 
@@ -475,7 +555,7 @@ def _compute(
     points: Sequence[Sequence[float]] | np.ndarray,
     *,
     domain: Box | OrthorhombicCell | PeriodicCell,
-    ids: Sequence[int] | None = None,
+    ids: Sequence[int] | np.ndarray | None = None,
     duplicate_check: Literal['off', 'warn', 'raise'] = 'off',
     duplicate_threshold: float = 1e-5,
     duplicate_wrap: bool = True,
@@ -486,24 +566,31 @@ def _compute(
     mode: Literal['standard', 'power'] = 'standard',
     weights: Sequence[float] | np.ndarray | None = None,
     radii: Sequence[float] | np.ndarray | None = None,
-    return_vertices: bool = True,
-    return_adjacency: bool = True,
-    return_faces: bool = True,
+    return_geometry: bool = DEFAULT_TRUE,
+    return_vertices: bool = DEFAULT_TRUE,
+    return_adjacency: bool = DEFAULT_TRUE,
+    return_faces: bool = DEFAULT_TRUE,
     contacts: Literal['retain', 'identity', 'reciprocal'] | None = None,
     boundary_measures: bool = False,
     complex: Literal['established'] | None = None,
     contact_tol: float | None = None,
-    include_empty: bool = False,
+    include_empty: bool = DEFAULT_FALSE,
     return_diagnostics: bool = False,
-    output: Literal['result', 'cells'] = 'result',
+    output: str = 'result',
     tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'none',
     tessellation_require_reciprocity: bool | None = None,
     tessellation_volume_tol_rel: float = 1e-8,
     tessellation_volume_tol_abs: float = 1e-12,
     _capture_native: bool = False,
-    _local_geometry: bool | None = None,
 ) -> tuple[Any, NativeEvidence | None]:
     resolved_output = _validate_output(output)
+    structured = resolved_output == 'result'
+    include_empty_value, opts = geometry_options(
+        resolved_output, return_geometry=return_geometry, include_empty=include_empty,
+        return_vertices=return_vertices, return_adjacency=return_adjacency,
+        return_sides=return_faces, side_name='return_faces')
+    return_diagnostics_value = require_bool(
+        return_diagnostics, name='return_diagnostics')
     reference = None
     mode = validate_forward_mode(mode)  # type: ignore[assignment]
     duplicate_check = validate_duplicate_check_mode(  # type: ignore[assignment]
@@ -524,33 +611,16 @@ def _compute(
     if retain_contacts and resolved_output != 'result':
         raise ValueError(
             'contacts/boundary_measures/complex require structured output="result"')
-    if return_diagnostics or tessellation_check != 'none':
+    need_diag = return_diagnostics_value or tessellation_check != 'none'
+    if need_diag:
         products |= {'identity', 'reciprocal'}
-    contact_capture = None
-    contacts = None
-    capture_native = _capture_native or retain_contacts or bool(products)
-    native_records = [] if capture_native else None
-    capture_args = () if native_records is None else (native_records,)
+    table: BoundaryAttribution | None = None
     duplicate_threshold_value, duplicate_wrap_value, duplicate_max_pairs_value = (
         validate_duplicate_options(
             threshold=duplicate_threshold,
             wrap=duplicate_wrap,
             max_pairs=duplicate_max_pairs,
         )
-    )
-    return_vertices_value = require_bool(
-        return_vertices,
-        name='return_vertices',
-    )
-    return_adjacency_value = require_bool(
-        return_adjacency,
-        name='return_adjacency',
-    )
-    return_faces_value = require_bool(return_faces, name='return_faces')
-    include_empty_value = require_bool(include_empty, name='include_empty')
-    return_diagnostics_value = require_bool(
-        return_diagnostics,
-        name='return_diagnostics',
     )
     tessellation_require_reciprocity_value = require_optional_bool(
         tessellation_require_reciprocity,
@@ -624,15 +694,14 @@ def _compute(
         periodic_snapshot=native_cell,
     )
 
-    opts = (
-        return_vertices_value,
-        return_adjacency_value,
-        return_faces_value,
-    )
-
-    if _local_geometry is not None:
-        payload = _local_geometry or capture_native
-        opts = (payload, _local_geometry, payload)
+    capture_native = _capture_native or retain_contacts or bool(products)
+    native_records = [] if capture_native and not structured else None
+    capture_args = () if native_records is None else (native_records,)
+    geometry = structured and opts[0]
+    if structured:
+        # Keep one owner pool. Requested products may need more than is exposed.
+        payload = geometry or capture_native
+        opts = (payload, geometry, payload)
         capture_args = (None, True)
 
     core = _require_core()
@@ -642,7 +711,6 @@ def _compute(
         assert native_bounds is not None
         bounds = native_bounds
         periodic_flags = geom.periodic_axes
-        is_periodic = geom.has_any_periodic_axis
 
         if mode == 'standard':
             cells = core.compute_box_standard(
@@ -672,215 +740,110 @@ def _compute(
 
         else:
             raise ValueError(f'unknown mode: {mode}')
-
-        if _local_geometry is not None:
-            data = collect_local(
-                prepared, cells, domain=domain, mode=mode, power_input=power_input,
-                opts=opts, geometry=_local_geometry, retain=capture_native,
-                contact_tol=contact_tol_value,
-                lattice=np.diag([hi - lo for lo, hi in bounds]),
-            )
-            return _TypedResult(data, _local_contacts(data, products)), None
-        validate_compute_internal_ids(cells, n=n, mode=mode)
-
-        if capture_native:
-            reference = capture_native_evidence(
-                prepared, native_records, cells, domain=domain, mode=mode,
-                power_input=power_input,
-                lattice=np.diag([hi - lo for lo, hi in bounds]),
-            )
-
-        if include_empty_value:
-            sites_for_empty = prepared.primary_points_cart
-            _add_empty_cells_inplace(cells, n=n, sites=sites_for_empty, opts=opts)
-
-        if ids_user is not None:
-            _remap_ids_inplace(cells, ids_user)
-
-        if retain_contacts or products:
-            contact_capture = ContactCapture(reference, contact_tol_value)
-            if products:
-                contacts = attribute(reference, contact_tol_value, products=products,
-                                     _capture=contact_capture)
-            bind_contacts(cells, contact_capture)
-
-        diag: TessellationDiagnostics | None = None
-        do_diag = return_diagnostics_value or tessellation_check != 'none'
-        if do_diag:
-            expected = ids_user.tolist() if ids_user is not None else list(range(n))
-            if tessellation_require_reciprocity_value is None:
-                tessellation_require_reciprocity_value = bool(is_periodic) and mode in (
-                    'standard',
-                    'power',
-                )
-            diag = _analyze_tessellation(
-                cells,
-                domain,
-                contacts=contacts,
-                expected_ids=expected,
-                mode=mode,
-                volume_tol_rel=volume_tol_rel_value,
-                volume_tol_abs=volume_tol_abs_value,
-                check_reciprocity=True,
-                reciprocity_required=bool(
-                    tessellation_require_reciprocity_value
-                ),
-                mark_faces=bool(is_periodic),
-            )
-
-            if tessellation_check in ('warn', 'raise'):
-                if not diag.ok:
-                    msg = (
-                        f'tessellation_check failed (mode={mode!r}): '
-                        f'volume_ratio={diag.volume_ratio:g}, '
-                        f'orphan_faces={diag.n_faces_orphan}, '
-                        f'mismatched_faces={diag.n_faces_mismatched}'
-                    )
-                    if tessellation_check == 'raise':
-                        raise TessellationError(msg, diag)
-                    warnings.warn(msg, stacklevel=3)
-
-        result = _finish_compute_output(
-            output=resolved_output,
-            return_diagnostics=return_diagnostics_value,
-            dimension=3,
-            domain=domain,
-            mode=mode,
-            sites=pts,
-            ids=ids_user,
-            cells=cells,
-            power_input=power_input,
-            diagnostics=diag,
-            boundaries_available=return_faces_value,
-            contacts=contacts,
-            contact_capture=contact_capture,
-        )
-        return result, reference
-
-    # --- PeriodicCell (triclinic) ---
-    #
-    # Generator preparation has already transformed and remapped points into
-    # Voro++'s primary internal half-open cell.
-    cell = native_cell
-    assert cell is not None
-    assert native_params is not None
-    bx, bxy, by, bxz, byz, bz = native_params
-    pts_i = pts_native
-
-    if mode == 'standard':
-        cells = core.compute_periodic_standard(
-            pts_i,
-            ids_internal,
-            (bx, bxy, by, bxz, byz, bz),
-            (nx, ny, nz),
-            init_mem_value,
-            opts,
-            *capture_args,
-        )
-
-    elif mode == 'power':
-        assert rr is not None
-        cells = core.compute_periodic_power(
-            pts_i,
-            ids_internal,
-            rr,
-            (bx, bxy, by, bxz, byz, bz),
-            (nx, ny, nz),
-            init_mem_value,
-            opts,
-            *capture_args,
-        )
-
+        lattice = np.diag([hi - lo for lo, hi in bounds])
     else:
-        raise ValueError(f'unknown mode: {mode}')
+        # PeriodicCell preparation supplies the internal half-open chart.
+        assert native_cell is not None and native_params is not None
+        bx, bxy, by, bxz, byz, bz = native_params
+        lattice = ((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz))
+        if mode == 'standard':
+            cells = core.compute_periodic_standard(
+                pts_native,
+                ids_internal,
+                native_params,
+                (nx, ny, nz),
+                init_mem_value,
+                opts,
+                *capture_args,
+            )
 
-    if _local_geometry is not None:
+        elif mode == 'power':
+            assert rr is not None
+            cells = core.compute_periodic_power(
+                pts_native,
+                ids_internal,
+                rr,
+                native_params,
+                (nx, ny, nz),
+                init_mem_value,
+                opts,
+                *capture_args,
+            )
+
+        else:
+            raise ValueError(f'unknown mode: {mode}')
+
+    periodic = geom.has_any_periodic_axis
+
+    data = None
+    if structured:
         data = collect_local(
             prepared, cells, domain=domain, mode=mode, power_input=power_input,
-            opts=opts, geometry=_local_geometry, retain=capture_native,
-            contact_tol=contact_tol_value,
-            frame=native_cell,
-            lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
+            opts=opts, geometry=geometry, retain=capture_native,
+            contact_tol=contact_tol_value, lattice=lattice, frame=native_cell,
         )
-        return _TypedResult(data, _local_contacts(data, products)), None
-    validate_compute_internal_ids(cells, n=n, mode=mode)
-
-    if capture_native:
-        reference = capture_native_evidence(
-            prepared, native_records, cells, domain=domain, mode=mode,
-            power_input=power_input, frame=native_cell,
-            lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
-        )
-
-    # Capture once; attribution remains independent of raw reporting flags.
-    if include_empty_value:
-        # Voro++ remaps inserted points into the primary cell; mirror that here for
-        # any empty-cell records we inject.
-        sites_for_empty = pts_i
-        _add_empty_cells_inplace(cells, n=n, sites=sites_for_empty, opts=opts)
-
-    # Remap ids (and face neighbor ids) to user ids if requested
-    if ids_user is not None:
-        _remap_ids_inplace(cells, ids_user)
-
-    _transport_periodic_cells_to_cart_inplace(cells, cell)
-
-    if retain_contacts or products:
-        contact_capture = ContactCapture(reference, contact_tol_value)
+        table = _local_contacts(data, products)
+        if _capture_native and data.capture is not None:
+            reference = data.capture.evidence
+    else:
+        validate_compute_internal_ids(cells, n=n, mode=mode)
+        if native_records is not None:
+            reference = capture_native_evidence(
+                prepared, native_records, cells, domain=domain, mode=mode,
+                power_input=power_input, lattice=lattice, frame=native_cell,
+            )
+        if include_empty_value:
+            sites = (prepared.primary_points_cart if native_cell is None
+                     else pts_native)
+            _add_empty_cells_inplace(cells, n=n, sites=sites, opts=opts)
+        if ids_user is not None:
+            _remap_ids_inplace(cells, ids_user)
+        if native_cell is not None:
+            _transport_periodic_cells_to_cart_inplace(cells, native_cell)
         if products:
-            contacts = attribute(reference, contact_tol_value, products=products,
-                                 _capture=contact_capture)
-        bind_contacts(cells, contact_capture)
+            assert reference is not None
+            capture = ContactCapture(reference, contact_tol_value)
+            table = attribute(reference, contact_tol_value, products=products,
+                              _capture=capture)
+            bind_contacts(cells, capture)
 
-    diag = None
-    do_diag = return_diagnostics_value or tessellation_check != 'none'
-    if do_diag:
-        expected = ids_user.tolist() if ids_user is not None else list(range(n))
+    diag: TessellationDiagnostics | None = None
+    if need_diag:
         if tessellation_require_reciprocity_value is None:
-            # Standard Voronoi and power diagrams are true tessellations; missing
-            # reciprocity/mismatch indicates a bug or numerical issue.
-            tessellation_require_reciprocity_value = mode in ('standard', 'power')
+            tessellation_require_reciprocity_value = bool(periodic)
         diag = _analyze_tessellation(
-            cells,
+            diagnostic_rows(data) if data is not None else cells,
             domain,
-            contacts=contacts,
-            expected_ids=expected,
+            contacts=table,
+            expected_ids=prepared.external_ids.tolist(),
             mode=mode,
             volume_tol_rel=volume_tol_rel_value,
             volume_tol_abs=volume_tol_abs_value,
             check_reciprocity=True,
-            reciprocity_required=bool(tessellation_require_reciprocity_value),
-            mark_faces=True,
+            reciprocity_required=tessellation_require_reciprocity_value,
+            mark_faces=bool(periodic) and not structured,
         )
 
-        if tessellation_check in ('warn', 'raise'):
-            if not diag.ok:
-                msg = (
-                    f'tessellation_check failed (mode={mode!r}): '
-                    f'volume_ratio={diag.volume_ratio:g}, '
-                    f'orphan_faces={diag.n_faces_orphan}, '
-                    f'mismatched_faces={diag.n_faces_mismatched}'
-                )
-                if tessellation_check == 'raise':
-                    raise TessellationError(msg, diag)
-                warnings.warn(msg, stacklevel=3)
+        if tessellation_check in ('warn', 'raise') and not diag.ok:
+            msg = (
+                f'tessellation_check failed (mode={mode!r}): '
+                f'volume_ratio={diag.volume_ratio:g}, '
+                f'orphan_faces={diag.n_faces_orphan}, '
+                f'mismatched_faces={diag.n_faces_mismatched}'
+            )
+            if tessellation_check == 'raise':
+                raise TessellationError(msg, diag)
+            warnings.warn(msg, stacklevel=3)
 
-    result = _finish_compute_output(
-        output=resolved_output,
-        return_diagnostics=return_diagnostics_value,
-        dimension=3,
-        domain=domain,
-        mode=mode,
-        sites=pts,
-        ids=ids_user,
-        cells=cells,
-        power_input=power_input,
-        diagnostics=diag,
-        boundaries_available=return_faces_value,
-        contacts=contacts,
-        contact_capture=contact_capture,
-    )
-    return result, reference
+    if data is None:
+        if table is not None:
+            project_contacts(cells, table)
+        if return_diagnostics_value:
+            assert diag is not None
+            return (cells, diag), reference
+        return cells, reference
+
+    return _build_tessellation_result(data, table, diag), reference
 
 
 def locate(

@@ -35,6 +35,8 @@ TEST_WHEEL_FILES = (
     'pyvoro2/_internal/power_input.py',
     'pyvoro2/contacts.py',
     'pyvoro2/complex.py',
+    'pyvoro2/local.py',
+    'pyvoro2/py.typed',
     'pyvoro2/_internal/complex_input.py',
     'pyvoro2/_internal/complex_assembly.py',
     'pyvoro2/_internal/complex_geometry.py',
@@ -82,6 +84,8 @@ src/pyvoro2/_internal/inputs.py
 src/pyvoro2/_internal/power_input.py
 src/pyvoro2/contacts.py
 src/pyvoro2/complex.py
+src/pyvoro2/local.py
+src/pyvoro2/py.typed
 src/pyvoro2/_internal/complex_input.py
 src/pyvoro2/_internal/complex_assembly.py
 src/pyvoro2/_internal/complex_geometry.py

@@ -7,11 +7,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
 from .power_input import ResolvedPowerInput
 from .realization_reference import RealizationReference
+from .validation import require_string_choice
+from .weight_transforms import weights_to_radii
+
+if TYPE_CHECKING:
+    from ..domains import Box, OrthorhombicCell, PeriodicCell
+    from ..planar.domains import Box as PlanarBox, RectangularCell
+    _Domain = Box | OrthorhombicCell | PeriodicCell | PlanarBox | RectangularCell
+else:
+    _Domain = object
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +65,8 @@ class NativeEvidence:
     generators: tuple[NativeGenerator, ...]
     external_ids: tuple[int, ...]
     _source_points: _ArraySnapshot
-    domain: object
-    mode: str
+    domain: _Domain
+    mode: Literal['standard', 'power']
     _input_weights: _ArraySnapshot | None
     _backend_radii: _ArraySnapshot | None
     _representation_shift: float | None
@@ -69,8 +79,10 @@ class NativeEvidence:
     def reference(self) -> RealizationReference:
         # Reuse the existing transport, while keeping even ndarray dtype/shape
         # mutation confined to a disposable view, never authoritative storage.
+        submitted, shifts, lattice, anchors, present = self._reference_arrays
         return RealizationReference(
-            *(a.view() for a in self._reference_arrays), self._periodic_axes)
+            submitted.view(), shifts.view(), lattice.view(), anchors.view(),
+            present.view(), self._periodic_axes)
 
     @property
     def source_points(self) -> np.ndarray:
@@ -107,8 +119,8 @@ class LocalData:
     a requested product can require more geometry than the caller selected.
     """
 
-    domain: object
-    mode: str
+    domain: _Domain
+    mode: Literal['standard', 'power']
     external_ids: tuple[int, ...]
     periodic_axes: tuple[bool, ...]
     sites: _ArraySnapshot
@@ -125,6 +137,74 @@ class LocalData:
     generators: tuple[NativeGenerator, ...]
     geometry: bool
     capture: ContactCapture | None
+
+    def __post_init__(self):
+        """Check alignment and provenance at the internal construction boundary.
+
+        Input preparation validates scalar types and ranges. Native readback
+        validates the payload of each generator. Check the assembled snapshots
+        here, without rebuilding cells from mutable dictionaries.
+        """
+        mode = require_string_choice(
+            self.mode, name='mode', choices=('standard', 'power'))
+        object.__setattr__(self, 'mode', mode)
+        n, d = len(self.generators), len(self.periodic_axes)
+        if d not in (2, 3) or type(self.geometry) is not bool:
+            raise ValueError('invalid local dimension or geometry selection')
+        if (len(self.external_ids) != n or len(set(self.external_ids)) != n
+                or any(type(i) is not int or i < 0 for i in self.external_ids)):
+            raise ValueError('ids must be unique non-negative integers')
+        if (self.sites.shape != (n, d) or self.anchors.shape != (n, d)
+                or self.shifts.shape != (n, d)
+                or self.shifts.view().dtype != np.int64
+                or not np.isfinite(self.sites.view()).all()
+                or not np.isfinite(self.anchors.view()).all()):
+            raise ValueError('invalid sites, anchors or preparation shifts')
+        measures, empty = self.measures.view(), self.empty_mask.view()
+        if (empty.shape != (n,) or empty.dtype != np.bool_
+                or measures.shape != (n,) or not np.isfinite(measures).all()
+                or np.any(measures < 0.) or np.any(measures[empty] != 0.)):
+            raise ValueError('invalid native measures or empty mask')
+        if any(g.internal_id != i or g.computed == empty[i]
+               for i, g in enumerate(self.generators)):
+            raise ValueError('native disposition or input row mismatch')
+        self._check_power(n)
+        if self.capture is not None:
+            e = self.capture.evidence
+            if (e.generators is not self.generators
+                    or e.external_ids != self.external_ids
+                    or e._periodic_axes != self.periodic_axes
+                    or e.domain != self.domain or e.mode != self.mode
+                    or e._source_points != self.sites
+                    or e._reference_arrays[1] != self.shifts
+                    or e._reference_arrays[3] != self.anchors
+                    or e._input_weights != self.input_weights
+                    or e._backend_radii != self.backend_radii
+                    or e._representation_shift != self.representation_shift
+                    or e.reporting_matrix != self.reporting_matrix
+                    or e.reporting_origin != self.reporting_origin
+                    or e.reporting_parity != self.reporting_parity):
+                raise ValueError('contact capture disagrees with local operands')
+
+    def _check_power(self, n: int) -> None:
+        weights, radii = self.input_weights, self.backend_radii
+        shift = self.representation_shift
+        if self.mode == 'standard':
+            if weights is not None or radii is not None or shift is not None:
+                raise ValueError('standard mode cannot carry power inputs')
+            return
+        if (radii is None or radii.shape != (n,)
+                or not np.isfinite(radii.view()).all() or np.any(radii.view() < 0)):
+            raise ValueError('power mode requires finite non-negative backend_radii')
+        if weights is None:
+            if shift is not None:
+                raise ValueError('direct-radius input cannot have a weight shift')
+            return
+        if weights.shape != (n,) or shift is None:
+            raise ValueError('expected one weight per row and a representation shift')
+        expected, _ = weights_to_radii(weights.view(), weight_shift=shift)
+        if not np.array_equal(expected, radii.view()):
+            raise ValueError('backend_radii do not match the weight representation')
 
 
 def _geometry(vertices, boundaries, adjacency, dim, include_adjacency):
@@ -177,7 +257,7 @@ def _readback(prepared, records, *, domain, mode, power_input, lattice, frame,
         for row in records:
             if opts is None:
                 pid, anchor, radius, computed, vertices, boundaries = row
-                adjacency = ()
+                adjacency, measure = (), None
             else:
                 (pid, anchor, radius, computed, vertices, boundaries,
                  adjacency, measure) = row
@@ -197,6 +277,7 @@ def _readback(prepared, records, *, domain, mode, power_input, lattice, frame,
             if not computed and (local or boundary_rows):
                 raise ValueError('native-empty generator has geometry')
             if opts is not None:
+                assert measures is not None
                 if not computed and mode == 'standard':
                     raise ValueError('native standard compute omitted a cell')
                 if (type(measure) is not float or not math.isfinite(measure)

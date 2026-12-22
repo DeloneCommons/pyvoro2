@@ -31,13 +31,13 @@ def test_matching_captures_stable_submission_and_transports_source_images(
     translated[1] += lift * BASIS[0]
     t = np.array([[0, 0, 0], [lift, 0, 0], [0, 0, 0]])
     compute = api._require_core().compute_periodic_power
-    prepare, capture = api.prepare_generators, api.capture_native_evidence
+    prepare, capture = api.prepare_generators, api.collect_local
     submissions, preparations, references = [], [], []
 
     def native(*args):
         cells = compute(*args)
         submissions.append((args[0].copy(), args[3],
-                            {c['id']: list(c['site']) for c in cells}))
+                            {row[0]: list(row[1]) for row in cells}))
         return cells
 
     def preparation(*args, **kwargs):
@@ -47,12 +47,12 @@ def test_matching_captures_stable_submission_and_transports_source_images(
 
     def reference(*args, **kwargs):
         result = capture(*args, **kwargs)
-        references.append(result.reference)
+        references.append(result.capture.evidence.reference)
         return result
 
     monkeypatch.setattr(api._require_core(), 'compute_periodic_power', native)
     monkeypatch.setattr(api, 'prepare_generators', preparation)
-    monkeypatch.setattr(api, 'capture_native_evidence', reference)
+    monkeypatch.setattr(api, 'collect_local', reference)
     results = []
     for points, translations in [(POINTS, t * 0), (translated, t)]:
         correction = translations[0] - translations[1]

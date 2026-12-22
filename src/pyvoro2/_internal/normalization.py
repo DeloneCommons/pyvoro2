@@ -18,6 +18,20 @@ from .validation import (
 )
 
 
+def unpack_normalization_cells(source, contacts, *, domain, copy_cells):
+    """Keep diagnosed findings on fresh copies independently of table selection."""
+    from ..result import TessellationResult
+    from .boundary_association import unpack_cells
+    from .tessellation_diagnostics import mark_contact_findings
+
+    cells, selected = unpack_cells(
+        source, contacts, domain=domain, require_source=True, editing=not copy_cells)
+    if (isinstance(source, TessellationResult) and source.periodic_dimension
+            and source.has_tessellation_diagnostics):
+        mark_contact_findings(cells, source.require_contacts(), source.boundary_kind)
+    return cells, selected
+
+
 def coerce_normalization_vertices(
     values: Any,
     *,

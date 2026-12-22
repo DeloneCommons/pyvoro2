@@ -269,6 +269,17 @@ can change lower IDs, orientations, zero images and rounded reporting
 outcomes relative to the earlier development convention. The public
 occurrence keys retain their external IDs.
 
+## Typed local cells (#198)
+
+The [scoped pre-0.9 change](https://github.com/DeloneCommons/pyvoro2/issues/198)
+replaces mutable structured cells with input-aligned local views, retires
+direct result construction and reserves the individual geometry flags and
+`include_empty` for `output="cells"`. The raw route keeps its existing
+contract. Use `return_geometry=False` for reduced structured results and
+`to_cells()` for editing. Local views and the checked observed-complex
+walks remain provisional. See the [migration guide](../guide/forward/local-cells.md).
+The earlier lifecycle descriptions document their respective revisions.
+
 ## What counts as a breaking change
 
 Examples include:

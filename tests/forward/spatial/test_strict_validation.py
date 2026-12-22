@@ -26,8 +26,8 @@ def test_validate_tessellation_strict_passes_for_simple_periodic_case() -> None:
     rng = np.random.default_rng(0)
     pts = rng.uniform(0.0, 8.0, size=(25, 3))
 
-    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
-                             return_faces=True, contacts='reciprocal',
+    result = pyvoro2.compute(pts, domain=dom,
+                             contacts='reciprocal',
                              boundary_measures=True)
 
     diag = pyvoro2.validate_tessellation(result, dom, level='strict')
@@ -39,10 +39,10 @@ def test_raw_geometry_edits_do_not_rewrite_authoritative_reciprocity() -> None:
     rng = np.random.default_rng(1)
     pts = rng.uniform(0.0, 8.0, size=(20, 3))
 
-    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
-                             return_faces=True, contacts='reciprocal',
+    result = pyvoro2.compute(pts, domain=dom,
+                             contacts='reciprocal',
                              boundary_measures=True)
-    cells = result.cells
+    cells = result.to_cells()
     # Sanity: should pass initially.
     pyvoro2.validate_tessellation(result, dom, level='strict')
 
@@ -77,8 +77,6 @@ def test_validate_tessellation_strict_passes_for_power_mode_periodic_case() -> N
         domain=dom,
         mode='power',
         radii=radii,
-        return_vertices=True,
-        return_faces=True,
         contacts='reciprocal', boundary_measures=True,
     )
     diag = pyvoro2.validate_tessellation(result, dom, level='strict')
@@ -90,8 +88,8 @@ def test_validate_tessellation_strict_passes_for_partial_periodic_case() -> None
     rng = np.random.default_rng(4)
     pts = rng.uniform(0.0, 8.0, size=(30, 3))
 
-    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
-                             return_faces=True, contacts='reciprocal',
+    result = pyvoro2.compute(pts, domain=dom,
+                             contacts='reciprocal',
                              boundary_measures=True)
 
     diag = pyvoro2.validate_tessellation(result, dom, level='strict')
@@ -103,8 +101,8 @@ def test_validate_normalized_topology_strict_detects_vertex_shift_corruption() -
     rng = np.random.default_rng(2)
     pts = rng.uniform(0.0, 9.0, size=(30, 3))
 
-    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
-                             return_faces=True, contacts='reciprocal',
+    result = pyvoro2.compute(pts, domain=dom,
+                             contacts='reciprocal',
                              boundary_measures=True)
     nt = pyvoro2.normalize_topology(result, domain=dom)
     diag = pyvoro2.validate_normalized_topology(nt, dom, level='strict')
@@ -128,8 +126,8 @@ def test_validate_normalized_topology_strict_detects_adjacent_shift_corruption()
     rng = np.random.default_rng(5)
     pts = rng.uniform(0.0, 9.0, size=(30, 3))
 
-    result = pyvoro2.compute(pts, domain=dom, return_vertices=True,
-                             return_faces=True, contacts='reciprocal',
+    result = pyvoro2.compute(pts, domain=dom,
+                             contacts='reciprocal',
                              boundary_measures=True)
     nt = pyvoro2.normalize_topology(result, domain=dom)
     pyvoro2.validate_normalized_topology(nt, dom, level='strict')

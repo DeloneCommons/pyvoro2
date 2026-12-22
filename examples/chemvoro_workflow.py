@@ -66,14 +66,10 @@ def run_workflow(
         ids=site_ids,
         mode='power',
         weights=state.mathematical_weights,
-        include_empty=True,
-        return_vertices=True,
-        return_adjacency=False,
-        return_faces=True,
         contacts='reciprocal', boundary_measures=True,
         tessellation_check='diagnose',
     )
-    contacts = tessellation.require_contacts().require_complete(reference='anchor')
+    tessellation.require_contacts().require_complete(reference='anchor')
 
     realization = separator.match_realized_pairs(
         points,
@@ -85,36 +81,24 @@ def run_workflow(
     )
 
     site_records: list[dict[str, object]] = []
-    for position, site_id_value in enumerate(tessellation.ids):
-        site_id = int(site_id_value)
-        empty = bool(tessellation.empty_mask[position])
+    for cell in tessellation.cells:
+        site_id = cell.site_id
         neighbor_images = []
-        for boundary in contacts.for_cell(site_id):
-            neighbor_id = boundary.adjacent_cell
-            if neighbor_id is None:
+        for face in cell.faces:
+            if face.neighbor_id is None:
                 continue
             neighbor_images.append(
-                {
-                    'site_id': neighbor_id,
-                    'shift': tuple(
-                        int(value)
-                        for value in boundary.anchor_shift
-                    ),
-                }
+                {'site_id': face.neighbor_id, 'shift': face.anchor_shift}
             )
         site_records.append(
             {
                 'site_id': site_id,
                 'metadata': metadata_by_id[site_id],
                 'mathematical_weight': float(
-                    state.mathematical_weights[position]
+                    state.mathematical_weights[cell.site_index]
                 ),
-                'empty': empty,
-                'cell_measure': (
-                    None
-                    if empty
-                    else float(tessellation.cell_measures[position])
-                ),
+                'empty': cell.is_empty,
+                'cell_measure': None if cell.is_empty else cell.volume,
                 'neighbor_images': tuple(neighbor_images),
             }
         )

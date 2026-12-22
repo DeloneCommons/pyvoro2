@@ -40,11 +40,9 @@ def compute_and_check():
         FRACTIONAL @ VECTORS,
         domain=pv.PeriodicCell(vectors=VECTORS),
         ids=IDS,
-        return_vertices=True,
-        return_faces=True,
         contacts='identity',
     )
-    cells = {c['id']: c for c in result.cells}
+    cells = {c['id']: c for c in result.to_cells()}
     contacts = result.require_contacts().require_complete(reference='anchor')
     assert len(result.cells) == 4 and set(cells) == set(IDS)
     np.testing.assert_array_equal(result.ids, IDS)
@@ -127,7 +125,7 @@ def compute_and_check():
 
 
 def render(result, output, *, dark=False):
-    cells = {c['id']: c for c in result.cells}
+    cells = {c['id']: c for c in result.to_cells()}
     contacts = result.require_contacts()
     import pyvista as p
     from PIL import Image
@@ -263,7 +261,7 @@ def main():
     if not __debug__:
         parser.error('Run with assertions enabled to check the scientific geometry.')
     result, report = compute_and_check()
-    cells = {c['id']: c for c in result.cells}
+    cells = {c['id']: c for c in result.to_cells()}
     # Hash public local geometry only; immutable capture is not a JSON export.
     geometry = json.dumps({i: {
         k: ([{key: value for key, value in f.items() if not key.startswith('_')}

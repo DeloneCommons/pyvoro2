@@ -172,18 +172,27 @@ def observed_contact_diagnostics(contacts, *, required, requested, cells,
                 )
             )
     if mark:
-        from .boundary_association import BoundaryAssociation
-        association = BoundaryAssociation(contacts)
-        for cell in cells:
-            for boundary in cell.get(boundary_key, ()):
-                _, row = association.resolve(cell, boundary)
-                if row is None:
-                    raise ValueError('diagnostic marking requires attached attribution')
-                if row.wall is None:
-                    boundary['reciprocal_missing'] = row.reciprocal is None
-                    boundary['orphan'] = 'missing_counterpart' in row.issues
-                    boundary['reciprocal_mismatch'] = (
-                        'incompatible_counterpart' in row.issues
-                    )
+        mark_contact_findings(cells, contacts, boundary_key)
     return (not unavailable, True, len(rows), len(missing), len(incompatible),
             not unavailable and not missing, tuple(issues))
+
+
+def mark_contact_findings(cells, contacts, boundary_key):
+    """Mark the selected reciprocal findings on editable boundary records."""
+    from .boundary_association import BoundaryAssociation
+    association = BoundaryAssociation(contacts)
+    for cell in cells:
+        for boundary in cell.get(boundary_key, ()):
+            _, row = association.resolve(cell, boundary)
+            if row is None:
+                raise ValueError('diagnostic marking requires attached attribution')
+            if row.wall is not None:
+                # Fresh exports have not passed through the analyzer's reset.
+                boundary.update(orphan=False, reciprocal_missing=False,
+                                reciprocal_mismatch=False)
+            else:
+                boundary['reciprocal_missing'] = row.reciprocal is None
+                boundary['orphan'] = 'missing_counterpart' in row.issues
+                boundary['reciprocal_mismatch'] = (
+                    'incompatible_counterpart' in row.issues
+                )

@@ -17,15 +17,13 @@ def test_planar_compute_standard_smoke() -> None:
     result = pv2.compute(
         pts,
         domain=pv2.Box(((0.0, 1.0), (0.0, 1.0))),
-        return_vertices=True,
-        return_edges=True,
     )
     cells = result.cells
 
     assert isinstance(result, pv2.TessellationResult)
     assert len(cells) == 2
-    assert {int(cell['id']) for cell in cells} == {0, 1}
-    assert all('area' in cell for cell in cells)
+    assert {cell.site_id for cell in cells} == {0, 1}
+    assert all(cell.area > 0. for cell in cells)
 
 
 def test_planar_locate_standard_smoke() -> None:
@@ -109,16 +107,14 @@ def test_planar_compute_result_vertices_smoke() -> None:
     result = pv2.compute(
         pts,
         domain=pv2.Box(((0.0, 1.0), (0.0, 1.0))),
-        return_vertices=False,
-        return_adjacency=False,
-        return_edges=False,
+        return_geometry=False,
         normalize='vertices',
     )
 
     assert isinstance(result, pv2.TessellationResult)
     assert result.global_vertices is not None
     assert result.global_vertices.shape == (6, 2)
-    assert set(result.cells[0].keys()) == {'id', 'area', 'site'}
+    assert set(result.to_cells()[0].keys()) == {'id', 'area', 'site'}
 
 
 def test_planar_compute_result_topology_periodic_smoke() -> None:
@@ -127,16 +123,14 @@ def test_planar_compute_result_topology_periodic_smoke() -> None:
     result = pv2.compute(
         pts,
         domain=domain,
-        return_vertices=False,
-        return_adjacency=False,
-        return_edges=False,
+        return_geometry=False,
         return_diagnostics=True,
         normalize='topology',
     )
 
     assert isinstance(result, pv2.TessellationResult)
     assert result.require_tessellation_diagnostics().ok is True
-    assert set(result.cells[0]) == {'id', 'area', 'site', '_contact_capture'}
+    assert set(result.to_cells()[0]) == {'id', 'area', 'site', '_contact_capture'}
 
     topo = result.require_normalized_topology()
     diag = pv2.validate_normalized_topology(topo, domain, level='strict')
@@ -154,15 +148,12 @@ def test_planar_compute_power_smoke() -> None:
         domain=pv2.Box(((0.0, 1.0), (0.0, 1.0))),
         mode='power',
         radii=radii,
-        include_empty=True,
-        return_vertices=True,
-        return_edges=True,
     )
     cells = result.cells
 
     assert isinstance(result, pv2.TessellationResult)
     assert len(cells) == 2
-    assert all('area' in cell for cell in cells)
+    assert all(cell.area > 0. for cell in cells)
 
 
 def test_planar_locate_power_return_owner_position_smoke() -> None:

@@ -5,8 +5,10 @@ observation, never to all positive facets of a mathematical source diagram.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Literal
 
 from ._internal.native_evidence import ContactCapture
 from ._internal.validation import require_bool, require_string_choice
@@ -77,7 +79,7 @@ class ContactBoundary:
     search_work: tuple[int, int] = (0, 0)
 
     @property
-    def local_vertices(self):
+    def local_vertices(self) -> tuple[tuple[float, ...], ...]:
         """Original owner-local positions; a view of one shared immutable pool."""
         return tuple(self._local_pool[i] for i in self.vertex_indices)
 
@@ -88,9 +90,12 @@ class BoundaryAttribution:
     rows: tuple[ContactBoundary, ...]
     _capture: ContactCapture = field(repr=False, compare=False)
     products: frozenset[str]
-    _by_occurrence: object = field(init=False, repr=False, compare=False)
-    _by_cell: object = field(init=False, repr=False, compare=False)
-    _owner_index: object = field(init=False, repr=False, compare=False)
+    _by_occurrence: Mapping[tuple[int, int], ContactBoundary] = field(
+        init=False, repr=False, compare=False)
+    _by_cell: Mapping[int, tuple[ContactBoundary, ...]] = field(
+        init=False, repr=False, compare=False)
+    _owner_index: Mapping[int, int] = field(
+        init=False, repr=False, compare=False)
 
     def __post_init__(self):
         products = frozenset(self.products)
@@ -122,7 +127,10 @@ class BoundaryAttribution:
     def _evidence(self):
         return self._capture.evidence
 
-    def derive_contacts(self, product=None, *, measures=False):
+    def derive_contacts(
+        self, product: Literal['identity', 'reciprocal'] | None = None, *,
+        measures: bool = False,
+    ) -> BoundaryAttribution:
         """Add products on the original capture/policy without changing this table.
 
         No native computation or raw-record mutation occurs. Already materialized
@@ -134,16 +142,16 @@ class BoundaryAttribution:
         return _derive_capture(self._capture, products, self)
 
     @property
-    def dimension(self):
+    def dimension(self) -> int:
         return len(self._evidence._periodic_axes)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[ContactBoundary]:
         return iter(self.rows)
 
-    def __getitem__(self, occurrence):
+    def __getitem__(self, occurrence: tuple[int, int]) -> ContactBoundary:
         return self._by_occurrence[occurrence]
 
-    def for_cell(self, cell_id):
+    def for_cell(self, cell_id: int) -> tuple[ContactBoundary, ...]:
         """All original rows for an external ID, including unresolved rows."""
         return self._by_cell[cell_id]
 
@@ -159,7 +167,9 @@ class BoundaryAttribution:
         if product not in self.products:
             raise ValueError(f'contact product {product!r} was not requested')
 
-    def keys(self, *, reference, reciprocal=False):
+    def keys(
+        self, *, reference: Literal['anchor', 'effective'], reciprocal: bool = False,
+    ) -> tuple[tuple[int, int, tuple[int, ...]], ...]:
         """Sorted observed graph keys; missing keys are unknown if incomplete."""
         self._selection(reference, reciprocal)
         self._require_product(reciprocal)
@@ -171,7 +181,10 @@ class BoundaryAttribution:
                 keys.add(canonical_key(row.occurrence[0], row.adjacent_cell, shift))
         return tuple(sorted(keys))
 
-    def incomplete(self, *, reference, reciprocal=False, slots=False):
+    def incomplete(
+        self, *, reference: Literal['anchor', 'effective'],
+        reciprocal: bool = False, slots: bool = False,
+    ) -> tuple[ContactBoundary, ...]:
         """Rows preventing the requested strict observed coverage."""
         self._selection(reference, reciprocal, slots)
         self._require_product(reciprocal or slots)
@@ -180,14 +193,20 @@ class BoundaryAttribution:
             or ((reciprocal or slots) and row.reciprocal is None)
             or (slots and row.slot_map is None)))
 
-    def is_complete(self, *, reference, reciprocal=False, slots=False):
+    def is_complete(
+        self, *, reference: Literal['anchor', 'effective'],
+        reciprocal: bool = False, slots: bool = False,
+    ) -> bool:
         """Whether every observed row has the requested evidence."""
         self._selection(reference, reciprocal, slots)
         required = 'reciprocal' if reciprocal or slots else 'identity'
         return required in self.products and not self.incomplete(
             reference=reference, reciprocal=reciprocal, slots=slots)
 
-    def require_complete(self, *, reference, reciprocal=False, slots=False):
+    def require_complete(
+        self, *, reference: Literal['anchor', 'effective'],
+        reciprocal: bool = False, slots: bool = False,
+    ) -> BoundaryAttribution:
         """Raise on incomplete observed accounting; return self otherwise."""
         missing = self.incomplete(reference=reference, reciprocal=reciprocal,
                                   slots=slots)

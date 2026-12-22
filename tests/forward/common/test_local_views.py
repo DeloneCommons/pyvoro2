@@ -21,8 +21,8 @@ def unit(d):
 def pair(d, **kwargs):
     cls = planar.RectangularCell if d == 2 else pv.OrthorhombicCell
     domain = cls(((0., 4.),)+((0., 2.),)*(d-1), periodic=(True,)*d)
-    return api(d)._compute_typed([[x]+[1.]*(d-1) for x in (.5, 7.5)],
-                                 domain=domain, ids=[37, 91], **kwargs)
+    return api(d).compute([[x]+[1.]*(d-1) for x in (.5, 7.5)],
+                          domain=domain, ids=[37, 91], **kwargs)
 
 
 def sides(cell):
@@ -63,32 +63,32 @@ def test_walk_the_selected_interface_and_its_existing_lift(d):
     g = r.derive_complex()
     g.raise_for_status()
     c = g.cells[owner.site_index]
-    f = g._boundary_for(side)
+    f = g.boundary_for(side)
     assert f == g.boundary_for(side.occurrence)
-    b = c._across(f)
+    b = c.across(f)
     assert b == g.cells[1].translated(h)
-    assert b.anchor == (-.5,)+(1.,)*(d-1) and b._across(f) == c
-    assert c._observation(f).key == side.occurrence
-    assert b._observation(f).key == side.contact.reciprocal
+    assert b.anchor == (-.5,)+(1.,)*(d-1) and b.across(f) == c
+    assert c.observation(f).key == side.occurrence
+    assert b.observation(f).key == side.contact.reciprocal
     assert g.cells[1].translated(k).anchor == other.site
     mate = next(s for s in sides(other) if s.occurrence == side.contact.reciprocal)
-    assert g._boundary_for(mate).translated(b.shift) == f
-    assert g._boundary_for(mate).shift != f.shift
+    assert g.boundary_for(mate).translated(b.shift) == f
+    assert g.boundary_for(mate).shift != f.shift
     delta = (2**70, -5, 13)[:d]
     image = c.translated(delta)
     boundary = f.translated(delta)
-    assert image._across(boundary) == b.translated(delta)
-    assert image._observation(boundary).cell == image
-    assert image._observation(boundary).key == side.occurrence
+    assert image.across(boundary) == b.translated(delta)
+    assert image.observation(boundary).cell == image
+    assert image.observation(boundary).key == side.occurrence
     foreign = pair(d, complex='established')
     with pytest.raises(ValueError, match='operation'):
-        foreign.complex._boundary_for(side)
+        foreign.complex.boundary_for(side)
     for wrong in (boundary, foreign.complex.boundary_for(side.occurrence),
                   g.vertices[0], side, None):
         with pytest.raises(ValueError):
-            c._across(wrong)
+            c.across(wrong)
         with pytest.raises(ValueError):
-            c._observation(wrong)
+            c.observation(wrong)
 
 
 @pytest.mark.parametrize('d,hidden,geometry', tuple(itertools.product(
@@ -99,9 +99,9 @@ def test_native_empty_access_and_reduced_rows(d, hidden, geometry):
     ids = [91, 4]
     ids.insert(hidden, 37)
     points = [[x]+[.5]*(d-1) for x in xs]
-    r = api(d)._compute_typed(points, domain=unit(d), mode='power',
-                              radii=[.5 if x != .5 else 0. for x in xs], ids=ids,
-                              return_geometry=geometry, complex='established')
+    r = api(d).compute(points, domain=unit(d), mode='power',
+                       radii=[.5 if x != .5 else 0. for x in xs], ids=ids,
+                       return_geometry=geometry, complex='established')
     g = r.complex
     assert len(r.cells) == len(g.cells) == 3
     assert r.translation_vectors is None and r.periodic_dimension == 0
@@ -123,7 +123,7 @@ def test_native_empty_access_and_reduced_rows(d, hidden, geometry):
             assert measure == 0. and c.centroid is None
             assert c.vertices == c.adjacency == sides(c) == ()
             with pytest.raises(ValueError):
-                g.cells[i]._across(g.edges[0] if d == 2 else g.faces[0])
+                g.cells[i].across(g.edges[0] if d == 2 else g.faces[0])
         elif geometry:
             assert measure == pytest.approx(.5)
             assert c.centroid == pytest.approx(points[i])
@@ -137,8 +137,8 @@ def test_native_empty_access_and_reduced_rows(d, hidden, geometry):
 
 @pytest.mark.parametrize('d', [2, 3])
 def test_exact_addresses_readonly_and_dimension_specific_attributes(d):
-    r = api(d)._compute_typed([[x]+[.5]*(d-1) for x in (.75, .25)],
-                              domain=unit(d), ids=[1, 0], blocks=(2,)+(1,)*(d-1))
+    r = api(d).compute([[x]+[.5]*(d-1) for x in (.75, .25)],
+                       domain=unit(d), ids=[1, 0], blocks=(2,)+(1,)*(d-1))
     a, b = r.cells
     assert r.cells.by_id(np.int64(0)) is b is r.cells[-1]
     assert r.cells[::-1] == (b, a)
@@ -177,15 +177,15 @@ def test_exact_addresses_readonly_and_dimension_specific_attributes(d):
     for array in (r.sites, r.ids, r.anchors, r.site_shifts, r.empty_mask,
                   r.cell_measures):
         assert not array.flags.writeable
-    zero = api(d)._compute_typed(np.empty((0, d)), domain=unit(d))
+    zero = api(d).compute(np.empty((0, d)), domain=unit(d))
     assert zero.sites.shape == zero.site_shifts.shape == zero.anchors.shape == (0, d)
     assert zero.cells[:] == ()
 
 
 @pytest.mark.parametrize('d', [2, 3])
 def test_walls_without_sentinels_and_nonincident_owner(d):
-    r = api(d)._compute_typed([[x]+[.5]*(d-1) for x in (.25, .75)],
-                              domain=unit(d), complex='established')
+    r = api(d).compute([[x]+[.5]*(d-1) for x in (.25, .75)],
+                       domain=unit(d), complex='established')
     g = r.complex
     walls = [s for s in sides(r.cells[0]) if s.neighbor_status == 'wall']
     assert len(walls) == 2*d-1
@@ -193,11 +193,11 @@ def test_walls_without_sentinels_and_nonincident_owner(d):
         assert side.neighbor_id is side.neighbor_index is None
         assert side.anchor_shift is side.effective_shift is None
         assert side.wall is side.contact.wall
-        f = g._boundary_for(side)
-        assert f.wall == side.wall and g.cells[0]._across(f) is None
-        assert g.cells[0]._observation(f).key == side.occurrence
+        f = g.boundary_for(side)
+        assert f.wall == side.wall and g.cells[0].across(f) is None
+        assert g.cells[0].observation(f).key == side.occurrence
         with pytest.raises(ValueError):
-            g.cells[1]._observation(f)
+            g.cells[1].observation(f)
 
 
 @pytest.mark.parametrize('d', [2, 3])
@@ -205,8 +205,8 @@ def test_self_images_mixed_axes_and_shifted_origin(d):
     cls = planar.RectangularCell if d == 2 else pv.OrthorhombicCell
     flags = (True,)+(False,)*(d-1)
     domain = cls(((2., 6.),)+((-2., 0.),)*(d-1), periodic=flags)
-    r = api(d)._compute_typed([[10.5]+[-1.]*(d-1)], domain=domain, ids=[91],
-                              complex='established')
+    r = api(d).compute([[10.5]+[-1.]*(d-1)], domain=domain, ids=[91],
+                       complex='established')
     assert r.origin == (2.,)+(-2.,)*(d-1) and r.periodic_axes == flags
     assert r.periodic_dimension == 1 and not r.translation_vectors.flags.writeable
     np.testing.assert_array_equal(r.translation_vectors, np.diag([4.]+[2.]*(d-1)))
@@ -216,11 +216,11 @@ def test_self_images_mixed_axes_and_shifted_origin(d):
     self_sides = [s for s in sides(r.cells[0]) if s.neighbor_status == 'neighbor']
     assert {s.anchor_shift[0] for s in self_sides} == {-1, 1}
     for side in self_sides:
-        f = g._boundary_for(side).translated(c.shift)
-        b = c._across(f)
-        assert b == c.translated(side.anchor_shift) and b._across(f) == c
-        assert c._observation(f).key == side.occurrence
-        assert b._observation(f).key != side.occurrence
+        f = g.boundary_for(side).translated(c.shift)
+        b = c.across(f)
+        assert b == c.translated(side.anchor_shift) and b.across(f) == c
+        assert c.observation(f).key == side.occurrence
+        assert b.observation(f).key != side.occurrence
     with pytest.raises(ValueError):
         c.translated((0, 1, 0)[:d])
 
@@ -231,8 +231,8 @@ def test_local_native_order_matches_directed_observations(parity, power):
     m, domain, pts = setup_case(3, 'periodic', parity)
     pts[1] += 2*np.array(domain.vectors[2])
     opts = dict(mode='power', **{power: [.01, .02, 0.]})
-    plain = m._compute_typed(pts, domain=domain, **opts)
-    r = m._compute_typed(pts, domain=domain, complex='established', **opts)
+    plain = m.compute(pts, domain=domain, **opts)
+    r = m.compute(pts, domain=domain, complex='established', **opts)
     g = r.complex
     g.raise_for_status()
     np.testing.assert_array_equal(r.translation_vectors, domain.vectors)
@@ -245,8 +245,8 @@ def test_local_native_order_matches_directed_observations(parity, power):
             o, = (o for o in g.vertex_for(key).observations if o.key == key)
             assert point == o.position
         for first, side in zip(a.faces, b.faces):
-            f = g._boundary_for(side)
-            o = c._observation(f)
+            f = g.boundary_for(side)
+            o = c.observation(f)
             assert first.native_label == side.native_label == o.native_label
             assert first.occurrence == side.occurrence == o.key
             assert first.vertex_indices == side.vertex_indices == o.vertex_indices
@@ -262,7 +262,7 @@ def test_local_native_order_matches_directed_observations(parity, power):
 def test_large_origin_preserves_local_descriptors_and_walks_despite_metric_failure():
     origin = (2.**54,)*3
     domain = pv.PeriodicCell(np.eye(3), origin=origin)
-    r = pv.api._compute_typed([origin], domain=domain)
+    r = pv.api.compute([origin], domain=domain)
     c, = r.cells
     assert not r.has_contact_evidence
     assert c.vertices == (origin,)*8 and c.centroid == origin
@@ -271,16 +271,16 @@ def test_large_origin_preserves_local_descriptors_and_walks_despite_metric_failu
     for f in c.faces:
         assert f.area == pytest.approx(1., abs=1.e-14)
         assert f.centroid == origin
-    r = pv.api._compute_typed([origin], domain=domain, complex='established')
+    r = pv.api.compute([origin], domain=domain, complex='established')
     g = r.complex
     assert g.ok and not g.metric.ok
     for side in r.cells[0].faces:
-        f = g._boundary_for(side)
-        assert g.cells[0]._across(f) == g.cells[0].translated(side.anchor_shift)
+        f = g.boundary_for(side)
+        assert g.cells[0].across(f) == g.cells[0].translated(side.anchor_shift)
 
 
 def test_computed_zero_area_has_directed_edges_and_independent_degeneracy():
-    r = planar.api._compute_typed(
+    r = planar.api.compute(
         [[x, .5] for x in (.25, .5, .75)], domain=unit(2), mode='power',
         ids=[91, 37, 4], radii=[.25, 0., .25], complex='established')
     c = r.cells.by_id(37)
@@ -295,8 +295,8 @@ def test_computed_zero_area_has_directed_edges_and_independent_degeneracy():
 @pytest.mark.parametrize('d', [2, 3])
 @pytest.mark.parametrize('power', [{'weights': [25/64, 0.]}, {'radii': [5/8, 0.]}])
 def test_signed_moments_when_generator_is_outside_its_cell(d, power):
-    r = api(d)._compute_typed([[x]+[.5]*(d-1) for x in (.25, .75)],
-                              domain=unit(d), mode='power', **power)
+    r = api(d).compute([[x]+[.5]*(d-1) for x in (.25, .75)],
+                       domain=unit(d), mode='power', **power)
     a, b = r.cells
     assert a.centroid == (57/128,)+(.5,)*(d-1)
     assert b.centroid == (121/128,)+(.5,)*(d-1)
@@ -318,7 +318,7 @@ def test_unrepresentable_area_and_nonfinite_positions_are_independent(monkeypatc
         return [row[:4] + (pool,) + row[5:]]
 
     monkeypatch.setattr(core, 'compute_box_standard', thin)
-    r = pv.api._compute_typed([[.5]*3], domain=unit(3))
+    r = pv.api.compute([[.5]*3], domain=unit(3))
     c, = r.cells
     for side in c.faces:
         if side.native_label in (-1, -2):
@@ -332,7 +332,7 @@ def test_unrepresentable_area_and_nonfinite_positions_are_independent(monkeypatc
         return [row[:4] + (((np.inf, 0., 0.),) + row[4][1:],) + row[5:]]
 
     monkeypatch.setattr(core, 'compute_box_standard', broken)
-    r = pv.api._compute_typed([[.5]*3], domain=unit(3))
+    r = pv.api.compute([[.5]*3], domain=unit(3))
     c, = r.cells
     assert c.vertices[0] is None and c.centroid is None
     for side in c.faces:

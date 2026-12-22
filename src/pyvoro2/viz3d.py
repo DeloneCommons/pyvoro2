@@ -22,8 +22,8 @@ Notes
 -----
 * The functions here are best-effort helpers meant for interactive exploration.
   They are not a full-featured rendering pipeline.
-* The helpers are designed around the dictionaries returned by
-  :func:`pyvoro2.compute` and :func:`pyvoro2.ghost_cells`.
+* ``view_tessellation`` accepts structured results and editable dictionaries,
+  including the output of :func:`pyvoro2.ghost_cells`.
 * All coordinates are treated as **Cartesian**. For periodic domains, you can
   optionally wrap each cell geometry so that its site lies inside the primary
   domain (see :func:`view_tessellation`).
@@ -39,6 +39,7 @@ import numpy as np
 from ._internal.validation import require_string_choice
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from .normalize import NormalizedTopology, NormalizedVertices
+from .result import TessellationResult
 from ._internal.spatial.domain_utils import (
     domain_length_scale,
     domain_lattice_vectors,
@@ -506,7 +507,8 @@ def _collect_vertex_markers_from_cells(
 
 
 def view_tessellation(
-    cells: Sequence[dict[str, Any]] | NormalizedVertices | NormalizedTopology,
+    cells: (Sequence[dict[str, Any]] | TessellationResult
+            | NormalizedVertices | NormalizedTopology),
     *,
     domain: Box | OrthorhombicCell | PeriodicCell | None = None,
     show_sites: bool = True,
@@ -571,7 +573,11 @@ def view_tessellation(
     # Unpack normalized inputs if provided
     global_vertices: np.ndarray | None = None
     cell_list: list[dict[str, Any]]
-    if isinstance(cells, (NormalizedVertices, NormalizedTopology)):
+    if isinstance(cells, TessellationResult):
+        if cells.dimension != 3 or not cells.has_boundaries:
+            raise ValueError('plotting requires a 3D result with return_geometry=True')
+        cell_list = cells.to_cells()
+    elif isinstance(cells, (NormalizedVertices, NormalizedTopology)):
         global_vertices = np.asarray(cells.global_vertices, dtype=float)
         cell_list = list(cells.cells)
     else:

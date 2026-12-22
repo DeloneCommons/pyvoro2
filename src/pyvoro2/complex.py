@@ -15,7 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .contacts import PhysicalWall
-from ._local import LocalEdge, LocalFace
+from .local import LocalEdge, LocalFace
 from ._internal import complex_geometry as geo
 from ._internal.complex_assembly import Member, assemble
 from ._internal.complex_geometry import MetricCheck, MetricSummary, MetricWitness, add
@@ -210,18 +210,40 @@ class ObservedComplex:
         """Image at (external site ID, original native vertex slot)."""
         return self._lookup(0, key)
 
-    def boundary_for(self, key) -> Edge | Face:
-        """Image at (external site ID, original boundary ordinal)."""
-        return self._lookup(self.dimension-1, key)
+    @overload
+    def boundary_for(self, key: LocalFace) -> Face: ...
 
-    def _boundary_for(self, side: LocalEdge | LocalFace) -> Edge | Face:
-        """Check operation membership before using the original occurrence."""
-        data = self._store
-        cls = LocalEdge if self.dimension == 2 else LocalFace
-        if (not isinstance(side, cls)
-                or side.owner._token is not data.capture._token):
-            raise ValueError('local boundary belongs to a different operation')
-        return self._lookup(self.dimension-1, side.occurrence)
+    @overload
+    def boundary_for(self, key: LocalEdge) -> Edge: ...
+
+    @overload
+    def boundary_for(self, key: tuple[SupportsIndex, SupportsIndex]) -> Edge | Face: ...
+
+    def boundary_for(
+        self, key: LocalFace | LocalEdge | tuple[SupportsIndex, SupportsIndex],
+    ) -> Edge | Face:
+        """Look up a local boundary or (external owner ID, native ordinal).
+
+        A local view must come from this operation. The returned image includes
+        the original occurrence's lift. For an owner image ``c``, use
+        ``g.boundary_for(side).translated(c.shift)``.
+        """
+        if isinstance(key, (LocalEdge, LocalFace)):
+            data = self._store
+            cls = LocalEdge if self.dimension == 2 else LocalFace
+            evidence = data.capture.evidence
+            owner = key.owner
+            i, ordinal = owner.site_index, key.occurrence[1]
+            if (not isinstance(key, cls)
+                    or owner._token is not data.capture._token
+                    or not 0 <= i < len(evidence.generators)
+                    or evidence.external_ids[i] != owner.site_id
+                    or evidence.generators[i] is not owner._generator
+                    or not 0 <= ordinal < len(owner._generator.boundaries)
+                    or owner._generator.boundaries[ordinal] is not key._native):
+                raise ValueError('local boundary belongs to a different operation')
+            key = key.occurrence
+        return self._lookup(self.dimension-1, key)
 
     def edge_for(self, key) -> Edge:
         """Spatial edge image at (external site ID, smaller slot, larger slot)."""
@@ -342,6 +364,7 @@ class ObservedComplex:
 
 
 _T = TypeVar('_T')
+_ImageT = TypeVar('_ImageT', bound='_Image')
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,7 +423,7 @@ class _Image:
     def __hash__(self):
         return hash((self._g, type(self), self.id, self.shift))
 
-    def translated(self, delta):
+    def translated(self: _ImageT, delta: Sequence[SupportsIndex]) -> _ImageT:
         """Add a lattice coefficient vector without wrapping."""
         return type(self)(self._g, self.id, add(self.shift, self._g._shift(delta)))
 
@@ -619,7 +642,7 @@ class Cell(_Image):
             return None
         return frame.position(add(frame.anchors[self.id], z), self.shift)
 
-    def _observation(self, boundary: Edge | Face) -> BoundaryObservation:
+    def observation(self, boundary: Edge | Face) -> BoundaryObservation:
         """Return the original directed observation in this exact owner image."""
         expected = Edge if self._rank == 2 else Face
         if not isinstance(boundary, expected) or boundary._g is not self._g:
@@ -631,9 +654,9 @@ class Cell(_Image):
                 return obs
         raise ValueError('boundary is not incident to this cell image')
 
-    def _across(self, boundary: Edge | Face) -> Cell | None:
+    def across(self, boundary: Edge | Face) -> Cell | None:
         """Follow one lifted incidence, returning None on an established wall."""
-        self._observation(boundary)
+        self.observation(boundary)
         if boundary.wall is not None:
             return None
         # Reverse uses preserve both images even for a periodic self-interface.

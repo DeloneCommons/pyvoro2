@@ -12,9 +12,13 @@ import numpy as np
 from . import contacts as ct
 from ._internal import complex_geometry as geo
 from ._internal.contact_geometry import observed_measure, vector
-from ._internal.native_evidence import LocalData, NativeBoundary, NativeGenerator
+from ._internal.native_evidence import (
+    LocalData, NativeBoundary, NativeGenerator, _ArraySnapshot,
+)
 from ._internal.validation import require_index
 
+
+__all__ = ['LocalCell', 'LocalCellSequence', 'LocalFace', 'LocalEdge']
 
 _Point = tuple[float, ...]
 _Shift = tuple[int, ...]
@@ -340,5 +344,4 @@ class LocalCellSequence(Sequence[LocalCell]):
         for i, anchor in enumerate(data.anchors.view()):
             position = self._frame.position(vector(anchor), ())
             result[i] = position if position is not None else np.nan
-        result.setflags(write=False)
-        return result
+        return _ArraySnapshot.capture(result).view()

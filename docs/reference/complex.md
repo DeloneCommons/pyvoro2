@@ -78,6 +78,25 @@ slot supports translation and retains its anchor, zero native measure, `None`
 centroid and empty incidence. Only active rows contribute regions. See the
 [migration example](../guide/observed-complex.md#find-a-cell-by-input-row-or-external-id).
 
+## Traverse one observed interface
+
+`g.boundary_for(side)` takes an original `LocalFace` or `LocalEdge` from
+this computation and returns its spatial `Face` or planar `Edge` image
+including the member's original lift. It rejects a local object from a
+different operation with `ValueError`, even when occurrence keys match.
+Tuple lookup remains available. To walk from a translated owner `c`, use
+`f = g.boundary_for(side).translated(c.shift)`.
+
+- `c.observation(f) -> BoundaryObservation` selects the exact directed use
+  in this owner image, including a self-neighbor.
+- `c.across(f) -> Cell | None` returns the other incident image or `None`
+  for a physical wall.
+
+Both methods reject foreign complexes, wrong lifts, nonincident elements
+and empty owners. Structural refusal blocks incidence access. Metric
+disagreement alone leaves traversal available.
+See [the two-image example](../guide/forward/local-cells.md).
+
 ## Original observations
 
 Each lower image has `observations` ordered by `(owner input row, *key[1:])`.

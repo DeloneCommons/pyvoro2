@@ -42,7 +42,7 @@ def main():
         'cloud64', 'cloud256', 'cloud1024', 'molecular128'])
     args = parser.parse_args()
     points, domain, options = workload(args.case)
-    options.update(return_vertices=False, return_faces=False, return_adjacency=False)
+    options.update(return_geometry=False)
 
     def run(contacts=True):
         return pv.compute(points, domain=domain,

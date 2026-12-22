@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Iterable, Protocol
 
+from .result import TessellationResult
+
 if TYPE_CHECKING:  # pragma: no cover - import only for annotations
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -16,7 +18,7 @@ class _SupportsPlanarBounds(Protocol):
 
 
 def plot_tessellation(
-    cells: Iterable[dict],
+    cells: Iterable[dict] | TessellationResult,
     *,
     ax: Axes | None = None,
     domain: _SupportsPlanarBounds | None = None,
@@ -26,8 +28,8 @@ def plot_tessellation(
     """Plot planar cells using matplotlib.
 
     Args:
-        cells: Iterable of raw 2D cell dictionaries as returned by
-            ``pyvoro2.planar.compute`` or ``pyvoro2.planar.ghost_cells``.
+        cells: A planar tessellation result with geometry, or an iterable of
+            raw planar cell dictionaries including ghost cells.
         ax: Optional existing matplotlib axes.
         domain: Optional planar domain. When it exposes ``bounds``, the domain
             rectangle is drawn as a simple outline.
@@ -40,6 +42,10 @@ def plot_tessellation(
 
     import matplotlib.pyplot as plt
 
+    if isinstance(cells, TessellationResult):
+        if cells.dimension != 2 or not cells.has_boundaries:
+            raise ValueError('plotting requires a 2D result with return_geometry=True')
+        cells = cells.to_cells()
     if ax is None:
         fig, ax = plt.subplots()
     else:

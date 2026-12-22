@@ -58,6 +58,45 @@ def test_fuzz_compute_box_standard(fuzz_settings):
             assert c.get('empty', False) in (False, True)
 
 
+def _check_periodic_faces(result: pv.TessellationResult, *, slab: bool) -> None:
+    diag = result.require_tessellation_diagnostics()
+    assert isinstance(diag, pv.TessellationDiagnostics)
+    assert diag.ok_volume
+    assert diag.ok_reciprocity
+    table = result.require_contacts()
+    assert table.is_complete(reference='anchor', reciprocal=True)
+
+    neighbors = set()
+    walls = set()
+    for cell in result.cells:
+        for face in cell.faces:
+            row = table[face.occurrence]
+            assert face.contact is row
+            if row.wall is not None:
+                assert slab and row.wall.axis == 2
+                assert face.neighbor_status == 'wall'
+                assert face.wall is row.wall
+                assert face.neighbor_id is None and face.anchor_shift is None
+                walls.add(face.occurrence)
+                continue
+
+            assert face.neighbor_status == 'neighbor'
+            assert face.neighbor_id == row.adjacent_cell
+            shift = face.anchor_shift
+            assert shift is not None and shift == row.anchor_shift
+            assert len(shift) == 3
+            if slab:
+                assert shift[2] == 0
+            neighbors.add(face.occurrence)
+
+    assert neighbors
+    if slab:
+        assert walls
+        assert len(neighbors) + len(walls) == len(table.rows)
+    else:
+        assert len(neighbors) == len(table.rows)
+
+
 @pytest.mark.fuzz
 def test_fuzz_compute_orthorhombic_periodic_with_face_shifts(fuzz_settings):
     n_runs = int(fuzz_settings['n'])
@@ -71,28 +110,14 @@ def test_fuzz_compute_orthorhombic_periodic_with_face_shifts(fuzz_settings):
         rng = rng_for_run(seed, 1000 + run)
         pts = _sample_points_in_bounds(rng, 40, bounds)
 
-        cells, diag = (lambda r: (r.cells, r.tessellation_diagnostics))(
-            pv.compute(
-                pts,
-                domain=domain,
-                mode='standard',
-                return_faces=True,
-                return_vertices=True,
-                contacts='reciprocal', boundary_measures=True,
-                return_diagnostics=True,
-            )
+        result = pv.compute(
+            pts,
+            domain=domain,
+            mode='standard',
+            contacts='reciprocal', boundary_measures=True,
+            return_diagnostics=True,
         )
-
-        assert diag.ok_volume
-        assert diag.ok_reciprocity
-
-        # For slab periodicity, z-shifts must always be zero.
-        for c in cells:
-            for f in c.get('faces', []):
-                if f.get('adjacent_cell', -1) >= 0:
-                    shift = tuple(f.get('adjacent_shift', (0, 0, 0)))
-                    assert len(shift) == 3
-                    assert int(shift[2]) == 0
+        _check_periodic_faces(result, slab=True)
 
 
 @pytest.mark.fuzz
@@ -121,23 +146,11 @@ def test_fuzz_compute_periodic_triclinic_with_face_shifts(fuzz_settings):
         c = np.asarray(c, dtype=float)
         pts = frac[:, 0:1] * a + frac[:, 1:2] * b + frac[:, 2:3] * c
 
-        cells, diag = (lambda r: (r.cells, r.tessellation_diagnostics))(
-            pv.compute(
-                pts,
-                domain=cell,
-                mode='standard',
-                return_faces=True,
-                return_vertices=True,
-                contacts='reciprocal', boundary_measures=True,
-                return_diagnostics=True,
-            )
+        result = pv.compute(
+            pts,
+            domain=cell,
+            mode='standard',
+            contacts='reciprocal', boundary_measures=True,
+            return_diagnostics=True,
         )
-
-        assert diag.ok_volume
-        assert diag.ok_reciprocity
-
-        # Basic sanity: each non-wall face should have a shift.
-        for ccell in cells:
-            for f in ccell.get('faces', []):
-                if f.get('adjacent_cell', -1) >= 0:
-                    assert 'adjacent_shift' in f
+        _check_periodic_faces(result, slab=False)

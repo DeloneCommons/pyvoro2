@@ -691,7 +691,7 @@ assert r.contacts.products == {"identity", "reciprocal"}
 assert (len(g.cells), len(g.faces)) == (2, 11)
 
 later = pv.compute(points, domain=box, contacts="retain",
-                   return_vertices=False, return_faces=False)
+                   return_geometry=False)
 assert later.contacts is later.complex is None
 assert later.derive_complex().ok
 
@@ -792,7 +792,7 @@ test. The planar analogue yields oriented edge images.
 
 ```python
 w = pv.compute(points, domain=box, ids=[20, 10], mode="power", radii=[1., 2.],
-               include_empty=False, complex="established").complex
+               complex="established").complex
 assert w.site_ids == (20, 10) and w.cells.by_id(20).is_empty
 assert len(w.cells) == 2 and w.cells[1].site_id == 10
 assert w.cells[0].observed_centroid is None and not w.cells[0].boundary

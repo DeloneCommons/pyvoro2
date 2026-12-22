@@ -74,7 +74,7 @@ def test_zero_error_ties_and_shared_outward_orientation_follow_the_first_row(d):
     signatures = []
     for ids in ([0, 1], [1, 0]):
         r = api.compute(points, domain=api.Box(((0., 1.),)*d), ids=ids,
-                        blocks=(2,)+(1,)*(d-1), include_empty=True,
+                        blocks=(2,)+(1,)*(d-1),
                         complex='established')
         g = r.complex
         shared, = (x for x in (g.edges if d == 2 else g.faces) if x.wall is None)

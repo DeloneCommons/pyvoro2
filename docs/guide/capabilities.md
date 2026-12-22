@@ -16,7 +16,9 @@ pyvoro2 supports bounded 3D boxes, partially or fully periodic orthorhombic 3D
 cells, fully periodic triclinic 3D cells, bounded planar boxes, and rectangular
 periodic planar cells. Standard and power/Laguerre `compute(...)` calls share an
 input-aligned `TessellationResult`, with explicit differences where a dimension
-or domain cannot provide the same optional geometry.
+or domain cannot provide the same optional geometry. The development API
+includes [typed local cells](forward/local-cells.md), a single structured
+`return_geometry` flag and an explicit `to_cells()` export.
 
 For every non-periodic axis, each generator inserted into a native container
 must lie in the half-open storage interval `[lo, hi)`. Periodic coordinates are

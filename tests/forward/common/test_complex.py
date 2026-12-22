@@ -296,10 +296,13 @@ def test_hidden_owners_with_and_without_raw_records(d, include):
     api = planar if d == 2 else pv
     points = [[x]+[.5]*(d-1) for x in (.25, .75)]
     r = api.compute(points, domain=api.Box(((0., 1.),)*d), ids=[20, 10],
-                    mode='power', radii=[1., 2.], include_empty=include,
+                    mode='power', radii=[1., 2.],
                     complex='established')
     g = r.complex
-    assert len(r.cells) == 1 + include
+    raw = api.compute(points, domain=r.domain, ids=[20, 10], mode='power',
+                      radii=[1., 2.], output='cells', include_empty=include)
+    assert len(raw) == 1 + include
+    assert len(r.cells) == 2
     assert g.cells.by_id(20).is_empty and g.native_anchor(20) == tuple(points[0])
     assert g.empty_mask.tolist() == [True, False] and g.site_ids == (20, 10)
     assert g.cells[1].observed_centroid == (.5,)*d

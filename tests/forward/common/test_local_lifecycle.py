@@ -11,7 +11,7 @@ import pytest
 import pyvoro2 as pv
 import pyvoro2.complex as views
 import pyvoro2.result as results
-from pyvoro2 import _local
+from pyvoro2 import local as local_views
 from pyvoro2._internal import boundary_attribution as engine
 from pyvoro2._internal.native_evidence import _ArraySnapshot
 from test_local_views import api, magnitude, pair, sides, unit
@@ -22,8 +22,8 @@ def roundtrip(value):
 
 
 def finite(d, **kwargs):
-    return api(d)._compute_typed([[x]+[.5]*(d-1) for x in (.25, .75)],
-                                 domain=unit(d), ids=[91, 4], **kwargs)
+    return api(d).compute([[x]+[.5]*(d-1) for x in (.25, .75)],
+                          domain=unit(d), ids=[91, 4], **kwargs)
 
 
 def unexpected(*args, **kwargs):
@@ -119,7 +119,7 @@ def test_saved_sides_cumulative_products_and_shallow_forks(d, monkeypatch):
     assert first.contact is newer[first.occurrence] and first.contact.reciprocal
     assert fork.contacts is old
     g = fork.derive_complex()
-    assert g._boundary_for(first) == g.boundary_for(first.occurrence)
+    assert g.boundary_for(first) == g.boundary_for(first.occurrence)
     assert r.complex is None and r.contacts is newer
     assert fork.contacts is not newer and fork.contacts.rows == newer.rows
     with monkeypatch.context() as m:
@@ -144,19 +144,19 @@ def test_joint_copy_preserves_associations_with_fresh_provenance(d, copier):
     assert other.contact is clone.contacts[side.occurrence]
     assert prior is side.contact and r.complex is None
     with pytest.raises(ValueError, match='operation'):
-        g._boundary_for(side)
-    assert g._boundary_for(other) == g.boundary_for(side.occurrence)
+        g.boundary_for(side)
+    assert g.boundary_for(other) == g.boundary_for(side.occurrence)
     image = g.cells[0]
     new, graph, local, global_cell = copier((clone, g, other, image))
     assert new.complex is graph and global_cell == graph.cells[0]
     assert new.cells[0] is local.owner
-    assert global_cell._observation(graph._boundary_for(local)).key == side.occurrence
+    assert global_cell.observation(graph.boundary_for(local)).key == side.occurrence
     with pytest.raises(ValueError, match='operation'):
-        graph._boundary_for(other)
+        graph.boundary_for(other)
     separate = copier(local)
     assert separate.neighbor_id == local.neighbor_id
     with pytest.raises(ValueError, match='operation'):
-        graph._boundary_for(separate)
+        graph.boundary_for(separate)
     assert new.derive_contacts(measures=True) is new.contacts
     assert local.contact.measure == magnitude(local)
     assert separate.contact.measure is None
@@ -171,7 +171,7 @@ def test_publication_staging_and_assembly_failure(monkeypatch, failure):
     assert all(s.contact is old[s.occurrence] for s in saved)
     assert nv._contacts is nt._contacts is old
     calls = []
-    obj, name = {'select': (_local, '_select'), 'wrappers': (results, 'replace'),
+    obj, name = {'select': (local_views, '_select'), 'wrappers': (results, 'replace'),
                  'assembly': (views, 'assemble')}[failure]
     original = getattr(obj, name)
 
@@ -216,7 +216,7 @@ def test_unresolved_identity_and_explicit_guidance(d, monkeypatch):
         assert side.contact.issues[0] in str(err.value)
     assert not r.derive_complex().ok
     with pytest.raises(pv.ComplexError):
-        r.complex._boundary_for(side)
+        r.complex.boundary_for(side)
 
 
 @pytest.mark.parametrize('d', [2, 3])
@@ -264,7 +264,7 @@ def test_anchor_survives_unavailable_effective_transport(d, monkeypatch):
     assert side.effective_shift is None
     assert 'effective_unavailable' in side.contact.issues
     g = r.complex
-    assert g.cells[0]._across(g._boundary_for(side)) == g.cells[1]
+    assert g.cells[0].across(g.boundary_for(side)) == g.cells[1]
 
 
 def test_ambiguous_slots_refuse_assembly_without_erasing_identity():
@@ -295,8 +295,8 @@ def test_saved_side_retains_only_one_owner_before_first_reads(d, copier):
     for n in (4, 64):
         points = np.full((n, d), .5)
         points[:, 0] = (np.arange(n)+.5)/n
-        r = api(d)._compute_typed(points, domain=unit(d), ids=np.arange(n)+91,
-                                  complex='established')
+        r = api(d).compute(points, domain=unit(d), ids=np.arange(n)+91,
+                           complex='established')
         cell = r.cells[0]
         side = next(f for f in sides(cell) if f.native_label == 1)
         graph = reachable(side)
@@ -356,5 +356,5 @@ def test_occurrence_lookup_ignores_table_iteration_order(d, monkeypatch):
     for c in r.cells:
         for f in sides(c):
             assert f.contact is r.contacts[f.occurrence]
-            assert g.cells[c.site_index]._observation(g._boundary_for(f)).key == (
+            assert g.cells[c.site_index].observation(g.boundary_for(f)).key == (
                 f.occurrence)

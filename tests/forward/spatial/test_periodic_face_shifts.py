@@ -7,7 +7,7 @@ from pyvoro2 import PeriodicCell, compute
 def test_contacts_do_not_require_raw_faces_or_vertices():
     domain = PeriodicCell(np.eye(3))
     points = [[.1, .5, .5], [.9, .5, .5]]
-    for options in ({'return_vertices': False}, {'return_faces': False}):
+    for options in ({'return_geometry': False}, {'return_geometry': True}):
         result = compute(points, domain=domain, contacts='reciprocal',
                          boundary_measures=True, **options)
         assert result.require_contacts().is_complete(
@@ -19,10 +19,10 @@ def test_periodic_face_shifts_detect_wraparound_standard():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+    result = compute(pts, domain=cell, mode='standard',
+                     contacts='reciprocal',
                      boundary_measures=True)
-    cells = result.cells
+    cells = result.to_cells()
 
     c0 = next(c for c in cells if c['id'] == 0)
     c1 = next(c for c in cells if c['id'] == 1)
@@ -56,8 +56,8 @@ def test_periodic_face_shifts_power_mode():
 
     # Small weight difference; both cells remain non-empty.
     radii = np.array([1.0, 1.1], dtype=float)
-    result = compute(pts, domain=cell, mode='power', radii=radii, return_vertices=True,
-                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+    result = compute(pts, domain=cell, mode='power', radii=radii,
+                     contacts='reciprocal',
                      boundary_measures=True)
     s01 = {
         r.anchor_shift for r in result.contacts.for_cell(0) if r.adjacent_cell == 1

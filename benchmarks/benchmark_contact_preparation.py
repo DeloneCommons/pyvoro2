@@ -109,12 +109,14 @@ def allocations(function):
 
 def setup(name, baseline, output):
     api, points, domain, options = fixture(name)
+    local_options = dict(options, return_geometry=False)
+    # The pinned reference package still takes the individual geometry flags.
     options.update(return_vertices=False, return_adjacency=False,
                    **{'return_edges' if api is api2 else 'return_faces': False})
     base_api = importlib.import_module(PACKAGE + (
         '.planar.api' if api is api2 else '.api'))
     base_domain = baseline_domain(domain)
-    retained = api.compute(points, domain=domain, contacts='retain', **options)
+    retained = api.compute(points, domain=domain, contacts='retain', **local_options)
     base_retained = base_api.compute(points, domain=base_domain,
                                      contacts='retain', **options)
     evidence = retained._contact_capture.evidence
@@ -139,8 +141,9 @@ def setup(name, baseline, output):
                        'reciprocal' if 'reciprocal' in requested else
                        'identity' if 'identity' in requested else None)
             functions[label+':'+product] = (
-                lambda p=public, d=dom, c=contact, m='measures' in requested:
-                p.compute(points, domain=d, contacts=c, boundary_measures=m, **options))
+                lambda p=public, d=dom, c=contact, m='measures' in requested,
+                opts=options if label == 'p1' else local_options:
+                p.compute(points, domain=d, contacts=c, boundary_measures=m, **opts))
             if requested:
                 functions[label+':attribute:'+product] = (
                     lambda e=eng, r=requested: e.attribute(evidence, products=r))

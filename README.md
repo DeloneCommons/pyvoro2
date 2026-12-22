@@ -52,9 +52,10 @@ power = pv.compute(points, domain=box, mode="power", weights=[-0.05, 0.05])
 np.testing.assert_allclose(power.cell_measures, [0.4, 0.6])
 ```
 
-`compute` returns a `TessellationResult` with input-aligned `ids`,
-`cell_measures`, and `empty_mask` arrays, plus raw `cells` and
-capability-checked geometry.
+On the development branch, `result.cells[0]` is the first input's read-only
+local cell. Inspect `cell.volume`, `cell.faces` and `cell.centroid` in 3D.
+Use `result.cells.by_id(k)` for an external ID. A hidden power site retains
+its row and anchor. The same row indexes `ids`, `cell_measures` and `empty_mask`.
 Measures are volumes in 3D and areas in 2D. Use the explicit planar namespace
 for a rectangular 2D domain:
 
@@ -66,7 +67,14 @@ points = np.array([[0.25, 0.5], [0.75, 0.5]])
 box = pv2.Box(((0.0, 1.0), (0.0, 1.0)))
 result = pv2.compute(points, domain=box)
 np.testing.assert_allclose(result.cell_measures, [0.5, 0.5])
+assert result.cells[0].area == 0.5
+assert len(result.cells[0].edges) == 4
 ```
+
+For site data and measures alone, pass `return_geometry=False`.
+Export editable records with `result.to_cells()`. The low-level
+`output="cells"` mode keeps its individual geometry flags and raw order.
+See the [local-cell migration guide](https://delonecommons.github.io/pyvoro2/guide/forward/local-cells/).
 
 The power function is `||x - p_i||² - w_i`. Mathematical weights have
 squared-length units, may be negative, and share one global additive gauge:
@@ -80,6 +88,9 @@ for image-qualified graphs, `contacts="reciprocal"` for correspondence, and
 `contacts="retain"` and `result.derive_contacts(...)` for explicit later work on
 the same immutable observation. The former development `return_contacts=True`
 becomes `contacts="reciprocal", boundary_measures=True`.
+For a periodic walk, use `g = result.derive_complex()` on a captured result.
+After `g.raise_for_status()`, cross a local edge with
+`g.cells[edge.owner.site_index].across(g.boundary_for(edge))`.
 See the [contact guide](https://delonecommons.github.io/pyvoro2/guide/periodic-contacts/).
 These development APIs are not part of published v0.8.
 

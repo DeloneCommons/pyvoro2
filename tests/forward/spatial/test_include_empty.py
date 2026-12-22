@@ -16,13 +16,9 @@ def test_include_empty_power_periodic_returns_all_ids():
             domain=cell,
             mode='power',
             radii=radii,
-            return_vertices=True,
-            return_faces=True,
-            return_adjacency=False,
             contacts='reciprocal', boundary_measures=True,
-            include_empty=True,
         )
-    ).cells
+    ).to_cells()
 
     assert len(cells) == 2
     c0 = next(c for c in cells if int(c['id']) == 0)

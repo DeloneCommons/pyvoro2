@@ -27,7 +27,7 @@ class DimensionCase:
     measure: str
     boundary: str
     shift_dim: int
-    compute_geometry: dict[str, bool]
+    compute_geometry: dict[str, Any]
     mark_option: str
 
 
@@ -47,8 +47,6 @@ def _case(dim: int) -> DimensionCase:
             boundary='faces',
             shift_dim=3,
             compute_geometry={
-                'return_vertices': True,
-                'return_faces': True,
                 'contacts': 'reciprocal', 'boundary_measures': True,
             },
             mark_option='mark_faces',
@@ -65,8 +63,6 @@ def _case(dim: int) -> DimensionCase:
         boundary='edges',
         shift_dim=2,
         compute_geometry={
-            'return_vertices': True,
-            'return_edges': True,
             'contacts': 'reciprocal', 'boundary_measures': True,
         },
         mark_option='mark_edges',
@@ -391,10 +387,6 @@ def _periodic_result(case):
                             **case.compute_geometry)
 
 
-def _periodic_cells(case):
-    return _periodic_result(case).cells
-
-
 @pytest.mark.parametrize('dim', [2, 3])
 def test_required_and_optional_unavailable_identity_policy(dim):
     from dataclasses import replace
@@ -405,9 +397,11 @@ def test_required_and_optional_unavailable_identity_policy(dim):
     partial = replace(table, rows=(replace(
         row, adjacent_cell=None, anchor_shift=None, effective_shift=None,
         reciprocal=None, issues=('local_incomplete',)),) + table.rows[1:])
-    project_contacts(result.cells, partial)
-    for value, code in ((result.cells, 'CONTACTS_UNAVAILABLE'),
-                        (replace(result, contacts=partial),
+    cells = result.to_cells()
+    project_contacts(cells, partial)
+    from pyvoro2.result import _build_tessellation_result
+    for value, code in ((cells, 'CONTACTS_UNAVAILABLE'),
+                        (_build_tessellation_result(result._data, partial),
                          'CONTACT_IDENTITY_UNAVAILABLE')):
         required = case.api.analyze_tessellation(value, case.periodic_domain)
         optional = case.api.validate_tessellation(
@@ -429,11 +423,13 @@ def test_required_and_optional_observed_reciprocity_policy(dim, reason, code):
     result = _periodic_result(case)
     table = result.require_contacts()
     row = replace(table.rows[0], reciprocal=None, slot_map=None, issues=(reason,))
-    result = replace(result, contacts=replace(table, rows=(row,) + table.rows[1:]))
-    project_contacts(result.cells, result.contacts)
-    required = case.api.analyze_tessellation(result, case.periodic_domain)
+    table = replace(table, rows=(row,) + table.rows[1:])
+    cells = result.to_cells()
+    project_contacts(cells, table)
+    required = case.api.analyze_tessellation(
+        cells, case.periodic_domain, contacts=table)
     optional = case.api.validate_tessellation(
-        result, case.periodic_domain, require_reciprocity=False)
+        cells, case.periodic_domain, contacts=table, require_reciprocity=False)
     assert next(i for i in required.issues if i.code == code).severity == 'error'
     assert next(i for i in optional.issues if i.code == code).severity == 'warning'
     assert not required.ok and optional.ok
@@ -447,19 +443,20 @@ def test_repeated_marked_analysis_clears_owned_annotations(dim):
     table = result.require_contacts()
     row = replace(table.rows[0], reciprocal=None, slot_map=None,
                   issues=('missing_counterpart',))
-    broken = replace(result, contacts=replace(table, rows=(row,) + table.rows[1:]))
-    project_contacts(broken.cells, broken.contacts)
-    first = case.api.analyze_tessellation(broken, case.periodic_domain)
-    boundary = result.cells[0][case.boundary][0]
+    broken = replace(table, rows=(row,) + table.rows[1:])
+    cells = result.to_cells()
+    project_contacts(cells, broken)
+    first = case.api.analyze_tessellation(cells, case.periodic_domain, contacts=broken)
+    boundary = cells[0][case.boundary][0]
     assert boundary['orphan'] and boundary['reciprocal_missing']
     assert not first.ok_reciprocity
-    for cell in result.cells:
+    for cell in cells:
         for b in cell[case.boundary]:
             b['reciprocal_mismatch'] = True
-    project_contacts(result.cells, result.contacts)
-    second = case.api.analyze_tessellation(result, case.periodic_domain)
+    project_contacts(cells, result.contacts)
+    second = case.api.analyze_tessellation(cells, case.periodic_domain, contacts=table)
     assert second.ok_reciprocity
-    assert not any(b[field] for c in result.cells for b in c[case.boundary]
+    assert not any(b[field] for c in cells for b in c[case.boundary]
                    for field in ('orphan', 'reciprocal_missing', 'reciprocal_mismatch'))
 
 
@@ -467,11 +464,14 @@ def test_repeated_marked_analysis_clears_owned_annotations(dim):
 def test_raw_projection_edits_and_disabled_marking_preserve_authority(dim):
     case = _case(dim)
     result = _periodic_result(case)
-    boundary = result.cells[0][case.boundary][0]
+    cells = result.to_cells()
+    project_contacts(cells, result.contacts)
+    boundary = cells[0][case.boundary][0]
     boundary['adjacent_shift'] = (99,)*dim
     boundary.update(orphan=True, reciprocal_missing=True, reciprocal_mismatch=True)
     diag = case.api.analyze_tessellation(
-        result, case.periodic_domain, **{case.mark_option: False})
+        cells, case.periodic_domain, contacts=result.contacts,
+        **{case.mark_option: False})
     assert diag.ok and diag.ok_reciprocity
     assert boundary['orphan'] and boundary['reciprocal_missing']
     assert boundary['reciprocal_mismatch']
@@ -586,8 +586,8 @@ def _spatial_periodic_topology() -> tuple[object, object]:
     )
     points = np.random.default_rng(2408).uniform(0.0, 9.0, size=(30, 3))
     topology = pyvoro2.normalize_topology(
-        (pyvoro2.compute(points, domain=domain, return_vertices=True,
-         return_faces=True, contacts='reciprocal', boundary_measures=True)),
+        (pyvoro2.compute(points, domain=domain,
+         contacts='reciprocal', boundary_measures=True)),
         domain=domain,
     )
     return domain, topology

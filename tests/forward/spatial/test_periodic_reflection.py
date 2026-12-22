@@ -104,7 +104,7 @@ def test_compute_reflection_has_analytic_volumes_cycles_and_image_planes(kind, o
         )
         for reflect in (False, True)
     ]
-    cells = [r if output == 'cells' else r.cells for r in results]
+    cells = [r if output == 'cells' else r.to_cells() for r in results]
     volumes = [1 / 2, 1 / 2] if kind == 'standard' else [5 / 8, 3 / 8]
     weights = [0, 0] if kind == 'standard' else [1 / 16, 0]
     for reflect, side in enumerate(cells):
@@ -139,9 +139,10 @@ def test_compute_reflection_has_analytic_volumes_cycles_and_image_planes(kind, o
 
 
 @pytest.mark.parametrize('kind', ['standard', 'radii'])
-@pytest.mark.parametrize('flags', FLAGS)
-@pytest.mark.parametrize(('operation', 'output'), [
-    ('compute', 'cells'), ('compute', 'result'), ('ghost_cells', None),
+@pytest.mark.parametrize(('operation', 'output', 'flags'), [
+    *(('compute', 'cells', f) for f in FLAGS),
+    *(('compute', 'result', (g,)*3) for g in (False, True)),
+    *(('ghost_cells', None, f) for f in FLAGS),
 ])
 def test_reflected_native_output_flags_preserve_directed_cycles(
     kind, flags, operation, output,
@@ -155,11 +156,13 @@ def test_reflected_native_output_flags_preserve_directed_cycles(
         if kind == 'radii':
             common['ghost_radius'] = .125
     full = getattr(pv, operation)(*args, **common)
-    chosen = getattr(pv, operation)(*args, **common,
-                                    return_vertices=flags[0],
-                                    return_adjacency=flags[1], return_faces=flags[2])
     if output == 'result':
-        full, chosen = full.cells, chosen.cells
+        chosen = pv.compute(*args, **common, return_geometry=flags[0])
+        full, chosen = full.to_cells(), chosen.to_cells()
+    else:
+        chosen = getattr(pv, operation)(
+            *args, **common, return_vertices=flags[0],
+            return_adjacency=flags[1], return_faces=flags[2])
     assert len(chosen) == len(full)
     for got, expected in zip(chosen, full):
         assert got['volume'] == expected['volume']
@@ -209,8 +212,9 @@ def test_compiled_ghost_batches_have_analytic_volumes_and_reflected_cycles(mode)
         assert_pair(right, left)
 
 
-@pytest.mark.parametrize('include_empty', [False, True])
-@pytest.mark.parametrize('output', ['cells', 'result'])
+@pytest.mark.parametrize(('include_empty', 'output'), [
+    (False, 'cells'), (True, 'cells'), (True, 'result'),
+])
 def test_reflected_empty_power_cells_preserve_ids_and_optional_geometry(
     include_empty, output,
 ):
@@ -221,16 +225,17 @@ def test_reflected_empty_power_cells_preserve_ids_and_optional_geometry(
             ids=[41, 73],
             mode='power',
             weights=[4.0, 0],
-            include_empty=include_empty,
+            **({'include_empty': include_empty} if output == 'cells' else {}),
             output=output,
             contacts='reciprocal' if output == 'result' else None,
             boundary_measures=(output == 'result'),
             tessellation_check='diagnose',
         )
-        cells = result if output == 'cells' else result.cells
-        assert {c['id'] for c in cells} == ({41, 73} if include_empty else {41})
+        cells = result if output == 'cells' else result.to_cells()
+        both = include_empty or output == 'result'
+        assert {c['id'] for c in cells} == ({41, 73} if both else {41})
         assert next(c for c in cells if c['id'] == 41)['volume'] == pytest.approx(1.)
-        if include_empty:
+        if both:
             empty = next(c for c in cells if c['id'] == 73)
             assert empty['empty'] and empty['volume'] == 0
             for name in ('faces', 'vertices', 'adjacency'):
@@ -315,7 +320,7 @@ def test_compiled_skew_reflection_keeps_geometry_and_source_shift_rows(mode):
         )
         for r in (False, True)
     ]
-    sides = [r.cells for r in results]
+    sides = [r.to_cells() for r in results]
     for cells in sides:
         assert sum(c['volume'] for c in cells) == pytest.approx(257 / 256, abs=1e-13)
     by_id = {c['id']: c for c in sides[1]}
@@ -328,10 +333,10 @@ def test_reflected_diagnostics_face_properties_and_normalization_consumers():
     cell = domain(True)
     result = pv.compute(cart(POINTS, True), domain=cell,
                         ids=[41, 73], contacts='reciprocal', boundary_measures=True)
-    cells = result.cells
+    cells = result.to_cells()
     diagnostic = pv.analyze_tessellation(result, cell, expected_ids=[41, 73])
     assert diagnostic.ok and diagnostic.volume_ratio == pytest.approx(1.)
-    pv.annotate_face_properties(result, cell)
+    pv.annotate_face_properties(cells, cell, contacts=result.contacts)
     for record in cells:
         for face in record['faces']:
             outward = np.array(face['centroid']) - record['site']

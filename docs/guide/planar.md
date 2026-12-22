@@ -61,20 +61,14 @@ pts = np.array([
 result = pv2.compute(
     pts,
     domain=pv2.Box(((0.0, 1.0), (0.0, 1.0))),
-    return_vertices=True,
-    return_edges=True,
 )
 ```
 
-The default return is the same `TessellationResult` class used in 3D. Its raw
-planar records are available as `result.cells` and remain dimension-specific by
-design:
-
-- `area` instead of `volume`,
-- `edges` instead of `faces`,
-- captured boundaries expose `native_label` and `occurrence`; join the latter
-  to `result.contacts` for neighbor IDs and length-2 anchor/effective shifts.
-  Plain records retain low-level native `adjacent_cell` labels.
+Both compute functions return a `TessellationResult`. In 2D
+`result.cells[i].area` gives the native cell area. Each element of
+`result.cells[i].edges` has a length, midpoint (`centroid`), outward normal
+and vertex indices. The [local-cell guide](forward/local-cells.md) shows
+how to inspect a neighbor and cross an edge.
 
 ## Power weights
 
@@ -88,7 +82,6 @@ result = pv2.compute(
     domain=pv2.Box(((0.0, 1.0), (0.0, 1.0))),
     mode='power',
     weights=weights,
-    include_empty=True,
 )
 ```
 
@@ -114,8 +107,9 @@ regime.
 
 ## Rectangular periodic cells and edge shifts
 
-For periodic rectangular domains, request `contacts="reciprocal", boundary_measures=True` when you
-need the explicit periodic image of the neighboring site:
+For periodic rectangular domains, request identity to inspect the neighbor
+image. Request reciprocal correspondence and directed lengths independently
+when needed.
 
 ```python
 cell = pv2.RectangularCell(
@@ -123,7 +117,8 @@ cell = pv2.RectangularCell(
     periodic=(True, True),
 )
 
-result = pv2.compute(pts, domain=cell, return_vertices=True, return_edges=True, contacts="reciprocal", boundary_measures=True)
+result = pv2.compute(pts, domain=cell, contacts="reciprocal",
+                     boundary_measures=True)
 ```
 
 Use `result.require_contacts()` to inspect partial identities, reciprocal
@@ -179,12 +174,10 @@ result = pv2.compute(
 diag = result.require_tessellation_diagnostics()
 ```
 
-For periodic domains, the wrapper automatically computes the temporary geometry
-needed for reciprocity checks and then strips it back out of `result.cells`
-unless you explicitly requested it. The result's boundary and periodic-shift
-capability flags describe only that final user-visible geometry.
-
-The same holds for normalization convenience:
+A diagnostic counts all inserted rows, including hidden sites. With
+`return_geometry=False`, checks and normalization can still use their own
+private data. The local geometry remains unavailable. For example, an
+explicit topology request can supply separate normalized records.
 
 ```python
 result = pv2.compute(
@@ -192,12 +185,13 @@ result = pv2.compute(
     domain=cell,
     return_diagnostics=True,
     normalize='topology',
+    return_geometry=False,
 )
 ```
 
 This returns the common `pv2.TessellationResult` bundling:
 
-- raw `cells`,
+- input-aligned local cells,
 - optional tessellation diagnostics,
 - optional normalized vertices,
 - optional normalized topology.
@@ -220,6 +214,12 @@ is structured output rather than a raw-cell side effect.
 
 ## Planar normalization
 
+With reduced local geometry, normalized records keep the vertices needed for
+normalization. A topology request or periodic vertex normalization also keeps
+the needed edges. Finite vertex-only normalization omits those edges, so choose
+`normalize="topology"` up front if you will need them. Additional contact
+products cannot restore omitted local geometry.
+
 The dedicated planar normalization helpers are:
 
 - `pv2.normalize_vertices(...)`
@@ -237,7 +237,8 @@ For quick inspection, use the optional matplotlib helper:
 ```python
 from pyvoro2.planar import plot_tessellation
 
-fig, ax = plot_tessellation(result.cells, annotate_ids=True)
+full = pv2.compute(pts, domain=cell)
+fig, ax = plot_tessellation(full, annotate_ids=True)
 ```
 
 Install it with:

@@ -278,7 +278,6 @@ def _run_workflows(
     result2 = pv2.compute(
         points2,
         domain=pv2.Box(((0.0, 1.0), (0.0, 1.0))),
-        return_edges=True,
     )
     if not isinstance(result2, pv.TessellationResult):
         raise InstalledPackageCheckError(
@@ -288,6 +287,26 @@ def _run_workflows(
         raise InstalledPackageCheckError(
             f'the planar smoke workflow returned {len(result2.cells)} cells'
         )
+
+    for api, box, dim in (
+        (pv, pv.OrthorhombicCell, 3), (pv2, pv2.RectangularCell, 2),
+    ):
+        bounds = ((0., 4.),) + ((0., 2.),)*(dim-1)
+        points = [[x] + [1.]*(dim-1) for x in (.5, 7.5)]
+        result = api.compute(points, domain=box(bounds, periodic=(True,)*dim),
+                             ids=[37, 91], contacts='retain')
+        owner = result.cells.by_id(37)
+        sides = owner.faces if dim == 3 else owner.edges
+        result.derive_contacts('identity')
+        shift = (-1,) + (0,)*(dim-1)
+        side, = (s for s in sides if s.neighbor_id == 91 and s.anchor_shift == shift)
+        graph = result.derive_complex()
+        graph.raise_for_status()
+        boundary = graph.boundary_for(side)
+        if (side.effective_shift != (-2,) + (0,)*(dim-1)
+                or graph.cells[0].across(boundary) != graph.cells[1].translated(shift)
+                or result.to_cells()[1]['id'] != 91):
+            raise InstalledPackageCheckError(f'incorrect {dim}D local image walk')
 
     periodic_points = np.array(
         [[0.12, 0.2], [0.75, 0.25], [0.35, 0.72], [0.88, 0.82]],

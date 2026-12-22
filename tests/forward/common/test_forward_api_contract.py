@@ -30,8 +30,10 @@ REQUIRED = inspect.Parameter.empty
 
 
 def _parameter_defaults(callable_) -> tuple[tuple[str, object], ...]:
+    # Compare displayed Boolean defaults, including omission-sensitive options.
+    defaults = {'True': True, 'False': False}
     return tuple(
-        (name, parameter.default)
+        (name, defaults.get(repr(parameter.default), parameter.default))
         for name, parameter in inspect.signature(callable_).parameters.items()
     )
 
@@ -148,6 +150,7 @@ def test_spatial_compute_signature_and_defaults_are_characterized() -> None:
         ('init_mem', 8),
         ('mode', 'standard'),
         ('radii', None),
+        ('return_geometry', True),
         ('return_vertices', True),
         ('return_adjacency', True),
         ('return_faces', True),
@@ -181,6 +184,7 @@ def test_planar_compute_signature_and_defaults_are_characterized() -> None:
         ('init_mem', 8),
         ('mode', 'standard'),
         ('radii', None),
+        ('return_geometry', True),
         ('return_vertices', True),
         ('return_adjacency', True),
         ('return_edges', True),
@@ -944,9 +948,7 @@ def test_planar_raw_and_structured_return_variants_are_characterized() -> None:
     normalized_result = pv2.compute(
         points,
         domain=domain,
-        return_vertices=False,
-        return_adjacency=False,
-        return_edges=False,
+        return_geometry=False,
         normalize='vertices',
     )
 

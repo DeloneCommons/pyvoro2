@@ -116,12 +116,14 @@ def baseline_domain(domain):
 
 def run_case(name, baseline, repeat, output):
     api, points, domain, options = fixture(name)
+    local_options = dict(options, return_geometry=False)
+    # The pinned reference package still takes the individual geometry flags.
     options.update(return_vertices=False, return_adjacency=False,
                    **{'return_edges' if api is api2 else 'return_faces': False})
     base_api = importlib.import_module('pyvoro2._g1p_p2.' + (
         'planar.api' if api is api2 else 'api'))
     base_domain = baseline_domain(domain)
-    retained = api.compute(points, domain=domain, contacts='retain', **options)
+    retained = api.compute(points, domain=domain, contacts='retain', **local_options)
     evidence = retained._contact_capture.evidence
     base = baseline.attribute(evidence)
     full = copy.copy(retained).derive_contacts('reciprocal', measures=True)
@@ -151,9 +153,9 @@ def run_case(name, baseline, repeat, output):
         'p2:attribute': lambda: baseline.attribute(evidence),
         'p2:full': lambda: base_api.compute(points, domain=base_domain,
                                             return_contacts=True, **options),
-        'plain': lambda: api.compute(points, domain=domain, **options),
+        'plain': lambda: api.compute(points, domain=domain, **local_options),
         'retain': lambda: api.compute(
-            points, domain=domain, contacts='retain', **options),
+            points, domain=domain, contacts='retain', **local_options),
         'deferred': lambda: copy.copy(retained).derive_contacts(
             'identity').derive_contacts('reciprocal').derive_contacts(measures=True),
     }
@@ -161,7 +163,7 @@ def run_case(name, baseline, repeat, output):
         product = ('reciprocal' if 'reciprocal' in products else
                    'identity' if 'identity' in products else None)
         functions[label] = lambda p=product, m='measures' in products: api.compute(
-            points, domain=domain, contacts=p, boundary_measures=m, **options)
+            points, domain=domain, contacts=p, boundary_measures=m, **local_options)
         functions['attribute:' +
                   label] = lambda p=products: engine.attribute(evidence, products=p)
     timing = paired(functions, repeat)
