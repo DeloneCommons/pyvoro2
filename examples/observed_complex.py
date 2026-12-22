@@ -15,7 +15,7 @@ def active_cells():
     assert graph.cells[1] == graph.cells.by_id(37)
     assert result.cells.by_id(37).is_empty and graph.cells[1].is_empty
     assert graph.boundary_arrays(3).offsets.tolist() == [0, 6, 6, 12]
-    return [(graph.cells[i].site_id, float(result.cell_measures[i]))
+    return [(graph.cells[i].site_id, graph.cells[i].local_volume)
             for i in np.flatnonzero(~graph.empty_mask)]
 
 
@@ -29,7 +29,9 @@ def shared_normal(labels):
     assert face.representative.cell == graph.cells[0]
     witness = graph.metric.reported.worst
     assert graph.cells.by_id(witness.key[0]) == graph.cells[0]
-    return face.observed_normal
+    assert graph.cells[0].outward_normal(face) == face.normal
+    assert graph.cells[1].outward_normal(face) == (1., 0., 0.)
+    return face.normal
 
 
 def winding():
@@ -63,14 +65,17 @@ def two_cubes():
         points = graph.positions([v.id for v in cycle], [v.shift for v in cycle])
         if not np.isfinite(points).all():
             raise ArithmeticError('face coordinates unavailable in this image')
-        yield points, count, face.observed_area
+        area = face.area
+        if area is None:
+            raise ArithmeticError('shared face area unavailable')
+        yield points, count, area
 
 
 if __name__ == '__main__':
-    print('Active IDs and volumes in input order', active_cells())
+    print('Active IDs and local volumes in input order', active_cells())
     assert shared_normal([0, 1]) == shared_normal([1, 0]) == (-1., 0., 0.)
     print('Two-step winding', winding())
     faces = list(two_cubes())
     assert len(faces) == 10 and all(abs(n) == 1 for _, n, _ in faces)
-    print('Exterior area from original face observations',
+    print('Exterior area from shared face rings',
           sum(area for _, _, area in faces))

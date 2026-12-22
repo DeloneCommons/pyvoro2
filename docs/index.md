@@ -36,7 +36,7 @@ Standard Voronoi and power/Laguerre diagrams, with dedicated 2D and 3D interface
   <dt>Domains &amp; contacts</dt>
   <dd>Bounded domains. Rectangular periodic 2D; orthorhombic or fully periodic triclinic 3D. Contacts retain the neighbor’s lattice image.</dd>
   <dt>Geometry &amp; measures</dt>
-  <dd>Inspect a local cell by row or site ID. Measure its faces or edges, then follow a chosen interface to a neighbor image.</dd>
+  <dd>Inspect a local cell by row or site ID. Measure a shared interface and follow it to a neighbor image in the observed complex.</dd>
   <dt>Diagnostics &amp; validation</dt>
   <dd>Check area or volume totals and periodic-contact consistency.</dd>
 </dl>

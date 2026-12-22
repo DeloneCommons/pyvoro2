@@ -69,10 +69,18 @@ neighbor = cell.across(interface)
 assert neighbor == g.cells[1].translated((-1, 0, 0))
 assert neighbor.anchor == (-.5, 1., 1.)
 assert neighbor.across(interface) == cell
-assert cell.observation(interface).key == left.occurrence
+side = cell.observation(interface)
+assert side.key == left.occurrence and side.area == left.area
+assert r.contacts[side.key].measure is None
+assert cell.outward_normal(interface) == (-1., 0., 0.)
+assert neighbor.outward_normal(interface) == (1., 0., 0.)
+assert cell.local_volume == owner.volume
 assert g.cells[1].translated(other.site_shift).anchor == other.site
 ```
 
+Measure the shared ring with `interface.area` and the assembled shell
+with `cell.volume`. The original observation and the local volume above
+can differ from those [shared measurements](../observed-complex.md#measure-a-shared-boundary-or-an-original-side).
 The complex preserves the occurrence's original lift. To start at another
 image, translate the interface by the same amount as the owner. The planar
 version uses `edges`, `length` and cell `area`.
@@ -92,6 +100,9 @@ start = graph.cells[0].translated((1, 0))
 cut = graph.boundary_for(edge).translated(start.shift)
 assert start.across(cut) == graph.cells[1]
 assert start.observation(cut).key == edge.occurrence
+assert start.observation(cut).length == edge.length
+assert start.area == start.local_area == 4. and cut.length == 2.
+assert start.outward_normal(cut) == (-1., 0.)
 ```
 
 At a physical wall, `across` returns `None`. A self-neighbor may have the

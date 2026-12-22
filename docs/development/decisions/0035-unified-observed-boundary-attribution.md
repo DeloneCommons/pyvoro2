@@ -340,3 +340,8 @@ they prevent assembly. The future spatial face's
 summarize original observations on demand. Each directed contact row stays
 intact. Reading a face summary leaves measure publication and the unrequested
 and unavailable meanings of `ContactBoundary.measure` unchanged.
+
+**Subsequent change under [#205](https://github.com/DeloneCommons/pyvoro2/issues/205).**
+The [shared ring descriptors](../g1b-observed-complex.md#lifted-graph-geometry)
+replace the provisional face summaries above. Each original side remains
+available through `f.observations`. Contact selection and attribution are unchanged.

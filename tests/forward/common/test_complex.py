@@ -305,7 +305,7 @@ def test_hidden_owners_with_and_without_raw_records(d, include):
     assert len(r.cells) == 2
     assert g.cells.by_id(20).is_empty and g.native_anchor(20) == tuple(points[0])
     assert g.empty_mask.tolist() == [True, False] and g.site_ids == (20, 10)
-    assert g.cells[1].observed_centroid == (.5,)*d
+    assert g.cells[1].local_centroid == (.5,)*d
     assert all(a.child.wall and len(a.child.coboundary) == 1
                for a in g.cells[1].boundary)
 

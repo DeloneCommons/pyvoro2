@@ -91,6 +91,9 @@ becomes `contacts="reciprocal", boundary_measures=True`.
 For a periodic walk, use `g = result.derive_complex()` on a captured result.
 After `g.raise_for_status()`, cross a local edge with
 `g.cells[edge.owner.site_index].across(g.boundary_for(edge))`.
+For a planar cell `c = g.cells[i]`, `c.area` measures the shared edge walk
+and `c.local_area` preserves `result.cell_measures[i]`. In 3D use
+`c.volume` and `c.local_volume`.
 See the [contact guide](https://delonecommons.github.io/pyvoro2/guide/periodic-contacts/).
 These development APIs are not part of published v0.8.
 
@@ -175,9 +178,10 @@ The former v0.9 attempt is historical evidence under
 [ADR 0027](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/development/decisions/0027-v0.9-reboot-from-v0.8.md).
 [ADR 0029](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/development/decisions/0029-image-qualified-geometry-and-optional-global-complex.md)
 selects separate local-cell, observed-contact and optional global-complex
-responsibilities. The provisional [observed complex](docs/guide/observed-complex.md)
-adds image-aware incidence through `complex="established"` on this development
-line. Independent acceptance and release decisions remain open.
+responsibilities. The provisional [observed complex](https://delonecommons.github.io/pyvoro2/guide/observed-complex/)
+adds image-aware incidence and measurements of shared boundaries through
+`complex="established"` on this development line. Original directed sides
+remain available. Independent acceptance and release decisions remain open.
 The [current operation guide](https://github.com/DeloneCommons/pyvoro2/blob/dev/docs/guide/operations.md)
 describes bounded native `locate` admission, fully periodic insertion checks,
 independent ghost insertion and their remaining numerical and legacy-label

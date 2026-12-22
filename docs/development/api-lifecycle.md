@@ -269,6 +269,13 @@ can change lower IDs, orientations, zero images and rounded reporting
 outcomes relative to the earlier development convention. The public
 occurrence keys retain their external IDs.
 
+[#205](https://github.com/DeloneCommons/pyvoro2/issues/205) replaces the
+provisional face summaries with measurements of the shared ring and
+distinguishes shared cell moments from original local measurements. The
+[retired names](../guide/observed-complex.md#migrate-earlier-development-code)
+have no compatibility aliases. Directed observations and contact product
+selection retain their original semantics.
+
 ## Typed local cells (#198)
 
 The [scoped pre-0.9 change](https://github.com/DeloneCommons/pyvoro2/issues/198)

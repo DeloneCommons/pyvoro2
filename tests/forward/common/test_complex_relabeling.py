@@ -64,7 +64,12 @@ def _signature(g, table):
         assert roots == sorted(roots)
     metrics = tuple((_mapped_check(g, m.native), _mapped_check(g, m.reported))
                     for m in (g.metric, *(v.metric for v in g.vertices)))
-    return buffers, observations, _mapped_contacts(g, table), metrics
+    edges = tuple((e.centroid, e.normal if g.dimension == 2 else None) for e in g.edges)
+    faces = tuple((f.area_vector, f.area, f.normal, f.centroid) for f in g.faces)
+    cells = tuple((c.area if g.dimension == 2 else c.volume, c.centroid,
+                   c.local_centroid) for c in g.cells)
+    geometry = edges, faces, cells
+    return buffers, observations, _mapped_contacts(g, table), metrics, geometry
 
 
 @pytest.mark.parametrize('d', [2, 3])
@@ -82,8 +87,7 @@ def test_zero_error_ties_and_shared_outward_orientation_follow_the_first_row(d):
         assert shared.representative.normal == (-1.,)+(0.,)*(d-1)
         if d == 2:
             assert shared.vector == (0., -1.)
-        else:
-            assert shared.observed_normal == (-1., 0., 0.)
+        assert shared.normal == (-1.,)+(0.,)*(d-1)
         assert [(a.parent.id, a.sign) for a in shared.coboundary] == [(0, 1), (1, -1)]
         for check in (g.metric.native, g.metric.reported):
             assert check.max_squared == 0
@@ -256,8 +260,10 @@ def _check_reflected_walks(r, points, basis, source_lifts):
             # Every corner lies on the independently known source bisector.
             np.testing.assert_allclose((xyz-start-connector/2) @ unit, 0., atol=1e-14)
             assert np.cross(xyz[1]-xyz[0], xyz[2]-xyz[0]) @ unit > 0
-            np.testing.assert_allclose(use.sign*np.array(face.observed_normal),
-                                       unit, rtol=0, atol=1e-14)
+            np.testing.assert_allclose(owner.outward_normal(face), unit,
+                                       rtol=0, atol=1e-14)
+            assert neighbor.outward_normal(face) == tuple(
+                -x for x in owner.outward_normal(face))
             side, = (o for o in face.observations if o.cell == owner)
             assert side.key == key and side.measure == row.measure
             np.testing.assert_allclose(side.normal, unit, rtol=0, atol=1e-14)

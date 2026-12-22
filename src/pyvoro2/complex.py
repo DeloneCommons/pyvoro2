@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from types import MappingProxyType
-from typing import Literal, NamedTuple, SupportsIndex, TypeVar, overload
+from typing import Generic, Literal, NamedTuple, SupportsIndex, TypeVar, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -20,7 +20,7 @@ from ._internal import complex_geometry as geo
 from ._internal.complex_assembly import Member, assemble
 from ._internal.complex_geometry import MetricCheck, MetricSummary, MetricWitness, add
 from ._internal.complex_input import ComplexIssue, Refusal, established
-from ._internal.contact_geometry import observed_measure, sub, vector
+from ._internal.contact_geometry import area_vector, observed_measure, sub, vector
 from ._internal.native_evidence import ContactCapture, _ArraySnapshot
 from ._internal.validation import (
     INT64_MAX, INT64_MIN, _as_original_array, require_index,
@@ -113,7 +113,7 @@ class _Data:
 
     def face_vector(self, i):
         points = self.ring_points(i)
-        return geo.area_vector(self.frame.relative(points, points[0]))
+        return area_vector(self.frame.relative(points, points[0]))
 
     def face_centroid(self, i, shift):
         points = self.ring_points(i)
@@ -399,6 +399,7 @@ class ObservedComplex:
 
 _T = TypeVar('_T')
 _ImageT = TypeVar('_ImageT', bound='_Image')
+_ObservationT = TypeVar('_ObservationT', bound='_Observation')
 
 
 @dataclass(frozen=True, slots=True)
@@ -457,6 +458,15 @@ class _Image:
     def __hash__(self):
         return hash((self._g, type(self), self.id, self.shift))
 
+    @property
+    def _rank(self) -> int:
+        """Cells have top rank. Lower images override this with a fixed rank."""
+        return self._g.dimension
+
+    def _require_dimension(self, dimension: int, name: str) -> None:
+        if self._g.dimension != dimension:
+            raise AttributeError(f'{name} is only available in {dimension}D')
+
     def translated(self: _ImageT, delta: Sequence[SupportsIndex]) -> _ImageT:
         """Add a lattice coefficient vector without wrapping."""
         return type(self)(self._g, self.id, add(self.shift, self._g._shift(delta)))
@@ -497,14 +507,14 @@ class _Image:
         return tuple(a.child.vertices[0 if a.sign > 0 else 1] for a in self.boundary)
 
 
-class _Lower(_Image):
+class _Lower(_Image, Generic[_ObservationT]):
     __slots__ = ()
 
     @property
     def cells(self) -> tuple[Cell, ...]:
         return self._up(self._g.dimension)
 
-    def _observation(self, member: Member) -> _Observation:
+    def _observation(self, member: Member) -> _ObservationT:
         kind: type[_Observation]
         if self._rank == 0:
             kind = VertexObservation
@@ -514,20 +524,21 @@ class _Lower(_Image):
             kind = EdgeObservation
         row = self._g._store.index[member.key[0]]
         cell = Cell(self._g, row, sub(self.shift, member.potential))
-        return kind(member.key, member.potential, member.sign, cell)
+        obs = kind(member.key, member.potential, member.sign, cell)
+        return cast(_ObservationT, obs)
 
     @property
-    def observations(self) -> tuple[_Observation, ...]:
+    def observations(self) -> tuple[_ObservationT, ...]:
         """Original occurrences ordered by input row, then native slots or ordinal."""
         group = self._g._store.layers[self._rank].groups[self.id]
         return tuple(self._observation(m) for m in group)
 
     @property
-    def representative(self) -> _Observation:
+    def representative(self) -> _ObservationT:
         return self._observation(self._g._store.layers[self._rank].groups[self.id][0])
 
 
-class Vertex(_Lower):
+class Vertex(_Lower['VertexObservation']):
     """A vertex image. Distinct lattice images may have equal coordinates."""
     __slots__ = ()
     _rank = 0
@@ -554,14 +565,15 @@ class Vertex(_Lower):
         return self._up(2) if self._g.dimension == 3 else ()
 
 
-class Edge(_Lower):
+class Edge(_Lower['BoundaryObservation | EdgeObservation']):
     """Oriented edge with ordered tail and head images."""
     __slots__ = ()
     _rank = 1
 
     @property
     def endpoints(self) -> tuple[_Point | None, _Point | None]:
-        return tuple(v.position for v in self.vertices)
+        tail, head = self.vertices
+        return tail.position, head.position
 
     @property
     def vector(self) -> _Point | None:
@@ -574,9 +586,17 @@ class Edge(_Lower):
         return data.frame.length(data.difference(self.id))
 
     @property
-    def midpoint(self) -> _Point | None:
+    def centroid(self) -> _Point | None:
+        """Midpoint of the unrounded lifted endpoints in this image."""
         data = self._g._store
         return data.frame.position(geo.mean(data.edge_points(self.id)), self.shift)
+
+    @property
+    def normal(self) -> _Point | None:
+        """Right unit normal of the directed planar edge, if nonzero."""
+        self._require_dimension(2, 'normal')
+        data = self._g._store
+        return data.frame.right_normal(data.difference(self.id))
 
     @property
     def vertices(self) -> tuple[Vertex, ...]:
@@ -591,26 +611,30 @@ class Edge(_Lower):
         return self._g._store.walls[self.id] if self._g.dimension == 2 else None
 
 
-class Face(_Lower):
+class Face(_Lower['BoundaryObservation']):
     """Spatial face with the representative owner's outward orientation."""
     __slots__ = ()
     _rank = 2
 
     @property
-    def observed_area(self) -> float | None:
-        """Mean of the original directed vector-area magnitudes."""
-        return geo.face_area(self.observations)
+    def area_vector(self) -> _Point | None:
+        """Oriented vector area of the shared ring in reporting coordinates."""
+        return geo.export_vector(self._g._store.face_vector(self.id))
 
     @property
-    def observed_centroid(self) -> _Point | None:
-        """Mean of original fan centroids in this face image."""
-        return geo.face_centroid(self._g._store.frame, self.observations)
+    def area(self) -> float | None:
+        """Magnitude of the unrounded shared area vector."""
+        return geo.magnitude(self._g._store.face_vector(self.id))
 
     @property
-    def observed_normal(self) -> _Point | None:
-        """Consensus of orientation-aligned original unit normals."""
-        return geo.reported_normal(self._g._store.frame,
-                                   *(o.local_vertices for o in self.observations))
+    def normal(self) -> _Point | None:
+        """Unit direction of the shared area vector, if nonzero."""
+        return geo.unit_direction(self._g._store.face_vector(self.id))
+
+    @property
+    def centroid(self) -> _Point | None:
+        """Centroid of the signed projection onto the plane through the vertex mean."""
+        return self._g._store.face_centroid(self.id, self.shift)
 
     @property
     def edges(self) -> tuple[Edge, ...]:
@@ -628,10 +652,6 @@ class Face(_Lower):
 class Cell(_Image):
     """One input site in a specified lattice image, possibly native-empty."""
     __slots__ = ()
-
-    @property
-    def _rank(self):
-        return self._g.dimension
 
     @property
     def site_index(self) -> int:
@@ -660,13 +680,41 @@ class Cell(_Image):
         frame = self._g._store.frame
         return frame.position(frame.anchors[self.id], self.shift)
 
+    def _shared_measure(self) -> float | None:
+        content, _ = self._g._store.cell_moments(self.id, first=False)
+        return geo.export_measure(content)
+
     @property
-    def native_measure(self) -> float:
-        """Original input-aligned native area or volume."""
+    def area(self) -> float | None:
+        """Area of the shared planar walk, unavailable for negative content."""
+        self._require_dimension(2, 'area')
+        return self._shared_measure()
+
+    @property
+    def volume(self) -> float | None:
+        """Signed volume of the shared mean fans, unavailable for negative content."""
+        self._require_dimension(3, 'volume')
+        return self._shared_measure()
+
+    @property
+    def centroid(self) -> _Point | None:
+        """Centroid of the same shared walk or shell for positive signed content."""
+        return self._g._store.cell_centroid(self.id, self.shift)
+
+    @property
+    def local_area(self) -> float:
+        """Original input-aligned native area of this planar cell."""
+        self._require_dimension(2, 'local_area')
         return float(self._g._store.measures.view()[self.id])
 
     @property
-    def observed_centroid(self) -> _Point | None:
+    def local_volume(self) -> float:
+        """Original input-aligned native volume of this spatial cell."""
+        self._require_dimension(3, 'local_volume')
+        return float(self._g._store.measures.view()[self.id])
+
+    @property
+    def local_centroid(self) -> _Point | None:
         """Signed simplex centroid of this original chart in this image."""
         if self.is_empty:
             return None
@@ -687,6 +735,15 @@ class Cell(_Image):
             if isinstance(obs, BoundaryObservation) and obs.cell == self:
                 return obs
         raise ValueError('boundary is not incident to this cell image')
+
+    def outward_normal(self, boundary: Edge | Face) -> _Point | None:
+        """Orient the shared normal for this exact incident cell image.
+
+        Raise ValueError for the same invalid incidences as observation().
+        """
+        sign = self.observation(boundary).sign
+        normal = boundary.normal
+        return normal if normal is None or sign > 0 else geo.neg(normal)
 
     def across(self, boundary: Edge | Face) -> Cell | None:
         """Follow one lifted incidence, returning None on an established wall."""
@@ -769,6 +826,7 @@ class EdgeObservation(_Observation):
 class BoundaryObservation(_Observation):
     """One original directed planar edge or spatial face."""
     __slots__ = ()
+    key: tuple[int, int]
 
     @property
     def _boundary(self):
@@ -789,19 +847,30 @@ class BoundaryObservation(_Observation):
 
     @property
     def measure(self) -> float | None:
+        """Original directed measure, independent of contact-table selection."""
         return observed_measure(self.local_vertices)
+
+    @property
+    def area(self) -> float | None:
+        """Original spatial vector-area magnitude."""
+        self.cell._require_dimension(3, 'area')
+        return self.measure
+
+    @property
+    def length(self) -> float | None:
+        """Original planar segment length."""
+        self.cell._require_dimension(2, 'length')
+        return self.measure
 
     @property
     def normal(self) -> _Point | None:
         return geo.reported_normal(self.cell._g._store.frame, self.local_vertices)
 
-    def _native_centroid(self) -> tuple[Fraction, ...] | None:
+    @property
+    def centroid(self) -> _Point | None:
+        """Original midpoint or unsigned native-root fan centroid in this image."""
         frame = self.cell._g._store.frame
         z = geo.local_centroid(self.local_vertices)
         if z is None:
             return None
-        return frame.lift(add(frame.anchors[self.cell.id], z), self.cell.shift)
-
-    @property
-    def centroid(self) -> _Point | None:
-        return geo.face_centroid(self.cell._g._store.frame, (self,))
+        return frame.position(add(frame.anchors[self.cell.id], z), self.cell.shift)

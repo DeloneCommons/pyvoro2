@@ -30,9 +30,15 @@ def spatial() -> None:
     neighbor = cell.across(interface)
     assert neighbor is not None and neighbor == graph.cells[1].translated((-1, 0, 0))
     assert neighbor.anchor == (-.5, 1., 1.) and neighbor.across(interface) == cell
-    assert cell.observation(interface).key == face.occurrence
+    side = cell.observation(interface)
+    assert side.key == face.occurrence and side.area == face.area
+    assert result.contacts is not None and result.contacts[side.key].measure is None
+    assert cell.local_volume == owner.volume
+    assert cell.outward_normal(interface) == (-1., 0., 0.)
+    assert neighbor.outward_normal(interface) == (1., 0., 0.)
     assert graph.cells[1].translated(other.site_shift).anchor == other.site
-    print('3D neighbor anchor, face area', neighbor.anchor, face.area)
+    print('3D neighbor anchor, shared area and volume', neighbor.anchor,
+          interface.area, cell.volume)
 
 
 def planar_walk() -> None:
@@ -54,8 +60,12 @@ def planar_walk() -> None:
     neighbor = cell.across(interface)
     assert neighbor is not None and neighbor == graph.cells[1]
     assert neighbor.anchor == (3.5, 1.) and neighbor.across(interface) == cell
-    assert cell.observation(interface).key == edge.occurrence
-    print('2D neighbor anchor, edge length', neighbor.anchor, edge.length)
+    side = cell.observation(interface)
+    assert side.key == edge.occurrence and side.length == edge.length
+    assert cell.outward_normal(interface) == (-1., 0.)
+    assert neighbor.outward_normal(interface) == (1., 0.)
+    print('2D neighbor anchor, shared length and area', neighbor.anchor,
+          interface.length, cell.area)
 
 
 if __name__ == '__main__':

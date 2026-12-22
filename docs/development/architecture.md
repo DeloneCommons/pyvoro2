@@ -50,9 +50,11 @@ attempt. `_internal/complex_input.py` checks the partition and owner charts.
 `_internal/complex_assembly.py` solves integer transports and checks signed
 translated attachments. Top rows use the captured input order, including empty
 slots for generators without charts. Only the lower ranks need occurrence
-classes. `_internal/complex_geometry.py` handles exact means,
-reporting and original property calculations. `complex.py` exposes immutable
-image views and compact exports. The assembly engine consumes checked charts
+classes. `_internal/complex_geometry.py` handles exact means, reporting,
+original descriptors and signed moments of lifted shared boundaries.
+`complex.py` exposes immutable image views and compact exports. It reads
+the ordered attachments on demand for geometry. Traversal skips the moment
+calculations. The assembly engine consumes checked charts
 without depending on contact search. Prefer considering separately scoped native lineage
 after G1b and before realization-heavy inverse development; #182 remains open.
 Concrete I0 correctness and algebraic I1 work remain independent. See the
