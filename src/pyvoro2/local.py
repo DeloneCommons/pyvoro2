@@ -63,6 +63,7 @@ class LocalCell:
     _geometry: bool = field(repr=False)
     _token: object = field(repr=False)
     _selection: _Selection | None = field(repr=False)
+    _identity_reporting: bool = field(default=False, init=False, repr=False)
 
     @property
     def is_empty(self) -> bool:
@@ -90,7 +91,17 @@ class LocalCell:
         return self._measure
 
     def _position(self, offset) -> _Point | None:
-        if offset is None or any(type(x) is float and not isfinite(x) for x in offset):
+        if offset is None:
+            return None
+        if self._identity_reporting and all(type(x) is float for x in offset):
+            # For original binary64 slots the entire expression is one
+            # nearest-even addition. With gradual underflow every nonzero
+            # sum is at least one subnormal step, so only exact zero is
+            # canonicalized. Nonfinite offsets and overflow both fail below.
+            point = tuple((a + u) or 0. for a, u in zip(self._native_anchor, offset))
+            return point if all(map(isfinite, point)) else None
+        # Keep rational centroid offsets exact through the final rounding.
+        if any(type(x) is float and not isfinite(x) for x in offset):
             return None
         native = geo.add(vector(self._native_anchor), vector(offset))
         return self._frame.position(native, ())
@@ -272,6 +283,7 @@ class LocalCellSequence(Sequence[LocalCell]):
     _token: object = field(repr=False)
     _index: dict[int, int] = field(init=False, repr=False)
     _frame: geo.Frame = field(init=False, repr=False)
+    _identity_reporting: bool = field(init=False, repr=False)
     _views: dict[int, LocalCell] = field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self):
@@ -282,6 +294,10 @@ class LocalCellSequence(Sequence[LocalCell]):
         frame = geo.Frame((), tuple(map(vector, data.reporting_matrix)),
                           vector(data.reporting_origin), ())
         object.__setattr__(self, '_frame', frame)
+        identity = not any(data.reporting_origin) and all(
+            x == (1. if i == j else 0.)
+            for i, row in enumerate(data.reporting_matrix) for j, x in enumerate(row))
+        object.__setattr__(self, '_identity_reporting', identity)
         object.__setattr__(self, '_index',
                            {site: i for i, site in enumerate(data.external_ids)})
 
@@ -311,14 +327,18 @@ class LocalCellSequence(Sequence[LocalCell]):
             site_id = data.external_ids[i]
             generator = data.generators[i]
             native = tuple(map(float, data.anchors.view()[i]))
-            self._views[i] = LocalCell(
+            anchor = (tuple(x or 0. for x in native) if self._identity_reporting
+                      else self._frame.position(vector(native), ()))
+            cell = LocalCell(
                 site_index=i, site_id=site_id,
                 site=tuple(map(float, data.sites.view()[i])),
                 site_shift=tuple(map(int, data.shifts.view()[i])),
-                anchor=self._frame.position(vector(native), ()),
+                anchor=anchor,
                 _native_anchor=native, _measure=float(data.measures.view()[i]),
                 _generator=generator, _frame=self._frame, _geometry=data.geometry,
                 _token=self._token, _selection=_select(self._table, site_id, generator))
+            object.__setattr__(cell, '_identity_reporting', self._identity_reporting)
+            self._views[i] = cell
         return self._views[i]
 
     def by_id(self, site_id: SupportsIndex) -> LocalCell:
