@@ -75,7 +75,6 @@ result = compute(
     domain=domain,
     mode='power',
     weights=weights,
-    include_empty=True,
 )
 ```
 
@@ -124,8 +123,8 @@ sites from different components compete. See the
 A weighted site can be dominated everywhere and have an empty cell. This is a
 normal power-diagram outcome, not automatically a numerical error.
 
-Use `include_empty=True` when downstream code needs an explicit record for every
-input site. In inverse workflows, empty endpoint cells are also reported by
+The default result includes an entry for every input site. In raw mode
+use `output="cells", include_empty=True` to restore omitted sites. In inverse workflows, empty endpoint cells are also reported by
 realization diagnostics.
 
 ## Periodicity and neighbor images

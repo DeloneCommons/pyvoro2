@@ -25,6 +25,7 @@ import warnings
 import numpy as np
 
 from .contacts import BoundaryAttribution
+from .result import TessellationResult
 from ._internal.boundary_association import (
     BoundaryAssociation, unpack_cells,
 )
@@ -114,7 +115,7 @@ def _prepare_vertex_cells(
     domain: Box | OrthorhombicCell | PeriodicCell,
     tol: float,
     periodic: bool,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> List[Dict[str, Any]]:
     """Validate all consumed raw records before constructing or mutating output."""
 
@@ -275,12 +276,12 @@ def _canonical_incident_key(
 
 
 def normalize_vertices(
-    cells: List[Dict[str, Any]],
+    cells: List[Dict[str, Any]] | TessellationResult,
     *,
     domain: Box | OrthorhombicCell | PeriodicCell,
     tol: float | None = None,
     copy_cells: bool = True,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> NormalizedVertices:
     """Build a global vertex pool and per-cell vertex mappings.
 
@@ -304,8 +305,9 @@ def normalize_vertices(
     Raises:
         ValueError: if required fields are missing.
     """
-    cells, contacts = unpack_cells(cells, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
+    cells, contacts = unpack_cells(
+        cells, contacts, domain=domain, require_source=True, editing=not copy_cells)
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
 
@@ -553,7 +555,7 @@ def _prepare_topology_cells(
     *,
     periodic: bool,
     domain,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
     """Validate every record consumed by edge/face topology construction."""
 
@@ -671,7 +673,7 @@ def normalize_edges_faces(
     domain: Box | OrthorhombicCell | PeriodicCell,
     tol: float | None = None,
     copy_cells: bool = True,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> NormalizedTopology:
     """Build global edge and face pools based on an existing vertex normalization."""
     _, contacts = unpack_cells(nv, contacts, domain=domain)
@@ -818,17 +820,19 @@ def normalize_edges_faces(
 
 
 def normalize_topology(
-    cells: List[Dict[str, Any]],
+    cells: List[Dict[str, Any]] | TessellationResult,
     *,
     domain: Box | OrthorhombicCell | PeriodicCell,
     tol: float | None = None,
     copy_cells: bool = True,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then edges/faces."""
-    source = cells
-    cells, contacts = unpack_cells(source, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
+    source = cells
+    if not copy_cells:
+        cells, contacts = unpack_cells(
+            source, contacts, domain=domain, require_source=True, editing=True)
     nv = normalize_vertices(
         source,
         domain=domain,

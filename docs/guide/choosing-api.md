@@ -20,11 +20,10 @@ result3d = pv.compute(points3d, domain=domain3d)
 result2d = pv2.compute(points2d, domain=domain2d)
 ```
 
-Both calls return the same stable `TessellationResult` class. Use its aligned
-arrays and capability checks for normal downstream work.
-Application code should receive this result from `compute(...)`; direct
-construction remains provisional and is not a backend-record normalization or
-geometric-verification API.
+Both calls return the same `TessellationResult` class. Access
+[local cells](forward/local-cells.md) in input order. Use `result.to_cells()`
+for editable records. The development API creates results through `compute`
+and has retired direct construction from dictionaries.
 
 Use the provisional [observed complex](observed-complex.md) for oriented
 incidence and translated image walks. `complex="established"` requests it
@@ -118,6 +117,11 @@ See the [v0.6.3–v0.8 migration guide](migration-v0.7.md) for exact
 replacements.
 
 ## Feature and lifecycle status
+
+The following table describes v0.8. The development API changes the contents
+of `result.cells` and the structured geometry flags. See the
+[migration table](forward/local-cells.md#migrate-a-structured-call).
+
 
 | Capability | v0.8 lifecycle | Recommended use |
 |---|---|---|

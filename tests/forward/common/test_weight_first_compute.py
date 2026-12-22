@@ -194,8 +194,8 @@ def _case_id(case: ForwardCase) -> str:
 def _cells_and_diagnostics(result: Any) -> tuple[list[dict[str, Any]], Any | None]:
     if isinstance(result, pv.TessellationResult):
         # Comparison records keep the historical oracle shape; identities come
-        # from the modern table, without annotating the result's raw geometry.
-        cells = result.cells
+        # from the selected table, without modifying the typed result.
+        cells = result.to_cells()
         if result.has_contacts:
             kind = result.boundary_kind
             cells = [dict(c, **{kind: [dict(
@@ -575,16 +575,6 @@ def test_portable_periodic_power_input_supports_image_shifts(
     case: ForwardCase,
     representation: str,
 ) -> None:
-    base_kwargs: dict[str, Any] = {
-        'return_vertices': True,
-        'return_adjacency': True,
-        'include_empty': True,
-    }
-    if case.boundary_key == 'edges':
-        base_kwargs['return_edges'] = True
-    else:
-        base_kwargs['return_faces'] = True
-
     weights = PORTABLE_PERIODIC_WEIGHTS
     values = weights if representation == 'weights' else np.sqrt(weights)
     power_input = {representation: values}
@@ -594,7 +584,6 @@ def test_portable_periodic_power_input_supports_image_shifts(
             domain=case.domain,
             mode='power',
             **power_input,
-            **base_kwargs,
         )
     )
     _assert_native_periodic_topology_is_valid(unannotated, case)
@@ -604,7 +593,6 @@ def test_portable_periodic_power_input_supports_image_shifts(
             domain=case.domain,
             mode='power',
             **power_input,
-            **base_kwargs,
             **case.kwargs,
         )
     )
@@ -686,7 +674,6 @@ def test_weights_match_manual_global_radius_conversion(case: ForwardCase) -> Non
             ids=ids,
             mode='power',
             weights=weights,
-            include_empty=True,
             **case.kwargs,
         )
     )
@@ -697,7 +684,6 @@ def test_weights_match_manual_global_radius_conversion(case: ForwardCase) -> Non
             ids=ids,
             mode='power',
             radii=radii,
-            include_empty=True,
             **case.kwargs,
         )
     )
@@ -720,7 +706,6 @@ def test_global_weight_gauge_preserves_complete_diagram(case: ForwardCase) -> No
             domain=case.domain,
             mode='power',
             weights=weights,
-            include_empty=True,
             **case.kwargs,
         )
     )
@@ -730,7 +715,6 @@ def test_global_weight_gauge_preserves_complete_diagram(case: ForwardCase) -> No
             domain=case.domain,
             mode='power',
             weights=shifted,
-            include_empty=True,
             **case.kwargs,
         )
     )
@@ -791,7 +775,6 @@ def test_weight_input_preserves_hidden_cells_and_periodic_shifts(
             ids=[17, 29],
             mode='power',
             weights=weights,
-            include_empty=True,
             **case.kwargs,
         )
     )
@@ -802,7 +785,6 @@ def test_weight_input_preserves_hidden_cells_and_periodic_shifts(
             ids=[17, 29],
             mode='power',
             radii=radii,
-            include_empty=True,
             **case.kwargs,
         )
     )
@@ -813,7 +795,6 @@ def test_weight_input_preserves_hidden_cells_and_periodic_shifts(
             ids=[17, 29],
             mode='power',
             weights=weights - 9.0,
-            include_empty=True,
             **case.kwargs,
         )
     )

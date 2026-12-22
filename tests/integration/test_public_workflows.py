@@ -49,7 +49,7 @@ def test_chemvoro_shaped_workflow_preserves_ids_metadata_and_layers() -> None:
         {neighbor['site_id'] for neighbor in row['neighbor_images']}
         for row in site_records
     ] == [{205, 101}, {205, 101}]
-    assert all('metadata' not in cell for cell in tessellation.cells)
+    assert all(not hasattr(cell, 'metadata') for cell in tessellation.cells)
 
     for records in (
         workflow['observation_records'],

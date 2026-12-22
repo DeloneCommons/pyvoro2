@@ -243,7 +243,7 @@ def test_public_booleans_accept_only_boolean_scalars(value: object) -> None:
     result = planar.compute(
         np.array([[0.25, 0.5], [1.75, 0.5]]),
         domain=planar.Box(((0, 2), (0, 1))),
-        return_vertices=value,
+        return_geometry=value,
     )
     assert result.sites.shape[0] == 2
 
@@ -252,11 +252,11 @@ def test_public_booleans_accept_only_boolean_scalars(value: object) -> None:
 def test_public_booleans_reject_truthy_and_falsy_non_booleans(
     invalid: object,
 ) -> None:
-    with pytest.raises(ValueError, match='return_vertices.*Boolean'):
+    with pytest.raises(ValueError, match='return_geometry.*Boolean'):
         planar.compute(
             np.array([[0.25, 0.5], [1.75, 0.5]]),
             domain=planar.Box(((0, 2), (0, 1))),
-            return_vertices=invalid,
+            return_geometry=invalid,
         )
 
 
@@ -733,7 +733,6 @@ def test_periodic_power_normalization_preserves_empty_cells(dim: int) -> None:
             domain=domain,
             mode='power',
             radii=radii,
-            include_empty=True,
             normalize='topology',
         )
         normalized = result.require_normalized_topology()
@@ -748,9 +747,6 @@ def test_periodic_power_normalization_preserves_empty_cells(dim: int) -> None:
                 domain=domain,
                 mode='power',
                 radii=radii,
-                include_empty=True,
-                return_vertices=True,
-                return_faces=True,
                 contacts='reciprocal', boundary_measures=True,
             )
         )
@@ -1230,7 +1226,7 @@ def test_visualization_string_mode_rejects_before_view_construction(
 
 
 @pytest.mark.parametrize('make_invalid', _STRING_IMPOSTOR_FACTORIES)
-def test_direct_tessellation_result_mode_rejects_non_string_categories(
+def test_internal_tessellation_mode_rejects_non_string_categories(
     make_invalid: Callable[[str], object],
 ) -> None:
     result = pyvoro2.compute(
@@ -1240,7 +1236,7 @@ def test_direct_tessellation_result_mode_rejects_non_string_categories(
     invalid = make_invalid('standard')
 
     with pytest.raises(ValueError, match='mode'):
-        replace(result, mode=invalid)
+        replace(result._data, mode=invalid)
 
     if isinstance(invalid, EqualAny):
         assert invalid.comparisons == 0
@@ -1253,7 +1249,7 @@ def test_direct_string_value_objects_store_builtin_strings() -> None:
         np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]]),
         domain=pyvoro2.Box(((0, 1), (0, 1), (0, 1))),
     )
-    replaced = replace(result, mode=np.str_('standard'))
+    replaced = replace(result._data, mode=np.str_('standard'))
     issue = TessellationIssue(
         code=np.str_('CODE'),
         severity=np.str_('warning'),

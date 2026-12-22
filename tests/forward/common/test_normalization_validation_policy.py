@@ -158,7 +158,7 @@ def test_same_directed_identity_cannot_supply_a_reciprocal_pointer(dim):
     capture = replace(result.contacts._capture, evidence=evidence)
     table = replace(result.contacts, rows=result.contacts.rows+(duplicate,),
                     _capture=capture)
-    from pyvoro2._internal.boundary_attribution import bind_contacts
+    from pyvoro2._internal.cell_output import bind_contacts
     bind_contacts(normalized.cells, capture)
     normalized = replace(normalized, _contacts=table)
     boundary = copy.copy(original)
@@ -216,7 +216,7 @@ def test_consumed_global_owner_id_requires_exact_integer(dim, invalid):
 def test_sanity_check_is_unavailable_without_requested_boundary_geometry(dim):
     api = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
     domain = api.Box(((0., 1.),)*dim)
-    result = api.compute([[.5]*dim], domain=domain, return_vertices=True,
+    result = api.compute([[.5]*dim], domain=domain, output='cells',
                          **{'return_edges' if dim == 2 else 'return_faces': False})
     normalized = api.normalize_vertices(result, domain=domain)
     diag = api.validate_normalized_topology(normalized, domain, level='strict')
@@ -271,8 +271,9 @@ def test_shared_validator_matches_same_capture_derivatives(dim):
                          domain=domain, contacts='retain')
     table = result.derive_contacts('reciprocal')
     full = table.derive_contacts(measures=True)
-    first = api.normalize_vertices(result.cells[:1], domain=domain, contacts=table)
-    second = api.normalize_vertices(result.cells[1:], domain=domain, contacts=full)
+    cells = result.to_cells()
+    first = api.normalize_vertices(cells[:1], domain=domain, contacts=table)
+    second = api.normalize_vertices(cells[1:], domain=domain, contacts=full)
     combined = first.cells + second.cells
     opts = {'check_vertex_edge_shift' if dim == 2 else 'check_vertex_face_shift': True}
     with pytest.raises(ValueError, match='anchor identity'):

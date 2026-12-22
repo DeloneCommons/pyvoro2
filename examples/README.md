@@ -4,6 +4,9 @@ These repository-owned scripts exercise the current development API the way a
 downstream scientific package can use it. They are chemistry-neutral and make
 no interpretation of backend radii as fitted scientific quantities.
 
+- `local_cells.py` follows a face and a planar edge into the correct image
+  when two sites have multiple interfaces. The planar walk starts one period
+  from the stored owner.
 - `observed_complex.py` selects active power cells in input order, checks a
   shared face after relabeling, walks through a periodic square and combines
   two lifted cube boundaries using signed image attachments.
@@ -27,6 +30,7 @@ no interpretation of backend radii as fitted scientific quantities.
 From the repository root, run the NumPy-only workflow and ladder with:
 
 ```bash
+python examples/local_cells.py
 python examples/observed_complex.py
 python examples/chemvoro_workflow.py
 python examples/paper_regressions.py --skip-sparse

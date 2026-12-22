@@ -143,10 +143,7 @@ def test_fuzz_planar_compute_result_periodic_topology(
             domain=domain,
             mode='power',
             radii=radii,
-            include_empty=True,
-            return_vertices=False,
-            return_adjacency=False,
-            return_edges=False,
+            return_geometry=False,
             return_diagnostics=True,
             normalize='topology',
         )

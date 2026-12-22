@@ -82,6 +82,7 @@ nav:
       - Start here: guide/index.md
       - Tessellations & periodic geometry:
           - Quickstart and geometric output: guide/forward/index.md
+          - Local cells and migration: guide/forward/local-cells.md
           - 3D domains and periodicity: guide/domains.md
           - Compute, locate and ghost cells: guide/operations.md
           - Planar 2D: guide/planar.md

@@ -86,9 +86,27 @@ use `np.asarray([c.site_id for c in by_label], dtype=np.int64)` as above.
 Reindex stored top rows and reverse parent IDs by owner. With labels
 `[1, 0]`, `g.cells[0]` selects the first input and `g.cells.by_id(0)` the second.
 
-The mutable raw list `result.cells` retains its existing order and
-`include_empty` behavior. It can omit hidden sites or follow native block order.
-Use the input arrays for positional joins, even when both lists have equal length.
+Use `result.cells[i]` and `grid.cells[i]` for the same input row.
+Only `output="cells"` can omit hidden sites or follow native block order.
+Use `result.to_cells()` for detached editable records in input order.
+
+## Cross a local boundary
+
+```python
+local = r.cells.by_id(37).faces[0]
+wall_or_face = g.boundary_for(local)
+owner_image = g.cells[0]
+across = owner_image.across(wall_or_face)
+assert across.site_id == 37 and across.shift == local.anchor_shift
+assert across.across(wall_or_face) == owner_image
+assert owner_image.observation(wall_or_face).key == local.occurrence
+```
+
+This single-site torus meets a translated copy of itself. On a physical
+wall `across` returns `None`. Use the original local object to check
+provenance, or the existing tuple-key lookup for a known occurrence.
+For a [translated starting image](forward/local-cells.md), translate the
+boundary by the owner's shift before crossing it.
 
 ## Relabel sites without reorienting the geometry
 
@@ -99,7 +117,7 @@ unchanged. All errors are zero, so the tie rule determines the witness.
 ```python
 for labels in ([0, 1], [1, 0]):
     split = pv.compute([[.75, .5, .5], [.25, .5, .5]], domain=box,
-                       blocks=(2, 1, 1), include_empty=True, ids=labels,
+                       blocks=(2, 1, 1), ids=labels,
                        complex="established").complex
     split.raise_for_status()
     shared = next(f for f in split.faces if f.wall is None)
@@ -136,7 +154,7 @@ occurrence's original owner lift against that owner's tolerance.
 ```python
 square = planar.RectangularCell(((0., 1.),)*2, periodic=(True, True))
 later = planar.compute([[.5, .5]], domain=square, contacts="retain",
-                       return_vertices=False, return_edges=False)
+                       return_geometry=False)
 s = later.derive_complex()
 s.raise_for_status()
 edge = s.edges[0]

@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from .contacts import BoundaryAttribution
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.boundary_association import BoundaryAssociation, unpack_cells
 from ._internal.boundary_properties import local_measure, reported_other, row_normal
@@ -106,7 +107,7 @@ def annotate_face_properties(
     cells: list[dict[str, Any]],
     domain: Box | OrthorhombicCell | PeriodicCell,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
     diagnostics: TessellationDiagnostics | None = None,
     tol: float = 1e-10,
 ) -> None:
@@ -130,7 +131,8 @@ def annotate_face_properties(
         diagnostics (gap/overlap) are kept external via `diagnostics`.
 
     Args:
-        cells: Output list from :func:`pyvoro2.compute`.
+        cells: Editable records from ``output="cells"`` or ``result.to_cells()``.
+        contacts: Pass ``result.contacts`` to join an export to its contact table.
         domain: Domain used for computation.
         diagnostics: Optional diagnostics object (not required). If provided,
             and `diagnostics` marked faces with local flags (e.g. orphan), those
@@ -139,7 +141,7 @@ def annotate_face_properties(
     """
     _ = diagnostics  # reserved for future policy hooks
 
-    cells, contacts = unpack_cells(cells, contacts, domain=domain)
+    cells, contacts = unpack_cells(cells, contacts, domain=domain, editing=True)
     association = BoundaryAssociation(contacts, domain)
     site_by_id = {int(c['id']): np.asarray(c['site'], dtype=float) for c in cells
                   if 'site' in c}

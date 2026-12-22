@@ -18,9 +18,9 @@ We cover:
 > Tip: If you are new to Voronoi terminology, the short conceptual background is in
 > the docs section [Concepts](../guide/concepts.md).
 
-`compute(...)` returns a `TessellationResult`. The result keeps the raw cell dictionaries in
-`result.cells` and also provides input-aligned measures, IDs, power metadata, diagnostics, and
-capability flags. The examples below keep that result object as the primary value.
+`compute(...)` returns a `TessellationResult`. Look up a read-only local cell by
+input position or by external ID, including hidden sites. Use `result.to_cells()`
+for a separate editable copy of this computation.
 ```python
 import numpy as np
 from pprint import pprint
@@ -50,36 +50,18 @@ result = compute(
     pts,
     domain=box,
     mode='standard',
-    return_vertices=True,
-    return_faces=True,
-    return_adjacency=False,  # keep output small for display
 )
 
 print(f'Total number of cells: {len(result.cells)}\n')
-pprint(result.cells[0])
+first = result.cells[0]
+print(first.site_id, first.volume, first.centroid)
 ```
 **Output**
 
 ```text
 Total number of cells: 4
 
-{'faces': [{'adjacent_cell': 1, 'vertices': [1, 5, 7, 3]},
-           {'adjacent_cell': -3, 'vertices': [1, 0, 4, 5]},
-           {'adjacent_cell': -5, 'vertices': [1, 3, 2, 0]},
-           {'adjacent_cell': 2, 'vertices': [2, 3, 7, 6]},
-           {'adjacent_cell': -1, 'vertices': [2, 6, 4, 0]},
-           {'adjacent_cell': 3, 'vertices': [4, 6, 7, 5]}],
- 'id': 0,
- 'site': [0.0, 0.0, 0.0],
- 'vertices': [[-5.0, -5.0, -5.0],
-              [1.0, -5.0, -5.0],
-              [-5.0, 1.0, -5.0],
-              [1.0, 1.0, -5.0],
-              [-5.0, -5.0, 1.0],
-              [1.0, -5.0, 1.0],
-              [-5.0, 1.0, 1.0],
-              [1.0, 1.0, 1.0]],
- 'volume': 216.0}
+0 216.0 (-2.0, -2.0, -2.0)
 ```
 ## Periodic tessellation in a triclinic unit cell (PeriodicCell)
 
@@ -112,9 +94,7 @@ periodic_result = compute(
     pts_pbc,
     domain=cell,
     mode='standard',
-    return_vertices=False,
-    return_faces=False,
-    return_adjacency=False,
+    return_geometry=False,
 )
 
 # In periodic mode, all Voronoi volumes should sum to the unit cell volume.
@@ -162,9 +142,7 @@ standard_result = compute(
     pts_pbc,
     domain=cell,
     mode='standard',
-    return_vertices=False,
-    return_faces=False,
-    return_adjacency=False,
+    return_geometry=False,
 )
 
 power_result = compute(
@@ -172,9 +150,7 @@ power_result = compute(
     domain=cell,
     mode='power',
     weights=weights,
-    return_vertices=False,
-    return_faces=False,
-    return_adjacency=False,
+    return_geometry=False,
 )
 
 # Measures and power metadata stay aligned with the original input order.
@@ -196,18 +172,16 @@ vols_std, vols_pow
   307.3025551674562,
   156.38396415620826])
 ```
-## Inspecting geometry: vertices, faces, adjacency
+## Inspecting vertices, faces and adjacency
 
-`compute(...)` can include different levels of geometry in `result.cells`. For downstream analysis, the most
-important pieces are:
+Each cell has its own vertex pool. A face's `vertex_indices` address that pool in
+the original directed order. The area, centroid and outward unit normal come
+from offsets measured at the stored generator, so no search is needed. A label
+alone cannot tell us which periodic neighbor was observed.
 
-- `vertices`: coordinates of the cell vertices
-- `faces`: polygonal faces (each includes the list of vertex indices and the adjacent cell id)
-- `adjacency`: per-vertex adjacency lists (optional)
-
-The cell dictionaries are designed to be plain data (NumPy arrays + Python lists), so you can
-serialize them or process them with your own code. The result's `has_boundaries` and
-`has_periodic_shifts` flags report whether the requested boundary data is available.
+The earlier volume examples used `return_geometry=False` to skip this data.
+The default includes all three collections. Request `output="cells"` for
+individual raw output flags such as `return_adjacency=False`.
 ```python
 # Re-define the 3D box system (self-contained example)
 pts = np.array(
@@ -226,101 +200,81 @@ geometry_result = compute(
     pts,
     domain=box,
     mode='standard',
-    return_vertices=True,
-    return_faces=True,
-    return_adjacency=True,
 )
 
 assert geometry_result.has_boundaries
-pprint(geometry_result.cells[0])
+owner = geometry_result.cells.by_id(0)
+face = owner.faces[0]
+assert face.vertices == tuple(owner.vertices[i] for i in face.vertex_indices)
+assert face.neighbor_status == 'not_requested'
+pprint((face.vertices, face.area, face.normal, owner.adjacency[0]))
 ```
 **Output**
 
 ```text
-{'adjacency': [[1, 4, 2],
-               [5, 0, 3],
-               [3, 0, 6],
-               [7, 1, 2],
-               [6, 0, 5],
-               [4, 1, 7],
-               [7, 2, 4],
-               [5, 3, 6]],
- 'faces': [{'adjacent_cell': 1, 'vertices': [1, 5, 7, 3]},
-           {'adjacent_cell': -3, 'vertices': [1, 0, 4, 5]},
-           {'adjacent_cell': -5, 'vertices': [1, 3, 2, 0]},
-           {'adjacent_cell': 2, 'vertices': [2, 3, 7, 6]},
-           {'adjacent_cell': -1, 'vertices': [2, 6, 4, 0]},
-           {'adjacent_cell': 3, 'vertices': [4, 6, 7, 5]}],
- 'id': 0,
- 'site': [0.0, 0.0, 0.0],
- 'vertices': [[-5.0, -5.0, -5.0],
-              [1.0, -5.0, -5.0],
-              [-5.0, 1.0, -5.0],
-              [1.0, 1.0, -5.0],
-              [-5.0, -5.0, 1.0],
-              [1.0, -5.0, 1.0],
-              [-5.0, 1.0, 1.0],
-              [1.0, 1.0, 1.0]],
- 'volume': 216.0}
+(((1.0, -5.0, -5.0), (1.0, -5.0, 1.0), (1.0, 1.0, 1.0), (1.0, 1.0, -5.0)),
+ 36.0,
+ (1.0, 0.0, 0.0),
+ (1, 4, 2))
 ```
-## Empty cells in power mode (include_empty=True)
+## Empty cells in power mode
 
-In a power diagram, some sites can be dominated by others and end up with **zero volume**.
-This is mathematically valid. If you want these cases to appear explicitly in the output,
-use `include_empty=True`.
+A dominated generator can have no cell. Its row still appears in the structured
+result, with its stored anchor and zero volume. Test `is_empty` to distinguish it
+from a computed cell with zero measure. The raw route uses `include_empty=True`
+when empty dictionaries are needed.
 ```python
 cell_u = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_u = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 radii_u = np.array([1.0, 2.0], dtype=float)
 
-hidden_result = compute(pts_u, domain=cell_u, mode='power', radii=radii_u, include_empty=True, return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True)
+hidden_result = compute(pts_u, domain=cell_u, mode='power', radii=radii_u)
 
-[(int(c['id']), c.get('empty', False), float(c.get('volume', 0.0))) for c in hidden_result.cells]
+[(c.site_id, c.is_empty, c.volume) for c in hidden_result.cells]
 ```
 **Output**
 
 ```text
 [(0, True, 0.0), (1, False, 0.9999999999999997)]
 ```
-## Periodic face shifts and diagnostics
+## Crossing a periodic face
 
-In periodic domains, an adjacency is not just “site *i* touches site *j*”. The shared face is formed
-with a **particular periodic image** of *j*. pyvoro2 exposes immutable contact rows with an integer lattice
-shift `anchor_shift = (na, nb, nc)`. Join a raw face to the selected table by `occurrence`.
-
-This section also shows how to request diagnostics when you want to actively validate a tessellation.
-Diagnostics are attached to the structured result and obtained with
-`result.require_tessellation_diagnostics()` rather than tuple unpacking.
+Two sites can meet at more than one interface. Here we request diagnostics
+and select the face one period to the left of the neighbor's anchor.
+`boundary_for` carries that exact observation into the complex. The return
+walk crosses the same face in reverse.
 ```python
 cell_u = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_u = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-diagnosed_result = compute(pts_u, domain=cell_u, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True, tessellation_check='diagnose', return_diagnostics=True)
-
+diagnosed_result = compute(pts_u, domain=cell_u, contacts='reciprocal',
+                           boundary_measures=True, tessellation_check='diagnose')
 diagnostics = diagnosed_result.require_tessellation_diagnostics()
-
-# Inspect the face between the two sites across the x-boundary.
-c0 = next(c for c in diagnosed_result.cells if int(c['id']) == 0)
-idx = next(i for i, f in enumerate(c0['faces']) if diagnosed_result.contacts[f['occurrence']].adjacent_cell == 1)
-face01 = c0['faces'][idx]
-
-(diagnostics.ok, diagnostics.volume_ratio, diagnostics.n_faces_orphan), (face01['vertices'], diagnosed_result.contacts[face01['occurrence']])
+owner = diagnosed_result.cells[0]
+face01, = (f for f in owner.faces
+           if f.neighbor_id == 1 and f.anchor_shift == (-1, 0, 0))
+graph = diagnosed_result.derive_complex()
+graph.raise_for_status()
+boundary = graph.boundary_for(face01)
+neighbor = graph.cells[0].across(boundary)
+assert neighbor == graph.cells[1].translated((-1, 0, 0))
+assert neighbor.across(boundary) == graph.cells[0]
+(diagnostics.ok, diagnostics.volume_ratio), (face01.occurrence, neighbor.anchor)
 ```
 **Output**
 
 ```text
-((True, 1.0, 0),
- ([1, 6, 4, 5],
-  ContactBoundary(occurrence=(0, 2), native_label=1, vertex_indices=(1, 6, 4, 5), adjacent_cell=1, anchor_shift=(-1, 0, 0), effective_shift=(-1, 0, 0), reciprocal=(1, 3), slot_map=(0, 3, 2, 1), wall=None, measure=1.0, issues=(), search_work=(7, 0))))
+((True, 1.0), ((0, 2), (-0.09999999999999998, 0.5, 0.5)))
 ```
 ## Normalization: global vertices / edges / faces
 
-Each dictionary in `result.cells` has its own local vertex indexing. For graph and topology work,
+Each local cell in `result.cells` has its own local vertex indexing. For graph and topology work,
 it is often helpful to build a **global** pool of vertices/edges/faces with stable IDs that are
 consistent across cells.
 
-`normalize_topology(...)` can mutate cell dicts (unless `copy_cells=True`) and adds global-id arrays
-such as `vertex_global_id` and `face_global_id`.
+`normalize_topology(...)` gives us editable records with global indices such as
+`vertex_global_id` and `face_global_id`. To edit existing records, export them with
+`to_cells()` first and pass the associated contact table.
 
 
 Merging requires matching normalized vertex IDs and relative lattice shifts. Reciprocal contacts can
@@ -339,144 +293,52 @@ from pyvoro2 import normalize_topology, validate_normalized_topology
 cell_n = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_n = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-topology_result = compute(pts_n, domain=cell_n, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True)
-
-# Keep a raw-record view to inspect the structured in-place result.
-topology_cells = topology_result.cells
-
-# Pick the periodic wrap face (0 -> 1 across x-wrap)
-c0 = next(c for c in topology_cells if int(c['id']) == 0)
-idx = next(
-    i
-    for i, f in enumerate(c0['faces'])
-    if topology_result.contacts[f['occurrence']].adjacent_cell == 1 and topology_result.contacts[f['occurrence']].anchor_shift == (-1, 0, 0)
-)
-
-# Mutate in place so the original cell dictionaries gain global id fields.
-nt = normalize_topology(topology_result, domain=cell_n, copy_cells=False)
+topology_result = compute(pts_n, domain=cell_n, contacts='reciprocal')
+nt = normalize_topology(topology_result, domain=cell_n)
 normalization_diagnostics = validate_normalized_topology(nt, cell_n, level='strict')
 assert normalization_diagnostics.ok
 assert normalization_diagnostics.ok_face_vertex_sets is None
 
-n_global = (len(nt.global_vertices), len(nt.global_edges), len(nt.global_faces))
-
-# Example: show the face's global id and its global vertex ids
-fid0 = int(c0['face_global_id'][idx])
-print(f'Global counts for vertices, edges, and faces: {n_global}')
-print('\nGlobal face data:')
-pprint(nt.global_faces[fid0])
-print('\nUpdated cell:')
-pprint({key: value for key, value in c0.items() if not key.startswith('_')})
+face, = (f for f in topology_result.cells[0].faces
+         if f.neighbor_id == 1 and f.anchor_shift == (-1, 0, 0))
+record = nt.cells[0]
+idx = next(i for i, f in enumerate(record['faces'])
+           if f['occurrence'] == face.occurrence)
+fid = int(record['face_global_id'][idx])
+print('Global counts', len(nt.global_vertices), len(nt.global_edges), len(nt.global_faces))
+pprint(nt.global_faces[fid])
 ```
 **Output**
 
 ```text
-Global counts for vertices, edges, and faces: (16, 24, 12)
-
-Global face data:
+Global counts 16 24 12
 {'cell_shifts': ((0, 0, 0), (-1, 0, 0)),
  'cells': (0, 1),
  'vertex_shifts': [(0, 0, 0), (0, 1, 0), (0, 1, -1), (0, 0, -1)],
  'vertices': [1, 5, 4, 6]}
-
-Updated cell:
-{'edge_global_id': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
- 'edges': [(0, 3),
-           (0, 4),
-           (0, 7),
-           (1, 2),
-           (1, 5),
-           (1, 6),
-           (2, 3),
-           (2, 7),
-           (3, 5),
-           (4, 5),
-           (4, 6),
-           (6, 7)],
- 'face_global_id': [0, 1, 2, 3, 4, 5],
- 'faces': [{'_contact_boundary': NativeBoundary(ordinal=0,
-                                                vertices=(1, 2, 7, 6),
-                                                native_label=0),
-            'native_label': 0,
-            'occurrence': (0, 0),
-            'vertices': [1, 2, 7, 6]},
-           {'_contact_boundary': NativeBoundary(ordinal=1,
-                                                vertices=(1, 5, 3, 2),
-                                                native_label=0),
-            'native_label': 0,
-            'occurrence': (0, 1),
-            'vertices': [1, 5, 3, 2]},
-           {'_contact_boundary': NativeBoundary(ordinal=2,
-                                                vertices=(1, 6, 4, 5),
-                                                native_label=1),
-            'native_label': 1,
-            'occurrence': (0, 2),
-            'vertices': [1, 6, 4, 5]},
-           {'_contact_boundary': NativeBoundary(ordinal=3,
-                                                vertices=(2, 3, 0, 7),
-                                                native_label=1),
-            'native_label': 1,
-            'occurrence': (0, 3),
-            'vertices': [2, 3, 0, 7]},
-           {'_contact_boundary': NativeBoundary(ordinal=4,
-                                                vertices=(3, 5, 4, 0),
-                                                native_label=0),
-            'native_label': 0,
-            'occurrence': (0, 4),
-            'vertices': [3, 5, 4, 0]},
-           {'_contact_boundary': NativeBoundary(ordinal=5,
-                                                vertices=(4, 6, 7, 0),
-                                                native_label=0),
-            'native_label': 0,
-            'occurrence': (0, 5),
-            'vertices': [4, 6, 7, 0]}],
- 'id': 0,
- 'site': [0.1, 0.5, 0.5],
- 'vertex_global_id': [0, 1, 2, 3, 4, 5, 6, 7],
- 'vertex_shift': [(0, 1, 0),
-                  (0, 0, 1),
-                  (0, 0, 1),
-                  (0, 1, 1),
-                  (0, 1, 0),
-                  (0, 1, 1),
-                  (0, 0, 0),
-                  (0, 0, 0)],
- 'vertices': [[0.5, 1.0, 0.0],
-              [-1.3877787807814457e-16, 0.0, 1.0],
-              [0.5, 0.0, 1.0],
-              [0.5, 1.0, 0.9999999999999998],
-              [-1.3877787807814457e-16, 1.0, 0.0],
-              [-1.3877787807814457e-16, 1.0, 1.0],
-              [-1.3877787807814457e-16, 0.0, 0.0],
-              [0.5, 0.0, 1.1102230246251565e-16]],
- 'volume': 0.5000000000000001}
 ```
-## Face properties: contact descriptors
+## Additional face properties on an editable export
 
-`annotate_face_properties(...)` computes per-face descriptors (centroid, normal, and intersection
-with the site-to-site line) that are often useful for contact analysis.
+Use `face.normal` and `face.centroid` directly for local geometry. For the
+intersection with the site-to-site line, annotate an editable copy and provide
+the same operation's table. The original cell and its faces stay read-only.
 ```python
 from pyvoro2 import annotate_face_properties
 
 cell_f = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_f = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
-face_result = compute(pts_f, domain=cell_f, mode='standard', return_vertices=True, return_faces=True, return_adjacency=False, contacts='reciprocal', boundary_measures=True, tessellation_check='diagnose', return_diagnostics=True)
-
-face_diagnostics = face_result.require_tessellation_diagnostics()
-face_cells = face_result.cells
-c0 = next(c for c in face_cells if int(c['id']) == 0)
-idx = next(
-    i
-    for i, f in enumerate(c0['faces'])
-    if face_result.contacts[f['occurrence']].adjacent_cell == 1 and face_result.contacts[f['occurrence']].anchor_shift == (-1, 0, 0)
-)
-
-annotate_face_properties(face_result, domain=cell_f, diagnostics=face_diagnostics)
-f = c0['faces'][idx]
+face_result = compute(pts_f, domain=cell_f, contacts='reciprocal',
+                      boundary_measures=True, return_diagnostics=True)
+face = next(f for f in face_result.cells[0].faces
+            if f.neighbor_id == 1 and f.anchor_shift == (-1, 0, 0))
+face_cells = face_result.to_cells()
+annotate_face_properties(face_cells, domain=cell_f, contacts=face_result.contacts,
+                         diagnostics=face_result.require_tessellation_diagnostics())
+f = next(f for f in face_cells[0]['faces'] if f['occurrence'] == face.occurrence)
 {
-    'centroid': f.get('centroid'),
-    'normal': f.get('normal'),
+    'centroid': face.centroid,
+    'normal': face.normal,
     'intersection': f.get('intersection'),
     'intersection_inside': f.get('intersection_inside'),
     'intersection_centroid_dist': f.get('intersection_centroid_dist'),
@@ -486,8 +348,8 @@ f = c0['faces'][idx]
 **Output**
 
 ```text
-{'centroid': [-1.3877787807814457e-16, 0.5, 0.5],
- 'normal': [-1.0, 0.0, 0.0],
+{'centroid': (-1.3877787807814457e-16, 0.5, 0.5),
+ 'normal': (-1.0, 0.0, 0.0),
  'intersection': [-1.3877787807814457e-16, 0.5, 0.5],
  'intersection_inside': True,
  'intersection_centroid_dist': 0.0,

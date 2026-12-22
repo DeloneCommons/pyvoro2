@@ -5,9 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, Sequence
 
-
 import numpy as np
 
+from ..contacts import BoundaryAttribution
+from ..result import TessellationResult
+from .._internal.cell_output import DEFAULT_TRUE
 from .._internal.boundary_association import unpack_cells
 
 from .._internal.inputs import coerce_external_id_array
@@ -102,16 +104,16 @@ def _is_periodic_domain(domain: Domain2D) -> bool:
 
 
 def analyze_tessellation(
-    cells: Sequence[dict[str, Any]],
+    cells: Sequence[dict[str, Any]] | TessellationResult,
     domain: Domain2D,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
     expected_ids: Sequence[int] | None = None,
     mode: str | None = None,
     area_tol_rel: float = 1e-8,
     area_tol_abs: float = 1e-12,
     check_reciprocity: bool = True,
-    mark_edges: bool = True,
+    mark_edges: bool = DEFAULT_TRUE,
 ) -> TessellationDiagnostics:
     """Analyze planar tessellation sanity and optionally annotate edges.
 
@@ -119,9 +121,12 @@ def analyze_tessellation(
     cells in power mode, and warnings when ``mode=None``. Requested periodic
     reciprocity is required. Invalid cell areas and closure failures are
     explicit errors. When marking is enabled, analyzer-owned edge flags are
-    reset before current findings are marked.
+    reset before current findings are marked. Structured inputs are read-only.
+    For marking, pass ``result.to_cells()`` and ``contacts=result.contacts``.
     """
 
+    if mark_edges is DEFAULT_TRUE:
+        mark_edges = not isinstance(cells, TessellationResult)
     return _analyze_tessellation(
         cells,
         domain,
@@ -139,10 +144,10 @@ def analyze_tessellation(
 
 
 def _analyze_tessellation(
-    cells: Sequence[dict[str, Any]],
+    cells: Sequence[dict[str, Any]] | TessellationResult,
     domain: Domain2D,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
     expected_ids: Sequence[int] | None = None,
     mode: str | None = None,
     area_tol_rel: float = 1e-8,
@@ -177,7 +182,9 @@ def _analyze_tessellation(
         if expected_ids is None
         else coerce_external_id_array(expected_ids, name='expected_ids')
     )
-    cells, contacts = unpack_cells(cells, contacts, domain=domain, require_source=True)
+    cells, contacts = unpack_cells(
+        cells, contacts, domain=domain, require_source=True,
+        editing=mark_edges, aggregate=not mark_edges)
 
     issues: list[TessellationIssue] = []
 
@@ -348,10 +355,10 @@ def _analyze_tessellation(
 
 
 def validate_tessellation(
-    cells: Sequence[dict[str, Any]],
+    cells: Sequence[dict[str, Any]] | TessellationResult,
     domain: Domain2D,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
     expected_ids: Sequence[int] | None = None,
     mode: str | None = None,
     level: Literal['basic', 'strict'] = 'basic',
@@ -389,7 +396,7 @@ def validate_tessellation(
     if require_reciprocity is None:
         require_reciprocity = bool(periodic)
     if mark_edges is None:
-        mark_edges = bool(periodic)
+        mark_edges = bool(periodic) and not isinstance(cells, TessellationResult)
 
     diag = _analyze_tessellation(
         cells,

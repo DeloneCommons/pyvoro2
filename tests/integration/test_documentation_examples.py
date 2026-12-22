@@ -35,7 +35,8 @@ def test_triclinic_quickstart_measure_and_image_geometry():
     for site_id, faces in zip(result.ids, result.require_boundaries()):
         assert faces
         for face in faces:
-            row = result.contacts[face['occurrence']]
+            row = result.contacts[face.occurrence]
+            assert row is face.contact
             shift = row.anchor_shift
             assert len(shift) == 3
             contacts.add((int(site_id), row.adjacent_cell, shift))
@@ -47,6 +48,13 @@ def test_triclinic_quickstart_measure_and_image_geometry():
     assert len(topology.global_vertices) > 0
     assert topology.global_edges and topology.global_faces
     assert not result.has_normalized_topology
+
+
+def test_local_cell_guide():
+    recipe = _run_recipe('guide/forward/local-cells.md')
+    assert recipe['neighbor'].anchor == (-.5, 1., 1.)
+    assert recipe['left'].effective_shift == (-2, 0, 0)
+    assert recipe['start'].across(recipe['cut']).anchor == (3.5, 1.)
 
 
 def test_inverse_quickstart_analytic_separator_and_weight_gauge():

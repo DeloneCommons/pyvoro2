@@ -23,6 +23,7 @@ from .constraints import (
 from ...api import compute as compute3d
 from ...contacts import canonical_key
 from ..._internal.boundary_attribution import project_contacts
+from ..._internal.tessellation_diagnostics import mark_contact_findings
 from ...diagnostics import TessellationDiagnostics as TessellationDiagnostics3D
 from ...domains import Box as Box3D, OrthorhombicCell, PeriodicCell
 from ...planar.api import compute as compute2d
@@ -417,13 +418,10 @@ def match_realized_pairs(
     result = compute(
         pts, domain=domain, mode='power', weights=weights, radii=radii,
         contacts='identity', boundary_measures=return_boundary_measure_value,
-        contact_tol=contact_tol, include_empty=True,
-        return_vertices=return_cells_value, return_adjacency=return_cells_value,
-        **{'return_edges' if dim == 2 else 'return_faces': return_cells_value},
+        contact_tol=contact_tol, return_geometry=return_cells_value,
         return_diagnostics=return_tessellation_diagnostics_value,
         tessellation_check=tessellation_check,
     )
-    cells = result.cells
     tessellation_diagnostics = (result.tessellation_diagnostics
                                 if return_tessellation_diagnostics_value else None)
     empty_by_id, shifts_by_pair, measure_by_pair_shift = _collect_boundary_maps(
@@ -491,8 +489,13 @@ def match_realized_pairs(
             elif unaccounted_pair_check == 'raise':
                 raise UnaccountedRealizedPairError(message, unaccounted_pairs)
 
+    cells = None
     if return_cells_value:
-        project_contacts(cells, result.require_contacts())
+        cells = result.to_cells()
+        table = result.require_contacts()
+        if result.has_tessellation_diagnostics and result.periodic_dimension:
+            mark_contact_findings(cells, table, result.boundary_kind)
+        project_contacts(cells, table)
 
     diagnostics = RealizedPairDiagnostics(
         realized=realized,
@@ -503,7 +506,7 @@ def match_realized_pairs(
         endpoint_i_empty=endpoint_i_empty,
         endpoint_j_empty=endpoint_j_empty,
         boundary_measure=boundary_measure,
-        cells=cells if return_cells_value else None,
+        cells=cells,
         tessellation_diagnostics=tessellation_diagnostics,
         unaccounted_pairs=unaccounted_pairs,
         warnings=tuple(warning_messages),

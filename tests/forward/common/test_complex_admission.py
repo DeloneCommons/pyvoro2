@@ -129,7 +129,9 @@ def test_foreign_rows_cannot_supply_a_missing_slot_proof():
     # Transplant only the intact reciprocal pair, leaving the capture in place.
     rows = tuple(donor.contacts[o.occurrence] if o.reciprocal else o
                  for o in receiver.contacts)
-    mixed = replace(receiver, contacts=replace(receiver.contacts, rows=rows))
+    from pyvoro2.result import _build_tessellation_result
+    mixed = _build_tessellation_result(
+        receiver._data, replace(receiver.contacts, rows=rows))
     key = next(o.occurrence for o in rows if o.reciprocal)
     with pytest.raises(ValueError, match='pool') as exc:
         mixed.derive_complex()

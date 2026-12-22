@@ -13,7 +13,7 @@ def active_cells():
     graph = result.derive_complex()
     graph.raise_for_status()
     assert graph.cells[1] == graph.cells.by_id(37)
-    assert graph.cells[1].is_empty
+    assert result.cells.by_id(37).is_empty and graph.cells[1].is_empty
     assert graph.boundary_arrays(3).offsets.tolist() == [0, 6, 6, 12]
     return [(graph.cells[i].site_id, float(result.cell_measures[i]))
             for i in np.flatnonzero(~graph.empty_mask)]
@@ -22,7 +22,7 @@ def active_cells():
 def shared_normal(labels):
     domain = pv.Box(((0., 1.),)*3)
     result = pv.compute([[.75, .5, .5], [.25, .5, .5]], domain=domain, ids=labels,
-                        blocks=(2, 1, 1), include_empty=True, complex='established')
+                        blocks=(2, 1, 1), complex='established')
     graph = result.complex
     graph.raise_for_status()
     face, = (f for f in graph.faces if f.wall is None)

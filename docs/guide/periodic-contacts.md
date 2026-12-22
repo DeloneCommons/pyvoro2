@@ -76,12 +76,11 @@ earlier wrappers and standalone normalizations retain their selection. Invalid
 requests, conflicting established evidence and unexpected staging exceptions
 leave the previous table and views unchanged; valid partial products publish.
 
-Aliases see publication. Shallow copies have independent publication targets,
-sharing mutable raw cells and immutable capture/products. Deepcopy and same-version
-pickle preserve joint associations and read-only aligned arrays, even after raw
-edits. Supplied constructor tables must share the identical capture, including
-empty results; equal inputs do not establish operation identity. Serialize
-upgrades on one result; there is no thread-safe multi-field read guarantee.
+Aliases and saved local faces or edges see publication. Shallow result copies
+share the immutable data and publish independently. Deep copy or pickle a
+result, local views, exports and complex together to preserve associations
+with fresh operation provenance. Serialize upgrades on a single result.
+Earlier rows and tables stay immutable.
 
 Eager and deferred requests with the same observations, policy, flags and
 implicit-consumer product union have equivalent public content and downstream
@@ -113,11 +112,10 @@ contacts.require_complete(reference='effective', reciprocal=False)
 
 The same API is exported by `pyvoro2.planar`. Explicit attribution requires
 structured output: any explicit non-None `contacts` or true `boundary_measures`
-with `output="cells"` raises. Implicit diagnostics preserve raw output shapes. Use
-`result.cells` when raw dictionaries are also needed. Raw `return_vertices`,
-`return_faces` and `return_edges` flags do not disable private evidence required
-by attribution or a derived consumer. Ordinary compute without such a consumer
-has no attribution capture or search cost.
+with `output="cells"` raises. Implicit diagnostics preserve raw output shapes.
+Use `result.to_cells()` for editable records of a structured operation.
+A structured `return_geometry=False` request may still need private geometry
+for attribution. Plain compute skips optional contact capture and search.
 
 A row's `occurrence` is `(external_cell_id, original_boundary_ordinal)` within
 this computation. `contacts[occurrence]` retrieves it. The table retains every
@@ -243,19 +241,20 @@ The old `return_face_shifts`, `return_edge_shifts`, `face_shift_search`,
 keywords are removed, without aliases. Replace them with `contacts="reciprocal", boundary_measures=True`
 and, when needed, `contact_tol`.
 
-Captured structured cells carry local geometry, the signed internal `native_label`
-and public `occurrence=(external_owner_id, original_boundary_ordinal)`. They omit
-`adjacent_cell`, `adjacent_shift` and `attribution`; the immutable table is the
-contact interface. Join geometry explicitly:
+Local faces and planar edges expose the signed internal `native_label` and
+`occurrence=(external_owner_id, original_boundary_ordinal)` even without
+contact evidence. Read the selected row on the face or use its key.
 
 ```python
-for face in result.cells[0]["faces"]:
-    row = result.require_contacts()[face["occurrence"]]
-    print(face["vertices"], row.adjacent_cell, row.anchor_shift)
+for face in result.cells[0].faces:
+    row = result.require_contacts()[face.occurrence]
+    assert face.contact is row
+    print(face.vertex_indices, row.adjacent_cell, row.anchor_shift)
 ```
 
-Plain compute without capture preserves low-level `adjacent_cell` labels and
-external-ID remapping, with no verified image/wall claim. Raw-only compute with
+Plain editable records preserve low-level `adjacent_cell` labels and external-ID
+remapping without making an image or wall claim. Captured exports carry
+`native_label` and `occurrence` and omit projected adjacency. Raw-only compute with
 implicit diagnostics and inverse `return_cells=True` retain a fixed projection:
 `attribution` is the selected row, neighbor ID and anchor shift are present
 together or both null, and verified walls use their negative label/null shift.
@@ -263,7 +262,7 @@ Inverse matching continues to use effective identity. No projection occurs when
 inverse cells are omitted. Derivation never rewrites raw records.
 `has_contacts` reports availability;
 `has_periodic_shifts` reports complete anchor accounting in a periodic domain.
-`require_boundaries()` accesses raw geometry and does not establish identity
+`require_boundaries()` accesses typed geometry and does not establish identity
 coverage.
 
 Diagnostics request common attribution implicitly. Public analyzers accept a
@@ -290,8 +289,9 @@ Such refusal leaves the contact table intact. The old
 `require_face_shifts=False` and `require_edge_shifts=False` bypasses are removed.
 Nonperiodic vertex-only normalization still works without contacts. These
 helpers are not G1b global-complex certification.
-Structured and raw inputs both support `copy_cells=False`, returning the original
-cell list with annotations; the default shallow-copy behavior remains available.
+The default copies records for normalization. Pass editable records to
+`copy_cells=False`. To mark diagnostics in place, pass the same kind of
+records with `mark_faces=True` or `mark_edges=True`.
 
 ### Normalization validation
 
@@ -337,16 +337,16 @@ incidence, equivalence or winding. See the [3D](../reference/validation.md) and
 
 ### Other attributed consumers
 
-Pass the result to `annotate_face_properties(result, domain)` or
-`annotate_edge_properties(result, domain)`, or pass the table explicitly as
-`contacts=` with raw cells. They reuse requested measures or compute the exact local scalar from captured
+Pass `records = result.to_cells()` to `annotate_face_properties` or
+`annotate_edge_properties` with `domain` and `contacts=result.contacts`.
+These functions edit the records in place. They reuse requested measures or compute the exact local scalar from captured
 geometry when it was not requested. No rounded world-coordinate reconstruction
 is used for a captured scalar. They use fixed
 outward orientation. Unknown images produce `other_site=None`; they do not
 substitute the unshifted neighbor. The obsolete edge length cutoff is removed;
 face `tol` remains an intersection-descriptor tolerance only.
 
-Pass the result directly to contact-dependent consumers. For extracted bound
+Pass the result directly to read-only checks. For extracted bound
 lists or subsets, pass `contacts=result.contacts` (or an older same-capture table)
 explicitly. A bare unprojected list has no selected table; local property helpers
 can use captured local operands but leave neighbor descriptors unavailable.

@@ -10,6 +10,7 @@ from __future__ import annotations
 from .__about__ import __version__
 from .complex import ComplexError, ObservedComplex
 from .contacts import BoundaryAttribution, ContactBoundary, PhysicalWall
+from .local import LocalCell, LocalFace
 from .result import TessellationResult
 from . import planar
 
@@ -51,6 +52,8 @@ __all__ = [
     'OrthorhombicCell',
     'PeriodicCell',
     'TessellationResult',
+    'LocalCell',
+    'LocalFace',
     'ObservedComplex',
     'ComplexError',
     'BoundaryAttribution',

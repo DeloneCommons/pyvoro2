@@ -477,15 +477,15 @@ rows or invalidating an otherwise established Boolean identity.
 
 `TessellationResult` progressively publishes cumulative immutable contact tables
 through one private publication method; table derivation remains detached. It
-stages any attached planar wrapper replacements before publishing and never
-rebuilds geometry. The result remains frozen/slotted, with independent shallow
-publication forks and shared mutable raw cells. Constructor association requires
-the identical existing capture, including empty results.
+stages owner selections and any attached planar wrapper replacements before
+publication. Shallow copies share immutable operation evidence and publish
+independently. A saved local view retains only one owner's data and selection,
+resolved indices and a small operation token.
 
-One capture-time binder assigns public original occurrences and native labels
-after ID/reporting transforms. Captured structured records carry no selected
-table or derived adjacency. Properties, diagnostics and normalization consume the
-result or an explicit table for extracted same-capture lists. Normalized wrappers
+The raw binder attaches original occurrences and native labels to captured
+exports after ID and reporting transforms. The exported records carry no
+selected table or derived adjacency. Pass an explicit same-operation table
+when marking or annotating editable records. Normalized wrappers
 hold selection without writing it into cells. `_internal.boundary_association`
 checks capture, domain, original membership/labels and consumed reporting
 geometry, including reflection. Diagnostic marking does not validate unused
@@ -648,40 +648,28 @@ separator-ownership move without changing solver behavior.
 
 ### Common forward result data contract
 
-The current v0.8 tree defines the dimension-neutral
-`pyvoro2.TessellationResult` in `pyvoro2.result` and re-exports the identical
-class from `pyvoro2.planar`. A single private builder constructs aligned
-measures and empty-cell state by final external ID, including cells that the
-backend omitted from raw output. The result owns read-only construction-time
-snapshots of aligned numerical arrays while retaining the exact mutable
-raw-cell list.
+The published v0.8 result held raw dictionaries. Under
+[#198](https://github.com/DeloneCommons/pyvoro2/issues/198) both compute
+functions use a single native pass for structured output. Each row reports its
+internal index, stored generator anchor, disposition and measure. Full output
+also captures offsets before absolute rounding, connectivity and original
+boundary ordinals and labels. The producer validates all inserted rows and
+places them by internal index independently of block iteration and external ID.
+The raw route keeps its earlier ordering and projection rules.
 
-Raw-boundary capability is validated construction state; periodic identity
-coverage is derived from the immutable contact table, so replacement, empty
-input, and all-hidden output preserve the distinction between unavailable
-geometry and requested geometry with no records. Direct construction validates
-the documented raw/aligned invariants without normalizing arbitrary
-backend-style dictionaries, recomputing geometry, or verifying geometric
-validity. Later raw-cell mutation does not alter the aligned measure and
-empty-mask snapshots; boundary access revalidates mutable boundary records
-against those snapshots before returning them. Weight-first metadata is
-validated against the shared weight-to-radius transform. Deep-copy and
-same-version pickle reconstruction preserve the existing snapshot state,
-including allowed raw-record divergence, while restoring owned read-only arrays
-and capability state. The builder does no native work and does not trigger
-diagnostics, normalization, or boundary annotation.
+`_internal.native_evidence` owns the snapshots for the shared
+`TessellationResult`. Optional contact evidence shares the owner pools.
+Plain reduced results need no vertex or boundary payload. The private builder
+uses validated local data, preserving power representation checks and
+read-only numerical arrays. `pyvoro2.local` creates owner views lazily.
+Side metrics reuse the directed observed conventions. Only an explicit
+request or a selected consumer starts attribution or complex assembly.
 
-Both public `compute(...)` functions now build through that shared path and
-return `TessellationResult` by default. `output='cells'` preserves the
-characterized raw list/diagnostics-tuple behavior without rerunning native
-computation or post-processing. Diagnostics computed directly or for a
-tessellation check are stored in the structured result. Planar normalization
-uses the same result and keeps internally requested temporary geometry out of
-the final raw-cell capabilities.
-
-Issue #28 removed the planar result alias and legacy return selector.
-`TessellationResult` and the explicit `output=` rules remain unchanged;
-explicit raw output with normalization fails clearly.
+Diagnostics on structured output count every input slot. Planar normalization
+uses its own records, including when local geometry is disabled. Geometry
+availability, captured evidence, table selection and identity coverage are
+independent. `to_cells()` detaches editable data in input order, including
+hidden sites, with immutable references for captured occurrence joins.
 
 ### Responsibility-based test ownership
 
@@ -828,10 +816,10 @@ construction path, structured default, and explicit `output='cells'` raw-output
 route now exist. The result keeps dimension-specific geometry explicit and
 does not compute unrequested expensive data merely to fill optional fields.
 
-The outer result is structurally immutable. Owned aligned arrays are read-only,
-while nested raw cell records are not deep-frozen or defensively copied solely
-to claim immutability. The public documentation states contained mutability
-explicitly.
+The outer result, local views and owned aligned arrays are read-only.
+Raw output, exported records and normalization records support edits.
+See the [result reference](../reference/result.md) for copy and publication
+semantics.
 
 ### Preferred inverse organization
 

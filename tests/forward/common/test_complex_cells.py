@@ -23,13 +23,17 @@ def test_input_rows_survive_hidden_generators_and_native_block_order(
     points = [[x]+[.5]*(d-1) for x in xs]
     r = api.compute(points, domain=api.Box(((0., 1.),)*d), ids=ids,
                     blocks=(2,)+(1,)*(d-1), mode='power', contacts='retain',
-                    radii=[0. if x == .5 else .5 for x in xs], include_empty=include)
+                    radii=[0. if x == .5 else .5 for x in xs])
     labels = tuple(range(3) if ids is None else ids)
     raw_order = labels if include else (labels[xs.index(.25)], labels[xs.index(.75)])
-    assert tuple(c['id'] for c in r.cells) == raw_order
+    raw = api.compute(points, domain=r.domain, ids=ids, mode='power',
+                      blocks=(2,)+(1,)*(d-1), output='cells', include_empty=include,
+                      radii=[0. if x == .5 else .5 for x in xs])
+    assert tuple(c['id'] for c in raw) == raw_order
+    assert tuple(c.site_id for c in r.cells) == labels
     g = r.derive_complex()
     g.raise_for_status()
-    assert tuple(c['id'] for c in r.cells) == raw_order
+    assert tuple(c.site_id for c in r.cells) == labels
     assert g.site_ids == tuple(r.ids) == labels
     assert [c.site_id for c in g.cells] == list(labels)
     assert g.empty_mask.dtype == np.bool_ and g.empty_mask.shape == (3,)
@@ -123,13 +127,13 @@ def test_one_active_periodic_owner_keeps_repeated_uses_and_winding(d):
     copy.deepcopy, lambda x: pickle.loads(pickle.dumps(x))])
 def test_hidden_images_outlive_raw_records_and_result(d, copier):
     api, domain = rectangular((False,)+(True,)*(d-1))
-    kind = 'return_edges' if d == 2 else 'return_faces'
     r = api.compute([[x]+[.5]*(d-1) for x in (.25, .5, .75)], domain=domain,
                     mode='power', radii=[.5, 0., .5], ids=[91, 37, 4],
-                    contacts='retain', return_vertices=False, **{kind: False})
-    r.cells.clear()
-    r.empty_mask.setflags(write=True)
-    r.empty_mask[:] = False
+                    contacts='retain', return_geometry=False)
+    raw = r.to_cells()
+    raw.clear()
+    with pytest.raises(ValueError):
+        r.empty_mask.setflags(write=True)
     g = r.derive_complex()
     delta = (0, -3, 1)[:d]
     image = g.cells.by_id(37).translated(delta)

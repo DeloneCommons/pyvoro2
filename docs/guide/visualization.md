@@ -31,13 +31,13 @@ from pyvoro2.viz2d import plot_tessellation
 pts = np.array([[0.2, 0.2], [0.8, 0.25], [0.4, 0.8]], dtype=float)
 domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, True))
 
-result = pv2.compute(pts, domain=domain, return_vertices=True, return_edges=True, contacts="reciprocal", boundary_measures=True)
+result = pv2.compute(pts, domain=domain)
 
-fig, ax = plot_tessellation(result.cells, domain=domain, show_sites=True)
+fig, ax = plot_tessellation(result, domain=domain, show_sites=True)
 ```
 
-The 2D helper returns `(fig, ax)` and is best suited for inspecting raw planar
-output, debugging periodic edge structure, and checking that a normalized or
+The 2D helper returns `(fig, ax)` and is best suited for inspecting planar
+geometry, debugging periodic edge structure, and checking that a normalized or
 power-fitted result looks qualitatively right. When `domain=` is supplied and
 exposes rectangular `bounds`, the helper also draws a simple domain outline;
 `show_sites=True` overlays the reported cell sites.
@@ -56,12 +56,10 @@ result = pv.compute(
     pts,
     domain=box,
     mode='standard',
-    return_vertices=True,
-    return_faces=True,
 )
 
 v = view_tessellation(
-    result.cells,
+    result,
     domain=box,
     show_site_labels=True,
     show_axes=True,
@@ -100,7 +98,7 @@ from pyvoro2.viz3d import VizStyle
 
 style = VizStyle(site_radius=0.06, vertex_radius=0.03, edge_line_width=4.0)
 
-v = view_tessellation(result.cells, domain=box, style=style)
+v = view_tessellation(result, domain=box, style=style)
 ```
 
 ## Periodic domains and “vertices outside the cell”

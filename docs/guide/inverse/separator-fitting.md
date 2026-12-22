@@ -104,7 +104,8 @@ fit = inverse.fit_weights_from_separators(
 )
 weights = fit.state.mathematical_weights
 
-result = pv.compute(points, domain=cell, ids=site_ids, mode='power', weights=weights, include_empty=True, return_faces=True, contacts="reciprocal", boundary_measures=True)
+result = pv.compute(points, domain=cell, ids=site_ids, mode='power',
+                    weights=weights, contacts="reciprocal", boundary_measures=True)
 boundaries_by_input = result.require_boundaries()
 
 realized = separator.match_realized_pairs(
@@ -120,10 +121,11 @@ fit_report = fit.to_report(observations, use_ids=True)
 `result.ids`, `result.cell_measures`, `result.empty_mask`, and the collections
 returned by `require_boundaries()` share input-site order. A downstream package
 can therefore build its own ID-labelled rows with an explicit
-`None if empty else measure` policy without reading raw backend order. Boundary
-records join `result.contacts` by `occurrence` for external neighbor IDs and
-anchor/effective shifts. Inverse returned cells retain a fixed anchor projection;
-fit and realization records use external IDs when `use_ids=True`.
+`None if empty else measure` policy without reading raw backend order. A local
+face exposes its selected row via `face.contact`. The anchor shift selects
+the physical neighbor image. Inverse matching uses the source-relative
+effective shift. Only `return_cells=True` exports and projects inverse cells.
+The fit and realization records use external IDs when `use_ids=True`.
 
 Inspect `fit.identification` before comparing fitted state across observation
 components. `fit.state.global_representation_shift` records only the common

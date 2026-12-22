@@ -77,6 +77,8 @@ remains experimental.
 
 ### Geometry and contacts
 
+[Inspect local cells and cross a face or edge](forward/local-cells.md)
+
 [Cell results and normalization](forward/index.md#geometric-output-and-normalization)
 
 [Periodic neighbors and image shifts](periodic-contacts.md)

@@ -131,17 +131,11 @@ if result.has_tessellation_diagnostics:
 ```
 
 `sites`, `ids`, measures, masks, weights, and radii are owned read-only arrays.
-The outer dataclass is frozen. The raw `cells` list and its nested dictionaries
-remain shared and mutable; they are not deep-copied or deep-frozen. The aligned
-measure and empty-mask arrays are construction-time snapshots and do not update
-if raw records are later mutated.
-
-Application code should normally receive results from `compute(...)` rather
-than construct `TessellationResult` directly. Direct-construction and some
-convenience accessors remain provisional. Direct construction validates the
-documented aligned metadata but does not normalize hand-written backend-style
-records, recompute geometry, or verify that the records form a valid
-tessellation.
+In v0.7 and v0.8, the `cells` field held mutable dictionaries.
+On the current development branch it holds read-only local cells.
+Obtain a result from `compute`, then use `result.to_cells()` to edit detached
+records. See the [development migration table](forward/local-cells.md#migrate-a-structured-call)
+for the geometry flags and replacements for direct construction.
 
 ## Canonical inverse imports
 

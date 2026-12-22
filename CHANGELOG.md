@@ -8,6 +8,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Added
 
+- Typed local cells, original directed faces and planar edges, stored generator
+  anchors and preparation shifts (#198). Measure local geometry without
+  contact capture. Join an observed side with `g.boundary_for(side)` and
+  use `cell.observation(interface)` or `cell.across(interface)` in its
+  incident image.
+
 - Provisional 2D and 3D observed complexes (#190). Request
   `complex="established"` on structured compute or call `derive_complex()`
   with retained evidence. Inspect reciprocal contacts, oriented image
@@ -27,6 +33,16 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   user-basis shifts. Unreturned shifts are not int64-limited (A1, #155).
 
 ### Changed
+
+- **Forward API migration (#198).** Both compute functions now return
+  read-only `result.cells` in input order, including hidden rows. Structured
+  diagnostics count all slots. Replace individual geometry flags with the
+  full default or `return_geometry=False`. Reserve `include_empty` and
+  individual flags for `output="cells"`, whose order and schema are unchanged.
+  Use `result.to_cells()` for editable records of the same operation and pass
+  `contacts=result.contacts` to attributed consumers. Direct construction
+  from arbitrary dictionaries is retired. See the
+  [migration examples](docs/guide/forward/local-cells.md).
 
 - Choose observed-complex representatives and break equal metric errors by
   input row while preserving external occurrence keys (#195). Relabeling

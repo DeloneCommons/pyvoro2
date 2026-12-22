@@ -19,9 +19,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, Sequence
 
-
 import numpy as np
 
+from .contacts import BoundaryAttribution
+from .result import TessellationResult
+from ._internal.cell_output import DEFAULT_TRUE
 from ._internal.boundary_association import unpack_cells
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
@@ -120,22 +122,24 @@ def _is_periodic_domain(domain: Box | OrthorhombicCell | PeriodicCell) -> bool:
 
 
 def analyze_tessellation(
-    cells: Sequence[dict[str, Any]],
+    cells: Sequence[dict[str, Any]] | TessellationResult,
     domain: Box | OrthorhombicCell | PeriodicCell,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
     expected_ids: Sequence[int] | None = None,
     mode: str | None = None,
     volume_tol_rel: float = 1e-8,
     volume_tol_abs: float = 1e-12,
     check_reciprocity: bool = True,
-    mark_faces: bool = True,
+    mark_faces: bool = DEFAULT_TRUE,
 ) -> TessellationDiagnostics:
     """Analyze tessellation sanity and (optionally) annotate faces.
 
     This function is designed to be conservative: it reports issues but does not
     modify geometry. If `mark_faces=True`, it will annotate face dicts with
-    local flags such as `orphan` and `reciprocal_mismatch`.
+    local flags such as `orphan` and `reciprocal_mismatch`. Structured inputs
+    are read-only. For marking, pass ``result.to_cells()`` and
+    ``contacts=result.contacts``.
 
     Args:
         cells: Output of :func:`pyvoro2.compute`.
@@ -152,11 +156,14 @@ def analyze_tessellation(
             Unavailable identities or reciprocal evidence are errors for a
             requested public check.
         mark_faces: If True, reset and then annotate the analyzer-owned face
-            flags in place. If False, existing caller annotations are untouched.
+            flags in place. The default marks editable records only. If False,
+            existing caller annotations are untouched.
 
     Returns:
         TessellationDiagnostics
     """
+    if mark_faces is DEFAULT_TRUE:
+        mark_faces = not isinstance(cells, TessellationResult)
     return _analyze_tessellation(
         cells,
         domain,
@@ -174,10 +181,10 @@ def analyze_tessellation(
 
 
 def _analyze_tessellation(
-    cells: Sequence[dict[str, Any]],
+    cells: Sequence[dict[str, Any]] | TessellationResult,
     domain: Box | OrthorhombicCell | PeriodicCell,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
     expected_ids: Sequence[int] | None = None,
     mode: str | None = None,
     volume_tol_rel: float = 1e-8,
@@ -212,7 +219,9 @@ def _analyze_tessellation(
         if expected_ids is None
         else coerce_external_id_array(expected_ids, name='expected_ids')
     )
-    cells, contacts = unpack_cells(cells, contacts, domain=domain, require_source=True)
+    cells, contacts = unpack_cells(
+        cells, contacts, domain=domain, require_source=True,
+        editing=mark_faces, aggregate=not mark_faces)
 
     issues: list[TessellationIssue] = []
 
@@ -388,10 +397,10 @@ def _analyze_tessellation(
 
 
 def validate_tessellation(
-    cells: Sequence[dict[str, Any]],
+    cells: Sequence[dict[str, Any]] | TessellationResult,
     domain: Box | OrthorhombicCell | PeriodicCell,
     *,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
     expected_ids: Sequence[int] | None = None,
     mode: str | None = None,
     level: Literal['basic', 'strict'] = 'basic',
@@ -445,7 +454,7 @@ def validate_tessellation(
     if require_reciprocity is None:
         require_reciprocity = bool(periodic)
     if mark_faces is None:
-        mark_faces = bool(periodic)
+        mark_faces = bool(periodic) and not isinstance(cells, TessellationResult)
 
     diag = _analyze_tessellation(
         cells,

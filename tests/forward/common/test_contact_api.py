@@ -17,13 +17,12 @@ def test_contacts_are_optional_and_independent_of_raw_geometry(dim):
         plain.require_contacts()
     result = api.compute(points, domain=domain, contacts='reciprocal',
                          boundary_measures=True,
-                         return_vertices=False,
-                         **{'return_edges' if dim == 2 else 'return_faces': False})
+                         return_geometry=False)
     table = result.require_contacts()
     table.require_complete(reference='effective', reciprocal=True)
     assert result.has_contacts and result.has_periodic_shifts
     assert not result.has_boundaries
-    result.cells.clear()
+    result.to_cells().clear()
     points[0][0] = 100
     for copy in (deepcopy(result), pickle.loads(pickle.dumps(result))):
         assert copy.require_contacts().keys(
@@ -63,23 +62,24 @@ def test_raw_occurrence_joins_authoritative_rows(dim):
                          domain=domain, contacts='reciprocal', boundary_measures=True)
     table = result.require_contacts()
     key = 'edges' if dim == 2 else 'faces'
-    for cell in result.cells:
+    cells = result.to_cells()
+    for cell in cells:
         for ordinal, boundary in enumerate(cell[key]):
             row = table[(cell['id'], ordinal)]
             assert table[boundary['occurrence']] is row
             assert boundary['native_label'] == row.native_label
             assert 'attribution' not in boundary and 'adjacent_shift' not in boundary
-    result.cells[0][key][0]['adjacent_shift'] = (99,) * dim
+    cells[0][key][0]['adjacent_shift'] = (99,) * dim
     assert all(r.anchor_shift is None or r.anchor_shift == (0,) * dim for r in table)
 
 
 def test_result_rejects_contacts_from_different_power_operands():
-    from dataclasses import replace
+    from pyvoro2.result import _build_tessellation_result
     from pyvoro2.planar import compute, Box
     points = [[.25, .5], [.75, .5]]
     domain = Box(((0., 1.),) * 2)
     first = compute(points, domain=domain, mode='power', weights=[0., .1],
                     contacts='reciprocal', boundary_measures=True)
     second = compute(points, domain=domain, mode='power', weights=[0., .2])
-    with pytest.raises(ValueError, match='contacts do not belong'):
-        replace(second, contacts=first.contacts)
+    with pytest.raises(ValueError, match='different operation'):
+        _build_tessellation_result(second._data, first.contacts)

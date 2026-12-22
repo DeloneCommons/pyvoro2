@@ -14,9 +14,11 @@ class FakeCore2D:
     last_call: tuple[str, tuple] | None = None
 
     @staticmethod
-    def capture(cells, points, radii, evidence):
-        if evidence is None:
-            return
+    def capture(cells, points, radii, evidence, local, opts):
+        if not local and evidence is None:
+            return cells
+        if local:
+            evidence = []
         by_id = {c['id']: c for c in cells}
         for i, point in enumerate(points):
             c = by_id.get(i)
@@ -25,8 +27,16 @@ class FakeCore2D:
                              for v in c['vertices']) if c else ()
             boundaries = tuple((b['adjacent_cell'], tuple(b['vertices']))
                                for b in c['edges']) if c else ()
-            evidence.append((i, anchor, None if radii is None else float(radii[i]),
-                             c is not None, vertices, boundaries))
+            record = (i, anchor, None if radii is None else float(radii[i]),
+                      c is not None)
+            if local:
+                adjacency = tuple(map(tuple, c['adjacency'])) if c and opts[1] else ()
+                record += (vertices if opts[0] else (), boundaries if opts[2] else (),
+                           adjacency, c['area'] if c else 0.)
+            else:
+                record += (vertices, boundaries)
+            evidence.append(record)
+        return evidence if local else cells
 
     def compute_box_standard(
         self,
@@ -38,6 +48,7 @@ class FakeCore2D:
         init_mem,
         opts,
         evidence=None,
+        local=False,
     ):
         self.last_call = (
             'compute_box_standard',
@@ -71,8 +82,7 @@ class FakeCore2D:
                 ],
             },
         ]
-        self.capture(cells, points, None, evidence)
-        return cells
+        return self.capture(cells, points, None, evidence, local, opts)
 
     def compute_box_power(
         self,
@@ -85,6 +95,7 @@ class FakeCore2D:
         init_mem,
         opts,
         evidence=None,
+        local=False,
     ):
         self.last_call = ('compute_box_power', (radii.copy(), bounds, blocks, periodic))
         cells = [
@@ -97,8 +108,7 @@ class FakeCore2D:
                 'edges': [],
             }
         ]
-        self.capture(cells, points, radii, evidence)
-        return cells
+        return self.capture(cells, points, radii, evidence, local, opts)
 
     def locate_box_standard(
         self,
@@ -215,7 +225,7 @@ def test_planar_compute_remaps_ids_and_adds_edge_shifts(fake_core) -> None:
     domain = pv2.RectangularCell(((0.0, 1.0), (0.0, 1.0)), periodic=(True, False))
     result = pv2.compute(pts, domain=domain, ids=[10, 20], contacts='reciprocal',
                          boundary_measures=True)
-    out = result.cells
+    out = result.to_cells()
 
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
@@ -342,9 +352,7 @@ def test_planar_compute_normalize_vertices_returns_result(fake_core) -> None:
     result = pv2.compute(
         pts,
         domain=pv2.Box(((0.0, 1.0), (0.0, 1.0))),
-        return_vertices=False,
-        return_adjacency=False,
-        return_edges=False,
+        return_geometry=False,
         normalize='vertices',
     )
 
@@ -352,7 +360,7 @@ def test_planar_compute_normalize_vertices_returns_result(fake_core) -> None:
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
     assert fake_core.last_call[1][-1] == (True, False, False)
-    assert set(result.cells[0].keys()) == {'id', 'area', 'site'}
+    assert set(result.to_cells()[0].keys()) == {'id', 'area', 'site'}
     assert result.has_normalized_vertices is True
     assert result.global_vertices is not None
     assert result.global_vertices.shape == (6, 2)
@@ -369,9 +377,7 @@ def test_planar_compute_normalize_topology_periodic_returns_result(
     result = pv2.compute(
         pts,
         domain=domain,
-        return_vertices=False,
-        return_adjacency=False,
-        return_edges=False,
+        return_geometry=False,
         normalize='topology',
     )
 
@@ -379,7 +385,7 @@ def test_planar_compute_normalize_topology_periodic_returns_result(
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
     assert fake_core.last_call[1][-1] == (True, False, True)
-    assert set(result.cells[0]) == {'id', 'area', 'site', '_contact_capture'}
+    assert set(result.to_cells()[0]) == {'id', 'area', 'site', '_contact_capture'}
     assert result.has_normalized_vertices is True
     assert result.has_normalized_topology is True
     assert result.has_boundaries is False
@@ -404,21 +410,19 @@ def test_planar_compute_periodic_diagnostics_strip_internal_geometry(
             ((0.0, 1.0), (0.0, 1.0)),
             periodic=(True, False),
         ),
-        return_vertices=False,
-        return_adjacency=False,
-        return_edges=False,
+        return_geometry=False,
         return_diagnostics=True,
         tessellation_check='diagnose',
     )
 
     assert fake_core.last_call is not None
     assert fake_core.last_call[0] == 'compute_box_standard'
-    assert fake_core.last_call[1][-1] == (False, False, False)
+    assert fake_core.last_call[1][-1] == (True, False, True)
 
     assert isinstance(result, pv2.TessellationResult)
-    assert 'vertices' not in result.cells[0]
-    assert 'adjacency' not in result.cells[0]
-    assert 'edges' not in result.cells[0]
+    assert 'vertices' not in result.to_cells()[0]
+    assert 'adjacency' not in result.to_cells()[0]
+    assert 'edges' not in result.to_cells()[0]
     assert result.has_boundaries is False
     assert result.has_periodic_shifts is True
     diag = result.require_tessellation_diagnostics()
@@ -431,8 +435,8 @@ def test_planar_compute_tessellation_check_raise(fake_core) -> None:
 
     def broken_compute_box_standard(*args, **kwargs):
         cells = actual(*args, **kwargs)
-        cells[0]['area'] = .25
-        cells[1]['area'] = 0.
+        cells[0] = cells[0][:-1] + (.25,)
+        cells[1] = cells[1][:-1] + (0.,)
         return cells
 
     fake_core.compute_box_standard = broken_compute_box_standard

@@ -298,10 +298,7 @@ def weight_radius_forward_equivalence() -> dict[str, object]:
         'domain': box,
         'ids': ids,
         'mode': 'power',
-        'include_empty': True,
-        'return_vertices': True,
-        'return_adjacency': False,
-        'return_faces': True,
+        'contacts': 'identity',
     }
     by_weights = pv.compute(points, weights=weights, **common)
     by_radii = pv.compute(points, radii=radii, **common)
@@ -459,45 +456,18 @@ def _boundary_geometry_signature(
 ) -> tuple[tuple[object, ...], ...]:
     """Return an ID-keyed, boundary-order-independent face signature."""
 
-    cells_by_id = {int(cell['id']): cell for cell in result.cells}
+    result.require_contacts().require_complete(reference='anchor')
     signatures: list[tuple[object, ...]] = []
-    for site_id_value, boundaries in zip(
-        result.ids,
-        result.require_boundaries(),
-    ):
-        site_id = int(site_id_value)
-        vertices = np.round(
-            np.asarray(
-                cells_by_id[site_id].get('vertices', ()),
-                dtype=np.float64,
-            ).reshape((-1, result.dimension)),
-            decimals=9,
-        )
-        for boundary in boundaries:
-            face_vertices = tuple(
-                sorted(
-                    tuple(float(value) for value in vertices[int(index)])
-                    for index in boundary.get('vertices', ())
-                )
-            )
-            row = (result.contacts[boundary['occurrence']]
-                   if result.has_contacts else None)
-            shift_value = row.anchor_shift if row is not None else None
-            shift = (
-                None
-                if shift_value is None
-                else tuple(int(value) for value in shift_value)
-            )
-            signatures.append(
-                (
-                    site_id,
-                    (row.native_label if row.wall else
-                     row.adjacent_cell if row.adjacent_cell is not None else -1)
-                    if row is not None else int(boundary.get('adjacent_cell', -1)),
-                    shift,
-                    face_vertices,
-                )
-            )
+    for cell in result.cells:
+        for face in cell.faces:
+            vertices = np.round(face.vertices, decimals=9)
+            face_vertices = tuple(sorted(tuple(map(float, v)) for v in vertices))
+            signatures.append((
+                cell.site_id,
+                face.native_label if face.wall else face.neighbor_id,
+                face.anchor_shift,
+                face_vertices,
+            ))
     return tuple(sorted(signatures))
 
 

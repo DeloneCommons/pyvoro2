@@ -10,6 +10,7 @@ import warnings
 import numpy as np
 
 from ..contacts import BoundaryAttribution
+from ..result import TessellationResult
 from .._internal.boundary_association import (
     BoundaryAssociation, unpack_cells,
 )
@@ -92,7 +93,7 @@ def _prepare_vertex_cells(
     domain: Domain2D,
     tol: float,
     periodic: bool,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> list[dict[str, Any]]:
     """Validate all consumed raw records before constructing or mutating output."""
 
@@ -242,17 +243,18 @@ def _canonical_incident_key(
 
 
 def normalize_vertices(
-    cells: list[dict[str, Any]],
+    cells: list[dict[str, Any]] | TessellationResult,
     *,
     domain: Domain2D,
     tol: float | None = None,
     copy_cells: bool = True,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> NormalizedVertices:
     """Build a global planar vertex pool and per-cell vertex mappings."""
 
-    cells, contacts = unpack_cells(cells, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
+    cells, contacts = unpack_cells(
+        cells, contacts, domain=domain, require_source=True, editing=not copy_cells)
     if tol is not None:
         tol = require_positive_finite_real(tol, name='tol')
 
@@ -441,7 +443,7 @@ def _prepare_topology_cells(
     *,
     periodic: bool,
     domain,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
     """Validate every record consumed by planar edge construction."""
 
@@ -556,7 +558,7 @@ def normalize_edges(
     domain: Domain2D,
     tol: float | None = None,
     copy_cells: bool = True,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> NormalizedTopology:
     """Build a global edge pool based on an existing planar normalization."""
 
@@ -650,18 +652,20 @@ def normalize_edges(
 
 
 def normalize_topology(
-    cells: list[dict[str, Any]],
+    cells: list[dict[str, Any]] | TessellationResult,
     *,
     domain: Domain2D,
     tol: float | None = None,
     copy_cells: bool = True,
-    contacts=None,
+    contacts: BoundaryAttribution | None = None,
 ) -> NormalizedTopology:
     """Convenience wrapper: normalize vertices, then deduplicate edges."""
 
-    source = cells
-    cells, contacts = unpack_cells(source, contacts, domain=domain, require_source=True)
     copy_cells = require_bool(copy_cells, name='copy_cells')
+    source = cells
+    if not copy_cells:
+        cells, contacts = unpack_cells(
+            source, contacts, domain=domain, require_source=True, editing=True)
     nv = normalize_vertices(
         source,
         domain=domain,

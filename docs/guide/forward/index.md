@@ -17,7 +17,8 @@ points = np.array([[0.15, 0.20, 0.30],
                    [0.65, 0.25, 0.35],
                    [0.35, 0.75, 0.70],
                    [0.80, 0.70, 0.85]]) @ vectors
-result = pv.compute(points, domain=cell, ids=[40, 10, 70, 20], return_vertices=True, return_faces=True, contacts="reciprocal", boundary_measures=True)
+result = pv.compute(points, domain=cell, ids=[40, 10, 70, 20],
+                    contacts="reciprocal", boundary_measures=True)
 
 # The cells partition a lattice cell of volume det(vectors) = 3.
 np.testing.assert_allclose(result.cell_measures.sum(),
@@ -25,7 +26,7 @@ np.testing.assert_allclose(result.cell_measures.sum(),
 assert not result.empty_mask.any()
 boundaries = result.require_boundaries()  # aligned with result.ids
 assert all(boundaries)
-assert all(c['vertices'] for c in result.cells)
+assert all(c.vertices for c in result.cells)
 contacts = [
     (row.occurrence[0], row.adjacent_cell, row.anchor_shift)
     for row in result.require_contacts()
@@ -45,13 +46,16 @@ proof of every face's geometry.
 
 ## Geometric output and normalization
 
-The shared [TessellationResult](../../reference/result.md) has input-aligned
-`ids`, `cell_measures` (3D volumes, 2D areas), and `empty_mask`. Power cells may
-be hidden: their measures are zero and their empty state is recorded even when
-raw empty-cell dictionaries are omitted. `require_boundaries()` returns
-input-aligned face collections in 3D or edge collections in 2D, and raises if
-boundary data were not requested. Raw `result.cells` is not an input-order
-contract; requested vertices and face vertex indices are cell-local.
+The shared [TessellationResult](../../reference/result.md) aligns
+`result.cells` with `ids`, `cell_measures` and `empty_mask`. Hidden sites
+have an anchor, a zero measure and no boundaries. A computed zero-measure cell
+keeps its native disposition. Look up a site using `result.cells.by_id(40)`.
+Its face indices address that cell's own vertex pool.
+
+See [local cells and migration](local-cells.md) for a walk from a selected
+face or planar edge. Use `return_geometry=False` for measures and site data
+without local geometry, `result.to_cells()` for editable records in input order,
+and `output="cells"` for raw flags and backend ordering.
 
 Spatial normalization is an explicit additional operation:
 

@@ -7,7 +7,7 @@ pyvoro2 includes a small **optional** helper module, `pyvoro2.viz3d`, for intera
 in notebooks. It is meant for exploration and debugging:
 
 - draw the domain wireframe (box or unit cell),
-- draw cell wireframes from the `vertices`/`faces` records in `result.cells`,
+- draw cell wireframes from the local vertices and faces,
 - optionally draw labeled sites and (global) vertices.
 
 Install the extra dependency with:
@@ -26,7 +26,7 @@ pip install py3Dmol
 > want a dedicated 3D pipeline.
 
 The examples keep the `TessellationResult` returned by `pv.compute(...)` as the primary object.
-The visualization helper consumes raw geometry records, so those calls receive `result.cells`.
+Pass the full result to `view_tessellation` with local geometry enabled.
 ```python
 import numpy as np
 import pyvoro2 as pv
@@ -46,13 +46,11 @@ box = pv.Box(((-2, 2), (-2, 2), (-2, 2)))
 result = pv.compute(
     points,
     domain=box,
-    return_vertices=True,
-    return_faces=True,
 )
 assert result.has_boundaries
 
 view_tessellation(
-    result.cells,
+    result,
     domain=box,
     show_vertices=False,  # start simple
 )
@@ -513,7 +511,7 @@ style = VizStyle(
 )
 
 view_tessellation(
-    result.cells,
+    result,
     domain=box,
     style=style,
     show_vertices=True,
@@ -1049,11 +1047,11 @@ cell = pv.PeriodicCell(
 
 points_p = rng.random((20, 3))  # arbitrary Cartesian points
 
-periodic_result = pv.compute(points_p, domain=cell, return_vertices=True, return_faces=True, contacts='reciprocal', boundary_measures=True)
+periodic_result = pv.compute(points_p, domain=cell, contacts='reciprocal', boundary_measures=True)
 assert periodic_result.has_boundaries and periodic_result.has_periodic_shifts
 
 view_tessellation(
-    periodic_result.cells,
+    periodic_result,
     domain=cell,
     show_vertices=False,
 )
@@ -1940,7 +1938,7 @@ If `wrap_cells=True`, each cell geometry is translated by an integer lattice vec
 site lies inside the primary unit-cell parallelepiped. This is purely a visualization convenience.
 ```python
 view_tessellation(
-    periodic_result.cells,
+    periodic_result,
     domain=cell,
     wrap_cells=True,
     show_vertices=False,

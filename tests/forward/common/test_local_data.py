@@ -1,4 +1,4 @@
-"""Private same-solve local output, independent of optional contact work."""
+"""Same-solve local output, independent of optional contact work."""
 import itertools
 
 import numpy as np
@@ -29,8 +29,8 @@ def test_local_input_rows_and_original_slots(monkeypatch, d, kind, mask, power):
 
     monkeypatch.setattr(core, name, reverse)
     for geometry, retain in itertools.product((False, True), repeat=2):
-        data = api._compute_local(points, return_geometry=geometry,
-                                  contacts='retain' if retain else None, **kwargs)
+        data = api.compute(points, return_geometry=geometry,
+                           contacts='retain' if retain else None, **kwargs)._data
         assert data.external_ids == (91, 4, 37)
         np.testing.assert_array_equal(data.sites.view(), points)
         np.testing.assert_array_equal(data.anchors.view(), ev.reference.anchors)
@@ -91,9 +91,9 @@ def test_plain_local_work_and_hidden_anchors(monkeypatch, d, geometry):
         xs = [.75, .25]
         xs.insert(hidden, .5)
         points = np.array([[x]+[.5]*(d-1) for x in xs])
-        data = api._compute_local(
+        data = api.compute(
             points, domain=box, mode='power', ids=[91, 37, 4], blocks=(2,)+(1,)*(d-1),
-            radii=[0. if x == .5 else .5 for x in xs], return_geometry=geometry)
+            radii=[0. if x == .5 else .5 for x in xs], return_geometry=geometry)._data
         points[:] = 99
         np.testing.assert_array_equal(data.anchors.view()[:, 0], xs)
         assert tuple(data.sites.view()[:, 0]) == tuple(xs)
@@ -106,7 +106,7 @@ def test_plain_local_work_and_hidden_anchors(monkeypatch, d, geometry):
                          data.empty_mask, data.backend_radii):
             with pytest.raises(ValueError):
                 snapshot.view().setflags(write=True)
-    empty = api._compute_local(np.empty((0, d)), domain=box, return_geometry=geometry)
+    empty = api.compute(np.empty((0, d)), domain=box, return_geometry=geometry)._data
     assert empty.anchors.shape == empty.sites.shape == empty.shifts.shape == (0, d)
     assert empty.measures.shape == empty.empty_mask.shape == (0,)
     assert empty.generators == ()
@@ -114,8 +114,8 @@ def test_plain_local_work_and_hidden_anchors(monkeypatch, d, geometry):
 
 def test_native_disposition_not_measure():
     api, box, _ = setup_case(2, 'box', (False, False))
-    data = api._compute_local([[x, .5] for x in (.25, .5, .75)], domain=box,
-                              mode='power', radii=[.25, 0., .25])
+    data = api.compute([[x, .5] for x in (.25, .5, .75)], domain=box,
+                       mode='power', radii=[.25, 0., .25])._data
     assert data.measures.view()[1] == 0.
     assert data.generators[1].computed and not data.empty_mask.view()[1]
 
@@ -123,7 +123,7 @@ def test_native_disposition_not_measure():
 def test_plain_native_offsets_survive_reporting_rounding():
     from pyvoro2 import PeriodicCell, api
     origin = (2.**54,)*3
-    data = api._compute_local([origin], domain=PeriodicCell(np.eye(3), origin=origin))
+    data = api.compute([origin], domain=PeriodicCell(np.eye(3), origin=origin))._data
     g, = data.generators
     assert len(set(g.local_vertices)) == 8
     assert np.abs(g.local_vertices) == pytest.approx(np.full((8, 3), .5))
@@ -163,7 +163,7 @@ def test_checked_local_readback(monkeypatch, d, damage):
 
     monkeypatch.setattr(core, 'compute_box_standard', damaged)
     with pytest.raises(RuntimeError, match='malformed native'):
-        api._compute_local(points, domain=box)
+        api.compute(points, domain=box)._data
 
 
 @pytest.mark.parametrize('d', [2, 3])
@@ -181,8 +181,8 @@ def test_preparation_sign_and_single_stored_power_image(monkeypatch, d):
         return prepare(*args, **kwargs)
 
     monkeypatch.setattr(api, 'prepare_generators', once)
-    data = api._compute_local(points, domain=box, mode='power', weights=weights,
-                              contacts='retain', return_geometry=False)
+    data = api.compute(points, domain=box, mode='power', weights=weights,
+                       contacts='retain', return_geometry=False)._data
     assert count == [1]
     assert data.shifts.view()[:, 0].tolist() == list(range(-8, 9))
     np.testing.assert_array_equal(data.anchors.view() + data.shifts.view(), points)

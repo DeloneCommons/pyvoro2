@@ -429,25 +429,6 @@ def _preserve_identity(old, new):
     return new
 
 
-def bind_contacts(cells, capture):
-    """Bind original occurrences once, before exposing mutable raw geometry."""
-    evidence = capture.evidence
-    kind = 'edges' if len(evidence._periodic_axes) == 2 else 'faces'
-    by_id = dict(zip(evidence.external_ids, evidence.generators))
-    for cell in cells:
-        cell['_contact_capture'] = capture
-        cell.pop('_selected_contacts', None)
-        cell.pop('_contacts', None)
-        for ordinal, boundary in enumerate(cell.get(kind, ())):
-            occurrence = cell['id'], ordinal
-            native = by_id[cell['id']].boundaries[ordinal]
-            boundary['occurrence'] = occurrence
-            boundary['_contact_boundary'] = native
-            boundary['native_label'] = native.native_label
-            for key in ('adjacent_cell', 'adjacent_shift', 'attribution'):
-                boundary.pop(key, None)
-
-
 def project_contacts(cells, contacts):
     """Fixed terminal projection for raw-only compute and inverse cell returns.
 

@@ -87,6 +87,7 @@ def test_compute_passes_primary_periodic_points(monkeypatch) -> None:
         pts,
         domain=cell,
         mode='standard',
+        output='cells',
         return_vertices=False,
         return_adjacency=False,
         return_faces=False,

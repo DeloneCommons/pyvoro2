@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..complex import ComplexError, ObservedComplex
 from ..contacts import BoundaryAttribution, ContactBoundary, PhysicalWall
+from ..local import LocalCell, LocalEdge
 from ..result import TessellationResult
 from ..duplicates import DuplicateError, DuplicatePair
 from ..edge_properties import annotate_edge_properties
@@ -36,6 +37,8 @@ __all__ = [
     'Box',
     'RectangularCell',
     'TessellationResult',
+    'LocalCell',
+    'LocalEdge',
     'ObservedComplex',
     'ComplexError',
     'BoundaryAttribution',

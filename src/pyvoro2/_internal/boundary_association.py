@@ -6,6 +6,7 @@ from operator import index
 import numpy as np
 
 from ..contacts import ContactBoundary
+from .cell_output import diagnostic_rows, reported_geometry
 
 
 def _integer(value):
@@ -25,15 +26,24 @@ def _identity_annotation(value, *, shift=False):
     return _integer(value)
 
 
-def unpack_cells(cells, contacts=None, *, domain=None, require_source=False):
-    structured = hasattr(cells, 'require_contacts')
+def unpack_cells(cells, contacts=None, *, domain=None, require_source=False,
+                 editing=False, aggregate=False):
+    """Select same-operation evidence and enforce the editing boundary."""
+    from ..result import TessellationResult
+
+    structured = isinstance(cells, TessellationResult)
     has_source = structured
     if structured:
         capture = cells._contact_capture
         if contacts is not None and contacts._capture is not capture:
             raise ValueError('contacts disagree with originating result attribution')
         contacts = contacts if contacts is not None else cells.contacts
-        cells = cells.cells
+        if editing:
+            raise ValueError('in-place changes require editable records. Use '
+                             'result.to_cells() and pass contacts=result.contacts')
+        if not aggregate and not cells.has_boundaries and not cells.empty_mask.all():
+            raise ValueError('geometry omitted, compute with return_geometry=True')
+        cells = diagnostic_rows(cells._data) if aggregate else cells.to_cells()
     elif hasattr(cells, '_contacts'):
         has_source = cells._contacts is not None
         require_source = True
@@ -174,16 +184,8 @@ class BoundaryAssociation:
         if key not in self._reported:
             evidence = capture.evidence
             anchor = evidence.reference.anchors[i]
-            local = np.asarray(evidence.generators[i].local_vertices).reshape(
-                -1, len(evidence._periodic_axes))
-            vertices = local + anchor
-            reported_site = anchor
-            if not hasattr(evidence.domain, 'bounds'):
-                matrix = np.asarray(evidence.reporting_matrix)
-                origin = np.asarray(evidence.reporting_origin)
-                vertices = (matrix.T @ vertices.T).T + origin[None, :]
-                reported_site = (matrix.T @ anchor.reshape(-1, 1)).T[0] + origin
-            self._reported[key] = vertices, reported_site
+            self._reported[key] = reported_geometry(
+                evidence, anchor, evidence.generators[i].local_vertices)
         return self._reported[key]
 
     def check_vertices(self, cell, vertices):

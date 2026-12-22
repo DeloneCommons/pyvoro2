@@ -33,8 +33,8 @@ def test_normalize_topology_periodic_cubic_edges_and_faces():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+    result = compute(pts, domain=cell, mode='standard',
+                     contacts='reciprocal',
                      boundary_measures=True)
     nt = normalize_topology(result, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
@@ -81,16 +81,17 @@ def test_normalize_topology_copy_cells_false_mutates_input():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+    result = compute(pts, domain=cell, mode='standard',
+                     contacts='reciprocal',
                      boundary_measures=True)
-    cells = result.cells
+    cells = result.to_cells()
 
     c0 = next(c for c in cells if int(c['id']) == 0)
     assert 'vertex_global_id' not in c0
     assert 'face_global_id' not in c0
 
-    nt = normalize_topology(result, domain=cell, copy_cells=False)
+    nt = normalize_topology(cells, domain=cell, copy_cells=False,
+                            contacts=result.contacts)
 
     # In-place mode must mutate the original dictionaries.
     assert nt.cells is cells
@@ -105,8 +106,8 @@ def test_normalize_topology_periodic_sheared_edges_and_faces():
     cell = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.2, 1.0, 0.0), (0.1, 0.1, 1.0)))
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    result = compute(pts, domain=cell, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+    result = compute(pts, domain=cell, mode='standard',
+                     contacts='reciprocal',
                      boundary_measures=True)
     nt = normalize_topology(result, domain=cell)
     gv = np.asarray(nt.global_vertices, dtype=float)
@@ -152,8 +153,8 @@ def test_normalize_topology_orthorhombic_partial_periodic_edges_and_faces():
     )
     pts = np.array([[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]], dtype=float)
 
-    result = compute(pts, domain=dom, mode='standard', return_vertices=True,
-                     return_faces=True, return_adjacency=False, contacts='reciprocal',
+    result = compute(pts, domain=dom, mode='standard',
+                     contacts='reciprocal',
                      boundary_measures=True)
     nt = normalize_topology(result, domain=dom)
     gv = np.asarray(nt.global_vertices, dtype=float)

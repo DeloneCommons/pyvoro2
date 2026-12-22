@@ -175,9 +175,10 @@ each site. It returns a `TessellationResult` by default in both dimensions.
 result = pyvoro2.compute(points, domain=box, mode='standard')
 ```
 
-This is the classic “midplane” Voronoi construction. Raw cell dictionaries are
-available as `result.cells`; input-aligned measures and empty state are
-available as `result.cell_measures` and `result.empty_mask`.
+This is the classic midplane Voronoi construction. Inspect
+`result.cells[i].faces` for spatial geometry and `result.cells[i].edges`
+for planar geometry. The cell shares row `i` with `result.cell_measures`
+and `result.empty_mask`.
 
 ### Power/Laguerre (weighted)
 
@@ -187,7 +188,6 @@ result = pyvoro2.compute(
     domain=box,
     mode='power',
     weights=weights,
-    include_empty=True,
 )
 ```
 
@@ -219,8 +219,9 @@ unchanged. Standard-mode `compute(...)` rejects both representations. Direct
 weights are available on `compute(...)`, not on `locate(...)` or
 `ghost_cells(...)`.
 
-Power diagrams can produce **empty cells** (volume 0). Voro++ omits those in its iteration;
-pyvoro2 can reinsert explicit empty-cell records when `include_empty=True`.
+Power diagrams can have **empty cells**. Their rows are always present in
+structured output. Check `cell.is_empty` independently of the measure.
+Raw output can restore omitted rows with `include_empty=True`.
 
 ### Periodic neighbor image shifts
 
@@ -230,16 +231,14 @@ If your goal is a periodic neighbor graph, this image information is essential.
 Request it with:
 
 ```python
-result = pyvoro2.compute(points, domain=cell, return_faces=True, return_vertices=True, contacts="reciprocal", boundary_measures=True)
+result = pyvoro2.compute(points, domain=cell, contacts="identity")
 ```
 
 `result.require_contacts()` returns authoritative partial evidence; require
 coverage explicitly before interpreting missing graph keys.
-`result.require_boundaries()` accesses raw geometry aligned with input order.
-Captured structured boundaries expose `native_label` and `occurrence` alongside
-local geometry. Use `row = result.contacts[face['occurrence']]` for the established
-neighbor and `row.anchor_shift` or `row.effective_shift`. See
-[both references and raw-return migration](periodic-contacts.md).
+`result.require_boundaries()` accesses local geometry in input order. For an
+established neighbor read `face.neighbor_id`, `face.anchor_shift` and
+`face.effective_shift`. See [both references](periodic-contacts.md).
 
 For oriented uses, lifted vertices and reverse incidence, request
 `complex="established"` or call `result.derive_complex()` on a captured result.
@@ -248,8 +247,10 @@ separately.
 
 ### Structured and raw cell output
 
-The structured result is the normal path. Code that deliberately needs the raw
-cell dictionaries can select the explicit low-level output mode:
+The structured result includes all rows and full local geometry by default.
+Use `return_geometry=False` for site data and measures alone. For editing, call
+`result.to_cells()`. See [local cells and migration](forward/local-cells.md)
+for individual raw flags, in-place consumers and the separate raw mode.
 
 ```python
 cells = pyvoro2.compute(points, domain=box, output='cells')

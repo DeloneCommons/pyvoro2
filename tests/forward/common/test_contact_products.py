@@ -177,29 +177,30 @@ def test_derived_raw_association_and_lifetime(dim, product, copier):
         'edge_properties' if dim == 2 else 'face_properties'))
     annotate = getattr(annotate, 'annotate_' + (
         'edge_properties' if dim == 2 else 'face_properties'))
-    for cell in result.cells:
+    cells = result.to_cells()
+    for cell in cells:
         cell[kind].reverse()
-    annotate(result, domain, contacts=derived)
-    annotate(result.cells[:1], domain, contacts=derived)
-    for cell in result.cells:
+    annotate(cells, domain, contacts=derived)
+    annotate(cells[:1], domain, contacts=derived)
+    for cell in cells:
         for boundary in cell[kind]:
             assert boundary['length' if dim == 2 else 'area'] == derived[
                 boundary['occurrence']].measure
     namespace = importlib.import_module('pyvoro2.planar' if dim == 2 else 'pyvoro2')
-    normalized = namespace.normalize_topology(result, domain=domain, contacts=derived)
+    normalized = namespace.normalize_topology(cells, domain=domain, contacts=derived)
     assert normalized.cells
     other = api.compute(points, domain=domain, contacts='identity')
     with pytest.raises(ValueError, match='contacts|attribution'):
-        annotate(result, domain, contacts=other.contacts)
-    cell = result.cells[0]
+        annotate(cells, domain, contacts=other.contacts)
+    cell = cells[0]
     boundary = cell[kind][0]
     boundary['adjacent_shift'] = (99,) * dim
     with pytest.raises(ValueError, match='attribution'):
-        annotate(result, domain, contacts=derived)
+        annotate(cells, domain, contacts=derived)
     del boundary['adjacent_shift']
     cell['vertices'][boundary['vertices'][0]][0] += .01
     with pytest.raises(ValueError, match='geometry'):
-        annotate(result, domain, contacts=derived)
+        annotate(cells, domain, contacts=derived)
     assert derived.derive_contacts('identity') is derived
 
 
@@ -268,8 +269,7 @@ def test_capture_lifetime_without_raw_output(dim):
     import gc
     api, domain, points = setup_case(dim, 'box', (False,) * dim)
     result = api.compute(points, domain=domain, contacts='retain',
-                         return_vertices=False, return_adjacency=False,
-                         **{'return_edges' if dim == 2 else 'return_faces': False})
+                         return_geometry=False)
     table = result.derive_contacts('identity')
     capture_id = id(result._contact_capture)
     del result
@@ -307,8 +307,10 @@ def test_boolean_inverse_requests_only_consumed_products(dim, monkeypatch):
                                       weights=[0., 0.], tessellation_check='none')
     assert answer.realized.tolist() == [True]
     assert seen[-1].contacts.products == {'identity'}
-    assert all(not c.get('vertices') and not c.get('faces') and not c.get('edges')
-               for c in seen[-1].cells)
+    assert not seen[-1].has_boundaries
+    for cell in seen[-1].cells:
+        with pytest.raises(ValueError, match='return_geometry'):
+            _ = cell.vertices
     answer = match_realized_pairs(points, domain=domain, constraints=observations,
                                   weights=[0., 0.], tessellation_check='none',
                                   return_boundary_measure=True)
@@ -342,13 +344,14 @@ def test_property_scalar_uses_captured_local_operands_without_identity(
         'edge_properties' if dim == 2 else 'face_properties'))
     annotate = getattr(module, 'annotate_' + (
         'edge_properties' if dim == 2 else 'face_properties'))
-    annotate(result, domain)
+    cells = result.to_cells()
+    annotate(cells, domain)
     assert result.contacts is None
     kind, scalar = ('edges', 'length') if dim == 2 else ('faces', 'area')
     assert computed == [measured[b['occurrence']].local_vertices
-                        for cell in result.cells for b in cell[kind]]
+                        for cell in cells for b in cell[kind]]
     rounded_differs = False
-    for cell in result.cells:
+    for cell in cells:
         for boundary in cell[kind]:
             value = measured[boundary['occurrence']].measure
             assert boundary[scalar] == value
@@ -396,6 +399,26 @@ def test_canonical_retain_never_materializes_products(dim, string):
     for source in (result, result.derive_contacts('identity')):
         with pytest.raises(ValueError):
             source.derive_contacts(string('retain'))
+
+
+def result_from_capture(capture, contacts=None):
+    """Provide unit measures for synthetic charts in publication controls."""
+    from pyvoro2._internal.native_evidence import LocalData, _ArraySnapshot
+    from pyvoro2.result import _build_tessellation_result
+
+    e = capture.evidence
+    empty = np.array([not g.computed for g in e.generators])
+    data = LocalData(
+        domain=e.domain, mode=e.mode, external_ids=e.external_ids,
+        periodic_axes=e._periodic_axes, sites=e._source_points,
+        shifts=e._reference_arrays[1], anchors=e._reference_arrays[3],
+        measures=_ArraySnapshot.capture((~empty).astype(float)),
+        empty_mask=_ArraySnapshot.capture(empty), input_weights=e._input_weights,
+        backend_radii=e._backend_radii, representation_shift=e._representation_shift,
+        reporting_matrix=e.reporting_matrix, reporting_origin=e.reporting_origin,
+        reporting_parity=e.reporting_parity, generators=e.generators,
+        geometry=False, capture=capture)
+    return _build_tessellation_result(data, contacts)
 
 
 def constrained_duplicate_capture(dim, bad_reference):
