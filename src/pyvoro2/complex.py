@@ -100,6 +100,40 @@ class _Data:
         a, b = self.edge_points(i)
         return sub(b, a)
 
+    def ring_points(self, i, shift=()):
+        """Native lifts of the oriented starts in a rank-two boundary."""
+        points = []
+        for edge in self.layers[2].boundaries[i]:
+            start = self.layers[1].boundaries[edge.child][int(edge.sign < 0)]
+            lift = add(edge.shift, start.shift)
+            if shift:
+                lift = add(shift, lift)
+            points.append(self.frame.lift(self.means[start.child], lift))
+        return tuple(points)
+
+    def face_vector(self, i):
+        points = self.ring_points(i)
+        return geo.area_vector(self.frame.relative(points, points[0]))
+
+    def face_centroid(self, i, shift):
+        points = self.ring_points(i)
+        offset = geo.projected_centroid(self.frame.relative(points, points[0]))
+        return self.frame.offset_position(points[0], shift, offset)
+
+    def cell_moments(self, i, *, first):
+        """Use the anchor as reference, even if it lies outside the cell."""
+        base = self.frame.anchors[i]
+        if len(base) == 2:
+            ring = self.frame.relative(self.ring_points(i), base)
+            return geo.polygon_moments(ring, first=first)
+        faces = ((u.sign, self.frame.relative(self.ring_points(u.child, u.shift), base))
+                 for u in self.layers[3].boundaries[i])
+        return geo.shell_moments(faces, first=first)
+
+    def cell_centroid(self, i, shift):
+        _, offset = self.cell_moments(i, first=True)
+        return self.frame.offset_position(self.frame.anchors[i], shift, offset)
+
 
 def _restore_data(capture, *fields):
     # The shared owner index is disposable. A complex can outlive its table.
