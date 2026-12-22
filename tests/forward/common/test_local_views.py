@@ -89,6 +89,8 @@ def test_walk_the_selected_interface_and_its_existing_lift(d):
             c.across(wrong)
         with pytest.raises(ValueError):
             c.observation(wrong)
+        with pytest.raises(ValueError):
+            c.outward_normal(wrong)
 
 
 @pytest.mark.parametrize('d,hidden,geometry', tuple(itertools.product(
@@ -118,12 +120,16 @@ def test_native_empty_access_and_reduced_rows(d, hidden, geometry):
         assert c.is_empty == r.empty_mask[i] == g.cells[i].is_empty == (i == hidden)
         measure = c.area if d == 2 else c.volume
         assert type(measure) is float
-        assert measure == r.cell_measures[i] == g.cells[i].native_measure
+        image = g.cells[i]
+        assert measure == r.cell_measures[i] == (
+            image.local_area if d == 2 else image.local_volume)
         if c.is_empty:
             assert measure == 0. and c.centroid is None
             assert c.vertices == c.adjacency == sides(c) == ()
             with pytest.raises(ValueError):
-                g.cells[i].across(g.edges[0] if d == 2 else g.faces[0])
+                image.across(g.edges[0] if d == 2 else g.faces[0])
+            with pytest.raises(ValueError, match='empty'):
+                image.outward_normal(g.edges[0] if d == 2 else g.faces[0])
         elif geometry:
             assert measure == pytest.approx(.5)
             assert c.centroid == pytest.approx(points[i])
@@ -198,6 +204,9 @@ def test_walls_without_sentinels_and_nonincident_owner(d):
         assert g.cells[0].observation(f).key == side.occurrence
         with pytest.raises(ValueError):
             g.cells[1].observation(f)
+        assert g.cells[0].outward_normal(f) == side.normal
+        with pytest.raises(ValueError, match='incident'):
+            g.cells[1].outward_normal(f)
 
 
 @pytest.mark.parametrize('d', [2, 3])
@@ -221,6 +230,8 @@ def test_self_images_mixed_axes_and_shifted_origin(d):
         assert b == c.translated(side.anchor_shift) and b.across(f) == c
         assert c.observation(f).key == side.occurrence
         assert b.observation(f).key != side.occurrence
+        assert c.outward_normal(f) == side.normal
+        assert b.outward_normal(f) == tuple(-x for x in side.normal)
     with pytest.raises(ValueError):
         c.translated((0, 1, 0)[:d])
 
@@ -238,7 +249,7 @@ def test_local_native_order_matches_directed_observations(parity, power):
     np.testing.assert_array_equal(r.translation_vectors, domain.vectors)
     assert r.origin == domain.origin
     for a, b, c in zip(plain.cells, r.cells, g.cells):
-        assert a.centroid == b.centroid == c.observed_centroid
+        assert a.centroid == b.centroid == c.local_centroid
         assert a.anchor == c.anchor == tuple(r.anchors[c.id])
         for k, point in enumerate(a.vertices):
             key = a.site_id, k
@@ -274,6 +285,8 @@ def test_large_origin_preserves_local_descriptors_and_walks_despite_metric_failu
     r = pv.api.compute([origin], domain=domain, complex='established')
     g = r.complex
     assert g.ok and not g.metric.ok
+    assert g.cells[0].volume == pytest.approx(1., abs=1.e-14)
+    assert g.cells[0].centroid == origin
     for side in r.cells[0].faces:
         f = g.boundary_for(side)
         assert g.cells[0].across(f) == g.cells[0].translated(side.anchor_shift)

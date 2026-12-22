@@ -5,11 +5,12 @@ downstream scientific package can use it. They are chemistry-neutral and make
 no interpretation of backend radii as fitted scientific quantities.
 
 - `local_cells.py` follows a face and a planar edge into the correct image
-  when two sites have multiple interfaces. The planar walk starts one period
-  from the stored owner.
+  when two sites have multiple interfaces. It checks each original observation
+  and the outward normals on the shared interface. The planar walk starts one
+  period from the stored owner.
 - `observed_complex.py` selects active power cells in input order, checks a
   shared face after relabeling, walks through a periodic square and combines
-  two lifted cube boundaries using signed image attachments.
+  two lifted cube boundaries to measure the area of their exterior faces.
   See the [guide](../docs/guide/observed-complex.md)
   for refusal, observation and array examples.
 - `chemvoro_workflow.py` is the canonical small periodic workflow. It keeps

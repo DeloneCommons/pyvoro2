@@ -243,12 +243,17 @@ Two sites can meet at more than one interface. Here we request diagnostics
 and select the face one period to the left of the neighbor's anchor.
 `boundary_for` carries that exact observation into the complex. The return
 walk crosses the same face in reverse.
+
+Measure the shared ring on the complex and the original side on the local
+cell. Here their areas agree. Each incident cell gives the same face an
+opposite outward normal. Reading either area leaves the contact table's
+optional measures unrequested.
 ```python
 cell_u = PeriodicCell(vectors=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 pts_u = np.array([[0.1, 0.5, 0.5], [0.9, 0.5, 0.5]], dtype=float)
 
 diagnosed_result = compute(pts_u, domain=cell_u, contacts='reciprocal',
-                           boundary_measures=True, tessellation_check='diagnose')
+                           tessellation_check='diagnose')
 diagnostics = diagnosed_result.require_tessellation_diagnostics()
 owner = diagnosed_result.cells[0]
 face01, = (f for f in owner.faces
@@ -256,15 +261,24 @@ face01, = (f for f in owner.faces
 graph = diagnosed_result.derive_complex()
 graph.raise_for_status()
 boundary = graph.boundary_for(face01)
-neighbor = graph.cells[0].across(boundary)
+image = graph.cells[0]
+neighbor = image.across(boundary)
 assert neighbor == graph.cells[1].translated((-1, 0, 0))
-assert neighbor.across(boundary) == graph.cells[0]
-(diagnostics.ok, diagnostics.volume_ratio), (face01.occurrence, neighbor.anchor)
+assert neighbor.across(boundary) == image
+n = image.outward_normal(boundary)
+assert n is not None and neighbor.outward_normal(boundary) == tuple(-x for x in n)
+side = image.observation(boundary)
+assert side.area == face01.area and np.isclose(boundary.area, side.area)
+assert diagnosed_result.contacts[side.key].measure is None
+assert image.local_volume == owner.volume
+(diagnostics.ok, diagnostics.volume_ratio), (side.key, neighbor.anchor), (boundary.area, n)
 ```
 **Output**
 
 ```text
-((True, 1.0), ((0, 2), (-0.09999999999999998, 0.5, 0.5)))
+((True, 1.0),
+ ((0, 2), (-0.09999999999999998, 0.5, 0.5)),
+ (1.0, (-1.0, 0.0, 0.0)))
 ```
 ## Normalization: global vertices / edges / faces
 

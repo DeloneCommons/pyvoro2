@@ -9,7 +9,11 @@ the provisional implementation on this branch. See the [guide](../guide/observed
 and [reference](../reference/complex.md) for current behavior.
 [Issue #195](https://github.com/DeloneCommons/pyvoro2/issues/195) revises
 cell addressing, representative order and metric ties on the unpublished
-development line. No release scope or milestone follows.
+development line. [Issue #205](https://github.com/DeloneCommons/pyvoro2/issues/205)
+supersedes the provisional descriptor names and face summaries with
+[shared geometry](#lifted-graph-geometry) and separately accessible
+[original measurements](#properties-of-the-original-observations).
+No release scope or milestone follows.
 
 ## What assembly establishes
 
@@ -370,7 +374,7 @@ and out-of-range positions raise `IndexError`.
 `g.native_anchor(site_id)` gives the genuine stored anchor even for hidden
 sites. `c.anchor` reports the translated Cartesian anchor, which may differ
 from `r.sites`. Both `c.is_empty` and `g.empty_mask[c.id]` negate the captured
-`NativeGenerator.computed` flag. Empty slots have zero measure, no observed
+`NativeGenerator.computed` flag. Empty slots have zero measure, no
 centroid and no incidence. Only active rows have charts and count as regions
 or top-dimensional chain generators. A computed zero-measure cell retains
 its disposition and must pass the same admission checks. Neither raw omission
@@ -381,8 +385,9 @@ An integer address cannot authenticate another operation with the same IDs.
 Join a captured raw boundary by `occurrence` to its own table, then use the
 immutable row's `vertex_indices` for vertices. Current raw indices may have
 been renumbered. Never infer original slots by proximity, use dictionaries
-as provenance or add raw-cell back-pointers. These keys can serve a future
-typed local interface.
+as provenance or add raw-cell back-pointers. With a typed local side from
+the same operation, use `g.boundary_for(side)`. For a translated starting
+cell `c` translate that boundary by `c.shift` before crossing it.
 
 ## Graph coordinates and agreement
 
@@ -487,85 +492,132 @@ They neither optimize a fit nor prove that no feasible coordinates exist.
 
 ### Lifted graph geometry
 
-`v.position` is $P_v(s)$. `e.endpoints` gives each position independently
-in `e.vertices` order. Adjacent edges share identical values at a common
-vertex image. For unrounded native endpoints $X=\mu_u+s_uL$ and
-$Y=\mu_v+s_vL$, use
+Use the ordered attachment occurrences with signs and multiplicity. For each
+vertex use the full composed shift $s_i$ and the exact aligned mean $\mu_i$.
+The unrounded lift in Cartesian reporting coordinates is
+$x_i=H(\mu_i+s_iL)$. The spatial cycle already includes reporting parity.
+Work in relative coordinates to cancel common translations. Preserve the
+represented operands and rational distinctions through moments and round
+only on export. Never minimize an image, subtract displayed points or
+average descriptor values across owners.
+
+**Edges.** `v.position` and each of `e.endpoints` report the corresponding
+lift. `e.vector` is $v=x_1-x_0$ in `e.vertices` order. `e.length` is
+$\lVert v\rVert$ and `e.centroid` is $(x_0+x_1)/2$. In 2D only, `e.normal`
+is the right unit normal $(v_y,-v_x)/\lVert v\rVert$. Even when the displayed
+corners of a translated unit square coincide, its edges can have length one.
+
+**Spatial faces.** For the $m$ vertices of `f.vertices` without a closing
+duplicate, take indices cyclically and define
 
 $$
-\mathrm{vector}=(Y-X)M,\qquad
-\mathrm{length}=\|(Y-X)M\|_2,\qquad
-\mathrm{midpoint}=H((X+Y)/2).
+p=\frac{1}{m}\sum_i x_i,\quad u_i=x_i-p,\quad
+a_i=\frac12 u_i\times u_{i+1},\quad A=\sum_i a_i.
 $$
 
-Round `e.vector`, `e.length` and `e.midpoint` independently at final export.
-Vector and length are translation invariant. Use the existing exact-square
-magnitude rounding for length. A positive length rounding to zero or
-overflowing is unavailable. An exact collapse retains its edge with length
-zero. Never minimize the image or force a loop to zero. At an origin of
-$2^{53}$ even endpoints a unit apart can coincide after rounding. Displayed
-differences or norms of rounded vectors need not reproduce the reported values.
+Use $A$ for `f.area_vector`, $\lVert A\rVert$ for `f.area` and
+$A/\lVert A\rVert$ for `f.normal`. For nonzero $A$, `f.centroid` is the
+signed area centroid in the orthogonal projection onto the plane through
+$p$ perpendicular to $A$. With $P_A(v)=v-A(v\cdot A)/(A\cdot A)$,
 
-Use immutable float tuples for coordinates and vectors, floats for lengths
-and `None` for unavailable values. Read cycles from `f.vertices` or planar
-`c.vertices`, reversing negatively attached spatial faces for an outward walk.
-No second polygon model is needed. Even perfect agreement guarantees neither
-exact planarity, positive edge separation, nonintersection, global manifold
-structure, area or volume conservation, nor source completeness. It gives
-no physical, accessibility, bonding or QTAIM classification.
+$$
+C_f=p+P_A\left(\frac13\sum_i
+\frac{a_i\cdot A}{A\cdot A}(u_i+u_{i+1})\right).
+$$
+
+This projection defines a descriptor only. Keep the original shared edges.
+Changing the cyclic start preserves all results. Reversing the cycle negates
+the area vector and normal while preserving area and centroid. The sum of
+unsigned triangle areas can differ from the magnitude of the vector area.
+
+**Cell moments.** Choose any common reference $q$ and write $y_i=x_i-q$.
+In 2D walk the oriented edges of the cell. With $w_i=\det(y_i,y_{i+1})$,
+use signed area $S$ and centroid $C_c$ for `c.area` and `c.centroid`.
+
+$$
+S=\tfrac12\sum_i w_i,\qquad
+C_c=q+\frac{\sum_i w_i(y_i+y_{i+1})}{6S}.
+$$
+
+In 3D use the vertex mean $p_f$ as the fan hub for both owners, with
+$h_f=p_f-q$. For each face use of sign $\sigma_f$ keep its unprojected
+vertices in face order. Use the same signed shell for `c.volume` and
+`c.centroid`, even when the generator lies outside the cell.
+
+$$
+v_{fi}=\frac{\sigma_f}{6}\det(h_f,y_i,y_{i+1}),\qquad
+V=\sum_{f,i}v_{fi}=\frac13\sum_f\sigma_f A_f\cdot h_f,
+$$
+
+$$
+C_c=q+\frac{\sum_{f,i} v_{fi}(h_f+y_i+y_{i+1})}{4V}.
+$$
+
+For a defined projected centroid, $A_f\cdot C_f=A_f\cdot p_f$. A fan at
+$C_f$ can therefore agree in volume while changing the first moment.
+Keep signed weights and divide by the shared content throughout.
+
+**Direction and availability.** `c.outward_normal(boundary)` multiplies
+a shared planar edge or spatial face normal by this image's attachment sign.
+Use the same incidence check as `c.observation(boundary)` and `c.across(boundary)`.
+Raise `ValueError` for a wrong dimension, foreign complex, wrong lift,
+nonincident boundary or empty owner. Walls have one owner and a periodic
+self-interface has two different owner images with opposite signs.
+
+Export scalars as floats and vectors, points and directions as immutable
+float tuples. Use `None` independently for unavailable descriptors.
+Dimension-inapplicable properties raise `AttributeError`. Round vector
+components separately, withholding the tuple on overflow. Take magnitudes
+from exact squares and normalize scale-safely before export. A positive
+measure rounding to zero or overflowing is unavailable. An unavailable
+absolute point in a distant lift leaves intrinsic measurements accessible.
+
+A collapsed edge retains its midpoint and has zero length. A zero area
+vector gives a zero vector, zero area and no projected centroid. Both
+degeneracies lack a unit normal. Zero signed cell content gives zero
+measure and no shared centroid. Negative content withholds both. Preserve
+the original local values and the captured empty/computed disposition.
+
+Keep work local and on demand. A graph walk skips geometry. Measures never
+require projected centroids. Cell moments use the attached vertices directly.
+Metric disagreement blocks neither traversal nor measurement. Even perfect
+agreement guarantees neither exact planarity, embedding, filling of the
+domain nor source completeness. It gives no physical, accessibility, bonding
+or QTAIM classification.
 
 ## Properties of the original observations
 
-Compute these on demand from immutable local data even when graph positions
-disagree or cannot be exported. They describe the original observations.
-The averaged graph can have different polygon areas, centroids and enclosed
-volumes. Never reconstruct a polyhedron, annotate raw data or upgrade the
-contact table for these properties.
+The original observations use immutable captured local data, independently
+of shared coordinates, `return_geometry` on the result, and later publication.
+Never annotate raw data or upgrade the contact table for these properties.
+See the [pre-0.9 name and meaning changes](../guide/observed-complex.md#migrate-earlier-development-code).
 
 | Property | Meaning |
 | --- | --- |
-| Boundary observation `o.measure`, `o.centroid`, `o.normal` | Each side's directed measure, reported centroid and reported outward unit normal. For planar edges use original segment length, midpoint and right-hand outward normal. |
-| Spatial `f.observed_area` | Equal mean of the two finite directed vector-area magnitudes. |
-| Spatial `f.observed_centroid` | Equal mean of the two original polygon centroids aligned in this face image. |
-| Spatial `f.observed_normal` | Unit direction of equally weighted, orientation-aligned outward unit normals. |
-| `c.native_measure` | Input-aligned native area (2D) or volume (3D), preserved verbatim. |
-| `c.observed_centroid` | Signed simplex moment of the original local boundary reported in this cell image. |
+| `o.measure`, `o.length` (2D), `o.area` (3D) | Original directed segment length or vector-area magnitude. The dimension-specific property returns `measure`, including `None`. |
+| `o.normal`, `o.centroid` | Original side's reported outward unit normal and centroid in the selected image. |
+| `c.local_area` (2D), `c.local_volume` (3D) | Input-aligned native scalar, preserved verbatim. |
+| `c.local_centroid` | Signed simplex moment of the original local boundary reported in this cell image. |
 
-For a wall use its one magnitude, centroid and outward normal. For a pair
-require both contributions to each descriptor. Return `None` for that
-descriptor if a required value is unavailable. Never fill from a single
-side, another property or alternative geometry.
+Use `observed_measure` on native offsets or the identical already-requested
+scalar. This preserves [ADR 0035](decisions/0035-unified-observed-boundary-attribution.md)'s
+independent `ContactBoundary.measure` selection. A local `o.measure` can be
+available while the table value remains `None`.
 
-**Areas.** Use `observed_measure` on native offsets or the identical
-already-requested scalar. For paired magnitudes sum the represented values
-exactly, divide by two and round once, avoiding premature halving or overflow.
-This separately named face summary preserves both directed observations and
-[ADR 0035](decisions/0035-unified-observed-boundary-attribution.md)'s
-`ContactBoundary.measure` semantics. A local `o.measure` can be available
-while the table value remains `None`, unrequested or unavailable.
+**Directed normals.** Use `outward_normal` on original native slots,
+negating the inward spatial area vector. Transform as a polar vector with
+$M$ and normalize scale-safely. Apply no extra parity sign. This direction
+can differ from `o.cell.outward_normal(boundary)`.
 
-**Normals.** Use `outward_normal` on original native slots, negating the
-inward spatial area vector. With representative A and mate B use native
-outward **unit** inputs $n_A-n_B$, independent of area. Transform directions
-as polar vectors with $M$ and normalize with scale-safe arithmetic, including
-each side's own outward normal. Apply no extra parity sign. Withhold consensus
-when the exact dot product of the aligned native area vectors is nonpositive
-or normalization is zero or nonfinite. This affects only the descriptor.
-Keep the directed normals. A cell applies its attachment sign to the consensus.
-
-**Face centroids.** Follow `face_properties._poly_centroid_area_normal`'s
-fan rooted at the first **native** slot before any cyclic reindexing. Weight
-local triangle centroids by unsigned triangle areas. Use exact scaled cross
-products and a common power-of-two scale for triangle magnitudes. An
-unrepresentable positive relative weight or unsafe total makes the descriptor
-unavailable. Avoid mutable annotators and unguarded world-coordinate cross
-products. On a tolerated warp the fan can depend on its root. The sum of
-triangle magnitudes differs in meaning from vector-area magnitude.
-
-For local side centroid $z_o$, average the points $a_i+z_o+(s-p_o)L$
-before applying $H$ and rounding. Here $c$ is the shift directed from the
-representative A to its mate B. In A's image, $p_A=0$ and $p_B=-c$ move
-B by $+c$. Independently wrapped centroids would misplace periodic seams.
+**Directed centroids.** Use the segment midpoint in 2D. In 3D follow
+`face_properties._poly_centroid_area_normal`'s fan rooted at the first
+**native** slot before any cyclic reindexing. Weight local triangle centroids
+by unsigned triangle areas. Use exact scaled cross products and a common
+power-of-two scale for triangle magnitudes. An unrepresentable positive
+relative weight or unsafe total makes the descriptor unavailable. On a
+tolerated warp the fan can depend on its root. For local centroid $z_o$
+and boundary shift $s$ report $H(a_i+z_o+(s-p_o)L)$ in the supporting
+owner's image.
 
 **Cell centroids.** Use each counterclockwise 2D edge or each outward 3D
 face-fan triangle, preserving the fan root when reversing an inward triangle.
@@ -648,7 +700,7 @@ proposed locations.
   higher incidence on demand. Discard propagation graphs, temporary counters
   and prepared geometry after assembly.
 - **Geometry and public views.** A private geometry module owns exact means,
-  frame operations, audit and local property kernels. Share scalar rounding
+  frame operations, audit, shared moments and local property kernels. Share scalar rounding
   where useful. Keep fans and simplex calculations lazy. `complex.py` owns
   the public result and typed views. Avoid public plugins and general property
   infrastructure.
@@ -722,6 +774,8 @@ step = next(u for u in junction.edges if u.id == e.id and u.vertices[0] == junct
 finish = step.vertices[1]
 winding = tuple(b - a for a, b in zip(start.shift, finish.shift))
 assert finish.id == start.id and sum(map(abs, winding)) == 2
+assert s.cells[0].area == s.cells[0].local_area == 1.
+assert e.length == e.representative.length == 1. and e.centroid is not None
 
 cube = pv.OrthorhombicCell(((0., 1.),) * 3, periodic=(True,) * 3)
 h = pv.compute([[.5, .5, .5]], domain=cube, ids=[37], complex="established").complex
@@ -738,18 +792,22 @@ assert all(a.parent.boundary[a.ordinal].child == f for a in f.coboundary)
 ```python
 face = next(f for f in g.faces if f.wall is None)
 assert face.representative.key[0] == 91  # first input, despite the smaller ID 4
-assert face.observed_normal == (1., 0., 0.)
+assert face.normal == face.area_vector == (1., 0., 0.)
 assert g.metric.native.worst.key == (91, 0)
 for side in face.observations:
     row = r.contacts[side.key]
     assert g.boundary_for(row.occurrence).translated(side.cell.shift) == face
     corner = g.vertex_for((side.cell.site_id, row.vertex_indices[0]))
     assert corner.translated(side.cell.shift) in face.vertices
-    print(side.sign, side.measure, side.centroid, side.normal)
-assert face.observed_area == 1. and "measures" not in r.contacts.products
-print(face.observed_centroid, face.observed_normal)
+    assert side.area == side.measure == 1. and row.measure is None
+    print(side.sign, side.area, side.centroid, side.normal)
+assert face.area == 1. and "measures" not in r.contacts.products
+print(face.centroid, face.normal)
 owner = g.cells.by_id(91)
-print(owner.anchor, owner.native_measure, owner.observed_centroid)
+assert owner.outward_normal(face) == face.normal
+assert owner.across(face).outward_normal(face) == (-1., 0., 0.)
+print(owner.anchor, owner.local_volume, owner.local_centroid)
+print(owner.volume, owner.centroid)
 
 print(h.metric.native, h.metric.reported)
 for v in h.vertices:
@@ -795,12 +853,13 @@ w = pv.compute(points, domain=box, ids=[20, 10], mode="power", radii=[1., 2.],
                complex="established").complex
 assert w.site_ids == (20, 10) and w.cells.by_id(20).is_empty
 assert len(w.cells) == 2 and w.cells[1].site_id == 10
-assert w.cells[0].observed_centroid is None and not w.cells[0].boundary
+assert w.cells[0].centroid is w.cells[0].local_centroid is None
+assert w.cells[0].volume == 0. and not w.cells[0].boundary
 assert np.count_nonzero(~w.empty_mask) == 1
 assert w.boundary_arrays(3).offsets.tolist() == [0, 0, 6]
 assert len(w.faces) == 6
 assert all(f.wall is not None and len(f.coboundary) == 1 for f in w.faces)
-print(w.native_anchor(20), w.cells[1].observed_centroid)
+print(w.native_anchor(20), w.cells[1].local_centroid)
 
 empty = pv.compute(np.empty((0, 3)), domain=box, complex="established").complex
 assert empty.ok and len(empty.vertices) == len(empty.cells) == 0
@@ -825,6 +884,7 @@ and [association corrections](https://github.com/DeloneCommons/pyvoro2/blob/7c7d
 | Scientific limits | Keep D0's omitted positive source facet as a fixed regression allowing successful observed incidence with zero residual. Cover ordinary, skew, lifted and reflected fixtures, both power inputs, hidden generators omitted and returned, and a captured difficult refusal without assuming platform-invariant native topology. |
 | Metric | Use independent rational checks for eight-member drift, unequal budgets, zero tolerance, exact threshold equality, repeated slots across faces, one-third rounding, large-origin cancellation, nonfinite export with another valid lift and positive out-of-range length. Compare accessor values with audited exports. Preserve incidence on disagreement. |
 | Original properties | Check both directed values, walls, translated centroids, normal signs on reflection and use reversal, unavailability, warped fan area conventions and absence of implicit measure publication. In both dimensions the unit-box pair at $x=1/4,3/4$ with radii $5/8,0$ cuts at $57/64$. The second nonempty cell has centroid $x=121/128$ with its generator outside. |
+| Shared geometry | Compare exact polygon and projected moments and independently integrate signed shell moments. Distinguish the vertex mean fan from a projected-centroid fan on a warped ring. Check oriented area closure and differences between original sides, the shared interface and selected table products. |
 | Lifecycle and ownership | Cover absent capture, tolerance alone, retain, measures alone, identity, reciprocal, diagnostics and planar normalization. Instrument native work, capture, attribution, scalar rounding and assembly. Test validation before hits, reuse of success and refusal, exceptions at both publications, constrained-work monotonicity, shallow forks, joint deepcopy/pickle, released parents and immutable arrays. Reorder, renumber, edit and clear raw cells before derivation. Reject same-input foreign captures internally. |
 | User workflows | Run the prospective workflows as maintained examples once implemented. Check reverse ordinals, shift inversion, cycles, exterior cancellation, array/view agreement, unavailable masks, empty shapes and checked wide shifts. Preserve normalization conveniences, inverse projections and raw-only returns. |
 
@@ -838,5 +898,5 @@ Keep [further forward API work](https://github.com/DeloneCommons/pyvoro2/issues/
 and native lineage separate. Defer other sources, arbitrary gluing providers,
 table-only assembly, partial complexes, subdivision repair, coordinate fitting,
 primary-cell materialization, supercells, graph algorithms, inertia tensors,
-reconstructed volumes, surface fitting and universal certification. The selected
+exact source reconstruction, surface fitting and universal certification. The selected
 scope needs no dependency, native or vendor changes.

@@ -9,6 +9,7 @@ import pytest
 import pyvoro2 as pv
 from pyvoro2._internal import complex_geometry as geo
 from pyvoro2._internal.boundary_attribution import attribute
+from pyvoro2._internal.contact_geometry import area_vector
 from test_complex import rectangular
 from test_complex_admission import split
 
@@ -72,7 +73,7 @@ def test_asymmetric_projection_is_intrinsic_to_the_cycle():
         cycle = _TOP[i:] + _TOP[:i]
         for sign in (-1, 1):
             ring = cycle[::sign]
-            vector = geo.area_vector(ring)
+            vector = area_vector(ring)
             assert vector == tuple(sign*x for x in area)
             assert geo.magnitude(vector) == hypot(*area)
             assert geo.unit_direction(vector) == pytest.approx(
@@ -83,7 +84,7 @@ def test_asymmetric_projection_is_intrinsic_to_the_cycle():
 def test_closed_warped_shell_uses_mean_hubs_for_both_moments():
     sides = tuple((b, a, _APEX) for a, b in zip(_TOP, _TOP[1:]+_TOP[:1]))
     shell = (_TOP, *sides)
-    assert tuple(map(sum, zip(*map(geo.area_vector, shell)))) == (0, 0, 0)
+    assert tuple(map(sum, zip(*map(area_vector, shell)))) == (0, 0, 0)
     volume = F(47, 30)
     center = (F(1147, 940), F(202, 235), F(-39, 470))
     v, first = _surface_integrals(shell)
@@ -191,10 +192,10 @@ def test_two_scaled_half_cubes_have_one_shared_ring():
     face, = (f for f in g.faces if f.wall is None)
     a, b = face.observations
     assert (a.measure, b.measure) == (1., (63/64)**2)
-    assert face.observed_area == (a.measure+b.measure)/2
+    old_average = (a.measure+b.measure)/2
     vector = g._store.face_vector(face.id)
     assert vector == (F(127, 128)**2, 0, 0)
-    assert geo.magnitude(vector) != face.observed_area
+    assert geo.magnitude(vector) == face.area != old_average
     assert g._store.face_centroid(face.id, face.shift) == (.5, .5, .5)
     assert all(r.contacts[o.key].measure is None for o in (a, b))
     # Square frusta, with top and bottom widths changing linearly along X.
@@ -223,7 +224,7 @@ def test_warped_interface_can_have_zero_residuals():
         assert volume == vol
         expected = tuple(float(x/vol) for x in first)
         assert g._store.cell_centroid(i, c.shift) == expected
-        assert expected != c.observed_centroid
+        assert expected == c.centroid != c.local_centroid
     _check_closure(g)
 
 
@@ -254,13 +255,15 @@ def test_shifted_reflected_skew_shell_matches_surface_integrals():
             ring = tuple(_exact_position(g, v) for v in f.vertices)
             area, center = _projected_polygon(ring)
             assert g._store.face_vector(f.id) == area
-            assert g._store.face_centroid(f.id, f.shift) == tuple(map(float, center))
+            assert f.area_vector == tuple(map(float, area))
+            assert f.centroid == tuple(map(float, center))
             rings.append(ring[::a.sign])
         volume, first = _surface_integrals(rings)
         assert volume > 0
         assert g._store.cell_moments(c.id, first=False) == (volume, None)
         expected = tuple(float(x/volume) for x in first)
-        assert g._store.cell_centroid(c.id, cell.shift) == expected
+        assert cell.centroid == expected
+        assert cell.volume == float(volume)
 
 
 @pytest.mark.parametrize('d', [2, 3])
@@ -271,8 +274,9 @@ def test_periodic_ring_keeps_all_lifts_and_defers_moments(d, monkeypatch):
     api, domain = rectangular((True,)*d)
     with monkeypatch.context() as m:
         for name in ('polygon_moments', 'shell_moments', 'projected_centroid',
-                     'unit_direction', 'area_vector'):
+                     'unit_direction'):
             m.setattr(geo, name, fail)
+        m.setattr(pv.complex, 'area_vector', fail)
         g = api.compute([[.5]*d], domain=domain, complex='established').complex
         c = g.cells[0]
         assert len(c.vertices) == 2**d and len({v.id for v in c.vertices}) == 1

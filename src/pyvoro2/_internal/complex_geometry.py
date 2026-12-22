@@ -8,8 +8,7 @@ from typing import NamedTuple
 
 from .boundary_properties import outward_normal
 from .contact_geometry import (
-    area_vector, cross, dot, integral_vectors, rounded_magnitude, sqrt_upper,
-    sub, vector,
+    cross, dot, integral_vectors, rounded_magnitude, sqrt_upper, sub, vector,
 )
 
 
@@ -27,7 +26,7 @@ def mean(values):
     return tuple(Fraction(sum(column), len(points)*scale) for column in zip(*points))
 
 
-def _export(exact):
+def export_vector(exact):
     try:
         return tuple(map(float, exact))
     except OverflowError:
@@ -88,10 +87,10 @@ class Frame:
         return add(self.origin, _product(native, self.matrix))
 
     def position(self, native, shift):
-        return _export(self.reported(self.lift(native, shift)))
+        return export_vector(self.reported(self.lift(native, shift)))
 
     def vector(self, difference):
-        return _export(_product(difference, self.matrix))
+        return export_vector(_product(difference, self.matrix))
 
     def length(self, difference):
         return magnitude(_product(difference, self.matrix))
@@ -112,7 +111,7 @@ class Frame:
     def offset_position(self, base, shift, offset):
         if offset is None:
             return None
-        return _export(add(self.reported(self.lift(base, shift)), offset))
+        return export_vector(add(self.reported(self.lift(base, shift)), offset))
 
 
 def _fan(ring):
@@ -336,21 +335,12 @@ def cell_centroid(generator, d):
     return tuple(Fraction(x, (d+1)*scale*total) for x in moment)
 
 
-def reported_normal(frame, first, second=None):
-    """Transform directed or orientation-aligned unit normals as polar vectors."""
-    n = outward_normal(first)
+def reported_normal(frame, vertices):
+    """Transform a directed native unit normal as a polar vector."""
+    n = outward_normal(vertices)
     if n is None:
         return None
-    direction = vector(n)
-    if second is not None:
-        a, b = (area_vector(tuple(map(vector, side))) for side in (first, second))
-        if dot(a, b) >= 0:
-            return None
-        other = outward_normal(second)
-        if other is None:
-            return None
-        direction = sub(direction, vector(other))
-    result = _product(direction, frame.matrix)
+    result = _product(vector(n), frame.matrix)
     scale = max(map(abs, result))
     if not scale:
         return None
@@ -359,17 +349,3 @@ def reported_normal(frame, first, second=None):
     if not length or not isfinite(length):
         return None
     return tuple(x/length for x in unit)
-
-
-def face_area(sides):
-    values = tuple(o.measure for o in sides)
-    if None in values:
-        return None
-    return float(sum(map(Fraction, values))/len(values))
-
-
-def face_centroid(frame, sides):
-    points = tuple(o._native_centroid() for o in sides)
-    if None in points:
-        return None
-    return _export(frame.reported(mean(points)))

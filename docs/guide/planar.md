@@ -127,8 +127,11 @@ are interpreted by verified support geometry; no geometry or identity repair
 is performed. See the shared [observed-contact contract](periodic-contacts.md).
 To follow winding paths through edge images, request the provisional
 [observed complex](observed-complex.md) with `complex="established"`.
-Use `result.complex.edges` for these images. The `global_edges` convenience
-still belongs to planar normalization.
+Use `result.complex.edges` for these images. Each edge has a right normal
+and a midpoint named `centroid`. For an incident complex cell `c`, use
+`c.outward_normal(edge)` for its outward sign and `c.area` for its signed
+polygon measurement. `c.local_area` preserves the native scalar. The
+`global_edges` convenience still belongs to planar normalization.
 
 ## `locate(...)` and `ghost_cells(...)`
 

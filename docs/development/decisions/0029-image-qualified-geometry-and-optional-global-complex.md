@@ -164,6 +164,11 @@ results, metric reporting and failure policy open.
 
 ## G1b production disposition (2026-12-13)
 
+**Subsequent change under [#205](https://github.com/DeloneCommons/pyvoro2/issues/205).**
+The [updated geometry contract](../g1b-observed-complex.md#lifted-graph-geometry)
+supersedes the provisional observation summaries below. Shared measurements
+use the assembled vertex means. Original directed observations remain available.
+
 The maintainer adopts the independent product and API review of the
 [integrated lifecycle baseline](https://github.com/DeloneCommons/pyvoro2/commit/7c7ded8638e9d09a9e0dff5091d8e8c121537d26).
 The [G1b production contract](../g1b-observed-complex.md) is the authoritative

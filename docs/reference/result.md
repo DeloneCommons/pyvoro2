@@ -122,7 +122,10 @@ on a result.
 [ObservedComplex](complex.md) or a structural refusal. Assembled `g.cells[i]`
 aligns with `result.cells[i]`. The checked `g.boundary_for(side)` preserves
 the occurrence's lift. Use `cell.observation(interface)` and
-`cell.across(interface)` on the incident cell image.
+`cell.across(interface)` on the incident cell image. On that image
+`local_area` (2D) or `local_volume` (3D) preserves `result.cell_measures[i]`.
+Its `area` or `volume` measures the assembled boundary. Reading either
+leaves the table's selected products unchanged.
 
 With `from copy import copy`, `copy(result.cells)` returns the same read-only
 sequence. It sees contact upgrades even for cells first accessed through

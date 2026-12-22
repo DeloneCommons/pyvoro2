@@ -169,7 +169,8 @@ def test_joint_copy_edited_raw_snapshot_and_detached_lifetime(d, copier):
         r.cell_measures.setflags(write=True)
     raw.clear()
     g = r.derive_complex()
-    assert g.ok and g.cells.by_id(91).native_measure == .5
+    cell = g.cells.by_id(91)
+    assert g.ok and (cell.local_area if d == 2 else cell.local_volume) == .5
     assert fork.cells is not r.cells and fork.contacts is fork.complex is None
     assert copy.copy(r).complex is g
     assert fork.derive_complex().vertices[0] != g.vertices[0]
@@ -183,7 +184,9 @@ def test_joint_copy_edited_raw_snapshot_and_detached_lifetime(d, copier):
     assert new._store.measures is other._data.measures
     assert obs.cell == vertex.representative.cell
     assert not new.vertex_positions.flags.writeable
-    assert len(other.cells) == 2 and other.complex.cells[0].native_measure == .5
+    restored = other.complex.cells[0]
+    assert len(other.cells) == 2
+    assert (restored.local_area if d == 2 else restored.local_volume) == .5
     with pytest.raises((FrozenInstanceError, TypeError)):
         v.id = 7
     a = g.vertex_positions
@@ -192,7 +195,7 @@ def test_joint_copy_edited_raw_snapshot_and_detached_lifetime(d, copier):
     a[:] = 100
     del r, fork, g, table
     assert v.position == vertex.position == o.position
-    assert o.cell.native_measure == .5
+    assert (o.cell.local_area if d == 2 else o.cell.local_volume) == .5
 
 
 def test_structural_refusal_is_published_without_partial_access(monkeypatch):

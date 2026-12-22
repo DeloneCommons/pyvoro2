@@ -34,6 +34,18 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- **Observed-complex measurements (#205).** Shared edges, faces and cells
+  now use the same lifted mean vertices. Use `edge.centroid` for the former
+  `midpoint`, `cell.local_area` or `cell.local_volume` for `native_measure`,
+  and `cell.local_centroid` for `cell.observed_centroid`. The provisional
+  face summaries `observed_area`, `observed_normal` and `observed_centroid`
+  are removed. A face's `area_vector`, `area`, `normal` and projected
+  `centroid` measure its shared ring. Get original sides from `observations`.
+  Cell `area` (2D), `volume` (3D) and `centroid` use signed shared moments.
+  Use `cell.outward_normal(boundary)` for the incident image and `observation.length`
+  or `observation.area` for the original measure. See the
+  [migration guide](docs/guide/observed-complex.md#migrate-earlier-development-code).
+
 - **Forward API migration (#198).** Both compute functions now return
   read-only `result.cells` in input order, including hidden rows. Structured
   diagnostics count all slots. Replace individual geometry flags with the

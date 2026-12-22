@@ -51,14 +51,19 @@ def test_input_rows_survive_hidden_generators_and_native_block_order(
         assert c == g.cells.by_id(r.ids[i])
         assert c.anchor == g.native_anchor(c.site_id) == tuple(points[i])
         assert c.is_empty is (i == hidden)
-        assert c.native_measure == r.cell_measures[i]
+        local = c.local_area if d == 2 else c.local_volume
+        shared = c.area if d == 2 else c.volume
+        assert local == r.cell_measures[i]
         if c.is_empty:
-            assert c.native_measure == 0.
-            assert c.observed_centroid is None and not r.contacts.for_cell(c.site_id)
+            assert local == shared == 0.
+            assert c.local_centroid is c.centroid is None
+            assert not r.contacts.for_cell(c.site_id)
             assert c.boundary == c.coboundary == c.vertices == c.edges == c.faces == ()
             continue
-        assert c.native_measure == pytest.approx(.5, abs=1e-15)
-        assert c.observed_centroid == pytest.approx(points[i], abs=1e-15)
+        assert local == pytest.approx(.5, abs=1e-15)
+        assert shared == pytest.approx(.5, abs=1e-15)
+        assert c.local_centroid == pytest.approx(points[i], abs=1e-15)
+        assert c.centroid == pytest.approx(points[i], abs=1e-15)
         uses = slice(*top.offsets[i:i+2])
         assert list(zip(top.child_ids[uses], map(tuple, top.shifts[uses]),
                         top.signs[uses])) == [
@@ -152,7 +157,9 @@ def test_hidden_images_outlive_raw_records_and_result(d, copier):
     for c in (image, hidden):
         assert c.is_empty and c.id == c.site_index == 1 and c.site_id == 37
         assert c.anchor == tuple(.5+x for x in delta)
-        assert c.native_measure == 0. and c.observed_centroid is None
+        assert (c.local_area if d == 2 else c.local_volume) == 0.
+        assert (c.area if d == 2 else c.volume) == 0.
+        assert c.local_centroid is c.centroid is None
         assert c.vertices == c.edges == c.faces == c.boundary == c.coboundary == ()
         assert len({c, c.translated((0,)*d), c.translated(delta)}) == 2
 

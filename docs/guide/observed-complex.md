@@ -58,7 +58,7 @@ normalization alone.
 After assembly, row `i` refers to the same site in `result.sites`, `result.ids`,
 `result.cell_measures`, `result.empty_mask` and `result.complex.cells`. A hidden
 power generator keeps its slot and anchor. Its slot has no boundary or
-observed centroid. Use the mask to count regions or select generators of a
+centroid. Use the mask to count regions or select generators of a
 top-dimensional chain. Only computed sites supply local charts.
 
 ```python
@@ -108,6 +108,48 @@ provenance, or the existing tuple-key lookup for a known occurrence.
 For a [translated starting image](forward/local-cells.md), translate the
 boundary by the owner's shift before crossing it.
 
+## Measure a shared boundary or an original side
+
+The face keeps one orientation when you cross it. Ask the incident cell
+image for the outward direction. Here both images have the same cell ID.
+
+```python
+f = wall_or_face
+c = owner_image
+assert len(g.faces) == 3 and len(c.faces) == 6
+assert c.volume == c.local_volume == r.cells[0].volume == 1.
+assert c.centroid == c.local_centroid == (.5, .5, .5)
+assert f.area == 1. and f.centroid is not None
+assert f.area_vector == f.normal  # unit area here
+n = c.outward_normal(f)
+assert n is not None and across.outward_normal(f) == tuple(-x for x in n)
+o = c.observation(f)
+assert o.area == o.measure == local.area == 1.
+assert r.contacts[o.key].measure is None
+```
+
+Use `f.area` once per shared interface and `c.volume` for the shell of
+shared faces. The complex measures its aligned mean vertices before export
+rounding. A warped face has a vector area and a centroid in its projection
+plane. For the cell moments each face fans from its vertex mean, so both
+owners use the same triangles with opposite signs.
+
+Use `c.local_volume` for the native scalar in `r.cell_measures` and
+`c.local_centroid` for the original signed moment in this image. Read
+`o.area`, `o.normal` and `o.centroid` to inspect the original directed side.
+These happen to agree with the shared measurements in the cube. They can
+differ even on a successful complex. The contact table only publishes
+measures on request.
+
+### Migrate earlier development code
+
+| Retired expression | Current measurement |
+| --- | --- |
+| `edge.midpoint` | `edge.centroid` in either dimension, still the midpoint. |
+| `c.native_measure` | `c.local_area` in 2D or `c.local_volume` in 3D. |
+| `c.observed_centroid` | `c.local_centroid` for the original boundary. Use `c.centroid` for the shared one. |
+| `f.observed_area`, `f.observed_normal`, `f.observed_centroid` | The averages of original sides have been removed. Use `f.area`, `f.normal`, `f.centroid` for the shared ring or inspect each side in `f.observations`. |
+
 ## Relabel sites without reorienting the geometry
 
 The shared face below points out of the first input cell towards negative X.
@@ -122,7 +164,7 @@ for labels in ([0, 1], [1, 0]):
     split.raise_for_status()
     shared = next(f for f in split.faces if f.wall is None)
     assert shared.representative.cell == split.cells[0]
-    assert shared.observed_normal == (-1., 0., 0.)
+    assert shared.normal == (-1., 0., 0.)
     witness = split.metric.reported.worst
     assert witness.vertex_id == 0 and witness.key == (labels[0], 0)
     assert split.cells.by_id(witness.key[0]).site_index == 0
@@ -165,7 +207,23 @@ step = next(e for e in junction.edges if e.id == edge.id and e.vertices[0] == ju
 finish = step.vertices[1]
 winding = tuple(b-a for a, b in zip(start.shift, finish.shift))
 assert sum(map(abs, winding)) == 2
+tile = s.cells[0]
+cut = tile.edges[0]
+other = tile.across(cut)
+assert other.id == tile.id and other.shift != tile.shift
+assert other.across(cut) == tile
+assert tile.area == tile.local_area == 1.
+assert tile.centroid == tile.local_centroid == (.5, .5)
+assert cut.length == tile.observation(cut).length == 1.
+assert cut.centroid is not None and cut.normal is not None
+n = tile.outward_normal(cut)
+assert n is not None and other.outward_normal(cut) == tuple(-x for x in n)
+assert later.contacts[tile.observation(cut).key].measure is None
 ```
+
+The complex keeps the captured geometry even though `return_geometry=False`
+limits local views on `later.cells`. Each shared edge has its own right
+normal. Its sign for a cell depends on the way that cell uses the edge.
 
 The square has one vertex orbit. Its images distinguish the start, junction
 and finish. `translated(delta)` adds integer coefficients without wrapping.
@@ -223,9 +281,10 @@ face = next(f for f in graph.faces if f.wall is None)
 for side in face.observations:
     row = pair.contacts[side.key]
     assert graph.boundary_for(row.occurrence).translated(side.cell.shift) == face
-    assert row.measure is None and side.measure == 1.
-assert face.observed_centroid == (.5, .5, .5)
-assert graph.cells.by_id(91).native_measure == .5
+    assert row.measure is None and side.area == side.measure == 1.
+    assert side.centroid == (.5, .5, .5)
+assert face.centroid == (.5, .5, .5)
+assert graph.cells.by_id(91).local_volume == .5
 ```
 
 Original directed measures, centroids and normals remain independent of

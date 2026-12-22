@@ -26,8 +26,10 @@ for editable records. The development API creates results through `compute`
 and has retired direct construction from dictionaries.
 
 Use the provisional [observed complex](observed-complex.md) for oriented
-incidence and translated image walks. `complex="established"` requests it
-on either compute function. The default `None` skips assembly.
+incidence, translated image walks and measurements of shared boundaries.
+`complex="established"` requests it on either compute function. The default
+`None` skips assembly. For the original native measures use
+`result.cell_measures` regardless of assembly.
 
 Select `output='cells'` only when a low-level workflow intentionally wants the
 raw backend-shaped cell dictionaries:

@@ -91,9 +91,14 @@ Tuple lookup remains available. To walk from a translated owner `c`, use
   in this owner image, including a self-neighbor.
 - `c.across(f) -> Cell | None` returns the other incident image or `None`
   for a physical wall.
+- `c.outward_normal(f) -> tuple[float, ...] | None` applies this use's
+  attachment sign to the shared normal. The boundary keeps its own
+  orientation. Walls have one use, self-interfaces have two different
+  incident images. An undefined direction returns `None`.
 
-Both methods reject foreign complexes, wrong lifts, nonincident elements
-and empty owners. Structural refusal blocks incidence access. Metric
+All three methods raise `ValueError` for a wrong boundary kind (a face
+is required in 3D, an edge in 2D), foreign complex, wrong lift, nonincident
+boundary or empty owner. Structural refusal blocks incidence access. Metric
 disagreement alone leaves traversal available.
 See [the two-image example](../guide/forward/local-cells.md).
 
@@ -113,24 +118,22 @@ translate by `o.cell.shift` to recover the selected image.
 | Lookup and record | Additional members |
 | --- | --- |
 | `g.vertex_for((site_id, slot))` → `Vertex`, with `VertexObservation` | Native offset `local_position`, reported `position`, exact `tolerance`, `native_residual_squared`, `reported_residual_squared`. |
-| `g.boundary_for((site_id, ordinal))` → planar `Edge` or spatial `Face`, with `BoundaryObservation` | `native_label`, original `vertex_indices`, native `local_vertices`, `measure`, `centroid`, `normal`. The key is the same operation's contact `occurrence`. |
+| `g.boundary_for((site_id, ordinal))` → planar `Edge` or spatial `Face`, with `BoundaryObservation` | `native_label`, original `vertex_indices`, native `local_vertices`, `measure`, `length` (2D) or `area` (3D), `centroid`, `normal`. The key is the same operation's contact `occurrence`. |
 | `g.edge_for((site_id, lo, hi))` → spatial `Edge`, with `EdgeObservation` | `local_vertices` in increasing native slot order, once per local edge. Requires `lo < hi`. |
 
 `c.site_id` identifies the generator. `c.anchor` reports its stored anchor
-in this image. `c.native_measure` is the original input-aligned native area
-or volume. `c.observed_centroid` uses signed simplex moments, with the
+in this image. `c.local_area` (2D) or `c.local_volume` (3D) is the original
+input-aligned native float. `c.local_centroid` uses signed simplex moments, with the
 original outward fan in 3D, even for an anchor outside the cell.
 
 Directed boundary measures use native segment length or vector-area magnitude.
 Directed centroids use the midpoint or the unsigned triangle-area weighted
 fan rooted at the first native slot. Normals are outward unit vectors in the
-reporting frame. Spatial `f.observed_area` averages the two directed magnitudes.
-`f.observed_centroid` averages aligned centroids before export.
-`f.observed_normal` uses equally weighted, orientation-aligned unit normals
-and requires a positive dot product of the aligned native area vectors.
-A wall uses its sole side. A missing required contribution withholds the
-corresponding descriptor. These on-demand properties never publish measures
-or update raw records.
+reporting frame. `o.length` (2D) and `o.area` (3D) return `o.measure`,
+including `None`. An observation can have a measure while
+`result.contacts[o.key].measure` is unrequested. No geometry read publishes
+products or updates raw records. These views retain the captured geometry
+even with `return_geometry=False` or after releasing the result.
 
 ## Graph geometry and agreement
 
@@ -139,10 +142,34 @@ or update raw records.
 original slots as $q=a+u-pL$ (anchor, local offset, potential) and take their
 exact mean $m$, one vote per occurrence. `v.position` rounds $b+(m+sL)M$
 once at shift $s$. `e.endpoints` reports each endpoint independently.
-`e.vector`, `e.length`, `e.midpoint` use the unrounded lifted endpoints,
-with independent final rounding. A positive unrepresentable length is
-unavailable. Exact collapse has length zero. Coordinates and vectors are
-float tuples. Unavailable properties return `None`.
+
+The read-only properties below use these unrounded lifts in Cartesian
+reporting coordinates, preserving every ordered use and its image.
+Scalars are `float` and points, vectors and directions are immutable
+`tuple[float, ...]`. Unavailable results are `None`. Dimension-inapplicable
+properties, including on observations and local measurements, raise
+`AttributeError`.
+
+| Image | Shared measurement |
+| --- | --- |
+| `Edge` | `vector` points from tail to head. `length` is its magnitude. `centroid` is the midpoint. In 2D only, `normal` is the right unit normal $(v_y,-v_x)/\lVert v\rVert$. |
+| `Face` (3D) | `area_vector` is half the cyclic sum of cross products of consecutive vertices. `area` is its magnitude and `normal` its unit direction. `centroid` is the signed area centroid of the orthogonal projection onto the plane through the vertex mean perpendicular to the area vector. |
+| `Cell` (2D) | `area` and `centroid` use signed polygon moments along the oriented edge walk. |
+| `Cell` (3D) | `volume` and `centroid` use signed tetrahedra. Each face fans from its vertex mean to the original shared edges, including for a warped ring. The projected face centroid plays no part in this sum. |
+
+Exports round independently. An overflowing vector component withholds
+the tuple. Positive measures that overflow or round to zero are unavailable.
+A collapsed edge retains its midpoint and has zero length. A zero area
+vector gives zero area and no projected centroid. Neither degeneracy has
+a unit normal. A distant lift can lose its absolute positions while retaining
+directions and measures. Zero signed cell content gives zero measure and no
+shared centroid. Negative content withholds both. Neither changes `is_empty`
+or the original descriptors.
+
+See the [measurement migration](../guide/observed-complex.md#migrate-earlier-development-code)
+and [moment definitions](../development/g1b-observed-complex.md#lifted-graph-geometry).
+
+### Coordinate agreement
 
 `g.metric` and `v.metric` are shift-independent `MetricSummary` records.
 `native` checks the squared distance between $q$ and $m$. `reported` checks

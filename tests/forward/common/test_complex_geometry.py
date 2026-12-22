@@ -94,9 +94,13 @@ def test_actual_reporting_rounding_can_fail_while_all_native_positions_agree():
     assert g.metric.reported.n_failed == 2
     assert g.metric.reported.max_squared == 1
     assert g.metric.reported.worst.shift == (1, 0)
+    c = g.cells[0].translated((-2**53, 0))
+    assert c.area == 1. and c.centroid == (.5, .5)
+    assert all(c.across(e).outward_normal(e) == tuple(-x for x in c.outward_normal(e))
+               for e in c.edges)
     e = next(e for e in g.edges if e.vector[0])
     assert e.length == 1. and e.endpoints[0] == e.endpoints[1]
-    assert e.translated((-2**53, 0)).midpoint == (.5, 0.)
+    assert e.translated((-2**53, 0)).centroid == (.5, 0.)
     assert e.translated((2**1100, 0)).endpoints == (None, None)
     assert e.translated((2**1100, 0)).length == 1.
     v = g.vertices[0]
@@ -154,10 +158,13 @@ def test_power_signed_centroid_outside_anchor_and_unpublished_measures(d, kind, 
     g = r.complex
     c = g.cells.by_id(4)
     assert c.anchor == tuple(points[1])
-    assert c.native_measure == r.cell_measures[1] == 7/64
+    local = c.local_area if d == 2 else c.local_volume
+    assert local == r.cell_measures[1] == 7/64
+    assert (c.area if d == 2 else c.volume) == 7/64
     expected = (121/128,) + (.5,)*(d-1)
-    assert c.observed_centroid == expected
-    assert g.cells.by_id(91).observed_centroid[0] == 57/128
+    assert c.local_centroid == c.centroid == expected
+    assert g.cells.by_id(91).local_centroid[0] == 57/128
+    assert g.cells.by_id(91).centroid[0] == 57/128
     interior = next(a.child for a in c.boundary if a.child.wall is None)
     for o in interior.observations:
         assert o.measure == 1.
@@ -165,13 +172,13 @@ def test_power_signed_centroid_outside_anchor_and_unpublished_measures(d, kind, 
         assert o.normal == (o.sign,) + (0.,)*(d-1)
         assert r.contacts[o.key].measure is None
     if d == 3:
-        assert interior.observed_area == 1.
-        assert interior.observed_centroid == (57/64, .5, .5)
-        assert interior.observed_normal == (1., 0., 0.)
+        assert interior.area == 1.
+        assert interior.centroid == (57/64, .5, .5)
+        assert interior.normal == (1., 0., 0.)
         for wall in (f for f in c.faces if f.wall is not None):
-            assert wall.observed_centroid == wall.representative.centroid
-            assert wall.observed_normal == wall.representative.normal
-            assert wall.observed_area == wall.representative.measure
+            assert wall.centroid == wall.representative.centroid
+            assert wall.normal == wall.representative.normal
+            assert wall.area == wall.representative.measure
     assert 'measures' not in r.contacts.products
 
 
@@ -206,8 +213,9 @@ def test_translated_spatial_seams_and_reported_outward_orientation(parity):
     assert np.array_equal(g.native_lattice, np.eye(3))
     c = g.cells[0].translated((1, -2, 3))
     expected = _surface_centroid(r.contacts._evidence, c.shift, parity)
-    assert c.observed_centroid == expected
-    np.testing.assert_allclose(c.observed_centroid, (1.5, -1.5, parity*3.5),
+    # The reference integrates the original native-root fan in this cell image.
+    assert c.local_centroid == expected
+    np.testing.assert_allclose(c.local_centroid, (1.5, -1.5, parity*3.5),
                                rtol=0, atol=1e-15)
     for a in c.boundary:
         f = a.child
@@ -215,15 +223,15 @@ def test_translated_spatial_seams_and_reported_outward_orientation(parity):
         # PeriodicCell emits slightly warped local polygons even on this
         # diagonal lattice. Each normal is independently measured.
         for o in sides:
-            np.testing.assert_allclose(o.centroid, f.observed_centroid, atol=1e-15)
-            np.testing.assert_allclose(o.normal, np.multiply(o.sign, f.observed_normal),
+            np.testing.assert_allclose(o.centroid, f.centroid, atol=1e-15)
+            np.testing.assert_allclose(o.normal, np.multiply(o.sign, f.normal),
                                        atol=1e-15)
-        delta = np.subtract(f.observed_centroid, c.observed_centroid)
-        np.testing.assert_allclose(a.sign*np.array(f.observed_normal), 2*delta,
+        delta = np.subtract(f.centroid, c.centroid)
+        np.testing.assert_allclose(a.sign*np.array(f.normal), 2*delta,
                                    atol=1e-15)
         points = np.array([v.position for v in f.vertices])
         np.testing.assert_allclose(np.cross(points[1]-points[0], points[2]-points[0]),
-                                   f.observed_normal, atol=1e-15)
+                                   f.normal, atol=1e-15)
 
 
 def test_warped_fan_keeps_native_root_and_distinct_vector_area():
@@ -242,6 +250,26 @@ def test_warped_fan_keeps_native_root_and_distinct_vector_area():
                                (1., 1., 0.), (0., 1., 0.))) is None
 
 
+def test_unavailable_directed_length_preserves_original_midpoint():
+    # The horizontal span exceeds binary64. Both native endpoints are finite.
+    r = planar.compute([[.5, .5]], domain=planar.RectangularCell(
+        ((0., 1.),)*2, periodic=(True, True)), contacts='reciprocal')
+    ev = r.contacts._evidence
+    gen, = ev.generators
+    offsets = tuple((sys.float_info.max if x > 0 else -sys.float_info.max, y)
+                    for x, y in gen.local_vertices)
+    ev = replace(ev, generators=(replace(gen, local_vertices=offsets),))
+    table = attribute(ev, contact_tol=0.)
+    g = build(table)
+    e, = (e for e in g.edges if e.length is None)
+    assert e.centroid == (.5, 0.) and e.normal == (0., -1.)
+    for o in e.observations:
+        assert o.length is o.measure is None
+        assert o.centroid == e.centroid
+        assert o.normal == o.cell.outward_normal(e)
+        assert 'measure_unavailable' in table[o.key].issues
+
+
 def test_unavailable_directed_magnitude_does_not_remove_geometry():
     # A thin periodic slab has positive area below the least subnormal.
     r = pv.compute([[.5]*3], domain=pv.OrthorhombicCell(
@@ -255,9 +283,10 @@ def test_unavailable_directed_magnitude_does_not_remove_geometry():
     table = attribute(replace(ev, generators=(gen,)), contact_tol=0.)
     g = build(table)
     assert g.ok
-    f = next(f for f in g.faces if abs(f.observed_normal[0]) == 1)
-    assert all(o.measure is None for o in f.observations)
-    assert f.observed_area is None and f.observed_centroid is not None
+    f = next(f for f in g.faces if abs(f.representative.normal[0]) == 1)
+    assert all(o.area is o.measure is None and o.centroid is not None
+               for o in f.observations)
+    assert f.area is None and f.centroid is not None
     assert all('measure_unavailable' in table[o.key].issues for o in f.observations)
 
 
@@ -271,6 +300,9 @@ def test_export_widens_before_negation_and_object_rows_are_detached(wide):
     assert min(shifts[:, 0]) == -wide
     assert shifts.dtype == (object if wide > 2**63 else np.int64)
     assert any(a.parent.shift[0] == wide for e in g.edges for a in e.coboundary)
+    assert g.cells[0].area == 1. and g.cells[0].centroid == (.5, .5)
+    c = g.cells[0].translated((-wide, 1))
+    assert c.area == 1. and c.centroid == (.5, 1.5)
     if shifts.dtype == object:
         assert all(type(x) is int for x in shifts.flat)
         shifts.setflags(write=True)
@@ -319,10 +351,50 @@ def test_unavailable_edge_exports_have_nan_masks_without_dropping_an_edge():
                                 reporting_matrix=((maximum, 0.), (0., 1.)))))
     assert np.isnan(g.edge_vectors).all(axis=1).sum() == 2
     assert np.isnan(g.vertex_positions).all(axis=1).sum() == 2
-    assert any(e.midpoint is not None and None in e.endpoints for e in g.edges)
+    assert any(e.centroid is not None and None in e.endpoints for e in g.edges)
 
 
-def test_unequal_native_sides_contribute_equally_to_face_summaries():
+def test_finite_area_vector_can_have_overflowing_norm():
+    ev = split().contacts._evidence
+    maximum = sys.float_info.max
+    matrix = ((1., 0., 0.), (1., 1., 0.), (0., 0., maximum))
+    g = build(attribute(replace(ev, reporting_matrix=matrix)))
+    f, = (f for f in g.faces if f.wall is None)
+    assert f.area_vector == (maximum, -maximum, 0.) and f.area is None
+    assert f.normal == (np.sqrt(.5), -np.sqrt(.5), 0.)
+    assert f.centroid == (1., .5, maximum/2)
+    assert g.cells[0].volume == g.cells[1].volume == maximum/2
+
+
+def test_original_planar_sides_and_shared_edge_differ():
+    ev = split(2).contacts._evidence
+    a, b = ev.generators
+    h = 2.**-8
+    offsets = tuple((x+h*y if x < 0 else x, y-h if y > 0 else y)
+                    for x, y in b.local_vertices)
+    ev = replace(ev, generators=(a, replace(b, local_vertices=offsets)))
+    products = frozenset({'identity', 'reciprocal'})
+    table = attribute(ev, contact_tol=2*h, products=products)
+    g = build(table)
+    edge, = (e for e in g.edges if e.wall is None)
+    left, right = g.cells
+    first, second = left.observation(edge), right.observation(edge)
+    assert first.length == 1. and second.length == np.hypot(1-h, h)
+    assert edge.vector == (h/2, 1-h/2)
+    assert edge.length == np.hypot(1-h/2, h/2) != (first.length+second.length)/2
+    assert edge.centroid == (.5, .5-h/4)
+    np.testing.assert_allclose(edge.normal, np.array([1-h/2, -h/2])/edge.length)
+    assert left.outward_normal(edge) == edge.normal != first.normal
+    assert right.outward_normal(edge) == tuple(-x for x in edge.normal) != second.normal
+    # Split the outer region vertically at the shifted upper corner.
+    x = .5+h/4
+    assert left.area + right.area == x*(1-h/4) + (1-x)*(1-3*h/4)
+    for c in g.cells:
+        assert c.centroid != c.local_centroid and c.area != c.local_area
+    assert table[first.key].measure is table[second.key].measure is None
+
+
+def test_unequal_native_sides_keep_their_own_normals_and_centroids():
     # Shorten the second owner's top side and tilt its inward face slightly.
     t = split().contacts
     a, b = t._evidence.generators
@@ -336,23 +408,27 @@ def test_unequal_native_sides_contribute_equally_to_face_summaries():
     first, second = face.observations
     assert first.measure == 1. and second.measure == np.hypot(1-h, h)
     assert first.measure != second.measure
-    assert face.observed_area == float((F(1) + F(second.measure))/2)
-    assert face.observed_centroid == (.5, .5-h/4, .5)
-    normal = np.array([1-h, -h, 0.])
-    normal = normal/np.linalg.norm(normal) + [1., 0., 0.]
-    np.testing.assert_allclose(face.observed_normal, normal/np.linalg.norm(normal),
+    assert first.centroid == (.5, .5, .5) and first.normal == (1., 0., 0.)
+    assert second.centroid == (.5, .5-h/2, .5)
+    np.testing.assert_allclose(second.normal, np.array([h-1, h, 0.])/second.measure,
                                rtol=1e-14)
-    assert all(o.measure == table[o.key].measure for o in face.observations)
+    assert all(o.area == o.measure == table[o.key].measure for o in face.observations)
+    assert face.area_vector == (1-h/2, -h/2, 0.)
+    assert face.area == np.hypot(1-h/2, h/2) != (first.area+second.area)/2
+    assert face.centroid == (.5, .5-h/4, .5)
+    assert first.cell.outward_normal(face) != first.normal
+    assert second.cell.outward_normal(face) != second.normal
+    np.testing.assert_allclose(face.normal, np.array(face.area_vector)/face.area,
+                               rtol=1e-14)
 
 
-def test_opposing_consensus_and_unavailable_side_do_not_synthesize_properties():
+def test_directed_normal_uses_only_the_original_side():
     from pyvoro2._internal import complex_geometry as geo
     frame = geo.Frame.from_evidence(split()._contact_capture.evidence)
     face = ((0., 0., 0.), (0., 1., 0.), (1., 1., 0.), (1., 0., 0.))
     assert geo.reported_normal(frame, face) == (0., 0., 1.)
-    assert geo.reported_normal(frame, face, face) is None
-    perpendicular = tuple((x, z, y) for x, y, z in face)
-    assert geo.reported_normal(frame, face, perpendicular) is None
+    assert geo.reported_normal(frame, face[::-1]) == (0., 0., -1.)
+    assert geo.reported_normal(frame, (face[0],)*3) is None
 
 
 @pytest.mark.parametrize('parity', [-1, 1])
