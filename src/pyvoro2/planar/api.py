@@ -11,7 +11,7 @@ import numpy as np
 from .._internal.boundary_attribution import attribute, bind_contacts, project_contacts
 from ..contacts import BoundaryAttribution, _requested_products
 from .._internal.native_evidence import (
-    ContactCapture, NativeEvidence, capture_native_evidence,
+    ContactCapture, LocalData, NativeEvidence, capture_native_evidence, collect_local,
 )
 
 from .._internal.cell_output import add_empty_cells_inplace, remap_ids_inplace
@@ -373,6 +373,12 @@ def compute(
     return result
 
 
+def _compute_local(points, *, return_geometry=True, **kwargs) -> LocalData:
+    """Exercise the private structured producer without publishing a result."""
+    geometry = require_bool(return_geometry, name='return_geometry')
+    return _compute(points, _local_geometry=geometry, **kwargs)[0]
+
+
 def _compute_with_native_evidence(points, **kwargs):
     """Compute once with owned native operands and local geometry for G1a."""
     return _compute(points, _capture_native=True, **kwargs)
@@ -410,6 +416,7 @@ def _compute(
     tessellation_area_tol_rel: float = 1e-8,
     tessellation_area_tol_abs: float = 1e-12,
     _capture_native: bool = False,
+    _local_geometry: bool | None = None,
 ) -> tuple[Any, NativeEvidence | None]:
 
     resolved_output, normalize = _resolve_compute_output(
@@ -555,6 +562,11 @@ def _compute(
         internal_return_adjacency,
         internal_return_edges,
     )
+    if _local_geometry is not None:
+        payload = _local_geometry or capture_native
+        opts = (payload, _local_geometry, payload)
+        capture_args = (None, True)
+
     core = _require_core2d()
 
     if mode == 'standard':
@@ -583,6 +595,14 @@ def _compute(
         )
     else:
         raise ValueError(f'unknown mode: {mode}')
+    if _local_geometry is not None:
+        data = collect_local(
+            prepared, cells, domain=domain, mode=mode, power_input=power_input,
+            opts=opts, geometry=_local_geometry, retain=capture_native,
+            contact_tol=contact_tol_value,
+            lattice=np.diag([hi - lo for lo, hi in bounds]),
+        )
+        return data, None
     validate_compute_internal_ids(cells, n=n, mode=mode)
 
     if capture_native:
