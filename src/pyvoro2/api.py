@@ -46,7 +46,9 @@ from .diagnostics import (
     TessellationError,
     _analyze_tessellation,
 )
-from .result import TessellationResult, _build_tessellation_result
+from .result import (
+    TessellationResult, _TypedResult, _build_tessellation_result, _local_contacts,
+)
 
 # The compiled C++ extension is loaded only when a geometry operation needs it.
 # Documentation builds and inverse-only imports therefore work without a
@@ -450,10 +452,18 @@ def compute(
     return result
 
 
-def _compute_local(points, *, return_geometry=True, **kwargs) -> LocalData:
-    """Exercise the private structured producer without publishing a result."""
+def _compute_typed(points, *, return_geometry=True, **kwargs) -> _TypedResult:
+    """Private typed route using the normal request union and native solve."""
     geometry = require_bool(return_geometry, name='return_geometry')
-    return _compute(points, _local_geometry=geometry, **kwargs)[0]
+    result, _ = _compute(points, _local_geometry=geometry, **kwargs)
+    if kwargs.get('complex') is not None:
+        result.derive_complex(source=kwargs['complex'])
+    return result
+
+
+def _compute_local(points, **kwargs) -> LocalData:
+    """Read back the immutable operands of the private typed route."""
+    return _compute_typed(points, **kwargs)._data
 
 
 def _compute_with_native_evidence(points, **kwargs):
@@ -670,7 +680,7 @@ def _compute(
                 contact_tol=contact_tol_value,
                 lattice=np.diag([hi - lo for lo, hi in bounds]),
             )
-            return data, None
+            return _TypedResult(data, _local_contacts(data, products)), None
         validate_compute_internal_ids(cells, n=n, mode=mode)
 
         if capture_native:
@@ -792,7 +802,7 @@ def _compute(
             frame=native_cell,
             lattice=((bx, 0., 0.), (bxy, by, 0.), (bxz, byz, bz)),
         )
-        return data, None
+        return _TypedResult(data, _local_contacts(data, products)), None
     validate_compute_internal_ids(cells, n=n, mode=mode)
 
     if capture_native:

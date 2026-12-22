@@ -40,7 +40,9 @@ from .._internal.validation import (
     require_positive_index,
     require_string_choice,
 )
-from ..result import TessellationResult, _build_tessellation_result
+from ..result import (
+    TessellationResult, _TypedResult, _build_tessellation_result, _local_contacts,
+)
 from .._internal.planar.domain_geometry import geometry2d
 from .diagnostics import (
     TessellationDiagnostics,
@@ -373,10 +375,37 @@ def compute(
     return result
 
 
-def _compute_local(points, *, return_geometry=True, **kwargs) -> LocalData:
-    """Exercise the private structured producer without publishing a result."""
+def _normalization_cells(data: LocalData):
+    """Prepare editable input to the existing planar normalization stages."""
+    cells = []
+    anchors = data.anchors.view()
+    measures = data.measures.view()
+    for i, g in enumerate(data.generators):
+        cell = dict(id=i, site=anchors[i].tolist(), area=float(measures[i]),
+                    vertices=[(anchors[i]+v).tolist() for v in g.local_vertices],
+                    edges=[dict(adjacent_cell=b.native_label, vertices=list(b.vertices))
+                           for b in g.boundaries])
+        if not g.computed:
+            cell['empty'] = True
+        cells.append(cell)
+    remap_ids_inplace(cells, np.asarray(data.external_ids), boundary_key='edges')
+    if data.capture is not None:
+        bind_contacts(cells, data.capture)
+    return cells
+
+
+def _compute_typed(points, *, return_geometry=True, **kwargs) -> _TypedResult:
+    """Private typed route using the normal request union and native solve."""
     geometry = require_bool(return_geometry, name='return_geometry')
-    return _compute(points, _local_geometry=geometry, **kwargs)[0]
+    result, _ = _compute(points, _local_geometry=geometry, **kwargs)
+    if kwargs.get('complex') is not None:
+        result.derive_complex(source=kwargs['complex'])
+    return result
+
+
+def _compute_local(points, **kwargs) -> LocalData:
+    """Read back the immutable operands of the private typed route."""
+    return _compute_typed(points, **kwargs)._data
 
 
 def _compute_with_native_evidence(points, **kwargs):
@@ -564,7 +593,7 @@ def _compute(
     )
     if _local_geometry is not None:
         payload = _local_geometry or capture_native
-        opts = (payload, _local_geometry, payload)
+        opts = (payload or need_norm_vertices, _local_geometry, payload)
         capture_args = (None, True)
 
     core = _require_core2d()
@@ -602,7 +631,19 @@ def _compute(
             contact_tol=contact_tol_value,
             lattice=np.diag([hi - lo for lo, hi in bounds]),
         )
-        return data, None
+        contacts = _local_contacts(data, products)
+        vertices = topology = None
+        if need_norm_vertices:
+            editable = _normalization_cells(data)
+            vertices = normalize_vertices(
+                editable, domain=domain, tol=normalization_tol_value,
+                contacts=contacts, copy_cells=True)
+            if need_norm_topology:
+                topology = normalize_edges(vertices, domain=domain,
+                                           tol=normalization_tol_value,
+                                           copy_cells=False)
+        return _TypedResult(data, contacts, normalized_vertices=vertices,
+                            normalized_topology=topology), None
     validate_compute_internal_ids(cells, n=n, mode=mode)
 
     if capture_native:
