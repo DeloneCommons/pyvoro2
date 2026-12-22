@@ -5,7 +5,7 @@ native vertex and boundary order; generators are indexed by actual internal ID.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
@@ -95,6 +95,7 @@ class ContactCapture:
 
     evidence: NativeEvidence
     contact_tol: float | None
+    _token: object = field(default_factory=object, init=False, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
