@@ -130,6 +130,13 @@ class AlgebraicEdgeDiagnostics:
 
 @dataclass(frozen=True, slots=True)
 class PowerFitBounds:
+    """Original hard measurement bounds and nominal translated differences.
+
+    Applying the differences as exact constraints in an external solver can
+    exclude valid weights because the affine prediction is rounded. Evaluate
+    actual candidates with ``SeparatorFitProblem.objective_breakdown``.
+    """
+
     measurement_lower: np.ndarray | None
     measurement_upper: np.ndarray | None
     difference_lower: np.ndarray | None
@@ -224,7 +231,12 @@ class PowerFitObjectiveBreakdown:
 
 @dataclass(frozen=True, slots=True)
 class HardConstraintConflictTerm:
-    """One bound relation participating in an infeasibility witness."""
+    """One certified bound on the original ``w_i - w_j``.
+
+    The finite ``bound_value`` may differ from the nominal problem bounds.
+    For ``<=`` its cost runs from j to i. For ``>=`` the cost is the negated
+    bound and runs from i to j. Row indices refer to the original observations.
+    """
 
     constraint_index: int
     site_i: int
@@ -271,7 +283,11 @@ class HardConstraintConflictTerm:
 
 @dataclass(frozen=True, slots=True)
 class HardConstraintConflict:
-    """Compact witness for inconsistent hard separator restrictions."""
+    """Oriented contradiction cycle for inconsistent hard restrictions.
+
+    Built-in witnesses traverse ``cycle_nodes`` in order, returning to the
+    first node. The exact sum of the signed term costs is strictly negative.
+    """
 
     component_nodes: tuple[int, ...]
     cycle_nodes: tuple[int, ...]
@@ -395,7 +411,11 @@ class SeparatorAlgebraicView:
 
 @dataclass(frozen=True, slots=True)
 class SeparatorSolverTerminationView:
-    """Termination state of the fixed-observation separator solver."""
+    """Termination state of the fixed-observation separator solver.
+
+    ``hard_feasible=True`` means only that no contradiction was proved.
+    A technically incomplete precheck without a conflict adds one warning.
+    """
 
     status: str
     status_detail: str | None
@@ -440,7 +460,12 @@ class SeparatorSolverTerminationView:
 
 @dataclass(frozen=True, slots=True)
 class SeparatorFitResult(_ObservationBoundResult):
-    """Result of fitting power weights from separator observations."""
+    """Result of fitting power weights from separator observations.
+
+    A built-in ``hard_feasible=False`` result includes a verified ``conflict``.
+    Otherwise check ``objective.hard_constraints_satisfied`` when weights
+    are available. The precheck alone cannot establish feasibility.
+    """
 
     status: str
     hard_feasible: bool

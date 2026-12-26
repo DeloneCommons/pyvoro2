@@ -358,23 +358,124 @@ t_r=\operatorname{tol}(a_r,y_r,b_r).
 The row is satisfied exactly when \(v_r\le t_r\). Non-finite lower,
 prediction, or upper values never satisfy a row.
 
-The finite measurement values accepted by this predicate form one closed
-interval. The feasibility precheck first derives that tolerance-expanded
-measurement interval, then maps its endpoints through
-\(y_r=\beta_r+\alpha_r z_r\) into difference bounds. Bellman–Ford operates on
-those mapped bounds without applying the measurement-space absolute tolerance
-a second time to path distances in weight-difference units. Thus precheck and
-final classification describe the same accepted measurement set. ADMM projects
-its measurement coordinate onto this same tolerance-expanded interval, while
-raw violation and tolerance reporting continue to use the original user
-bounds.
-When an approximate expanded endpoint lies outside binary64 range, its private
-hard-bound representation saturates to the corresponding finite endpoint
-without performing an overflowing float addition. This saturation is only an
-accepted-set construction detail; it is not used for objective values.
-The relative tolerance term is also formed through scale-safe multiplication,
-so a subnormal term that cannot affect the final absolute-plus-relative sum
-does not emit an underflow warning.
+ADMM projects onto the interval of finite measurements accepted by this
+predicate. The original user bounds still determine the raw violation
+and tolerance. The relative product uses scale-safe multiplication even
+when it rounds away next to the absolute term. For projection, a private
+approximation to an expanded endpoint outside binary64 range can saturate
+to a finite endpoint before tightening against the row predicate.
+
+#### One-sided hard precheck ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208))
+
+A finite binary64 vector that passes every hard row must survive the
+precheck. Include zero-confidence rows. For an exact system of real
+difference inequalities, absence of negative cycles is equivalent to
+feasibility. The graph here contains **necessary** inequalities for a
+rounded predicate. A verified negative cycle proves a contradiction.
+Otherwise `hard_feasible=True` means only that the check found no proof.
+Keep the conflict empty, leave the conflict indices empty and continue
+solving. Each final measurement still has to pass its own row check.
+
+Keep `PowerFitBounds.measurement_*` at the original bounds. Its
+`difference_*` arrays retain the nominal affine translation of the
+accepted measurement endpoints. An external solver imposing these differences
+exactly may exclude a valid vector. A common shift can change the rounded
+prediction even when the exact difference is unchanged. The following
+enclosure is private to the precheck and never enlarges the ADMM projection.
+
+**Row enclosure.** Assume IEEE binary64 round-to-nearest ties-to-even,
+gradual underflow, the indicated operation order without reassociation or
+contraction, and exact binary scaling within range. Interpret finite inputs
+as exact rationals. Let \(u=2^{-53}\), \(\eta=2^{-1074}\),
+\(A=\operatorname{float}(10^{-12})\), \(R=64\epsilon_{64}=2^{-46}\)
+and \(K=1+8u\). For original finite bounds \([l,h]\) define
+
+\[
+B=\max(|l|,|h|),\qquad D=\frac{K(A+RB)}{1-KR},\qquad
+E=256u(B+D).
+\]
+
+For a passing prediction \(y\) put \(M=\max(B,|y|)\) and let \(d\) be
+its exact distance to the interval. The unit-scale gap is one rounded
+subtraction or its exact-input fallback. A positive overflowing gap cannot
+pass. Subnormal differences of binary64 operands are exact. Thus the
+computed violation is at least \((1-u)d\). Multiplication by \(R\)
+is binary scaling, with at most \(\eta\) absolute error at underflow.
+The positive tolerance sum is at most \((1+u)(A+RM+\eta)\).
+Since \(\eta<uA\), passing implies \(d\le K(A+RM)\).
+Use \(M\le B+d\) to obtain \(d\le D\).
+
+**Affine enclosure.** For stored finite \(a=\alpha>0\), \(b=\beta\)
+write \(z=b+a(w_i-w_j)\) in real arithmetic. The predictor uses
+`_stable_affine_residual` with zero target. We need
+\(|z-y|\le256u\max(A,|y|)\), independent of a common shift.
+
+- Let \(p,q\) be the computed products for \(aw_i,-aw_j\),
+  \(S=\max(|b|,|p|,|q|)\) and \(r\) the ordinary ordered sum.
+  Each product has at most one nontrivial mantissa multiplication
+  (sign changes are exact), then possibly subnormal scaling. Its error
+  is at most \((uS+\eta)/(1-u)\). The two nontrivial additions have
+  input sums of magnitude at most \(2S\) and \((3+2u)S\).
+  Consequently \(|z-r|\le9uS+4\eta\) on the finite ordinary path.
+  For one sign, \(|r|\ge S\). For \(S<A\) the absolute floor suffices.
+- For mixed signs and \(S\ge A\), the normalized absolute sum includes
+  \(S/S=1\). With seven operations the computed cancellation indicator
+  is at least \(13uS\), allowing for rounding in the product with
+  \(7\epsilon_{64}=14u\). The ordinary branch requires this indicator
+  below the computed \(64\epsilon_{64}|r|=128u|r|\). Compensation
+  requires it below \(\sqrt{\epsilon_{64}}|r|=2^{-26}|r|\).
+  These scales are powers of two, with underflow error at most \(\eta\).
+  Hence \(S\le16|r|\) on the ordinary branch and \(S\le2^{24}|r|\)
+  on the compensated branch. The first bound proves the ordinary case.
+- Compensation checks exponent margins on the inputs (lower margin
+  32) and on the products, offset and ordinary result (lower 64,
+  upper 4). Nonzero guarded products have `frexp` exponent at least
+  \(-957\) and at most \(1019\). Dekker splitting uses normalized
+  mantissas and splitter \(2^{27}+1\). The two 53-bit mantissas
+  give an exact product on a grid no finer than \(2^{-106}\) before
+  rescaling. Thus the product errors rescale exactly, even at the low
+  end where their grid spacing is at least \(2^{-1064}\).
+  The upper margin leaves room for TwoSum and its intermediate
+  subtractions. The six terms (including zero target and two product
+  corrections) have partial sums bounded by \(4S\). TwoSum recovers
+  each rounding error exactly. Their absolute sum is at most \(24uS\).
+  Accumulating them costs at most
+  \(24uS\cdot6u/(1-6u)<200u^2S\). The last TwoSum and recombination
+  round the corrected value once, so
+  \(|z-y|\le200u^2S+2u|y|+\eta\).
+  For \(S\ge A\), using the \(4S\) bound before that last rounding
+  gives \(|y-r|\le16uS\), hence \(S\le2^{25}|y|\).
+  Substitution proves the required bound. For \(S<A\) the same
+  correction estimate suffices directly.
+- Unsafe range, a vanished nonzero product, severe cancellation or
+  inadequate compensation margins trigger the exact sum of products.
+  A finite result has only the final rounding error. Non-finite
+  predictions cannot pass.
+
+It follows that \(|z-y|\le E\) because \(|y|\le B+D\) and \(D\ge A\).
+With \(L=l-D-E\) and \(H=h+D+E\), insert the following directed costs
+into one graph spanning all components.
+
+| Direction | Cost rounded up from an exact quotient | Export for \(w_i-w_j\) |
+| --- | --- | --- |
+| \(j\to i\) | \(c=\operatorname{up}((H-b)/a)\) | \(\le c\) |
+| \(i\to j\) | \(c=\operatorname{up}((b-L)/a)\) | \(\ge -c\) |
+
+Verify each finite rounded cost against the exact quotient. Omit an
+unsupported or out-of-range direction without saturation. Retain the
+other directions and every original solve row. Use integer multiples
+of \(2^{-1074}\) for all finite costs and path lengths. Bellman–Ford
+starts with zero labels everywhere and relaxes strictly, with no second
+tolerance. After an update on pass \(n\), check predecessors, using at
+most \(n\) steps each to enter and close a cycle. Validate row incidence,
+orientation, closure and agreement with the graph costs. Sum the signed
+exported terms exactly. Only a nonempty cycle with negative sum permits
+`hard_feasible=False` and early `infeasible_hard_constraints`.
+The inequalities telescope to the impossible \(0\le\sum c<0\).
+
+If an edge or recovery invariant was unsupported and no proof succeeded,
+include one nonfatal warning in the fit. Ordinary ambiguity stays silent.
+The conflict terms preserve row indices and site labels in strict JSON v1.
 
 `hard_max_violation` remains the maximum raw \(v_r\);
 `hard_max_tolerance` is the maximum tolerance actually used, or zero when no
@@ -411,7 +512,7 @@ exhaustion with a usable iterate returns weighted `max_iter` with
 
 Result construction checks the outgoing weights after the last gauge change.
 For `optimal` or `converged=True`, every hard row must pass its own predicate
-on the public prediction, including rows with zero confidence. A successful
+on the public prediction, including rows with zero confidence. An inconclusive
 precheck, preserved exact contrasts and the two reported maxima cannot
 establish this. Even an exact common shift can change the last bit of the
 evaluated prediction. The finite soft-objective requirement still applies.
@@ -577,8 +678,9 @@ ADMM solutions may change where the earlier relative scaling was inconsistent.
 - Zero-strength penalties are safe no-ops across evaluation, graph structure,
   operator availability, and backend selection.
 - Hard-bound status is scale-aware, and reports expose the tolerance used.
-- Hard feasibility and final hard classification use one measurement-space
-  accepted set rather than tolerances in incompatible units.
+- A hard conflict certifies a contradiction for every weight vector that
+  could pass the rounded measurement checks. An inconclusive precheck
+  leaves feasibility undecided.
 - Successful solver metadata implies a finite reported soft objective.
 
 ## Alternatives considered

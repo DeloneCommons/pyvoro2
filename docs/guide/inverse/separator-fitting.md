@@ -363,8 +363,9 @@ t=10^{-12}+64\epsilon_{64}\max(|a|,|y|,|b|),
 $$
 
 where $\epsilon_{64}$ is float64 machine epsilon. The row is satisfied exactly
-when $v\le t$. This roundoff policy is also used by the hard-feasibility graph
-check and is separate from the ADMM stopping tolerances.
+when $v\le t$ and the three values are finite. The precheck allows for
+rounding both the prediction and this comparison. ADMM projects onto
+the accepted measurement interval and has separate stopping tolerances.
 
 ## Step 3: fit power weights
 
@@ -590,19 +591,39 @@ source-inconsistent replacement raises. Reports always use the authoritative
 origin held by the result or diagnostic rather than borrowing provenance from
 an arbitrary supplied object.
 
-For example, if hard interval or equality restrictions cannot all hold
-simultaneously, the fit returns:
+### Reading a hard-constraint result
 
-- `status == 'infeasible_hard_constraints'`
-- `hard_feasible == False`
-- `weights is None`
-- `conflict` with a compact contradiction witness
-- `conflicting_constraint_indices` for the participating rows
+The precheck is one-sided. **`hard_feasible=True` means no contradiction
+was proved.** The fit proceeds with `conflict=None` and empty conflict
+indices. The restrictions might still be infeasible. A technical limitation,
+such as an unrepresentable bound or failed cycle recovery, adds one
+nonfatal warning if no proof succeeds. The solver keeps all rows.
+Ordinary uncertainty near a boundary leaves no warning from the precheck.
 
-The `hard_feasible` flag records this precheck. To examine a weighted
-candidate, use `fit.objective.hard_constraints_satisfied`. Each row is
-checked separately on the final prediction, including zero-confidence rows.
-The maximum violation and maximum tolerance can describe different rows.
+Only a certified contradiction gives `hard_feasible=False`. The built-in
+fit returns `status='infeasible_hard_constraints'`, `solver='none'`,
+zero iterations, no weights, a `conflict` and
+`conflicting_constraint_indices` for the participating rows.
+Each term records the conservative bound actually used for $w_i-w_j$.
+A `<=` term runs from $j$ to $i$ and a `>=` term from $i$ to $j$.
+Follow the terms in order to return to the start. Their signed costs
+must sum to a strictly negative value, which you can check exactly.
+
+```python
+from fractions import Fraction
+
+if fit.conflict is not None:
+    costs = [
+        Fraction(t.bound_value) * (1 if t.relation == '<=' else -1)
+        for t in fit.conflict.terms
+    ]
+    assert costs and sum(costs) < 0
+```
+
+For a weighted candidate, read `fit.objective.hard_constraints_satisfied`.
+Each row is checked separately on the final prediction, including
+zero-confidence rows. The maximum violation and maximum tolerance can
+describe different rows.
 
 If ADMM runs out of iterations with a usable candidate, `max_iter` retains
 the weights with `converged=False`. If ADMM completes but the required
@@ -1247,6 +1268,18 @@ assert not result.objective.hard_constraints_satisfied
 This keeps `fit_weights_from_separators(...)` solver-owned while giving downstream
 code a public export of the mathematics, prediction formulas, objective
 evaluation, and result packaging.
+
+`problem.bounds.measurement_lower` and `measurement_upper` hold the
+original restrictions. `difference_lower` and `difference_upper` are
+nominal translations of the accepted measurement endpoints. **Enforcing
+those translated differences exactly can exclude valid weights.** The
+rounded prediction depends on the individual weights. At unit separation
+with reciprocal fraction rows fixed at `0.49999999999899286`, equal
+weights of `1 + 2**-52` pass while two zeros fail. Both vectors have
+zero exact difference. Test your outgoing representative with
+`problem.objective_breakdown(weights).hard_constraints_satisfied`.
+The conservative bounds in a contradiction witness may differ from
+the public differences.
 
 **Migration for external solvers.** The defaults remain `status='optimal'`
 and `converged=True`. Set **both** a non-optimal status and `converged=False`
