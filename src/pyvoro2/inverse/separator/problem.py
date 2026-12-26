@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, fields
+from fractions import Fraction
+import math
 import sys
+from typing import Literal
 
 import numpy as np
 
@@ -24,6 +26,8 @@ from ..._internal.weight_transforms import (
     weights_to_radii,
 )
 from ._objective import (
+    HARD_ATOL,
+    HARD_RTOL,
     _active_scalar_penalties,
     _hard_accepted_measurement_bounds,
     _hard_row_status,
@@ -37,6 +41,7 @@ from ._objective import (
     _quadratic_row_data,
 )
 from ._numerics import (
+    _fraction,
     _stable_affine_difference,
     _stable_affine_residual,
     _stable_incidence_accumulate,
@@ -117,16 +122,24 @@ class _MeasurementGeometry:
 class _DifferenceEdge:
     source: int
     target: int
-    weight: float
+    cost: int
     constraint_index: int
-    site_i: int
-    site_j: int
     relation: Literal['<=', '>=']
-    bound_value: float
+
+
+class _HardPrecheckDiagnostics:
+    """Keep proof warnings off the public schema and the reusable observations."""
+
+    __slots__ = ('_precheck_warnings',)
+
+    def _add_precheck_warnings(self, warnings: list[str]) -> None:
+        for warning in getattr(self, '_precheck_warnings', ()):
+            if warning not in warnings:
+                warnings.append(warning)
 
 
 @dataclass(frozen=True, slots=True)
-class SeparatorFitProblem:
+class SeparatorFitProblem(_HardPrecheckDiagnostics):
     """Resolved fixed-observation separator fit problem.
 
     ``offset_identifying_constraint_mask`` is the historical public name for
@@ -135,6 +148,11 @@ class SeparatorFitProblem:
     terms can couple solver variables.  Zero-strength penalties are absent.
     The mask does not claim that those rows identify offsets from separator
     data or select them uniquely.
+
+    For a problem built by ``build_power_fit_problem``, ``hard_feasible=True``
+    means the precheck proved no contradiction. Feasibility is undecided.
+    A false flag comes with a verified negative cycle in ``hard_conflict``.
+    Test any proposed weights with ``objective_breakdown``.
     """
 
     constraints: SeparatorObservations
@@ -413,12 +431,42 @@ class SeparatorFitProblem:
         )
 
 
+def _problem_getstate(problem: SeparatorFitProblem) -> list[object]:
+    """Preserve precheck warnings and keep field-only state otherwise."""
+
+    state = [getattr(problem, field.name) for field in fields(problem)]
+    warnings = getattr(problem, '_precheck_warnings', ())
+    if warnings:
+        state.append(warnings)
+    return state
+
+
+def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None:
+    problem_fields = fields(problem)
+    if len(state) not in (len(problem_fields), len(problem_fields) + 1):
+        raise ValueError('invalid SeparatorFitProblem reconstruction state')
+    for field, value in zip(problem_fields, state):
+        object.__setattr__(problem, field.name, value)
+    warnings = state[-1] if len(state) > len(problem_fields) else ()
+    object.__setattr__(problem, '_precheck_warnings', warnings)
+
+
+# Frozen slotted dataclasses omit inherited slots from copies and pickle.
+SeparatorFitProblem.__getstate__ = _problem_getstate
+SeparatorFitProblem.__setstate__ = _problem_setstate
+
+
 def build_power_fit_problem(
     constraints: SeparatorObservations,
     *,
     model: FitModel | None = None,
 ) -> SeparatorFitProblem:
-    """Build a public separator-fit problem from resolved observations."""
+    """Build a separator-fit problem and check for a provable hard conflict.
+
+    The private check accounts for rounding of each predicted measurement.
+    Public difference bounds retain their nominal translation. Imposing them
+    exactly in an external solver can exclude a valid weight vector.
+    """
 
     if model is None:
         model = FitModel()
@@ -446,13 +494,22 @@ def build_power_fit_problem(
     )
     hard_feasible = True
     conflict = None
-    if hard_diff is not None:
+    precheck_warnings: list[str] = []
+    if hard_measurement is not None and constraints.n_constraints:
+        # Interval and FixedValue each apply one common interval to all
+        # observations, including zero-confidence rows.
+        necessary = _hard_certificate_bounds(
+            float(hard_measurement[0][0]),
+            float(hard_measurement[1][0]),
+            geom.alpha,
+            geom.beta,
+        )
         hard_feasible, conflict = _check_hard_feasibility(
             int(constraints.n_points),
             constraints.i,
             constraints.j,
-            hard_diff[0],
-            hard_diff[1],
+            *necessary,
+            warnings=precheck_warnings,
         )
     connectivity = _build_fit_connectivity_diagnostics(
         constraints,
@@ -470,7 +527,7 @@ def build_power_fit_problem(
     )
     token = _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.set(True)
     try:
-        return SeparatorFitProblem(
+        problem = SeparatorFitProblem(
             constraints=constraints,
             model=model,
             alpha=alpha,
@@ -488,6 +545,8 @@ def build_power_fit_problem(
             hard_feasible=bool(hard_feasible),
             hard_conflict=conflict,
         )
+        object.__setattr__(problem, '_precheck_warnings', tuple(precheck_warnings))
+        return problem
     finally:
         _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.reset(token)
 
@@ -509,7 +568,7 @@ def build_power_fit_result(
 ) -> SeparatorFitResult:
     """Package candidate weights into a standard power-fit result object.
 
-    An optimal or converged request requires a successful hard precheck,
+    An optimal or converged request requires no proven hard conflict,
     satisfaction of every hard row by the outgoing weights, and a finite
     reported soft objective. To inspect a violating candidate, pass a
     non-optimal status and ``converged=False``.
@@ -565,6 +624,7 @@ def build_power_fit_result(
                 'the proposed weights yield a non-finite soft objective'
             )
     warnings_list = list(warnings)
+    problem._add_precheck_warnings(warnings_list)
     if not objective_breakdown.hard_constraints_satisfied:
         warnings_list.append(
             'candidate weights violate hard measurement bounds'
@@ -1267,124 +1327,217 @@ def _hard_constraint_bounds(
     return np.asarray(lo, dtype=np.float64), np.asarray(hi, dtype=np.float64)
 
 
+def _upper_edge_bound(value: Fraction) -> float:
+    """Round a necessary upper bound up, or omit it on range failure."""
+
+    if abs(value) > sys.float_info.max:
+        return math.inf
+    rounded = float(value)
+    if _fraction(rounded) >= value:
+        return rounded
+    rounded = math.nextafter(rounded, math.inf)
+    if not math.isfinite(rounded) or _fraction(rounded) < value:
+        return math.inf
+    return rounded
+
+
+def _hard_certificate_bounds(
+    lower: float,
+    upper: float,
+    alpha: np.ndarray,
+    beta: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Enclose all differences that can pass the actual rounded row check.
+
+    ADR 0007 bounds both the rounded tolerance comparison and every branch
+    of the affine predictor, including cancellation after a common shift.
+    These outer bounds are private to the graph, never used for projection.
+    """
+
+    u = Fraction(1, 2**53)
+    k = 1 + 8 * u
+    atol, rtol = _fraction(HARD_ATOL), _fraction(HARD_RTOL)
+    lo, hi = _fraction(lower), _fraction(upper)
+    scale = max(abs(lo), abs(hi))
+    distance = k * (atol + rtol * scale) / (1 - k * rtol)
+    error = 256 * u * (scale + distance)
+    lo -= distance + error
+    hi += distance + error
+
+    z_lo = np.full(alpha.size, -math.inf)
+    z_hi = np.full(alpha.size, math.inf)
+    for row, (slope, offset) in enumerate(zip(alpha, beta)):
+        if not (math.isfinite(slope) and slope > 0 and math.isfinite(offset)):
+            continue
+        a, b = _fraction(slope), _fraction(offset)
+        z_hi[row] = _upper_edge_bound((hi - b) / a)
+        z_lo[row] = -_upper_edge_bound((b - lo) / a)
+    return z_lo, z_hi
+
+
+def _edge_units(value: float) -> int:
+    """Express a finite binary64 cost exactly in units of 2**-1074."""
+
+    numerator, denominator = value.as_integer_ratio()
+    return numerator << (1074 - (denominator.bit_length() - 1))
+
+
+def _predecessor_cycle(
+    start: int,
+    predecessors: list[_DifferenceEdge | None],
+) -> tuple[_DifferenceEdge, ...]:
+    """Enter and close a cycle in at most n predecessor steps each."""
+
+    n = len(predecessors)
+
+    def previous(node: int) -> _DifferenceEdge | None:
+        if not 0 <= node < n:
+            return None
+        edge = predecessors[node]
+        if (
+            not isinstance(edge, _DifferenceEdge)
+            or edge.target != node
+            or not 0 <= edge.source < n
+        ):
+            return None
+        return edge
+
+    node = start
+    for _ in range(n):
+        edge = previous(node)
+        if edge is None:
+            return ()
+        node = edge.source
+
+    root = node
+    reverse: list[_DifferenceEdge] = []
+    for _ in range(n):
+        edge = previous(node)
+        if edge is None:
+            return ()
+        reverse.append(edge)
+        node = edge.source
+        if node == root:
+            return tuple(reversed(reverse))
+    return ()
+
+
+def _verified_hard_conflict(
+    cycle: tuple[_DifferenceEdge, ...],
+    n: int,
+    i_idx: np.ndarray,
+    j_idx: np.ndarray,
+    z_lo: np.ndarray,
+    z_hi: np.ndarray,
+) -> HardConstraintConflict | None:
+    """Reconstruct the oriented edges and exact sum from the public terms."""
+
+    if not cycle or len(cycle) > n:
+        return None
+    terms: list[HardConstraintConflictTerm] = []
+    total = 0
+    for position, edge in enumerate(cycle):
+        row = edge.constraint_index
+        if not 0 <= row < len(i_idx) or edge.relation not in ('<=', '>='):
+            return None
+        term = HardConstraintConflictTerm(
+            constraint_index=row,
+            site_i=int(i_idx[row]),
+            site_j=int(j_idx[row]),
+            relation=edge.relation,
+            bound_value=float(z_hi[row] if edge.relation == '<=' else z_lo[row]),
+        )
+        if term.relation == '<=':
+            source, target = term.site_j, term.site_i
+            cost = term.bound_value
+        else:
+            source, target = term.site_i, term.site_j
+            cost = -term.bound_value
+        if (
+            not math.isfinite(cost)
+            or not (0 <= source < n and 0 <= target < n)
+            or (source, target) != (edge.source, edge.target)
+            or source != cycle[position - 1].target
+        ):
+            return None
+        units = _edge_units(cost)
+        if edge.cost != units:
+            return None
+        total += units
+        terms.append(term)
+    if total >= 0:
+        return None
+
+    nodes = tuple(edge.source for edge in cycle)
+    component = next(
+        comp for comp in _connected_components(n, i_idx, j_idx) if nodes[0] in comp
+    )
+    indices = sorted({term.constraint_index for term in terms})
+    return HardConstraintConflict(
+        component_nodes=tuple(component),
+        cycle_nodes=nodes,
+        terms=tuple(terms),
+        message=(
+            'inconsistent hard separator restrictions on connected component '
+            f'{component}. The contradiction cycle uses constraint rows {indices}'
+        ),
+    )
+
+
 def _check_hard_feasibility(
     n: int,
     i_idx: np.ndarray,
     j_idx: np.ndarray,
     z_lo: np.ndarray,
     z_hi: np.ndarray,
+    *,
+    warnings: list[str] | None = None,
 ) -> tuple[bool, HardConstraintConflict | None]:
+    """Check supplied difference bounds as-is. Only a certificate rejects."""
+
     edges: list[_DifferenceEdge] = []
-    for k, (i, j, lo, hi) in enumerate(
-        zip(i_idx.tolist(), j_idx.tolist(), z_lo.tolist(), z_hi.tolist())
-    ):
-        edges.append(
-            _DifferenceEdge(
-                source=int(j),
-                target=int(i),
-                weight=float(hi),
-                constraint_index=int(k),
-                site_i=int(i),
-                site_j=int(j),
-                relation='<=',
-                bound_value=float(hi),
+    for row, (i, j, lo, hi) in enumerate(zip(i_idx, j_idx, z_lo, z_hi)):
+        if math.isfinite(hi):
+            edges.append(
+                _DifferenceEdge(int(j), int(i), _edge_units(float(hi)), row, '<=')
             )
-        )
-        edges.append(
-            _DifferenceEdge(
-                source=int(i),
-                target=int(j),
-                weight=float(-lo),
-                constraint_index=int(k),
-                site_i=int(i),
-                site_j=int(j),
-                relation='>=',
-                bound_value=float(lo),
+        if math.isfinite(lo):
+            edges.append(
+                _DifferenceEdge(int(i), int(j), _edge_units(-float(lo)), row, '>=')
             )
-        )
 
-    dist = np.zeros(n, dtype=np.float64)
-    pred_node = np.full(n, -1, dtype=np.int64)
-    pred_edge = np.full(n, -1, dtype=np.int64)
-    last_updated = -1
-
-    for _ in range(n):
+    # Zero labels give a virtual source for every component. No measurement
+    # tolerance belongs in this exact difference-space relaxation.
+    distances = [0] * n
+    predecessors: list[_DifferenceEdge | None] = [None] * n
+    # Keep distinct final-pass targets so a broken predecessor chain cannot
+    # obscure a certificate in a different component.
+    final_updates: dict[int, None] = {}
+    for step in range(n):
         updated = False
-        last_updated = -1
-        for edge_index, edge in enumerate(edges):
-            cand = _stable_sum_scalar(dist[edge.source], edge.weight)
-            if cand < dist[edge.target]:
-                dist[edge.target] = cand
-                pred_node[edge.target] = edge.source
-                pred_edge[edge.target] = edge_index
+        for edge in edges:
+            candidate = distances[edge.source] + edge.cost
+            if candidate < distances[edge.target]:
+                distances[edge.target] = candidate
+                predecessors[edge.target] = edge
                 updated = True
-                last_updated = edge.target
+                if step == n - 1:
+                    final_updates[edge.target] = None
         if not updated:
-            return True, None
-
-    if last_updated < 0:
-        return True, None
-
-    y = int(last_updated)
-    for _ in range(n):
-        y = int(pred_node[y])
-        if y < 0:
-            return False, None
-
-    cycle_edges_rev: list[_DifferenceEdge] = []
-    cur = y
-    while True:
-        edge_index = int(pred_edge[cur])
-        if edge_index < 0:
-            return False, None
-        edge = edges[edge_index]
-        cycle_edges_rev.append(edge)
-        cur = edge.source
-        if cur == y:
             break
 
-    cycle_edges = tuple(reversed(cycle_edges_rev))
-    cycle_nodes_list: list[int] = []
-    if cycle_edges:
-        cycle_nodes_list.append(cycle_edges[0].source)
-        cycle_nodes_list.extend(edge.target for edge in cycle_edges)
-        if len(cycle_nodes_list) >= 2 and cycle_nodes_list[0] == cycle_nodes_list[-1]:
-            cycle_nodes_list.pop()
+    for start in reversed(final_updates):
+        cycle = _predecessor_cycle(start, predecessors)
+        conflict = _verified_hard_conflict(cycle, n, i_idx, j_idx, z_lo, z_hi)
+        if conflict is not None:
+            return False, conflict
 
-    cycle_node_set = set(cycle_nodes_list)
-    component_nodes: tuple[int, ...] = ()
-    for comp in _connected_components(n, i_idx, j_idx):
-        if any(node in cycle_node_set for node in comp):
-            component_nodes = tuple(int(node) for node in comp)
-            break
-
-    terms = tuple(
-        HardConstraintConflictTerm(
-            constraint_index=edge.constraint_index,
-            site_i=edge.site_i,
-            site_j=edge.site_j,
-            relation=edge.relation,
-            bound_value=edge.bound_value,
+    if warnings is not None and (final_updates or len(edges) < 2 * len(i_idx)):
+        warnings.append(
+            'hard feasibility precheck incomplete because a bound or cycle '
+            'could not be certified. All hard rows remain in the fit.'
         )
-        for edge in cycle_edges
-    )
-    unique_constraints = tuple(sorted({term.constraint_index for term in terms}))
-    component_label = (
-        '[' + ', '.join(str(v) for v in component_nodes) + ']'
-        if component_nodes
-        else '[]'
-    )
-    cycle_label = '[' + ', '.join(str(v) for v in unique_constraints) + ']'
-    conflict = HardConstraintConflict(
-        component_nodes=component_nodes,
-        cycle_nodes=tuple(int(v) for v in cycle_nodes_list),
-        terms=terms,
-        message=(
-            'inconsistent hard separator restrictions on connected component '
-            f'{component_label}; contradiction cycle uses constraint rows {cycle_label}'
-        ),
-    )
-    return False, conflict
+    return True, None
 
 
 def _requires_admm(model: FitModel) -> bool:

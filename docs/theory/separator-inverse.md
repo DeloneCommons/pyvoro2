@@ -542,7 +542,7 @@ iteration.
 
 ## Hard interval and equality restrictions
 
-An admissible interval in measurement space,
+In exact real arithmetic, an admissible interval in measurement space,
 
 \[
 a_r\le y_r\le b_r,
@@ -555,13 +555,12 @@ a bound on one weight difference:
 \ell_r\le w_{i_r}-w_{j_r}\le u_r.
 \]
 
-Each upper or lower bound is a directed difference inequality. The full system
-is feasible if and only if its directed constraint graph contains no negative
-cycle. When a negative cycle exists, it provides a compact contradiction
-witness that identifies a mutually incompatible subset of restrictions.
-
-This graph precheck distinguishes genuine infeasibility from ordinary numerical
-non-convergence.
+Each upper or lower bound is a directed difference inequality. This exact
+system has a real solution if and only if its directed graph contains no
+negative cycle. A cycle's differences telescope to zero. A negative sum
+of edge costs would require zero to be strictly negative. Conversely,
+shortest paths from a virtual source supply real potentials when there
+is no negative cycle.
 
 Floating-point hard-bound classification uses a scale-aware roundoff policy,
 separate from solver convergence tolerance. For lower bound \(a_r\), prediction
@@ -580,20 +579,42 @@ t_r=10^{-12}
 The row is satisfied exactly when \(v_r\le t_r\). A row containing a
 non-finite bound or prediction is never satisfied.
 
-For finite bounds, this predicate defines one tolerance-expanded closed
-interval in measurement space. The feasibility precheck derives that accepted
-measurement interval first and then maps its endpoints through
-\(y_r=\beta_r+\alpha_r(w_{i_r}-w_{j_r})\) into difference bounds.
-Bellman–Ford uses those bounds directly; it does not apply the
-measurement-space \(10^{-12}\) tolerance again to path distances measured in
-weight-difference units. Precheck feasibility and final classification
-therefore refer to the same accepted set. A constrained ADMM solve projects
-onto that same tolerance-expanded measurement interval, not the narrower
-unexpanded user interval. The original bounds still define raw violation and
-tolerance reporting.
-The relative tolerance product is evaluated scale-safely, so subnormal finite
-bounds do not raise merely because their relative contribution rounds away
-next to the absolute term.
+ADMM projects onto the accepted interval of rounded measurements.
+Original bounds determine raw violations and tolerances. The scale-safe
+relative product can round away next to the absolute term for subnormal
+inputs. The nominal public difference bounds translate the accepted
+measurement endpoints through the affine law. Since rounding the two
+products and their sum can depend on a common shift, imposing the
+nominal bounds exactly may remove valid vectors.
+
+The public precheck therefore uses **necessary outer bounds**. For
+original bounds \([l,h]\), let \(B=\max(|l|,|h|)\), \(u=2^{-53}\),
+\(K=1+8u\), \(A=\operatorname{float}(10^{-12})\) and \(R=2^{-46}\).
+If a rounded prediction \(y\) passes, its distance to \([l,h]\) is
+at most \(D=K(A+RB)/(1-KR)\). For the stored coefficients the real
+affine value differs from \(y\) by at most \(256u\max(A,|y|)\).
+With \(E=256u(B+D)\), every passing vector therefore satisfies
+
+\[
+l-D-E\le\beta_r+\alpha_r(w_{i_r}-w_{j_r})\le h+D+E.
+\]
+
+[ADR 0007](../development/decisions/0007-separator-objective-contract.md)
+derives the bounds for ordinary, compensated and exact-input prediction.
+For finite \(\alpha_r>0\), translate each side into an upper bound on
+a directed difference using exact rational inputs. Round each cost up
+and check it against that quotient. An unsupported direction contributes
+no edge. All hard rows remain in the solve, even at zero confidence.
+
+Bellman–Ford operates on this single graph with exact integer path
+lengths in units of \(2^{-1074}\), without another tolerance. A checked
+negative cycle proves infeasibility for the rounded predicate. Its terms
+export the actual conservative bounds, possibly different from nominal
+differences. For \(w_i-w_j\le c\) the cost from \(j\) to \(i\) is \(c\).
+For \(w_i-w_j\ge c\) the cost from \(i\) to \(j\) is \(-c\).
+If no contradiction is proved, `hard_feasible=True` leaves feasibility
+undecided. A technical omission or failed recovery then adds one warning.
+Ordinary uncertainty leaves the precheck silent.
 
 Reports retain the maximum raw violation and separately expose the maximum
 tolerance actually used. A hard-constrained solver requires primal/dual
