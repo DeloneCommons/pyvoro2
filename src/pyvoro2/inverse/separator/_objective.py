@@ -46,8 +46,10 @@ from ._numerics import (
     _dd_sum,
     _DoubleDouble,
     _exact_sum_ratios_scalar,
+    _float_to_ordered_int,
     _fraction,
     _fraction_float_neighbors,
+    _ordered_int_to_float,
     _ScaledEnclosure,
     _scaled_signed_enclosure,
     _stable_affine_residual,
@@ -5048,49 +5050,67 @@ def _hard_row_satisfied_scalar(
     return violation <= tolerance
 
 
-def _tight_lower_accepted_bound(
+def _tight_accepted_bound(
     lower: float,
     upper: float,
     candidate: float,
+    *,
+    sign: int,
 ) -> float:
-    value = (
-        -np.finfo(np.float64).max
-        if candidate == float('-inf')
-        else candidate
-    )
-    while not _hard_row_satisfied_scalar(lower, value, upper):
-        value = math.nextafter(value, float('inf'))
-    while True:
-        previous = math.nextafter(value, float('-inf'))
-        if not _hard_row_satisfied_scalar(lower, previous, upper):
-            return value
-        value = previous
+    """Tighten the real estimate to the same adjacent pass/fail as the walk.
 
+    Reflect the lower search so x increases outward from b on either side.
+    For b <= x <= B the scale B is constant and rounding the increasing
+    gap x-b preserves order. Beyond B the rounded tolerance can jump, so
+    retain the original probe order there (see ADR 0007 for the bound).
+    """
 
-def _tight_upper_accepted_bound(
-    lower: float,
-    upper: float,
-    candidate: float,
-) -> float:
-    value = (
-        np.finfo(np.float64).max
-        if candidate == float('inf')
-        else candidate
-    )
-    while not _hard_row_satisfied_scalar(lower, value, upper):
-        value = math.nextafter(value, float('-inf'))
-    while True:
-        following = math.nextafter(value, float('inf'))
-        if not _hard_row_satisfied_scalar(lower, following, upper):
-            return value
-        value = following
+    b = upper if sign > 0 else -lower
+    scale = max(abs(lower), abs(upper))
+
+    def passes(x: float) -> bool:
+        return _hard_row_satisfied_scalar(lower, sign * x, upper)
+
+    x = sign * float(candidate)
+    accepted = passes(x)
+    toward = math.inf if accepted else -math.inf
+    # After the estimate, at most 12 varying-scale probes can still
+    # agree with it. Allow a fixed-scale probe and the final change.
+    for _ in range(16):
+        neighbor = math.nextafter(x, toward)
+        if passes(neighbor) != accepted:
+            return sign * (x if accepted else neighbor)
+        x = neighbor
+        if x < scale:
+            if not accepted:
+                inside, outside = b, x
+                break
+            if not passes(scale):
+                inside, outside = x, scale
+                break
+            # Every intervening value passes. Resume at the scale change.
+            x = scale
+    else:
+        raise ArithmeticError('hard endpoint rounding bound violated')
+
+    # Only the constant-scale bracket is monotone. Numeric keys collapse
+    # signed zero and halve the distance in at most 64 probes.
+    lo = _float_to_ordered_int(inside)
+    hi = _float_to_ordered_int(outside)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if passes(_ordered_int_to_float(mid)):
+            lo = mid
+        else:
+            hi = mid
+    return sign * _ordered_int_to_float(lo)
 
 
 def _hard_accepted_measurement_bounds(
     lower: np.ndarray,
     upper: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return the exact finite interval accepted by the public row predicate."""
+    """Return the finite projection endpoints for the rounded hard-row test."""
 
     lower_array, upper_array = np.broadcast_arrays(
         np.asarray(lower, dtype=np.float64),
@@ -5133,14 +5153,16 @@ def _hard_accepted_measurement_bounds(
         approximate_upper = _fraction_to_hard_endpoint_float(
             approximate_upper_fraction
         )
-        accepted_lower[index] = _tight_lower_accepted_bound(
+        accepted_lower[index] = _tight_accepted_bound(
             lower_value,
             upper_value,
             approximate_lower,
+            sign=-1,
         )
-        accepted_upper[index] = _tight_upper_accepted_bound(
+        accepted_upper[index] = _tight_accepted_bound(
             lower_value,
             upper_value,
             approximate_upper,
+            sign=1,
         )
     return accepted_lower, accepted_upper

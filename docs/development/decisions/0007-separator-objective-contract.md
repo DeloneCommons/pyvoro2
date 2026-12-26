@@ -358,12 +358,57 @@ t_r=\operatorname{tol}(a_r,y_r,b_r).
 The row is satisfied exactly when \(v_r\le t_r\). Non-finite lower,
 prediction, or upper values never satisfy a row.
 
-ADMM projects onto the interval of finite measurements accepted by this
-predicate. The original user bounds still determine the raw violation
+ADMM projects between finite endpoints accepted by this predicate.
+The original user bounds still determine the raw violation
 and tolerance. The relative product uses scale-safe multiplication even
 when it rounds away next to the absolute term. For projection, a private
 approximation to an expanded endpoint outside binary64 range can saturate
 to a finite endpoint before tightening against the row predicate.
+
+#### Bounded projection endpoints ([#211](https://github.com/DeloneCommons/pyvoro2/issues/211))
+
+Assume binary64 round-to-nearest, ties-to-even, gradual underflow and the
+operation order above. Write \(A=\operatorname{float}(10^{-12})\),
+\(R=2^{-46}\), \(u=2^{-53}\) and \(B=\max(|l|,|h|)\). For the upper
+endpoint use \(x=y,\ b=h\). For the lower use \(x=-y,\ b=-l\).
+In both cases the outward gap is \(d=x-b\) for \(x\ge b\). Start at
+the nearest finite float to the real boundary, \(b+A+RB\) if that is
+at most \(B\), otherwise \(z=(b+A)/(1-R)\). From a passing estimate
+seek the first outward failure. From a failing one seek the first inward
+success. This preserves the adjacent pair chosen by the original walk,
+including an infinite failing neighbor at a finite range limit.
+
+On \([b,B]\) the tolerance is constant and rounding the gap preserves
+order. A failed probe brackets the boundary with \(b\), which passes.
+From a passing probe we can test \(B\) and either bracket the failure
+or skip directly to \(B\) without crossing a failure. Bisection of a
+pass/fail bracket takes at most 64 probes using numeric binary64 keys
+with a single zero. This handles long runs of equal rounded gaps near
+zero, even when the real estimate nearly cancels.
+
+Beyond \(B\) the rounded tolerance can jump while the rounded gap stays
+flat. Keep adjacent probes here. After the initial estimate, each further
+outward probe in this region lies above \(z\), and each inward probe lies
+below \(z\). This follows from nearest rounding, including saturation,
+and from \(z\le B\) whenever the estimate came from the fixed scale.
+If the probe still has the initial status, rounding must have reversed
+or tied the real comparison with \(q=A+Rx\). This requires \(x\ge A/4\)
+since \(d\le 2x\) and the tolerance is at least \(A\). Thus \(Rx\) is
+exact, the tolerance sum rounds once and the gap rounds once (subnormal
+differences are exact and an overflowing gap fails). Consequently
+
+\[
+(1-R)|x-z|=|d-q|\le u(d+q)\le \frac{2ud}{1-u}
+\le \frac{4ux}{1-u},\qquad |x-z|<5ux.
+\]
+
+Such probes lie between \(z/(1+5u)\) and \(z/(1-5u)\), with \(z>0\).
+The width is less than \(11uz\) and spacing is at least \(uz/(1+5u)\),
+so there are at most 12 of them. The 16 adjacent probes allowed also
+cover a fixed-scale neighbor and the final change of status. Including
+the estimate, one possible test of \(B\) and bisection, each endpoint
+needs at most 82 predicate calls. Only an adjacent pass/fail pair
+establishes the endpoint. Final predictions still require the row test.
 
 #### One-sided hard precheck ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208))
 
