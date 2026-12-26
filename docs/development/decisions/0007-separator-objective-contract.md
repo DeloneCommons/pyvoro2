@@ -160,18 +160,18 @@ restores the documented public component gauge. With positive L2, variables are
 centered around the reference mean but all site degrees of freedom are retained;
 the augmented \(\sqrt{\lambda}I\) rows therefore represent both contrast and
 mean directions directly. The implementation does not alter selected
-coordinates to force an exact floating-point reference sum. It accepts the
-nearest output only when objective and stationarity certificates show that the
-rounding is immaterial; otherwise it returns the existing structured
-``numerical_failure`` status.
+coordinates to force an exact floating-point reference sum. The forward
+objective-gap certificate below covers the mean direction as well as the
+contrasts. If rounding prevents certification, the solver returns the
+existing structured ``numerical_failure`` status.
 
 The augmented design is the authoritative numerical representation. For an
 ordinary component whose conservative design-condition bound is below one half
 of the inverse square root of binary64 epsilon, the direct quadratic solver may
 first form a guarded dense or sparse normal system as a performance candidate.
 That candidate uses the same power-of-two scales and high/low right-hand-side
-parts. Any lost curvature, factorization error, failed source-objective
-certificate, or failed stationarity certificate discards the candidate and
+parts. Any lost curvature, factorization error or failed source-objective
+certificate discards the candidate and
 falls back to the unsquared augmented solve. This fast path is therefore not a
 second objective contract and is never used to rescue an unsupported
 multiscale system.
@@ -444,28 +444,28 @@ iterate all represent the same authoritative source objective. One common
 certifier decides whether the final public binary64 weight vector may be
 reported as ``optimal``.
 
-Certification runs after internal scaling is reversed and the documented public
-gauge is restored. It recomputes the source objective from the original
-confidence values, affine coefficients, targets, L2 strength, and L2 reference.
-A floating evaluation equal to zero is not itself a proof: exact-zero acceptance
-requires every active affine residual, and every positive-L2 displacement, to be
-exactly zero for the returned binary64 values.
-
-Every accepted nonzero candidate requires a conservative upper bound on
+**Final-candidate clarification ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208)).**
+For squared loss with optional L2, no hard bounds and no active penalties,
+certify each component after undoing scaling, restoring the gauge and
+aligning means. A replacement must pass on its own merits, including after
+any further alignment. An earlier proof transfers to unchanged values.
+Treat the accepted binary64 operands, including the stored affine
+coefficients, as exact. For \(n\) sites let \(p=n-1\) if \(\lambda=0\)
+and \(p=n\) otherwise. With \(k=\max(1,p)2^{-43}\), the rule is
 
 \[
-f(w)-f(w^\star),
+F(w)=\tfrac12\left(\sum_{r:c_r>0} c_r e_r(w)^2+
+  \lambda\sum_i(w_i-w_i^{\rm ref})^2\right),\qquad
+0\le F(w)-F^\star\le U\le kF(w),
 \]
 
-where \(w^\star\) is the continuous optimum. For a gauge-fixed augmented
-least-squares problem this bound is derived from the authoritative source
-gradient and a defensible lower bound on the smallest singular value of the
-augmented design. A small stationarity quantity or a lower bound on objective
-excess may reject a candidate or support diagnostics, but is not sufficient for
-acceptance. The forward-gap requirement applies uniformly to guarded normal,
-dense augmented, sparse augmented, and explicit ADMM output for a purely
-quadratic model. If no defensible singular-value lower bound or exact-zero proof
-is available, the result is the existing structured ``numerical_failure``.
+where \(F^\star\) is the real continuous minimum and equality is allowed.
+At zero energy prove that every active residual and every positive-L2
+displacement vanishes exactly. The reported objective must remain finite.
+Its rounded value cannot establish the comparison, even if it is normal
+or zero. If proof fails after recovery, return ``numerical_failure``,
+``converged=False``, the method, backend and completed iteration count,
+without weights or objective breakdown.
 
 Condition estimates guide routing, refinement, and diagnostics. They do not
 independently reject an exact-zero candidate or a candidate whose forward
@@ -481,27 +481,74 @@ the exact optimum's coordinatewise rounding does not establish discrete
 binary64 optimality for a coupled quadratic Hessian and cannot replace the
 continuous-objective certificate.
 
-The implementation records the lower bound explicitly. Positive L2 contributes
-the scaled \(\sqrt{\lambda}I\) block, which directly bounds every singular
-direction. Without L2, a maximum-bottleneck spanning tree of the scaled
-incidence rows is rooted at the gauge anchor. The path structure of its inverse
-reduced incidence gives
-\(\sigma_{\min}\geq 1/\lVert T^{-1}\rVert_F\); that Frobenius bound is
-accumulated conservatively after normalization by the bottleneck coefficient.
-Guarded normal factors, dense and sparse augmented factors, and final quadratic
-ADMM iterates all use this same identity/tree bound; dense SVD information
-remains a rank and condition diagnostic rather than being promoted to an
-unproved lower bound. The source-gradient norm uses a conservative binary64
-evaluation-error allowance, a tighter per-row forward-error bound when the
-platform provides genuinely wider NumPy arithmetic, and a bounded exact-dyadic
-accumulator as a final certification aid. It then gives
+#### Proof for the scaled quadratic
+
+Let \(D\) and \(v\) be the design and variable exponents. In scaled
+coordinates the objective is \(2^{-2D}F\), each free weight varies by
+\(2^v\) per unit coordinate, and the gradient is
+\(g=2^{v-2D}\nabla F\) on the free sites. At zero L2 the anchor is fixed.
+At positive L2 all sites are free. The scaled source Hessian \(H\) is the
+Gram matrix of the scaled source design. For \(S^2\le\lambda_{\min}(H)\),
+\(G\ge\lVert g\rVert_2\) and \(0<L\le F\), use
+
 \[
-f(w)-f(w^\star)\leq
-\frac{\lVert\nabla f(w)\rVert_2^2}
-     {2\sigma_{\min}^2}.
+2^{-2D}(F-F^\star)=\tfrac12g^\mathsf{T}H^{-1}g
+\le \frac{G^2}{2S^2},\qquad
+G^2\le 2S^2 k\,2^{-2D} L .
 \]
-If a positive lower bound cannot be represented or justified, certification
-fails.
+
+The second inequality is the acceptance test. Compare the scalar products
+as exact dyadics, without forming a floating quotient or rounding the
+allowance. This bounds every direction, including the mean for weak L2.
+Assume IEEE binary operations rounded to nearest, ties to even, gradual
+underflow, correctly rounded square root, and the indicated operation
+order. Use binary64 with unit roundoff \(u=2^{-53}\). For the optional
+wider gradient pass require binary extended or binary128 arithmetic with
+the corresponding unit roundoff. Skip unsupported estimates.
+
+- **Curvature.** Positive L2 gives \(S^2=\lambda 2^{2(v-D)}\) exactly.
+  Otherwise root a maximum-bottleneck tree of the stored scaled rows at
+  the anchor. Its inverse reduced incidence has one reciprocal coefficient
+  per edge on each root path, up to sign. Thus the reciprocal Frobenius
+  norm of this inverse bounds the stored smallest singular value from
+  below. Normalize by the bottleneck, round ratios, squares, subtree
+  products, sum and square root up and the final division down to get
+  \(s>0\). Each stored tree magnitude \(t\ge s\) comes from a normal
+  square root of positive confidence and a normal mantissa product, each
+  with relative error at most \(u\). Binary scaling is exact except for
+  at most \(2^{-1075}\) absolute error at underflow. The source magnitude
+  is therefore at least \((t-2^{-1075})/(1+u)^2\). Apply the common
+  factor \((1-2^{-1075}/s)(1-2u)\) to all stored tree rows. Adding the
+  remaining rows cannot decrease curvature, so
+  \(S=(s-2^{-1075})(1-2^{-52})\) suffices.
+- **Energy.** Enclose both ends of each subtraction in
+  \((\beta-y^{\rm obs})+\alpha(w_i-w_j)\), the multiplication and the
+  addition by stepping outward after each operation. Apply the same rule
+  to L2 displacements. For interval \([l,h]\) use \(\max(0,l,-h)\)
+  as a lower magnitude. Round the nonnegative mantissa products and
+  alignment to a common block exponent down. A block of \(m\) terms
+  needs at most \(m\) additions along any reduction path. Subnormal sums
+  are exact on the binary grid. Multiplying the computed sum by
+  \(1-mu\le(1+u)^{-m}\) gives a lower bound. For upper reductions
+  divide by \(1-mu\le(1-u)^m\) and round up. Apply the energy exponent
+  and half factor exactly, add disjoint block bounds exactly and stop
+  once sufficient. Unsupported or unvisited terms contribute zero to
+  the lower bound.
+- **Gradient.** Multiply residual intervals outward by the source
+  coefficients and confidences, reverse endpoints for negation and
+  include the L2 gradient. For \(d\) additions at a site let \(M\)
+  sum the largest endpoint magnitudes and \(\widehat M\) be its computed
+  value. Each endpoint error and the error in \(\widehat M\) are at
+  most \(\gamma_d M\), where \(\gamma_d=du/(1-du)\). Hence
+  \(2du\,\widehat M\) covers either error for \(du\le1/4\). Round the
+  allowance, coordinate bounds, binary scaling, conversion and normalized
+  Euclidean norm outward. If necessary refine with wider arithmetic and
+  then bounded exact dyadic accumulation. For the latter, an integer
+  square root rounds the exact norm up in units of its binary64 spacing.
+  Reuse the energy bounds across estimates. Only unresolved candidates
+  within private work limits need an exact energy evaluation or the
+  tiny continuous solve. Sparse certification needs no dense site matrix
+  outside that bounded helper.
 
 This completion amendment supersedes the earlier path-specific acceptance
 wording in this ADR wherever that wording gave guarded normal candidates a
