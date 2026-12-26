@@ -192,6 +192,8 @@ class PowerFitPredictions:
 class PowerFitObjectiveBreakdown:
     """Reported soft-objective terms and hard-bound classification.
 
+    The terms and ``total`` are rounded diagnostics. A small positive
+    quadratic energy can round to zero even for a certified fit.
     ``hard_max_violation`` is the maximum raw rowwise violation.
     ``hard_max_tolerance`` is the maximum absolute-plus-relative tolerance
     used to classify hard bounds, or zero when no hard-bound row exists.

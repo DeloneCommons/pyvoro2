@@ -1201,6 +1201,14 @@ summaries use the refit weights. Read the residual fields directly because
 rounded predictions can conceal small errors. Signatures, defaults, lifecycle
 assignments and report schema v1 are unchanged.
 
+**Quadratic certification ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208)).**
+For unconstrained squared loss with optional L2, built-in direct and
+converged ADMM fits certify each component after final alignment and any
+recovery. Rounding in `objective_breakdown` cannot establish success.
+Uncertified results use the existing `numerical_failure` status without
+weights or an objective breakdown. The public signatures, tolerances,
+lifecycle and report schema v1 are unchanged.
+
 ### Current retained names and report schema
 
 `PowerFitBounds`, `PowerFitPredictions`, `PowerFitObjectiveBreakdown`, and

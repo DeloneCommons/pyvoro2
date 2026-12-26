@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 import math
-from typing import Literal, Sequence
+from typing import Iterator, Literal, Sequence
 
 import numpy as np
 
@@ -24,12 +24,9 @@ from ._numerics import (
     _ldexp,
     _finite_product_exponents,
     _power_scaled_product,
-    _stable_incidence_accumulate,
-    _stable_norm,
     _stable_product,
     _stable_product_scalar,
     _stable_ratio_difference,
-    _stable_ratio_product,
     _stable_ratio_product_scalar,
     _stable_scaled_difference,
     _stable_sum,
@@ -44,14 +41,14 @@ from .model import SquaredLoss
 
 
 _FLOAT_EPS = np.finfo(np.float64).eps
-_MIN_SUBNORMAL = float.fromhex('0x0.0000000000001p-1022')
 _TINY_EXACT_ORACLE_MAX_SITES = 16
 _TINY_EXACT_ORACLE_MAX_ROWS = 256
 _EXACT_GRADIENT_MAX_SITES = 8192
 _EXACT_GRADIENT_MAX_ROWS = 65536
 _ZERO_CANDIDATE_MAX_SITES = 256
 _ZERO_CANDIDATE_MAX_ROWS = 4096
-_CERTIFICATION_FACTOR = 512.0
+_ENERGY_BLOCK_SIZE = 1024
+_UNIT_ROUNDOFF = Fraction(1, 2**53)
 _DENSE_REFINEMENT_CONDITION = 1.0 / math.sqrt(_FLOAT_EPS)
 _DENSE_REFINEMENT_STEPS = 3
 # Forming normal equations is a performance optimization only for systems
@@ -79,6 +76,16 @@ def _require_scipy_sparse() -> None:
 
 def _fraction(value: float) -> Fraction:
     return Fraction(*float(value).as_integer_ratio())
+
+
+def _positive_sum_upper(terms: np.ndarray) -> float:
+    """Bound a binary64 reduction of nonnegative terms in any order."""
+
+    if terms.size > 2**52:
+        return math.inf
+    # (1-u)^m >= 1-m*u, and this denominator is exactly representable.
+    denominator = 1.0 - terms.size * 2.0**-53
+    return math.nextafter(float(np.sum(terms)) / denominator, math.inf)
 
 
 def _fraction_frexp_exponent(value: Fraction) -> int:
@@ -758,21 +765,12 @@ class _PreparedQuadratic:
             raise QuadraticNumericalError(
                 'quadratic spanning-tree bound is not finite'
             )
-        inverse_frobenius_square = math.nextafter(
-            math.fsum(normalized_terms.tolist()),
-            math.inf,
-        )
+        inverse_frobenius_square = _positive_sum_upper(normalized_terms)
         denominator = math.nextafter(
             math.sqrt(inverse_frobenius_square),
             math.inf,
         )
-        lower = math.nextafter(
-            _stable_ratio_product_scalar(
-                (bottleneck,),
-                (denominator,),
-            ),
-            0.0,
-        )
+        lower = math.nextafter(bottleneck / denominator, 0.0)
         if lower == 0.0 or not math.isfinite(lower):
             raise QuadraticNumericalError(
                 'scaled design has no certifiable singular-value bound'
@@ -869,23 +867,6 @@ class _PreparedQuadratic:
                 'quadratic optimum is outside the binary64 weight range'
             )
         return weights
-
-    def unknown_from_weights(self, weights: np.ndarray) -> np.ndarray:
-        array = np.asarray(weights, dtype=np.float64)
-        if self.lambda_regularize > 0.0:
-            contrast = _stable_scaled_difference(
-                array,
-                self.reference_mean,
-                1.0,
-            )
-        else:
-            free = np.arange(self.n_sites, dtype=np.int64) != self.anchor
-            contrast = _stable_scaled_difference(
-                array[free],
-                array[self.anchor],
-                1.0,
-            )
-        return _power_scaled_product(-self.variable_exponent, contrast)
 
     @property
     def rhs_parts(self) -> tuple[np.ndarray, np.ndarray]:
@@ -1701,19 +1682,47 @@ def _exact_fraction_solve(
     return solution
 
 
+def _exact_source_energy(
+    prepared: _PreparedQuadratic,
+    candidate: Sequence[Fraction],
+) -> Fraction:
+    """Evaluate the complete objective only within the exact work budgets."""
+
+    lam = _fraction(prepared.lambda_regularize)
+    value = Fraction(0)
+    for row in range(prepared.I.size):
+        residual = (
+            _fraction(prepared.beta[row])
+            + _fraction(prepared.alpha[row])
+            * (
+                candidate[int(prepared.I[row])]
+                - candidate[int(prepared.J[row])]
+            )
+            - _fraction(prepared.target[row])
+        )
+        value += (
+            Fraction(1, 2)
+            * _fraction(prepared.strength[row])
+            * residual
+            * residual
+        )
+    if lam > 0:
+        for site in range(prepared.n_sites):
+            displacement = (
+                candidate[site] - _fraction(prepared.reference[site])
+            )
+            value += Fraction(1, 2) * lam * displacement * displacement
+    return value
+
+
 def _tiny_exact_objective_gap(
     prepared: _PreparedQuadratic,
     weights: np.ndarray,
     *,
     required_mean: float | None,
-) -> tuple[
-    Fraction,
-    Fraction,
-    Fraction,
-    Fraction,
-    np.ndarray | None,
-    Fraction | None,
-]:
+) -> tuple[Fraction, Fraction, Fraction, np.ndarray | None, Fraction | None]:
+    """Evaluate the continuous gap and, if different, a rounded replacement."""
+
     n_sites = prepared.n_sites
     lam = _fraction(prepared.lambda_regularize)
     matrix = [
@@ -1749,78 +1758,30 @@ def _tiny_exact_objective_gap(
             shift = _fraction(required_mean) - exact_mean
             optimum = [value + shift for value in optimum]
 
-    def objective(candidate: Sequence[Fraction]) -> Fraction:
-        value = Fraction(0)
-        for row in range(prepared.I.size):
-            residual = (
-                _fraction(prepared.beta[row])
-                + _fraction(prepared.alpha[row])
-                * (
-                    candidate[int(prepared.I[row])]
-                    - candidate[int(prepared.J[row])]
-                )
-                - _fraction(prepared.target[row])
-            )
-            value += (
-                Fraction(1, 2)
-                * _fraction(prepared.strength[row])
-                * residual
-                * residual
-            )
-        if lam > 0:
-            for site in range(n_sites):
-                displacement = (
-                    candidate[site] - _fraction(prepared.reference[site])
-                )
-                value += Fraction(1, 2) * lam * displacement * displacement
-        return value
-
     candidate_exact = [_fraction(value) for value in weights]
-    optimum_objective = objective(optimum)
-    candidate_objective = objective(candidate_exact)
-    rounded_weights: np.ndarray | None
-    rounded_gap: Fraction | None
+    optimum_objective = _exact_source_energy(prepared, optimum)
+    candidate_objective = (
+        optimum_objective if candidate_exact == optimum
+        else _exact_source_energy(prepared, candidate_exact)
+    )
+    rounded_gap = None
     try:
-        rounded_weights = np.asarray(
-            [float(value) for value in optimum],
-            dtype=np.float64,
-        )
+        rounded_weights = np.asarray([float(value) for value in optimum])
     except OverflowError:
         rounded_weights = None
-        rounded_gap = None
     else:
-        if np.all(np.isfinite(rounded_weights)):
-            rounded_objective = objective(
-                [_fraction(value) for value in rounded_weights]
-            )
-            rounded_gap = rounded_objective - optimum_objective
-        else:
-            rounded_weights = None
-            rounded_gap = None
-    data_scale = Fraction(0)
-    for row in range(prepared.I.size):
-        offset = _fraction(prepared.target[row]) - _fraction(
-            prepared.beta[row]
-        )
-        data_scale += (
-            Fraction(1, 2)
-            * _fraction(prepared.strength[row])
-            * offset
-            * offset
-        )
-    if lam > 0:
-        for value in prepared.reference:
-            data_scale += (
-                Fraction(1, 2)
-                * lam
-                * _fraction(value)
-                * _fraction(value)
+        if np.all(np.isfinite(rounded_weights)) and not np.array_equal(
+            rounded_weights, weights,
+        ):
+            rounded = list(map(_fraction, rounded_weights))
+            rounded_gap = (
+                Fraction(0) if rounded == optimum
+                else _exact_source_energy(prepared, rounded) - optimum_objective
             )
     return (
         candidate_objective - optimum_objective,
         candidate_objective,
         optimum_objective,
-        data_scale,
         rounded_weights,
         rounded_gap,
     )
@@ -1830,7 +1791,7 @@ def _exact_certified_candidate(
     prepared: _PreparedQuadratic,
     weights: np.ndarray,
     *,
-    factor_scale: float,
+    relative_limit: Fraction,
     allow_recovery: bool,
     required_mean: float | None,
 ) -> np.ndarray:
@@ -1847,7 +1808,6 @@ def _exact_certified_candidate(
         exact_gap,
         exact_candidate_objective,
         exact_optimum,
-        _exact_data,
         rounded_weights,
         rounded_gap,
     ) = _tiny_exact_objective_gap(
@@ -1869,24 +1829,21 @@ def _exact_certified_candidate(
         selected_gap = rounded_gap
         selected_objective = exact_optimum + rounded_gap
 
-    exact_factor = Fraction.from_float(factor_scale)
-    exact_eps = Fraction.from_float(_FLOAT_EPS)
-    # The exact helper is a tighter implementation of the same universal
-    # continuous-objective forward-gap rule used by the ordinary certificate.
-    # It does not define a separate binary64-lattice objective and it cannot
-    # turn coordinatewise rounding of the exact optimum into a proof of
-    # optimality.  In particular, if the continuous optimum is exactly zero,
-    # every positive-gap binary64 candidate fails because factor_scale * eps
-    # is strictly smaller than one.
-    exact_allowed = (
-        exact_factor * exact_eps * abs(selected_objective)
-    )
-    if selected_gap > exact_allowed:
+    # Rounding an exact minimizer only proposes a new candidate. Check
+    # its actual continuous gap, including the zero-objective case.
+    if not 0 <= selected_gap <= relative_limit * selected_objective:
         raise QuadraticNumericalError(
             'quadratic optimum cannot be certified at binary64 output '
             'resolution'
         )
     return np.asarray(selected, dtype=np.float64)
+
+
+def _can_accumulate_exactly(prepared: _PreparedQuadratic) -> bool:
+    return (
+        prepared.n_sites <= _EXACT_GRADIENT_MAX_SITES
+        and prepared.I.size <= _EXACT_GRADIENT_MAX_ROWS
+    )
 
 
 def _exact_gradient_norm_upper(
@@ -1895,10 +1852,7 @@ def _exact_gradient_norm_upper(
 ) -> float | None:
     """Return a bounded exact-dyadic gradient-norm upper bound."""
 
-    if (
-        prepared.n_sites > _EXACT_GRADIENT_MAX_SITES
-        or prepared.I.size > _EXACT_GRADIENT_MAX_ROWS
-    ):
+    if not _can_accumulate_exactly(prepared):
         return None
 
     dyadic_cache: dict[float, tuple[int, int]] = {}
@@ -2021,188 +1975,242 @@ def _exact_gradient_norm_upper(
         )
 
     power = prepared.variable_exponent - 2 * prepared.design_exponent
-    coordinate_upper: list[float] = []
-    for site in selected:
-        numerator = abs(gradient_numerator[site])
-        if numerator == 0:
-            continue
-        exponent = gradient_exponent[site] + power
-        bit_count = numerator.bit_length()
-        shift = max(0, bit_count - 53)
-        leading = numerator >> shift
-        if shift and numerator != leading << shift:
-            leading += 1
-        try:
-            upper = math.ldexp(float(leading), exponent + shift)
-        except OverflowError:
-            return math.inf
-        if not math.isfinite(upper):
-            return math.inf
-        if upper == 0.0:
-            upper = _MIN_SUBNORMAL
-        else:
-            upper = math.nextafter(upper, math.inf)
-        coordinate_upper.append(upper)
-    if not coordinate_upper:
+    square, exponent = sum_dyadics([
+        (gradient_numerator[site]**2, 2 * (gradient_exponent[site] + power))
+        for site in selected
+    ])
+    if not square:
         return 0.0
-    scale = max(coordinate_upper)
-    normalized_square_upper: list[float] = []
-    for value in coordinate_upper:
-        ratio = math.nextafter(value / scale, math.inf)
-        normalized_square_upper.append(
-            math.nextafter(ratio * ratio, math.inf)
+
+    # Take the ceiling of the exact norm in units of its binary64 spacing.
+    # This rounds just once, including at the subnormal boundary.
+    binade = (square.bit_length() - 1 + exponent) // 2
+    spacing = max(binade - 52, -1074)
+    shift = exponent - 2 * spacing
+    if shift >= 0:
+        units_squared = square << shift
+    else:
+        units_squared = ((square - 1) >> -shift) + 1
+    units = math.isqrt(units_squared - 1) + 1
+    try:
+        return math.ldexp(float(units), spacing)
+    except OverflowError:
+        return math.inf
+
+
+def _residual_bounds(
+    beta: np.ndarray,
+    alpha: np.ndarray,
+    left: np.ndarray,
+    right: np.ndarray,
+    target: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Enclose the source residual, without rounding a shifted prediction."""
+
+    delta = left - right
+    offset = beta - target
+    lo, hi = _scale_interval(
+        np.nextafter(delta, -math.inf), np.nextafter(delta, math.inf), alpha,
+    )
+    return (
+        np.nextafter(lo + np.nextafter(offset, -math.inf), -math.inf),
+        np.nextafter(hi + np.nextafter(offset, math.inf), math.inf),
+    )
+
+
+def _scale_interval(
+    lo: np.ndarray,
+    hi: np.ndarray,
+    scale: np.ndarray | float,
+) -> tuple[np.ndarray, np.ndarray]:
+    first = lo * scale
+    last = hi * scale
+    return (
+        np.nextafter(np.minimum(first, last), -math.inf),
+        np.nextafter(np.maximum(first, last), math.inf),
+    )
+
+
+def _energy_block_lower(
+    lo: np.ndarray,
+    hi: np.ndarray,
+    strength: np.ndarray | float,
+) -> Fraction:
+    """Bound a disjoint sum of half-weighted squares from below."""
+
+    magnitude = np.maximum(0.0, np.maximum(lo, -hi))
+    magnitude[~(np.isfinite(lo) & np.isfinite(hi))] = 0.0
+    nonzero = magnitude > 0.0
+    if not np.any(nonzero):
+        return Fraction(0)
+
+    # Keep even a subnormal square or confidence on the same footing as
+    # normal rows. Only the final scalar exponent is applied exactly.
+    c, ce = np.frexp(strength)
+    r, re = np.frexp(magnitude)
+    power = ce + 2 * re
+    common = int(np.max(power[nonzero]))
+    terms = np.nextafter(np.nextafter(c * r, 0.0) * r, 0.0)
+    terms = np.nextafter(_ldexp(terms, power - common), 0.0)
+    # Any binary reduction of m nonnegative values inflates by at most
+    # (1+u)^m. Its reciprocal is >= 1-m*u. Subnormal additions are exact.
+    total = _fraction(np.sum(terms))
+    return total * (1 - _UNIT_ROUNDOFF * terms.size) * Fraction(2)**(common - 1)
+
+
+def _energy_lower_blocks(
+    prepared: _PreparedQuadratic,
+    weights: np.ndarray,
+) -> Iterator[Fraction]:
+    """Yield source energy bounds lazily. Omitted blocks contribute zero."""
+
+    for start in range(0, prepared.I.size, _ENERGY_BLOCK_SIZE):
+        rows = slice(start, start + _ENERGY_BLOCK_SIZE)
+        with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+            lo, hi = _residual_bounds(
+                prepared.beta[rows], prepared.alpha[rows],
+                weights[prepared.I[rows]], weights[prepared.J[rows]],
+                prepared.target[rows],
+            )
+            lower = _energy_block_lower(lo, hi, prepared.strength[rows])
+        if lower:
+            yield lower
+    if prepared.lambda_regularize > 0.0:
+        for start in range(0, prepared.n_sites, _ENERGY_BLOCK_SIZE):
+            sites = slice(start, start + _ENERGY_BLOCK_SIZE)
+            with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+                delta = weights[sites] - prepared.reference[sites]
+                lower = _energy_block_lower(
+                    np.nextafter(delta, -math.inf),
+                    np.nextafter(delta, math.inf),
+                    prepared.lambda_regularize,
+                )
+            if lower:
+                yield lower
+
+
+def _norm_upper(coordinates: np.ndarray) -> float:
+    """Round a Euclidean norm of binary64 magnitude bounds outward."""
+
+    scale = float(np.max(coordinates, initial=0.0))
+    if not math.isfinite(scale) or scale == 0.0:
+        return scale
+    with np.errstate(under='ignore'):
+        ratios = np.nextafter(coordinates / scale, math.inf)
+        squares = np.nextafter(ratios * ratios, math.inf)
+    root = math.nextafter(math.sqrt(_positive_sum_upper(squares)), math.inf)
+    return math.nextafter(scale * root, math.inf)
+
+
+def _floating_gradient_norm_upper(
+    prepared: _PreparedQuadratic,
+    weights: np.ndarray,
+    dtype: type = np.float64,
+) -> float | None:
+    """Enclose the scaled source gradient in binary64 or a wider format."""
+
+    i, j = prepared.I, prepared.J
+    n = prepared.n_sites
+    w = np.asarray(weights, dtype=dtype)
+    alpha = np.asarray(prepared.alpha, dtype=dtype)
+    with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+        lo, hi = _residual_bounds(
+            np.asarray(prepared.beta, dtype=dtype), alpha, w[i], w[j],
+            np.asarray(prepared.target, dtype=dtype),
         )
-    square_sum_upper = math.nextafter(
-        math.fsum(normalized_square_upper),
-        math.inf,
-    )
-    root_upper = math.nextafter(
-        math.sqrt(square_sum_upper),
-        math.inf,
-    )
-    return math.nextafter(scale * root_upper, math.inf)
+        lo, hi = _scale_interval(lo, hi, alpha)
+        lo, hi = _scale_interval(lo, hi, prepared.strength)
+        lower = np.zeros(n, dtype=dtype)
+        upper = np.zeros(n, dtype=dtype)
+        absolute = np.zeros(n, dtype=dtype)
+        magnitude = np.maximum(np.abs(lo), np.abs(hi))
+        np.add.at(lower, i, lo)
+        np.add.at(lower, j, -hi)
+        np.add.at(upper, i, hi)
+        np.add.at(upper, j, -lo)
+        np.add.at(absolute, i, magnitude)
+        np.add.at(absolute, j, magnitude)
+        degree = np.bincount(i, minlength=n) + np.bincount(j, minlength=n)
+        if prepared.lambda_regularize > 0.0:
+            delta = w - prepared.reference
+            lo, hi = _scale_interval(
+                np.nextafter(delta, -math.inf), np.nextafter(delta, math.inf),
+                prepared.lambda_regularize,
+            )
+            lower += lo
+            upper += hi
+            absolute += np.maximum(np.abs(lo), np.abs(hi))
+            degree += 1
+
+        # For d rounded additions and unit roundoff u, both the endpoint
+        # error and any underestimate of the absolute sum are bounded by
+        # gamma_d * sum(abs). Thus 2*d*u times the computed absolute sum
+        # covers either endpoint when d*u <= 1/4 (ADR 0007).
+        if np.any(degree > 2**51):
+            return None
+        error = np.nextafter(degree * np.finfo(dtype).eps * absolute, math.inf)
+        bounds = np.nextafter(np.maximum(-lower, upper) + error, math.inf)
+        if prepared.lambda_regularize == 0.0:
+            bounds[prepared.anchor] = 0.0
+        scaled = _ldexp(
+            bounds, prepared.variable_exponent - 2 * prepared.design_exponent,
+        )
+        # Binary scaling is exact except at the format limits. Round
+        # outward there and again after any narrowing to binary64.
+        if dtype is not np.float64:
+            scaled = np.nextafter(scaled, math.inf)
+        coordinates = np.nextafter(np.asarray(scaled, dtype=np.float64), math.inf)
+    if not np.all(np.isfinite(coordinates)):
+        return None
+    return _norm_upper(coordinates)
 
 
 def _extended_gradient_norm_upper(
     prepared: _PreparedQuadratic,
     weights: np.ndarray,
 ) -> float | None:
-    """Bound the exact source gradient with extended-precision arithmetic."""
+    """Use only extended binary or binary128, never double-double."""
 
-    extended = np.longdouble
-    extended_info = np.finfo(extended)
-    if extended_info.eps >= _FLOAT_EPS:
+    info = np.finfo(np.longdouble)
+    if info.nmant not in (63, 112) or info.maxexp != 16384 or info.minexp != -16382:
         return None
-    eps = extended(extended_info.eps)
+    return _floating_gradient_norm_upper(prepared, weights, np.longdouble)
 
-    def gamma(count: np.ndarray | int) -> np.ndarray:
-        scaled = np.asarray(count, dtype=extended) * eps
-        return scaled / (extended(1.0) - scaled)
 
-    candidate = np.asarray(weights, dtype=np.float64)
-    with np.errstate(over='ignore', under='ignore', invalid='ignore'):
-        confidence = np.asarray(prepared.strength, dtype=extended)
-        alpha = np.asarray(prepared.alpha, dtype=extended)
-        beta = np.asarray(prepared.beta, dtype=extended)
-        target = np.asarray(prepared.target, dtype=extended)
-        left = np.asarray(candidate[prepared.I], dtype=extended)
-        right = np.asarray(candidate[prepared.J], dtype=extended)
-        term_beta = confidence * alpha * beta
-        term_left = confidence * alpha * alpha * left
-        term_right = -confidence * alpha * alpha * right
-        term_target = -confidence * alpha * target
-        row_gradient = (
-            (term_beta + term_left)
-            + term_right
-            + term_target
-        )
-        row_absolute = (
-            np.abs(term_beta)
-            + np.abs(term_left)
-            + np.abs(term_right)
-            + np.abs(term_target)
-        )
-    if not (
-        np.all(np.isfinite(row_gradient))
-        and np.all(np.isfinite(row_absolute))
-    ):
-        return None
-
-    full_gradient = np.zeros(prepared.n_sites, dtype=extended)
-    absolute_accumulation = np.zeros(
-        prepared.n_sites,
-        dtype=extended,
-    )
-    np.add.at(full_gradient, prepared.I, row_gradient)
-    np.add.at(full_gradient, prepared.J, -row_gradient)
-    np.add.at(absolute_accumulation, prepared.I, row_absolute)
-    np.add.at(absolute_accumulation, prepared.J, row_absolute)
-    degree = np.bincount(
-        np.concatenate((prepared.I, prepared.J)),
-        minlength=prepared.n_sites,
-    ).astype(np.int64, copy=False)
+def _source_singular_square(
+    prepared: _PreparedQuadratic,
+    stored_lower: float,
+) -> Fraction:
+    """Translate the factor's bound to the exact scaled source design."""
 
     if prepared.lambda_regularize > 0.0:
-        with np.errstate(over='ignore', under='ignore', invalid='ignore'):
-            lam = extended(prepared.lambda_regularize)
-            reference = np.asarray(
-                prepared.reference,
-                dtype=extended,
-            )
-            candidate_extended = np.asarray(candidate, dtype=extended)
-            regularization_gradient = (
-                lam * candidate_extended - lam * reference
-            )
-            regularization_absolute = (
-                np.abs(lam * candidate_extended)
-                + np.abs(lam * reference)
-            )
-        if not (
-            np.all(np.isfinite(regularization_gradient))
-            and np.all(np.isfinite(regularization_absolute))
-        ):
-            return None
-        full_gradient += regularization_gradient
-        absolute_accumulation += regularization_absolute
-        degree += 1
+        power = 2 * (prepared.variable_exponent - prepared.design_exponent)
+        return _fraction(prepared.lambda_regularize) * Fraction(2)**power
+    # The stored tree coefficients include a rounded square root, a
+    # mantissa product and possibly a subnormal power-of-two scaling.
+    # Every tree coefficient is >= stored_lower. See ADR 0007.
+    source = (
+        (_fraction(stored_lower) - Fraction(1, 2**1075))
+        * (1 - 2 * _UNIT_ROUNDOFF)
+    )
+    return source**2
 
-    row_gamma = gamma(24)
-    degree_gamma = gamma(np.maximum(degree, 1))
-    if (
-        not np.all(np.isfinite(degree_gamma))
-        or not np.isfinite(row_gamma)
-    ):
-        return None
-    absolute_upper = (
-        absolute_accumulation
-        / (extended(1.0) - degree_gamma)
-        / (extended(1.0) - row_gamma)
-    )
-    coordinate_error = (
-        row_gamma
-        + degree_gamma
-        + row_gamma * degree_gamma
-    ) * absolute_upper
-    coordinate_upper = np.abs(full_gradient) + coordinate_error
-    if prepared.lambda_regularize == 0.0:
-        coordinate_upper = np.delete(
-            coordinate_upper,
-            prepared.anchor,
+
+def _gap_certified(
+    gradient: float,
+    singular_square: Fraction,
+    relative_limit: Fraction,
+    design_exponent: int,
+    energy_lower: Fraction,
+) -> bool:
+    """Compare exact dyadics, including the scale on the energy side."""
+
+    return (
+        energy_lower > 0
+        and _fraction(gradient)**2 <= (
+            2 * singular_square * relative_limit
+            * Fraction(2)**(-2 * design_exponent) * energy_lower
         )
-    with np.errstate(over='ignore', under='ignore', invalid='ignore'):
-        coordinate_upper = _ldexp(
-            coordinate_upper,
-            prepared.variable_exponent - 2 * prepared.design_exponent,
-        )
-        square_sum = np.sum(
-            coordinate_upper * coordinate_upper,
-            dtype=extended,
-        )
-    if not np.isfinite(square_sum) or square_sum < 0.0:
-        return None
-    norm_gamma = gamma(2 * max(1, coordinate_upper.size) + 4)
-    if not np.isfinite(norm_gamma):
-        return None
-    norm_upper = (
-        np.sqrt(square_sum)
-        / (extended(1.0) - norm_gamma)
-    )
-    if not np.isfinite(norm_upper):
-        return math.inf
-    try:
-        rounded = float(norm_upper)
-    except OverflowError:
-        return math.inf
-    if rounded == 0.0 and norm_upper > 0.0:
-        return _MIN_SUBNORMAL
-    conversion_allowance = _stable_product_scalar(
-        64.0,
-        _FLOAT_EPS,
-        abs(rounded),
-    )
-    return math.nextafter(
-        _stable_sum_scalar(rounded, conversion_allowance),
-        math.inf,
     )
 
 
@@ -2214,299 +2222,78 @@ def _certify(
     allow_recovery: bool = True,
     required_mean: float | None = None,
 ) -> np.ndarray:
-    """Return a source-objective-certified binary64 weight vector.
-
-    Ordinary candidates must satisfy independent component-mean,
-    stationarity/objective-gap, rank, and conditioning checks.  Guarded normal
-    candidates additionally require a conservative forward-gap upper bound.
-    A doubtful tiny component may invoke the bounded rational oracle; larger
-    unsupported cases fail structurally instead of being reported as
-    ``optimal``.
-    """
+    """Certify the source objective on these exact public binary64 values."""
 
     candidate = np.asarray(weights, dtype=np.float64)
     if not np.all(np.isfinite(candidate)):
         raise QuadraticNumericalError(
             'quadratic solve produced non-finite weights'
         )
-    objective = _quadratic_objective(prepared, candidate)
-    if not math.isfinite(objective):
+    if not math.isfinite(_quadratic_objective(prepared, candidate)):
         raise QuadraticNumericalError(
             'quadratic solution has a non-finite authoritative objective'
         )
-    if _is_exact_zero_objective(prepared, candidate):
-        # Exact source residuals, rather than an underflowed floating
-        # objective, provide the backend-independent global proof.
+
+    blocks = _energy_lower_blocks(prepared, candidate)
+    lower = next(blocks, Fraction(0))
+    if not lower and _is_exact_zero_objective(prepared, candidate):
         return candidate
 
-    factor_scale = _CERTIFICATION_FACTOR * max(
-        1, prepared.n_unknowns
-    )
-    mean_failed = False
-    if prepared.lambda_regularize > 0.0:
-        total_difference = _stable_sum_scalar(
-            *candidate.tolist(),
-            *(-prepared.reference).tolist(),
-        )
-        mean_excess = _stable_ratio_product_scalar(
-            (
-                0.5,
-                prepared.lambda_regularize,
-                total_difference,
-                total_difference,
-            ),
-            (float(prepared.n_sites),),
-        )
-        mean_allowed = _stable_product_scalar(
-            factor_scale,
-            _FLOAT_EPS,
-            abs(objective),
-        )
-        mean_failed = (
-            not math.isfinite(mean_excess)
-            or mean_excess > mean_allowed
-        )
-
-    unknown = prepared.unknown_from_weights(candidate)
-    if prepared.lambda_regularize > 0.0:
-        site_unknown = unknown
-    else:
-        site_unknown = np.zeros(prepared.n_sites, dtype=np.float64)
-        free = (
-            np.arange(prepared.n_sites, dtype=np.int64)
-            != prepared.anchor
-        )
-        site_unknown[free] = unknown
-    scaled_difference = _stable_scaled_difference(
-        site_unknown[prepared.I],
-        site_unknown[prepared.J],
-        1.0,
-    )
-    scaled_prediction = _stable_product(
-        prepared.observation_coefficient,
-        scaled_difference,
-    )
-    scaled_residual = _stable_sum(
-        scaled_prediction,
-        -prepared.observation_rhs,
-        -prepared.observation_rhs_low,
-    )
-    confidence_over_root = _stable_ratio_product(
-        (prepared.strength,),
-        (prepared.sqrt_strength,),
-    )
-    row_gradient = _power_scaled_product(
-        prepared.variable_exponent - prepared.design_exponent,
-        confidence_over_root,
-        prepared.alpha,
-        scaled_residual,
-    )
-    full_gradient = _stable_incidence_accumulate(
-        prepared.n_sites,
-        prepared.I,
-        prepared.J,
-        row_gradient,
-    )
-    if prepared.lambda_regularize > 0.0:
-        regularization_prediction = _stable_product(
-            prepared.regularization_coefficient,
-            site_unknown,
-        )
-        regularization_residual = _stable_sum(
-            regularization_prediction,
-            -prepared.regularization_rhs,
-            -prepared.regularization_rhs_low,
-        )
-        lambda_over_root = _stable_ratio_product_scalar(
-            (prepared.lambda_regularize,),
-            (prepared.sqrt_lambda,),
-        )
-        regularization_gradient = _power_scaled_product(
-            prepared.variable_exponent - prepared.design_exponent,
-            lambda_over_root,
-            regularization_residual,
-        )
-        full_gradient = _stable_sum(
-            full_gradient,
-            regularization_gradient,
-        )
-        gradient = full_gradient
-    else:
-        gradient = full_gradient[free]
-
-    gradient_square = _stable_sum_squares(gradient)
     design_square = prepared.design_frobenius_square()
     if design_square <= 0.0 or not math.isfinite(design_square):
         raise QuadraticNumericalError(
             'quadratic design norm cannot be certified'
         )
-    gap_lower_scaled = _stable_ratio_product_scalar(
-        (0.5, gradient_square),
-        (design_square,),
-    )
-    objective_scaled = float(
-        _power_scaled_product(
-            -2 * prepared.design_exponent,
-            objective,
-        )
-    )
-    allowed = _stable_product_scalar(
-        factor_scale,
-        _FLOAT_EPS,
-        abs(objective_scaled),
-    )
-
-    gap_failed = (
-        not math.isfinite(gap_lower_scaled)
-        or gap_lower_scaled > allowed
-    )
-
-    smallest_singular = factor.smallest_singular_lower_bound
-    factor_metadata_valid = (
-        smallest_singular is not None
-        and math.isfinite(smallest_singular)
-        and smallest_singular > 0.0
-    )
-    if not factor_metadata_valid:
+    stored = factor.smallest_singular_lower_bound
+    if stored is None or not math.isfinite(stored) or stored <= 0.0:
         raise QuadraticNumericalError(
             'quadratic forward objective gap cannot be certified because '
             'the factor path has no defensible smallest-singular-value bound'
         )
+    singular_square = _source_singular_square(prepared, stored)
+    relative_limit = Fraction(max(1, prepared.n_unknowns), 2**43)
 
-    # Bound evaluation error in A.T @ (A @ x - b) using Frobenius norms and
-    # the standard gamma_k model for binary64 products and sums.  The large
-    # operation count is deliberately conservative and covers the stable
-    # affine, incidence, and regularization reductions above.
-    design_norm = math.sqrt(design_square)
-    unknown_norm = _stable_norm(unknown)
-    rhs_high, rhs_low = prepared.rhs_parts
-    rhs_norm_bound = _stable_sum_scalar(
-        _stable_norm(rhs_high),
-        _stable_norm(rhs_low),
-    )
-    residual_norm_bound = _stable_sum_scalar(
-        _stable_product_scalar(design_norm, unknown_norm),
-        rhs_norm_bound,
-    )
-    operation_count = 16 * (
-        int(prepared.I.size) + prepared.n_unknowns + 1
-    )
-    gamma_numerator = operation_count * _FLOAT_EPS
-    if gamma_numerator >= 0.5:
-        gradient_roundoff_bound = math.inf
-    else:
-        gamma = gamma_numerator / (1.0 - gamma_numerator)
-        gradient_roundoff_bound = _stable_product_scalar(
-            gamma,
-            design_norm,
-            residual_norm_bound,
+    def passes(gradient: float, energy: Fraction) -> bool:
+        return _gap_certified(
+            gradient, singular_square, relative_limit,
+            prepared.design_exponent, energy,
         )
-        gradient_roundoff_bound = _stable_sum_scalar(
-            gradient_roundoff_bound,
-            _MIN_SUBNORMAL * operation_count,
-        )
-    gradient_norm_upper = _stable_sum_scalar(
-        _stable_norm(gradient),
-        gradient_roundoff_bound,
-    )
-    if math.isfinite(gradient_norm_upper):
-        gradient_norm_upper = math.nextafter(
-            gradient_norm_upper, math.inf
-        )
-    gap_upper_scaled = math.inf
-    if factor_metadata_valid:
-        assert smallest_singular is not None
-        gap_upper_scaled = _stable_ratio_product_scalar(
-            (0.5, gradient_norm_upper, gradient_norm_upper),
-            (smallest_singular, smallest_singular),
-        )
-        if math.isfinite(gap_upper_scaled):
-            gap_upper_scaled = math.nextafter(
-                gap_upper_scaled, math.inf
-            )
-    forward_gap_failed = (
-        not math.isfinite(gap_upper_scaled)
-        or gap_upper_scaled > allowed
-    )
-    if forward_gap_failed:
-        tighter_gradient_norm = _extended_gradient_norm_upper(
-            prepared,
-            candidate,
-        )
-        if tighter_gradient_norm is not None:
-            assert smallest_singular is not None
-            gap_upper_scaled = _stable_ratio_product_scalar(
-                (
-                    0.5,
-                    tighter_gradient_norm,
-                    tighter_gradient_norm,
-                ),
-                (smallest_singular, smallest_singular),
-            )
-            if math.isfinite(gap_upper_scaled):
-                gap_upper_scaled = math.nextafter(
-                    gap_upper_scaled, math.inf
-                )
-            forward_gap_failed = (
-                not math.isfinite(gap_upper_scaled)
-                or gap_upper_scaled > allowed
-            )
-    if forward_gap_failed:
-        exact_gradient_norm = _exact_gradient_norm_upper(
-            prepared,
-            candidate,
-        )
-        if exact_gradient_norm is not None:
-            assert smallest_singular is not None
-            gap_upper_scaled = _stable_ratio_product_scalar(
-                (
-                    0.5,
-                    exact_gradient_norm,
-                    exact_gradient_norm,
-                ),
-                (smallest_singular, smallest_singular),
-            )
-            if math.isfinite(gap_upper_scaled):
-                gap_upper_scaled = math.nextafter(
-                    gap_upper_scaled, math.inf
-                )
-            forward_gap_failed = (
-                not math.isfinite(gap_upper_scaled)
-                or gap_upper_scaled > allowed
-            )
 
-    tiny_exact_trigger = (
-        _can_use_tiny_exact_oracle(prepared)
-        and (
-            mean_failed
-            or gap_failed
-            or forward_gap_failed
-        )
-    )
-    if tiny_exact_trigger:
+    # With L2 this also bounds the component mean direction. Neither a
+    # rounded mean excess nor a rounded objective can authorize success.
+    best = math.inf
+    for estimate in (
+        _floating_gradient_norm_upper,
+        _extended_gradient_norm_upper,
+        _exact_gradient_norm_upper,
+    ):
+        bound = estimate(prepared, candidate)
+        if bound is None or not 0.0 <= bound < best:
+            continue
+        best = bound
+        if passes(best, lower):
+            return candidate
+        for block in blocks:
+            lower += block
+            if passes(best, lower):
+                return candidate
+
+    if _can_use_tiny_exact_oracle(prepared):
+        # This helper already evaluates the entire source energy exactly.
         return _exact_certified_candidate(
             prepared,
             candidate,
-            factor_scale=factor_scale,
+            relative_limit=relative_limit,
             allow_recovery=allow_recovery,
             required_mean=required_mean,
         )
-
-    if mean_failed:
-        raise QuadraticNumericalError(
-            'quadratic optimum cannot preserve its L2 component mean at '
-            'binary64 output resolution'
-        )
-    if forward_gap_failed:
-        raise QuadraticNumericalError(
-            'quadratic candidate failed the forward objective-gap '
-            'certificate'
-        )
-    if gap_failed:
-        raise QuadraticNumericalError(
-            'quadratic optimum failed the objective-gap certificate'
-        )
-    return candidate
+    if math.isfinite(best) and _can_accumulate_exactly(prepared):
+        exact = _exact_source_energy(prepared, list(map(_fraction, candidate)))
+        if passes(best, exact):
+            return candidate
+    raise QuadraticNumericalError(
+        'quadratic candidate failed the forward objective-gap certificate'
+    )
 
 
 @dataclass(slots=True)
