@@ -119,6 +119,7 @@ def _numerical_failure_result(
     """Build the existing structured result for a numerical solver failure."""
 
     detail = error.reason if isinstance(error, _InvalidFitSuccessError) else str(error)
+    problem._add_precheck_warnings(warnings_list)
     warnings_list.append(f'numerical solver failure: {detail}')
     result = SeparatorFitResult(
         status='numerical_failure',
@@ -301,6 +302,9 @@ def fit_weights_from_separators(
     switching.  Zero-strength penalties are absent and do not force ADMM.
     A site isolated in the model-coupling graph takes its reference weight
     or zero. Successful fits satisfy the hard rows after final gauge changes.
+    Only a certified contradiction can stop a hard-constrained solve as
+    ``infeasible_hard_constraints``. Otherwise ``hard_feasible=True`` leaves
+    feasibility undecided and the solver continues.
     For unconstrained squared loss with optional L2, both methods certify
     the continuous objective gap on the returned weights in each component.
     Failure to prove the bound gives ``numerical_failure`` without weights
@@ -498,17 +502,12 @@ def _fit_power_weights_resolved(
     if connectivity is not None:
         _apply_connectivity_policy(connectivity_check, connectivity, warnings_list)
 
-    if not problem.hard_feasible:
+    if problem.hard_conflict is not None:
         warnings_list.append('hard feasibility check failed before optimization')
-        if problem.hard_conflict is not None:
-            warnings_list.append(problem.hard_conflict.message)
+        warnings_list.append(problem.hard_conflict.message)
         result = SeparatorFitResult(
             status='infeasible_hard_constraints',
-            status_detail=(
-                None
-                if problem.hard_conflict is None
-                else problem.hard_conflict.message
-            ),
+            status_detail=problem.hard_conflict.message,
             hard_feasible=False,
             weights=None,
             radii=None,

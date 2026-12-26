@@ -185,6 +185,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Require a verified negative cycle before rejecting hard separator
+  restrictions (#208). `hard_feasible=True` leaves feasibility undecided.
+  Conflict terms now expose the conservative bounds used for the proof.
+  Public difference bounds keep their nominal values and can exclude valid
+  rounded predictions if imposed exactly. An incomplete precheck without a
+  contradiction adds one warning.
+
 - Certify the quadratic separator fit on the weights returned after gauge
   and mean alignment (#208). With very small energies, rounding could let
   both direct and ADMM fits report `optimal` outside the objective-gap

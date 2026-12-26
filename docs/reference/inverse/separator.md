@@ -319,7 +319,21 @@ The exact `PowerFitObjectiveBreakdown` fields are `total`, `mismatch`,
 convention, L2 is `0.5 * strength * ||weights - reference||**2`, and
 `hard_max_tolerance` is the maximum shared float64 absolute-plus-relative
 classification tolerance actually used, or zero without hard-bound rows.
-The `hard_feasible` flag records the precheck. For `status='optimal'` or
+The built-in precheck sets `hard_feasible=False` only with a verified
+contradiction in `problem.hard_conflict` or `fit.conflict`. Each
+`bound_value` is a finite conservative bound on `w_i - w_j`. Sum it
+positively for `<=` (j to i) and negatively for `>=` (i to j). The
+oriented cycle has a strictly negative exact sum. `hard_feasible=True`
+leaves feasibility undecided, with no conflict or conflict indices. An
+incomplete calculation due to range, an unsupported direction or failed
+cycle recovery adds one warning when no contradiction is proved.
+
+`PowerFitBounds.measurement_*` preserve the original measurements.
+`difference_*` preserve their nominal translation after allowing for
+the row tolerance. These differences may differ from conflict terms.
+Imposing them exactly in an external optimizer can exclude valid vectors.
+
+For `status='optimal'` or
 `converged=True`, every final measurement must pass its own hard bounds
 and the reported soft objective must be finite. `build_power_fit_result`
 rejects invalid success claims with `ValueError` for either value of

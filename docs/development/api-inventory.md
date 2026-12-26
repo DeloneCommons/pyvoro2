@@ -1209,6 +1209,15 @@ Uncertified results use the existing `numerical_failure` status without
 weights or an objective breakdown. The public signatures, tolerances,
 lifecycle and report schema v1 are unchanged.
 
+**Hard conflict certification ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208)).**
+The built-in precheck sets `hard_feasible=False` only with a verified
+negative cycle. True leaves feasibility undecided. Conflict terms carry
+the finite conservative bounds used for that cycle. The original
+measurements and nominal differences in `PowerFitBounds` are unchanged.
+External solvers can exclude valid candidates by imposing those differences
+exactly. Technical incompleteness without a proof adds one fit warning.
+Public signatures, row tolerances and report schema v1 are unchanged.
+
 ### Current retained names and report schema
 
 `PowerFitBounds`, `PowerFitPredictions`, `PowerFitObjectiveBreakdown`, and
