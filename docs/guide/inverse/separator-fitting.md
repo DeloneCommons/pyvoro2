@@ -403,15 +403,22 @@ iterative method, including for a purely quadratic model.
 `linear_backend='sparse'` explicitly requires it. Neither route changes backend
 at a site-count threshold.
 
-All four quadratic method/backend combinations use one continuous-objective
-success contract. A floating objective that rounds to zero is not sufficient:
-the returned binary64 weights must either make every active source term exactly
-zero or pass the universal forward objective-gap certificate. Exact small-case
-helpers may propose or evaluate candidates, but coordinatewise rounding of an
-exact optimum is not treated as a separate discrete-optimality proof. A
-continuous optimum that cannot be represented accurately by the returned
-binary64 vector therefore produces `status='numerical_failure'` rather than a
-weaker meaning of `optimal`.
+For squared loss with optional L2 and no hard bounds or active penalties,
+both solvers and both backends certify the **returned weights** after
+alignment and any recovery. In each component, let $F$ be their exact
+objective and $F^*$ the continuous minimum. Success requires
+$0 \le F-F^* \le \max(1,p)\,2^{-43} F$, where $p$ is the number of sites
+minus one at zero L2 strength, or the full site count at positive strength.
+The calculation uses the stored coefficients, targets, confidences and
+reference as exact binary64 inputs.
+
+Read `fit.objective_breakdown.total` as a rounded diagnostic. Even a normal
+total can contain rounded subnormal terms, and a tiny positive energy can
+round to zero. At exact zero, every positive-confidence residual must
+vanish and, with positive L2, the weights must equal the reference. If the
+solver cannot prove the bound after recovery, expect
+`status='numerical_failure'`, `converged=False` and no weights or objective
+breakdown. Rounding an exact minimizer can still leave too large a gap.
 
 The linear backend changes only matrix storage and weight-system linear
 algebra. Both backends use the same observation rows, periodic image labels,

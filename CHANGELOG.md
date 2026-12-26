@@ -185,6 +185,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Certify the quadratic separator fit on the weights returned after gauge
+  and mean alignment (#208). With very small energies, rounding could let
+  both direct and ADMM fits report `optimal` outside the objective-gap
+  limit. If the bound cannot be proved, the fit returns `numerical_failure`
+  without weights or an objective breakdown.
+
 - Check hard separator rows on the final weights (#192). A failed required
   shift now yields `numerical_failure`. An unsafe optional active alignment
   keeps the valid final refit with a warning. If alignment prevents radius

@@ -385,7 +385,7 @@ components with a conservative design-condition bound comfortably below the
 binary64 normal-equation limit, the direct solver may try a guarded dense or
 sparse normal-system candidate for performance. It uses the same component
 scales and split right-hand side, and it is accepted only after the same
-source-objective and stationarity checks. Assembly, solve, or certification
+source-objective gap check. Assembly, solve, or certification
 failure falls back to the unsquared augmented system.
 
 Outside that guarded path, dense components use a QR solve with an SVD rank and
@@ -399,13 +399,25 @@ sparse prepared weight system for every iteration. Explicit ADMM on squared
 mismatch plus optional L2 still performs ADMM, and its final iterate must pass
 the common quadratic certificate.
 
-A quadratic result is reported as successful only after certification. The
-final binary64 weights are checked after scale reversal and public gauge
-canonicalization. A floating objective equal to zero is insufficient:
-exact-zero proof requires every positive-confidence affine residual to vanish
-exactly and, under positive L2, every coordinate to equal its reference.
-Otherwise every guarded normal, dense augmented, sparse augmented, and final
-quadratic ADMM candidate needs a conservative forward objective-gap bound.
+Consider an unconstrained squared-loss component with \(n\) sites and
+optional L2 regularization. Let \(F(w)\) be its exact half-weighted sum
+of squares, including L2, evaluated on the returned binary64 weights
+and stored binary64 coefficients. Let \(F^\star\) denote the continuous
+minimum. The number of free coordinates \(p\) is \(n-1\) at zero L2
+strength and \(n\) otherwise. After scale reversal, gauge restoration
+and any replacement or alignment, success requires proof that
+
+\[
+0\le F(w)-F^\star\le U\le \max(1,p)\,2^{-43}F(w).
+\]
+
+Rounding individual contributions can inflate even a normal total.
+Conversely, a positive energy can round to zero. At exact zero, every
+positive-confidence affine residual must vanish and, under positive L2,
+every coordinate must equal its reference. For positive energy one can
+bound the right side from below by enclosing each source residual,
+taking the smallest magnitude in the enclosure and rounding each
+nonnegative contribution and its reduction downward.
 
 Positive L2 supplies the singular-value lower bound from its scaled
 \(\sqrt{\lambda}I\) block. Without L2, root a maximum-bottleneck spanning tree
@@ -414,18 +426,23 @@ the conservative bound
 \(\sigma_{\min}\geq 1/\lVert T^{-1}\rVert_F\). The same proved identity/tree
 lower bound is used for normal, dense augmented, sparse augmented, and final
 quadratic ADMM candidates; dense SVD information remains a rank and condition
-diagnostic. Combining this lower bound with an upper bound on the source
-gradient norm gives
+diagnostic. Write \(f(x)=2^{-2D}F(w)\) in the scaled coordinates \(x\),
+where each residual row has been multiplied by \(2^{-D}\). Combining the
+curvature bound with a bound on the scaled gradient gives
 \[
-f(w)-f(w^\star)\leq
-\frac{\lVert\nabla f(w)\rVert_2^2}
+f(x)-f(x^\star)\leq
+\frac{\lVert\nabla f(x)\rVert_2^2}
      {2\sigma_{\min}^2}.
 \]
-The gradient upper bound starts with ordinary binary64 forward-error
-accounting, tightens it with per-row extended-precision accounting when the
-platform provides genuinely wider arithmetic, and may finally use a bounded
-exact-dyadic accumulation. None of these paths changes the source objective.
-No factor path can report success without such a bound or an exact-zero proof.
+Both the gradient and the singular value must refer to the same scaled
+source problem. With positive L2, the strength itself bounds the unscaled
+curvature. Without L2, the tree bound must account for rounding the row
+coefficients. The gradient upper bound starts with binary64 intervals,
+can use supported wider arithmetic and may finally use a bounded exact
+dyadic accumulation. The comparison uses exact scalar products, including
+the power-of-two change of objective scale. The
+[certification argument](../development/decisions/0007-separator-objective-contract.md#proof-for-the-scaled-quadratic)
+gives the rounding assumptions.
 Bounded exact binary64-input helpers may improve a candidate or tighten its
 gradient bound, but are not an unbounded production matrix solver and do not
 change the meaning of success above a helper threshold. If a material weak term

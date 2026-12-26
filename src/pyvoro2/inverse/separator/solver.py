@@ -301,6 +301,11 @@ def fit_weights_from_separators(
     switching.  Zero-strength penalties are absent and do not force ADMM.
     A site isolated in the model-coupling graph takes its reference weight
     or zero. Successful fits satisfy the hard rows after final gauge changes.
+    For unconstrained squared loss with optional L2, both methods certify
+    the continuous objective gap on the returned weights in each component.
+    Failure to prove the bound gives ``numerical_failure`` without weights
+    or an objective breakdown. A rounded total of zero can hide nonzero
+    residuals.
     Supported numerical failure of the optional direct ADMM warm start falls
     back to the reference or zero initialization.
     """

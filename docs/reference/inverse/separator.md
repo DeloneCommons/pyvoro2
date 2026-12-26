@@ -277,9 +277,15 @@ backend runs, a successful degenerate fit reports `solver='none'`,
 solver forwards the same choices through its `fit_*` keyword parameters.
 For a structured ADMM numerical failure after completed iterations, `n_iter`
 retains that completed count, including failure of final quadratic
-certification. Quadratic `status='optimal'` always refers to the continuous
-source objective: exact helper thresholds and coordinatewise rounding of an
-exact optimum do not define a separate binary64-lattice success mode.
+certification. For squared loss with optional L2, no hard bounds and no
+active penalties, the built-in solvers certify the continuous gap on each
+component of the returned weights. It must be at most
+`max(1, p) * 2**-43` times that component's exact objective, with `p` equal
+to the site count at positive L2 strength and one less otherwise. At zero
+energy every active term must vanish exactly. The reported objective is
+rounded. A failed certificate gives `numerical_failure` without weights or
+an objective breakdown.
+
 Positive-strength scalar-penalty coordinates are solved by a private certified
 bounded solver. Proved exact point signs and adjacent numeric-binary64 sign
 brackets are the only successful scalar exits; expansion, iteration, or bounded
