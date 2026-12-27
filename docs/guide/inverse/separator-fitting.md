@@ -436,6 +436,8 @@ components, reports `solver='none'`, `linear_backend=None`, and `n_iter=0`.
 For ADMM, `n_iter` is the maximum number of completed iterations over
 components. It includes the last component even if its required gauge
 shift produces nonfinite weights or final certification fails.
+If a component runs out of iterations, its `max_iter` warning appears
+once even when a later step fails.
 
 ADMM scalar updates are themselves certified. Mismatch-only squared and Huber
 rows keep their vectorized proximal path. A row that needs a positive-strength

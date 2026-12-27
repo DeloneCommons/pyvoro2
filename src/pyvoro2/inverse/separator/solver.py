@@ -585,6 +585,7 @@ def _fit_power_weights_resolved(
     # exact reference (zero by default), including at zero L2 strength.
     weights = problem.regularization_reference.copy()
     converged_all = True
+    status_detail = None
     n_iter_max = 0
     solver_ran = False
     comps = _connected_components(
@@ -696,7 +697,11 @@ def _fit_power_weights_resolved(
                     'component solver returned non-finite weights'
                 )
             weights[idx_nodes] = w_c
-            converged_all = converged_all and conv
+            if converged_all and not conv:
+                # Record exhaustion once, even if a later component fails.
+                converged_all = False
+                status_detail = 'iterative solver reached max_iter before convergence'
+                warnings_list.append(status_detail)
             if solver == 'direct':
                 n_iter_max = 1
 
@@ -709,10 +714,6 @@ def _fit_power_weights_resolved(
                 backend=linear_backend,
                 components_already_certified=(solver == 'direct'),
             )
-        status_detail = None
-        if not converged_all:
-            status_detail = 'iterative solver reached max_iter before convergence'
-            warnings_list.append(status_detail)
         result = build_power_fit_result(
             problem,
             weights,

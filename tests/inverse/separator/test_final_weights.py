@@ -234,6 +234,25 @@ def test_required_mean_keeps_usable_exhausted_iterate(backend):
     assert np.isfinite(fit.radii).all() and fit.objective.total == .03125
 
 
+def test_late_gauge_failure_keeps_earlier_component_exhaustion(backend):
+    # Two components exhaust their budgets. The last converges in one
+    # step but loses its contrast in the required gauge.
+    points = [(i, 0.) for i in range(6)]
+    obs = sep.resolve_separator_observations(
+        points, [(0, 1, .25), (0, 1, .75), (2, 3, .25), (2, 3, .75), (4, 5, .75)],
+    )
+    model = sep.FitModel(
+        feasible=sep.Interval(0., 1.),
+        regularization=sep.L2Regularization(0., [0.] * 4 + [1.e308, 1.e308]),
+    )
+    fit = sep.fit_weights_from_separators(
+        points, obs, model=model, solver='admm', linear_backend=backend,
+        admm_max_iter=7,
+    )
+    _assert_late_failure(fit, obs, backend, steps=7)
+    assert sum('max_iter' in warning for warning in fit.warnings) == 1
+
+
 @pytest.mark.parametrize('method', ['direct', 'admm'])
 @pytest.mark.parametrize('a', [1.e307, 1.e308, -1.e308])
 def test_finite_reference_mean_through_solve_and_result(backend, method, a):
