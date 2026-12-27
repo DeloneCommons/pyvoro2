@@ -50,6 +50,7 @@ from ._scalar_prox import (
 from ._quadratic import (
     QuadraticNumericalError,
     QuadraticWeightSystem,
+    _gauge_mean,
     _require_scipy_sparse,
     _shift_to_required_mean,
     certify_quadratic_component_candidate,
@@ -65,6 +66,7 @@ from .model import FitModel, HuberLoss, SquaredLoss
 from .problem import (
     _compute_edge_diagnostics,
     _connected_components,
+    _FitRadiusConversionError,
     _InvalidFitSuccessError,
     _requires_admm,
     _soft_objective_is_finite,
@@ -98,11 +100,12 @@ class _NumericalFailure(RuntimeError):
 
 
 class _IterativeNumericalFailure(_NumericalFailure):
-    """Carry completed ADMM work through structured numerical failure."""
+    """Carry completed ADMM work and budget exhaustion through late failures."""
 
-    def __init__(self, message: str, *, n_iter: int) -> None:
+    def __init__(self, message: str, *, n_iter: int, exhausted: bool) -> None:
         super().__init__(message)
         self.n_iter = int(n_iter)
+        self.exhausted = exhausted
 
 
 def _numerical_failure_result(
@@ -220,11 +223,7 @@ def _certify_final_quadratic_weights(
                 required_mean = (
                     0.0
                     if reference is None
-                    else float(
-                        np.mean(
-                            problem.regularization_reference[idx_nodes]
-                        )
-                    )
+                    else _gauge_mean(problem.regularization_reference[idx_nodes])
                 )
             ii = np.asarray(
                 [local_index[int(i)] for i in constraints.i[mask]],
@@ -587,6 +586,7 @@ def _fit_power_weights_resolved(
     # exact reference (zero by default), including at zero L2 strength.
     weights = problem.regularization_reference.copy()
     converged_all = True
+    status_detail = None
     n_iter_max = 0
     solver_ran = False
     comps = _connected_components(
@@ -595,6 +595,14 @@ def _fit_power_weights_resolved(
         constraints.j[problem.offset_identifying_constraint_mask],
     )
     align_component_means = lam == 0.0 and len(comps) > 1
+
+    def record_admm_work(steps: int, *, exhausted: bool) -> None:
+        nonlocal n_iter_max, converged_all, status_detail
+        n_iter_max = max(n_iter_max, steps)
+        if exhausted and converged_all:
+            converged_all = False
+            status_detail = 'iterative solver reached max_iter before convergence'
+            warnings_list.append(status_detail)
 
     try:
         for nodes in comps:
@@ -630,7 +638,7 @@ def _fit_power_weights_resolved(
                 required_mean = (
                     0.0
                     if problem.model.regularization.reference is None
-                    else float(np.mean(w0_c))
+                    else _gauge_mean(w0_c)
                 )
             if solver == 'direct':
                 solver_ran = True
@@ -646,8 +654,6 @@ def _fit_power_weights_resolved(
                     backend=linear_backend,
                     required_mean=required_mean,
                 )
-                iters = 1
-                conv = True
             else:
                 solver_ran = True
                 try:
@@ -690,15 +696,16 @@ def _fit_power_weights_resolved(
                         row_indices=np.flatnonzero(mask),
                     )
                 except _IterativeNumericalFailure as exc:
-                    n_iter_max = max(n_iter_max, exc.n_iter)
+                    record_admm_work(exc.n_iter, exhausted=exc.exhausted)
                     raise
+                record_admm_work(iters, exhausted=not conv)
             if not np.all(np.isfinite(w_c)):
                 raise _NumericalFailure(
                     'component solver returned non-finite weights'
                 )
             weights[idx_nodes] = w_c
-            converged_all = converged_all and conv
-            n_iter_max = max(n_iter_max, iters)
+            if solver == 'direct':
+                n_iter_max = 1
 
         if not np.all(np.isfinite(weights)):
             raise _NumericalFailure('assembled weight vector is non-finite')
@@ -715,18 +722,10 @@ def _fit_power_weights_resolved(
             solver=solver if solver_ran else 'none',
             linear_backend=linear_backend if solver_ran else None,
             status='optimal' if converged_all else 'max_iter',
-            status_detail=(
-                None
-                if converged_all
-                else 'iterative solver reached max_iter before convergence'
-            ),
+            status_detail=status_detail,
             converged=bool(converged_all),
             n_iter=int(n_iter_max),
-            warnings=tuple(warnings_list) + (
-                ()
-                if converged_all
-                else ('iterative solver reached max_iter before convergence',)
-            ),
+            warnings=tuple(warnings_list),
             canonicalize_gauge=False,
             r_min=r_min,
             weight_shift=weight_shift,
@@ -749,7 +748,14 @@ def _fit_power_weights_resolved(
         QuadraticNumericalError,
         _NumericalFailure,
         _InvalidFitSuccessError,
+        _FitRadiusConversionError,
     ) as exc:
+        # A failed default shift after a completed solve is numerical.
+        # Explicit representation controls and no-work fits keep their error.
+        if isinstance(exc, _FitRadiusConversionError) and (
+            n_iter_max == 0 or weight_shift is not None or r_min != 0.0
+        ):
+            raise
         return _numerical_failure_result(
             problem,
             constraints,
@@ -934,6 +940,16 @@ def _mismatch_component_objective(
     return _stable_sum_scalar(*rows.tolist(), regularization)
 
 
+def _materially_better_huber_objective(candidate: float, other: float) -> bool:
+    """Use the same comparison for candidate selection and gauge changes."""
+
+    tolerance = _stable_product_scalar(
+        64.0 * np.finfo(np.float64).eps,
+        max(abs(candidate), abs(other)),
+    )
+    return other - candidate > tolerance
+
+
 def _solve_component_admm(
     I: np.ndarray,
     J: np.ndarray,
@@ -1006,22 +1022,34 @@ def _solve_component_admm(
         and hard_lower is None
         and hard_upper is None
     )
+
+    def huber_objective(weights: np.ndarray) -> float:
+        return _mismatch_component_objective(
+            alpha, beta, target, confidence, weights, I, J, w0, lam, model.mismatch,
+        )
+
+    def primal_checks(
+        predicted: np.ndarray,
+        auxiliary: np.ndarray,
+        residual: np.ndarray,
+    ) -> tuple[float, float, bool]:
+        r_norm = _stable_norm(residual)
+        eps_pri = (
+            np.sqrt(m_c) * tol_abs
+            + tol_rel * max(_stable_norm(predicted), _stable_norm(auxiliary))
+        )
+        hard_satisfied = True
+        if hard_lower is not None and hard_upper is not None:
+            hard_satisfied = bool(
+                np.all(_hard_row_status(hard_lower, predicted, hard_upper)[0])
+            )
+        return r_norm, eps_pri, hard_satisfied
+
     best_huber_w = None
     best_huber_objective = float('inf')
     if track_huber_candidates:
         best_huber_w = w.copy()
-        best_huber_objective = _mismatch_component_objective(
-            alpha,
-            beta,
-            target,
-            confidence,
-            w,
-            I,
-            J,
-            w0,
-            lam,
-            model.mismatch,
-        )
+        best_huber_objective = huber_objective(w)
 
     y = _stable_affine_difference(beta, alpha, w[I], w[J])
     if prox_lower is not None:
@@ -1051,18 +1079,7 @@ def _solve_component_admm(
                 )
 
             if track_huber_candidates:
-                candidate_objective = _mismatch_component_objective(
-                    alpha,
-                    beta,
-                    target,
-                    confidence,
-                    w,
-                    I,
-                    J,
-                    w0,
-                    lam,
-                    model.mismatch,
-                )
+                candidate_objective = huber_objective(w)
                 if candidate_objective < best_huber_objective:
                     best_huber_objective = candidate_objective
                     best_huber_w = w.copy()
@@ -1108,14 +1125,6 @@ def _solve_component_admm(
             ):
                 raise _NumericalFailure('ADMM iterates became non-finite')
 
-            r_norm = _stable_norm(r)
-            predicted_norm = _stable_norm(predicted_y)
-            y_norm = _stable_norm(y)
-            eps_pri = (
-                np.sqrt(m_c) * tol_abs
-                + tol_rel * max(predicted_norm, y_norm)
-            )
-
             scaled_dy = _stable_scaled_difference(
                 y,
                 y_prev,
@@ -1147,17 +1156,7 @@ def _solve_component_admm(
             dual_norm = _stable_norm(dual_vec)
             eps_dual = np.sqrt(n_c) * tol_abs + tol_rel * dual_norm
 
-            hard_satisfied = True
-            if hard_lower is not None and hard_upper is not None:
-                hard_satisfied = bool(
-                    np.all(
-                        _hard_row_status(
-                            hard_lower,
-                            predicted_y,
-                            hard_upper,
-                        )[0]
-                    )
-                )
+            r_norm, eps_pri, hard_satisfied = primal_checks(predicted_y, y, r)
             if (
                 r_norm <= eps_pri
                 and s_norm <= eps_dual
@@ -1168,39 +1167,52 @@ def _solve_component_admm(
                 break
             completed_iterations = iteration
 
-        if best_huber_w is not None:
-            final_huber_objective = _mismatch_component_objective(
-                alpha,
-                beta,
-                target,
-                confidence,
-                w,
-                I,
-                J,
-                w0,
-                lam,
-                model.mismatch,
+        terminal_iterate = True
+        retained_objective = None
+        if best_huber_w is not None and (
+            best_huber_objective == 0.0
+            or _materially_better_huber_objective(
+                best_huber_objective, huber_objective(w),
             )
-            comparison_scale = max(
-                abs(best_huber_objective),
-                abs(final_huber_objective),
-            )
-            material_improvement = _stable_product_scalar(
-                64.0 * np.finfo(np.float64).eps,
-                comparison_scale,
-            )
-            if (
-                best_huber_objective == 0.0
-                or (
-                    final_huber_objective - best_huber_objective
-                    > material_improvement
-                )
-            ):
-                w = best_huber_w
+        ):
+            terminal_iterate = np.array_equal(w, best_huber_w)
+            retained_objective = best_huber_objective
+            w = best_huber_w
         if lam == 0.0:
             w = _stable_scaled_difference(w, w[0], 1.0)
             if required_mean is not None:
                 w = _shift_to_required_mean(w, required_mean)
+
+        # Pure squared fits have their own final certificate and recovery.
+        if converged and required_mean is not None and _requires_admm(model):
+            if terminal_iterate:
+                # The dual test uses unchanged auxiliary state. Re-evaluate
+                # the full affine residual, including cancellation against y.
+                predicted_y = _stable_affine_difference(beta, alpha, w[I], w[J])
+                r = _stable_affine_residual(beta, alpha, w[I], w[J], y)
+                r_norm, eps_pri, hard_satisfied = primal_checks(predicted_y, y, r)
+                if not hard_satisfied:
+                    raise _NumericalFailure(
+                        'the proposed weights violate hard measurement bounds'
+                    )
+                if not (
+                    np.all(np.isfinite(predicted_y))
+                    and np.isfinite(r_norm)
+                    and r_norm <= eps_pri
+                ):
+                    raise _NumericalFailure(
+                        'component gauge invalidated ADMM primal convergence'
+                    )
+            if retained_objective is not None:
+                # An earlier candidate has no relation to the terminal y.
+                # Preserve its own objective, including an exact zero.
+                outgoing = huber_objective(w)
+                if not np.isfinite(outgoing) or _materially_better_huber_objective(
+                    retained_objective, outgoing,
+                ):
+                    raise _NumericalFailure(
+                        'component gauge lost the retained Huber objective'
+                    )
     except (
         np.linalg.LinAlgError,
         FloatingPointError,
@@ -1211,6 +1223,7 @@ def _solve_component_admm(
         raise _IterativeNumericalFailure(
             str(exc),
             n_iter=completed_iterations,
+            exhausted=completed_iterations == max_iter and not converged,
         ) from exc
     return w, completed_iterations, converged
 

@@ -235,7 +235,11 @@ class HardConstraintConflictTerm:
 
     The finite ``bound_value`` may differ from the nominal problem bounds.
     For ``<=`` its cost runs from j to i. For ``>=`` the cost is the negated
-    bound and runs from i to j. Row indices refer to the original observations.
+    bound and runs from i to j.
+
+    ``constraint_index`` is local to the observations of this fit. For an
+    active refit, look up the row in the nested fit's ``constraints`` and use
+    its ``input_index`` or ``row_id`` to match the row in the full input.
     """
 
     constraint_index: int

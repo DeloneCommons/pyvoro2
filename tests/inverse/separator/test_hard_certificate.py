@@ -1,6 +1,7 @@
 """Independent checks for one-sided hard separator certificates."""
 
 import copy
+from dataclasses import fields, replace
 from fractions import Fraction
 from itertools import permutations
 import json
@@ -352,20 +353,69 @@ def test_range_loss_warns_once_and_only_omits_the_unsupported_direction():
     assert all(t.relation == '>=' for t in impossible.hard_conflict.terms)
 
 
-def test_external_result_keeps_precheck_warning_after_copy():
+@pytest.mark.parametrize('upper, count', [(1., 0), (1.e308, 1)])
+def test_external_result_keeps_precheck_warning_after_copy(upper, count):
     obs = sep.resolve_separator_observations(UNIT, [(0, 1, .5)])
-    for upper, count in [(1., 0), (1.e308, 1)]:
-        problem = sep.build_power_fit_problem(
-            obs, model=sep.FitModel(feasible=sep.Interval(0., upper)),
-        )
-        for candidate in (
-            problem, copy.copy(problem), copy.deepcopy(problem),
-            pickle.loads(pickle.dumps(problem)),
-        ):
-            result = sep.build_power_fit_result(candidate, [0., 0.])
-            assert len(result.warnings) == count
-            if count:
-                _one_warning(result)
+    model = sep.FitModel(feasible=sep.Interval(0., upper))
+    problem = sep.build_power_fit_problem(obs, model=model)
+    baseline = sep.build_power_fit_result(problem, [0., 0.])
+    assert len(baseline.warnings) == count
+    if count:
+        _one_warning(baseline)
+    candidates = [
+        problem, copy.copy(problem), copy.deepcopy(problem),
+        pickle.loads(pickle.dumps(problem)), replace(problem),
+        type(problem)(**{f.name: getattr(problem, f.name) for f in fields(problem)}),
+        sep.build_power_fit_problem(obs, model=model),
+    ]
+    if hasattr(copy, 'replace'):
+        candidates.append(copy.replace(problem))
+    for candidate in candidates:
+        for incoming in ((), baseline.warnings):
+            result = sep.build_power_fit_result(candidate, [0., 0.], warnings=incoming)
+            assert result.warnings == baseline.warnings
+            np.testing.assert_array_equal(result.weights, [0., 0.])
+            assert result.objective == baseline.objective
+            assert result.hard_feasible and result.conflict is None
+            payload = result.to_report(candidate.constraints)
+            report = json.loads(sep.dumps_report_json(payload))
+            assert report['warnings'] == list(baseline.warnings)
+            assert report == baseline.to_report(obs)
+
+
+def test_reconstruction_uses_current_precheck_inputs_without_rechecking_builder(
+    monkeypatch,
+):
+    precheck = kernel._check_hard_feasibility
+    calls = 0
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return precheck(*args, **kwargs)
+
+    monkeypatch.setattr(kernel, '_check_hard_feasibility', counted)
+    obs = sep.resolve_separator_observations(UNIT, [(0, 1, .5)])
+    wide = sep.build_power_fit_problem(
+        obs, model=sep.FitModel(feasible=sep.Interval(0., 1.e308)),
+    )
+    ordinary = sep.build_power_fit_problem(
+        obs, model=sep.FitModel(feasible=sep.Interval(0., 1.)),
+    )
+
+    def result(problem):
+        return sep.build_power_fit_result(problem, [0., 0.])
+
+    for _ in range(2):
+        _one_warning(result(wide))
+        assert not result(ordinary).warnings
+    assert calls == 2 and not obs.warnings
+    assert not result(replace(wide, alpha=np.ones(1))).warnings
+    narrowed = replace(wide, model=ordinary.model, bounds=ordinary.bounds)
+    assert not result(narrowed).warnings
+    _one_warning(result(replace(ordinary, model=wide.model, bounds=wide.bounds)))
+    _one_warning(result(pickle.loads(pickle.dumps(replace(wide)))))
+    assert not result(ordinary).warnings and not obs.warnings
 
 
 def test_technical_warning_is_independent_of_connectivity_and_active_refits():
@@ -443,7 +493,10 @@ def test_failed_recovery_is_inconclusive_and_warns_once(monkeypatch):
     fit = _fit(UNIT, problem, admm_max_iter=1)
     assert fit.solver == 'admm' and fit.status != 'infeasible_hard_constraints'
     assert fit.conflict is None and not fit.conflicting_constraint_indices
-    _one_warning(fit)
+    external = sep.build_power_fit_result(
+        replace(problem), [0., 0.], status='max_iter', converged=False,
+    )
+    assert _one_warning(external) == _one_warning(fit)
 
 
 def test_failed_recovery_does_not_hide_an_independent_cycle(monkeypatch):

@@ -361,6 +361,41 @@ def test_active_set_report_uses_final_active_subset_and_top_level_connectivity()
     } == {(20, 30)}
 
 
+def test_active_conflict_indices_are_local_to_the_nested_fit():
+    from pyvoro2.inverse import separator as sep
+    from pyvoro2.planar import Box
+
+    active = sep.solve_self_consistent_power_weights(
+        [(0., 0.), (1., 0.), (0., 1.)],
+        [(0, 2, .3), (0, 1, .3), (1, 2, .3), (1, 0, .3)],
+        ids=[19, 17, 7], domain=Box(((-1., 3.), (-1., 3.))),
+        model=sep.FitModel(feasible=sep.FixedValue(.3)),
+        fit_solver='admm', active0=[False, True, False, True],
+    )
+    report = active.to_report(use_ids=True)
+    payload = json.loads(sep.dumps_report_json(report))
+    assert payload == json.loads(json.dumps(report, allow_nan=False))
+    fit = payload['fit']
+    assert payload['schema']['version'] == fit['schema']['version'] == 1
+    assert payload['summary']['termination'] == 'infeasible_active_set'
+    assert fit['summary']['status'] == 'infeasible_hard_constraints'
+    assert fit['conflict']['constraint_indices'] == [0, 1]
+    assert [row['input_index'] for row in fit['constraints']] == [1, 3]
+    by_id = {row['row_id']: row for row in payload['constraints']}
+    assert len(by_id) == 4
+    terms = fit['conflict']['terms']
+    assert sorted(t['constraint_index'] for t in terms) == [0, 1]
+    for term in terms:
+        local = term['constraint_index']
+        row = fit['constraints'][local]
+        assert row['constraint_index'] == local
+        original = by_id[row['row_id']]
+        assert original == payload['constraints'][row['input_index']]
+        assert original['input_index'] == original['constraint_index'] == (1, 3)[local]
+        for record in (term, row, original):
+            assert (record['site_i'], record['site_j']) == ((19, 17), (17, 19))[local]
+
+
 def test_active_set_report_includes_transient_path_summary_fields():
     from pyvoro2 import Box
     from pyvoro2.inverse.separator import (

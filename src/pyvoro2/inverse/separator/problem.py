@@ -54,6 +54,7 @@ from ._numerics import (
     _stable_sum_products,
     _stable_sum_scalar,
 )
+from ._quadratic import _gauge_mean
 from .constraints import SeparatorObservations
 from ._identity import _bind_originating_observations
 from .model import (
@@ -175,11 +176,8 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         # R1/R2 deliberately support finite source data whose scaled derived
         # row representation overflows. Only the builder may retain those
         # derived infinities; direct construction remains finite-strict.
-        derived_vector = (
-            coerce_real_vector
-            if _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.get()
-            else coerce_finite_vector
-        )
+        from_builder = _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.get()
+        derived_vector = coerce_real_vector if from_builder else coerce_finite_vector
         alpha = _readonly_array(
             derived_vector(self.alpha, name='alpha', n=m),
             dtype=np.float64,
@@ -242,6 +240,12 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             regularization_strength,
         )
         object.__setattr__(self, 'hard_feasible', hard_feasible)
+        if not from_builder and hard_feasible and self.hard_conflict is None:
+            # Field-only reconstruction (including dataclasses.replace) omits
+            # the inherited slot. Run the precheck on the current operands
+            # for the warning only. Keep the supplied public fields intact.
+            _, _, warnings = _hard_precheck(self.constraints, self.bounds, alpha, beta)
+            object.__setattr__(self, '_precheck_warnings', warnings)
 
     @property
     def measurement(self) -> str:
@@ -456,6 +460,30 @@ SeparatorFitProblem.__getstate__ = _problem_getstate
 SeparatorFitProblem.__setstate__ = _problem_setstate
 
 
+def _hard_precheck(
+    constraints: SeparatorObservations,
+    bounds: PowerFitBounds,
+    alpha: np.ndarray,
+    beta: np.ndarray,
+) -> tuple[bool, HardConstraintConflict | None, tuple[str, ...]]:
+    lower = bounds.measurement_lower
+    upper = bounds.measurement_upper
+    if lower is None or upper is None or not constraints.n_constraints:
+        return True, None, ()
+    # Interval and FixedValue each apply one common interval to all
+    # observations, including zero-confidence rows.
+    necessary = _hard_certificate_bounds(float(lower[0]), float(upper[0]), alpha, beta)
+    warnings: list[str] = []
+    feasible, conflict = _check_hard_feasibility(
+        int(constraints.n_points),
+        constraints.i,
+        constraints.j,
+        *necessary,
+        warnings=warnings,
+    )
+    return feasible, conflict, tuple(warnings)
+
+
 def build_power_fit_problem(
     constraints: SeparatorObservations,
     *,
@@ -492,25 +520,9 @@ def build_power_fit_problem(
         difference_lower=None if hard_diff is None else hard_diff[0],
         difference_upper=None if hard_diff is None else hard_diff[1],
     )
-    hard_feasible = True
-    conflict = None
-    precheck_warnings: list[str] = []
-    if hard_measurement is not None and constraints.n_constraints:
-        # Interval and FixedValue each apply one common interval to all
-        # observations, including zero-confidence rows.
-        necessary = _hard_certificate_bounds(
-            float(hard_measurement[0][0]),
-            float(hard_measurement[1][0]),
-            geom.alpha,
-            geom.beta,
-        )
-        hard_feasible, conflict = _check_hard_feasibility(
-            int(constraints.n_points),
-            constraints.i,
-            constraints.j,
-            *necessary,
-            warnings=precheck_warnings,
-        )
+    hard_feasible, conflict, precheck_warnings = _hard_precheck(
+        constraints, bounds, geom.alpha, geom.beta,
+    )
     connectivity = _build_fit_connectivity_diagnostics(
         constraints,
         model=model,
@@ -545,7 +557,7 @@ def build_power_fit_problem(
             hard_feasible=bool(hard_feasible),
             hard_conflict=conflict,
         )
-        object.__setattr__(problem, '_precheck_warnings', tuple(precheck_warnings))
+        object.__setattr__(problem, '_precheck_warnings', precheck_warnings)
         return problem
     finally:
         _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.reset(token)
@@ -1024,8 +1036,8 @@ def _apply_component_mean_gauge(
         if ref is None:
             target_mean = 0.0
         else:
-            target_mean = float(np.mean(ref[idx]))
-        current_mean = float(np.mean(aligned[idx]))
+            target_mean = _gauge_mean(ref[idx])
+        current_mean = _gauge_mean(aligned[idx])
         aligned[idx] += target_mean - current_mean
     return aligned
 
