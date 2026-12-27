@@ -1339,6 +1339,13 @@ row, or a reported soft-objective component or total is non-finite.
 `canonicalize_gauge=False` skips the shift and still checks the supplied
 weights.
 
+When aligning external weights, `problem.canonicalize_gauge` and the default
+result builder retry an overflowing shift or addition using all three terms.
+For example, shifting a component from two weights of `-1e308` to a mean of
+`1e308` gives two finite weights of `1e308`. If an aligned weight itself
+overflows, both entry points raise `ValueError` before prediction, even for
+a non-optimal candidate.
+
 Direct evaluation via `problem.evaluate_objective(...)` may still return
 positive infinity for hard infeasibility or a genuine extended-real objective.
 If the optional direct ADMM warm start fails, the solver initializes from

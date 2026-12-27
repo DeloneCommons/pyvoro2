@@ -306,6 +306,79 @@ def test_finite_reference_mean_through_solve_and_result(backend, method, a):
         assert not result.warnings
 
 
+@pytest.mark.parametrize('a', [1.e308, -1.e308])
+@pytest.mark.parametrize('isolated', [False, True])
+def test_external_gauge_recovers_finite_weights_across_overflow(a, isolated):
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, .5)])
+    reference = np.array([0., 0., a] if isolated else [a, a, 0.])
+    weights = -reference
+    expected = reference.copy()
+    model = sep.FitModel(regularization=sep.L2Regularization(0., reference))
+    problem = sep.build_power_fit_problem(obs, model=model)
+    with np.errstate(all='raise'):
+        settings = np.geterr()
+        aligned = problem.canonicalize_gauge(weights)
+        fit = sep.build_power_fit_result(problem, weights)
+        raw = sep.build_power_fit_result(problem, weights, canonicalize_gauge=False)
+        assert np.geterr() == settings
+    np.testing.assert_array_equal(reference, expected)
+    np.testing.assert_array_equal(weights, -expected)
+    np.testing.assert_array_equal(raw.weights, -expected)
+    np.testing.assert_array_equal(aligned, expected)
+    np.testing.assert_array_equal(fit.weights, expected)
+    assert fit.predicted[0] == .5 and fit.residuals[0] == fit.objective.total == 0.
+    assert np.all(np.isfinite(fit.radii))
+    report = fit.to_report(obs)
+    assert report['schema']['version'] == 1
+    json.dumps(report, allow_nan=False)
+
+
+def test_external_gauge_retries_overflowing_shift_or_addition_with_contrast():
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, .5)])
+    a = 2.**1022
+    u = math.ulp(a)
+    for target, pair in (
+        # The shift itself overflows. Both final weights are distinct.
+        (2 * a, [-2 * a - 2 * u, -2 * a + 2 * u]),
+        # The shift rounds to 3*a. Only the first addition overflows.
+        (3 * a, [a - u, -a + 2 * u]),
+    ):
+        reference = [target, target, 0.]
+        model = sep.FitModel(regularization=sep.L2Regularization(0., reference))
+        problem = sep.build_power_fit_problem(obs, model=model)
+        shift = Fraction(target) - sum(map(Fraction, pair)) / 2
+        expected = [float(Fraction(x) + shift) for x in pair]
+        with np.errstate(all='raise'):
+            aligned = problem.canonicalize_gauge([*pair, 0.])
+        np.testing.assert_array_equal(aligned, [*expected, 0.])
+
+
+def test_external_gauge_keeps_ordinary_two_step_rounding():
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, .5)])
+    model = sep.FitModel(regularization=sep.L2Regularization(0., [.1, .1, 0.]))
+    problem = sep.build_power_fit_problem(obs, model=model)
+    shift = .1 - 1.5
+    expected = [1. + shift, 2. + shift, 0.]
+    assert expected != [-.4, .6, 0.]
+    np.testing.assert_array_equal(problem.canonicalize_gauge([1., 2., 0.]), expected)
+
+
+@pytest.mark.parametrize('a', [1.e308, -1.e308])
+def test_external_gauge_rejects_unrepresentable_final_weight(a):
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, .5)])
+    model = sep.FitModel(regularization=sep.L2Regularization(0., [a, a, 0.]))
+    problem = sep.build_power_fit_problem(obs, model=model)
+    weights = np.array([a, -a, 0.])
+    with np.errstate(all='raise'):
+        settings = np.geterr()
+        with pytest.raises(ValueError, match='component gauge'):
+            problem.canonicalize_gauge(weights)
+        with pytest.raises(ValueError, match='component gauge'):
+            sep.build_power_fit_result(problem, weights)
+        assert np.geterr() == settings
+    np.testing.assert_array_equal(weights, [a, -a, 0.])
+
+
 @pytest.mark.parametrize('method, bounds', [
     ('direct', None), ('admm', None), ('admm', sep.Interval(0., 1.e308)),
 ])
@@ -487,6 +560,20 @@ def test_nonfinite_last_shift_retains_longest_completed_admm_run(
     assert 'non-finite' in fit.status_detail
     assert fit.weights is fit.radii is fit.objective is None
     assert fit.n_iter == fit.to_report(obs)['summary']['n_iter'] == max(completed)
+
+
+def test_gauge_overflow_during_final_quadratic_check_keeps_completed_solve(monkeypatch):
+    from pyvoro2.inverse.separator import solver
+
+    monkeypatch.setattr(
+        solver, '_solve_component_direct',
+        lambda *args, **kw: np.array([1.e308, -1.e308]),
+    )
+    model = sep.FitModel(regularization=sep.L2Regularization(0., [1.e308, 1.e308, 0.]))
+    fit = sep.fit_weights_from_separators(POINTS, ROW, model=model, solver='direct')
+    assert (fit.status, fit.solver, fit.n_iter) == ('numerical_failure', 'direct', 1)
+    assert 'component gauge' in fit.status_detail
+    assert fit.weights is fit.radii is fit.objective is None
 
 
 def test_nonfinite_direct_component_does_not_count_as_completed(monkeypatch):

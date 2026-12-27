@@ -66,6 +66,7 @@ from .model import FitModel, HuberLoss, SquaredLoss
 from .problem import (
     _compute_edge_diagnostics,
     _connected_components,
+    _FitGaugeError,
     _FitRadiusConversionError,
     _InvalidFitSuccessError,
     _requires_admm,
@@ -748,6 +749,7 @@ def _fit_power_weights_resolved(
         QuadraticNumericalError,
         _NumericalFailure,
         _InvalidFitSuccessError,
+        _FitGaugeError,
         _FitRadiusConversionError,
     ) as exc:
         # A failed default shift after a completed solve is numerical.
