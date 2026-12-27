@@ -253,6 +253,31 @@ def test_late_gauge_failure_keeps_earlier_component_exhaustion(backend):
     assert sum('max_iter' in warning for warning in fit.warnings) == 1
 
 
+@pytest.mark.parametrize('edges, targets, budget, expected', [
+    ((0,), (.5, 1.), 3, 1),     # The first exhausted component fails its shift.
+    ((0, 2), (.5, 1.), 3, 1),   # An earlier component already warned.
+    ((0,), (.75,), 1, 0),       # Converged on the last allowed iteration.
+])
+def test_exhaustion_warning_when_own_gauge_shift_fails(
+    backend, edges, targets, budget, expected,
+):
+    # The last pair needs a contrast large enough to overflow at float_max.
+    reference = np.zeros(3 if len(edges) == 1 else 4)
+    last = edges[-1]
+    reference[last:last + 2] = sys.float_info.max
+    points = [(i * 2.**490, 0.) for i in range(len(reference))]
+    rows = [(i, i + 1, t) for i in edges for t in targets]
+    obs = sep.resolve_separator_observations(points, rows)
+    model = sep.FitModel(regularization=sep.L2Regularization(0., reference))
+    fit = sep.fit_weights_from_separators(
+        points, obs, model=model, solver='admm', linear_backend=backend,
+        admm_max_iter=budget,
+    )
+    _assert_late_failure(fit, obs, backend, steps=budget)
+    assert 'component gauge' in fit.status_detail
+    assert sum('max_iter' in w for w in fit.warnings) == expected
+
+
 @pytest.mark.parametrize('method', ['direct', 'admm'])
 @pytest.mark.parametrize('a', [1.e307, 1.e308, -1.e308])
 def test_finite_reference_mean_through_solve_and_result(backend, method, a):

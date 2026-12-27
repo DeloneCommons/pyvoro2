@@ -100,11 +100,12 @@ class _NumericalFailure(RuntimeError):
 
 
 class _IterativeNumericalFailure(_NumericalFailure):
-    """Carry completed ADMM work through structured numerical failure."""
+    """Carry completed ADMM work and budget exhaustion through late failures."""
 
-    def __init__(self, message: str, *, n_iter: int) -> None:
+    def __init__(self, message: str, *, n_iter: int, exhausted: bool) -> None:
         super().__init__(message)
         self.n_iter = int(n_iter)
+        self.exhausted = exhausted
 
 
 def _numerical_failure_result(
@@ -595,6 +596,14 @@ def _fit_power_weights_resolved(
     )
     align_component_means = lam == 0.0 and len(comps) > 1
 
+    def record_admm_work(steps: int, *, exhausted: bool) -> None:
+        nonlocal n_iter_max, converged_all, status_detail
+        n_iter_max = max(n_iter_max, steps)
+        if exhausted and converged_all:
+            converged_all = False
+            status_detail = 'iterative solver reached max_iter before convergence'
+            warnings_list.append(status_detail)
+
     try:
         for nodes in comps:
             idx_nodes = np.asarray(nodes, dtype=np.int64)
@@ -645,7 +654,6 @@ def _fit_power_weights_resolved(
                     backend=linear_backend,
                     required_mean=required_mean,
                 )
-                conv = True
             else:
                 solver_ran = True
                 try:
@@ -688,20 +696,14 @@ def _fit_power_weights_resolved(
                         row_indices=np.flatnonzero(mask),
                     )
                 except _IterativeNumericalFailure as exc:
-                    n_iter_max = max(n_iter_max, exc.n_iter)
+                    record_admm_work(exc.n_iter, exhausted=exc.exhausted)
                     raise
-                # The iterations completed even if the final shift failed.
-                n_iter_max = max(n_iter_max, iters)
+                record_admm_work(iters, exhausted=not conv)
             if not np.all(np.isfinite(w_c)):
                 raise _NumericalFailure(
                     'component solver returned non-finite weights'
                 )
             weights[idx_nodes] = w_c
-            if converged_all and not conv:
-                # Record exhaustion once, even if a later component fails.
-                converged_all = False
-                status_detail = 'iterative solver reached max_iter before convergence'
-                warnings_list.append(status_detail)
             if solver == 'direct':
                 n_iter_max = 1
 
@@ -1221,6 +1223,7 @@ def _solve_component_admm(
         raise _IterativeNumericalFailure(
             str(exc),
             n_iter=completed_iterations,
+            exhausted=completed_iterations == max_iter and not converged,
         ) from exc
     return w, completed_iterations, converged
 
