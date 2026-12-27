@@ -201,7 +201,8 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   gauge alignment (#211). ADMM now reports the longest completed component
   run even when the last shift returns nonfinite weights. A required shift
   that breaks primal convergence or materially increases a retained Huber
-  objective now gives `numerical_failure`.
+  objective now gives `numerical_failure`. Direct and ADMM fits also retain
+  completed work if the default shift overflows during radius conversion.
 
 - Preserve the incomplete hard-precheck warning when reconstructing an
   unchanged separator problem (#211). Clarify how to match conflict indices

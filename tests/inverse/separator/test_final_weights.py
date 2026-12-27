@@ -262,6 +262,105 @@ def test_finite_reference_mean_through_solve_and_result(backend, method, a):
         assert not result.warnings
 
 
+@pytest.mark.parametrize('method, bounds', [
+    ('direct', None), ('admm', None), ('admm', sep.Interval(0., 1.e308)),
+])
+def test_default_radius_overflow_keeps_completed_solve(backend, method, bounds):
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, .5)])
+
+    def solve(last):
+        model = sep.FitModel(
+            feasible=bounds,
+            regularization=sep.L2Regularization(0., [1.e308, 1.e308, last]),
+        )
+        return sep.fit_weights_from_separators(
+            POINTS, obs, model=model, solver=method, linear_backend=backend,
+        )
+
+    with np.errstate(all='raise'):
+        settings = np.geterr()
+        # Shifting by -min(w) gives 1.7e308 here and overflows at 2e308.
+        fit = solve(-7.e307)
+        assert fit.is_optimal and fit.converged and fit.n_iter == 1
+        np.testing.assert_array_equal(fit.weights, [1.e308, 1.e308, -7.e307])
+        assert fit.weight_shift == 7.e307
+        np.testing.assert_array_equal(fit.radii, [math.sqrt(1.7e308)] * 2 + [0.])
+        assert fit.predicted[0] == .5 and fit.residuals[0] == fit.objective.total == 0.
+        failed = solve(-1.e308)
+        _assert_late_failure(failed, obs, backend, method=method)
+        assert 'weight shift produced non-finite values' in failed.status_detail
+        assert failed.warnings[:-1] == fit.warnings
+        assert sum('precheck incomplete' in w for w in failed.warnings) == bool(bounds)
+        assert np.geterr() == settings
+
+
+@pytest.mark.parametrize('slow', [0, 2])
+def test_default_radius_overflow_keeps_longest_component_run(backend, slow):
+    points = [(i, 0.) for i in range(4)]
+    rows = [(slow, slow + 1, .25), (slow, slow + 1, .75), (2 - slow, 3 - slow, .5)]
+    obs = sep.resolve_separator_observations(points, rows)
+
+    def solve(last):
+        model = sep.FitModel(
+            regularization=sep.L2Regularization(0., [1.e308, 1.e308, last, last]),
+        )
+        with np.errstate(all='raise'):
+            return sep.fit_weights_from_separators(
+                points, obs, model=model, solver='admm', linear_backend=backend,
+                admm_max_iter=7,
+            )
+
+    # The conflicting soft targets use seven updates, the other edge one.
+    fit = solve(-7.e307)
+    assert fit.status == 'max_iter' and not fit.converged and fit.n_iter == 7
+    assert np.isfinite(fit.radii).all()
+    failed = solve(-1.e308)
+    _assert_late_failure(failed, obs, backend, steps=7)
+    assert failed.warnings[:-1] == fit.warnings
+
+
+@pytest.mark.parametrize('method', ['direct', 'admm'])
+def test_explicit_radius_controls_still_raise_after_solve(backend, method):
+    model = sep.FitModel(
+        regularization=sep.L2Regularization(0., [1.e308, 1.e308, -1.e308]),
+    )
+    for options, reason in [
+        (dict(weight_shift=0.), 'negative values'),
+        (dict(weight_shift=1.e308), 'non-finite values'),
+        (dict(r_min=1.), 'non-finite values'),
+        (dict(r_min=1.e308), 'r_min squared must be finite'),
+    ]:
+        with pytest.raises(ValueError, match=reason):
+            sep.fit_weights_from_separators(
+                POINTS, [(0, 1, .5)], model=model, solver=method,
+                linear_backend=backend, **options,
+            )
+
+
+def test_default_radius_overflow_still_raises_without_a_completed_solve():
+    weights = [1.e308, 1.e308, -1.e308]
+    model = sep.FitModel(regularization=sep.L2Regularization(0., weights))
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, .5)], confidence=[0.])
+    problem = sep.build_power_fit_problem(obs, model=model)
+    with pytest.raises(ValueError, match='non-finite values'):
+        sep.weights_to_radii(weights)
+    with pytest.raises(ValueError, match='non-finite values'):
+        sep.build_power_fit_result(problem, weights)
+    with pytest.raises(ValueError, match='non-finite values'):
+        sep.fit_weights_from_separators(POINTS, obs, model=model)
+
+
+def test_unrelated_result_error_propagates_after_solve(monkeypatch):
+    from pyvoro2.inverse.separator import solver
+
+    def fail(*args, **kwargs):
+        raise ValueError('unrelated result error')
+
+    monkeypatch.setattr(solver, 'build_power_fit_result', fail)
+    with pytest.raises(ValueError, match='unrelated result error'):
+        sep.fit_weights_from_separators(POINTS, [(0, 1, .5)])
+
+
 def test_component_mean_at_rounded_sum_limit_and_after_cancellation():
     # max/3 rounds up. Its triple overflows even in a compensated sum.
     third = sys.float_info.max / 3

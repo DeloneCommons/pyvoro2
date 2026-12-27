@@ -66,6 +66,7 @@ from .model import FitModel, HuberLoss, SquaredLoss
 from .problem import (
     _compute_edge_diagnostics,
     _connected_components,
+    _FitRadiusConversionError,
     _InvalidFitSuccessError,
     _requires_admm,
     _soft_objective_is_finite,
@@ -708,24 +709,20 @@ def _fit_power_weights_resolved(
                 backend=linear_backend,
                 components_already_certified=(solver == 'direct'),
             )
+        status_detail = None
+        if not converged_all:
+            status_detail = 'iterative solver reached max_iter before convergence'
+            warnings_list.append(status_detail)
         result = build_power_fit_result(
             problem,
             weights,
             solver=solver if solver_ran else 'none',
             linear_backend=linear_backend if solver_ran else None,
             status='optimal' if converged_all else 'max_iter',
-            status_detail=(
-                None
-                if converged_all
-                else 'iterative solver reached max_iter before convergence'
-            ),
+            status_detail=status_detail,
             converged=bool(converged_all),
             n_iter=int(n_iter_max),
-            warnings=tuple(warnings_list) + (
-                ()
-                if converged_all
-                else ('iterative solver reached max_iter before convergence',)
-            ),
+            warnings=tuple(warnings_list),
             canonicalize_gauge=False,
             r_min=r_min,
             weight_shift=weight_shift,
@@ -748,7 +745,14 @@ def _fit_power_weights_resolved(
         QuadraticNumericalError,
         _NumericalFailure,
         _InvalidFitSuccessError,
+        _FitRadiusConversionError,
     ) as exc:
+        # A failed default shift after a completed solve is numerical.
+        # Explicit representation controls and no-work fits keep their error.
+        if isinstance(exc, _FitRadiusConversionError) and (
+            n_iter_max == 0 or weight_shift is not None or r_min != 0.0
+        ):
+            raise
         return _numerical_failure_result(
             problem,
             constraints,

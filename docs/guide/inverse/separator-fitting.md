@@ -721,6 +721,13 @@ results. `weights_to_radii(...)` also requires a finite, non-negative `r_min`.
 If squaring a radius or applying the common shift would overflow, the transform
 raises `ValueError`; it does not clip or substitute a fallback value.
 
+After a built-in solve, overflow of the default shift (`weight_shift=None`,
+`r_min=0`) returns `numerical_failure` with the completed work count and
+no fitted state. For example, shifting weights `[1e308, 1e308, -1e308]` by
+`1e308` would overflow. An explicit shift or a positive minimum radius
+that cannot represent the weights still raises `ValueError`, as does a
+failed conversion in `build_power_fit_result`.
+
 One common shift of every weight is the geometric gauge of the complete power
 diagram. Disconnected observation graphs introduce an additional and different
 ambiguity: each informative component can be shifted independently without
