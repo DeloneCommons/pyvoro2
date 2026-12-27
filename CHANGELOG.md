@@ -197,6 +197,14 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   rounded predictions if imposed exactly. An incomplete precheck without a
   contradiction adds one warning.
 
+- Prevent a finite component mean from overflowing during separator
+  gauge alignment (#211). ADMM now reports the longest completed component
+  run even when the last shift returns nonfinite weights.
+
+- Preserve the incomplete hard-precheck warning when reconstructing an
+  unchanged separator problem (#211). Clarify how to match conflict indices
+  in an active refit to the full input using `row_id` or `input_index`.
+
 - Certify the quadratic separator fit on the weights returned after gauge
   and mean alignment (#208). With very small energies, rounding could let
   both direct and ADMM fits report `optimal` outside the objective-gap

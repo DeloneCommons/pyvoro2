@@ -433,8 +433,9 @@ quadratic success certificate. The method and backend are inspectable through
 `fit.solver_termination`. A degenerate fit that needs no component solve, such
 as an empty observation set or an all-zero-confidence model with only singleton
 components, reports `solver='none'`, `linear_backend=None`, and `n_iter=0`.
-When final quadratic certification or a required gauge change fails after
-ADMM has completed iterations, `n_iter` retains the completed count.
+For ADMM, `n_iter` is the maximum number of completed iterations over
+components. It includes the last component even if its required gauge
+shift produces nonfinite weights or final certification fails.
 
 ADMM scalar updates are themselves certified. Mismatch-only squared and Huber
 rows keep their vectorized proximal path. A row that needs a positive-strength
@@ -603,6 +604,10 @@ indices. The restrictions might still be infeasible. A technical limitation,
 such as an unrepresentable bound or failed cycle recovery, adds one
 nonfatal warning if no proof succeeds. The solver keeps all rows.
 Ordinary uncertainty near a boundary leaves no warning from the precheck.
+An external result keeps the warning once when you reconstruct an unchanged
+problem with `dataclasses.replace(problem)` or, where available,
+`copy.replace(problem)`. You can reuse the same observations with a
+different model without carrying the warning over.
 
 Only a certified contradiction gives `hard_feasible=False`. The built-in
 fit returns `status='infeasible_hard_constraints'`, `solver='none'`,
@@ -622,6 +627,23 @@ if fit.conflict is not None:
         for t in fit.conflict.terms
     ]
     assert costs and sum(costs) < 0
+```
+
+Each `constraint_index` is local to the observations of the fit that
+reported the conflict. For an active-set result `active`, first look up
+the row in the nested fit. Match its `row_id` or `input_index` to the full input.
+For example, if only input rows 1 and 3 were active, their indices in the
+refit are 0 and 1.
+
+```python
+report = active.to_report()
+inner = report["fit"]
+by_id = {row["row_id"]: row for row in report["constraints"]}
+if inner["conflict"] is not None:
+    for term in inner["conflict"]["terms"]:
+        row = inner["constraints"][term["constraint_index"]]
+        original = by_id[row["row_id"]]
+        assert original["input_index"] == row["input_index"]
 ```
 
 For a weighted candidate, read `fit.objective.hard_constraints_satisfied`.
@@ -723,6 +745,12 @@ The current solver therefore chooses and reports a component-alignment policy:
 In a standalone fit, a site isolated in the model-coupling graph gets its
 reference entry exactly, or zero without a reference. This applies even at
 zero strength and with no observations.
+
+For disconnected components, the solver and `problem.canonicalize_gauge`
+keep the usual NumPy mean when it is finite. If the sum overflows, they
+recompute the mean safely. For example, two reference entries of `1e308`
+have mean `1e308`. The shifted weights must still pass the final checks.
+Rounding at a large offset can erase a required difference.
 
 The model-coupling mask is exposed under the historical problem-field name
 `offset_identifying_constraint_mask`; despite that name, it is a solver

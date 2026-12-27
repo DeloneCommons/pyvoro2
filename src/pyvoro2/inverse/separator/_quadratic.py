@@ -111,7 +111,9 @@ def _component_mean(values: np.ndarray) -> float:
     maximum = float(np.max(np.abs(array)))
     if maximum == 0.0:
         return 0.0
-    if maximum <= np.finfo(np.float64).max / int(array.size):
+    # The quotient can round up. At equality even fsum can overflow
+    # (for example, three copies of the rounded binary64 maximum / 3).
+    if maximum < np.finfo(np.float64).max / int(array.size):
         return float(math.fsum(array.tolist()) / int(array.size))
     exact = sum((_fraction(value) for value in array), Fraction(0))
     try:
@@ -120,6 +122,20 @@ def _component_mean(values: np.ndarray) -> float:
         raise QuadraticNumericalError(
             'component mean is outside the binary64 output range'
         ) from exc
+
+
+def _gauge_mean(values: np.ndarray) -> float:
+    """Keep the ordinary NumPy gauge rounding, even under cancellation."""
+
+    # A finite component can overflow the reduction, including with opposite
+    # signs in different partial sums. Only retry a failed reduction.
+    with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+        mean = float(np.mean(values))
+    if math.isfinite(mean):
+        return mean
+    if not np.all(np.isfinite(values)):
+        raise QuadraticNumericalError('non-finite weights in component gauge')
+    return _component_mean(values)
 
 
 def _zero_objective_candidate(
@@ -2382,9 +2398,11 @@ def _shift_to_required_mean(
 
     shifted = np.asarray(weights, dtype=np.float64).copy()
     for _ in range(4):
-        updated = shifted + (
-            required_mean - float(np.mean(shifted))
-        )
+        delta = required_mean - _gauge_mean(shifted)
+        with np.errstate(over='ignore'):
+            updated = shifted + delta
+        if not np.all(np.isfinite(updated)):
+            raise QuadraticNumericalError('component gauge produced non-finite weights')
         if np.array_equal(updated, shifted):
             return shifted
         shifted = updated

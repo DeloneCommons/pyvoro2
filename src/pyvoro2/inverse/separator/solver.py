@@ -50,6 +50,7 @@ from ._scalar_prox import (
 from ._quadratic import (
     QuadraticNumericalError,
     QuadraticWeightSystem,
+    _gauge_mean,
     _require_scipy_sparse,
     _shift_to_required_mean,
     certify_quadratic_component_candidate,
@@ -220,11 +221,7 @@ def _certify_final_quadratic_weights(
                 required_mean = (
                     0.0
                     if reference is None
-                    else float(
-                        np.mean(
-                            problem.regularization_reference[idx_nodes]
-                        )
-                    )
+                    else _gauge_mean(problem.regularization_reference[idx_nodes])
                 )
             ii = np.asarray(
                 [local_index[int(i)] for i in constraints.i[mask]],
@@ -630,7 +627,7 @@ def _fit_power_weights_resolved(
                 required_mean = (
                     0.0
                     if problem.model.regularization.reference is None
-                    else float(np.mean(w0_c))
+                    else _gauge_mean(w0_c)
                 )
             if solver == 'direct':
                 solver_ran = True
@@ -646,7 +643,6 @@ def _fit_power_weights_resolved(
                     backend=linear_backend,
                     required_mean=required_mean,
                 )
-                iters = 1
                 conv = True
             else:
                 solver_ran = True
@@ -692,13 +688,16 @@ def _fit_power_weights_resolved(
                 except _IterativeNumericalFailure as exc:
                     n_iter_max = max(n_iter_max, exc.n_iter)
                     raise
+                # The iterations completed even if the final shift failed.
+                n_iter_max = max(n_iter_max, iters)
             if not np.all(np.isfinite(w_c)):
                 raise _NumericalFailure(
                     'component solver returned non-finite weights'
                 )
             weights[idx_nodes] = w_c
             converged_all = converged_all and conv
-            n_iter_max = max(n_iter_max, iters)
+            if solver == 'direct':
+                n_iter_max = 1
 
         if not np.all(np.isfinite(weights)):
             raise _NumericalFailure('assembled weight vector is non-finite')

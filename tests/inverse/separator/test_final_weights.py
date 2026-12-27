@@ -1,6 +1,7 @@
 """Final separator checks after gauge changes and component assembly."""
 
 from fractions import Fraction
+import sys
 
 import numpy as np
 import pytest
@@ -48,6 +49,129 @@ def _projected_second_weight():
     # The first projection reaches the upper endpoint y = .3 + atol + rtol*y.
     upper = (Fraction(0.3) + Fraction(ATOL)) / (1 - Fraction(RTOL))
     return 1 - 2 * float(upper)  # w1 for w0 = 0
+
+
+@pytest.mark.parametrize('method', ['direct', 'admm'])
+@pytest.mark.parametrize('a', [1.e307, 1.e308, -1.e308])
+def test_finite_reference_mean_through_solve_and_result(backend, method, a):
+    points = [(0., 0.), (1., 0.), (2., 0.)]
+    obs = sep.resolve_separator_observations(points, [(0, 1, .5)])
+    reference = [a, a, 0.]
+    model = sep.FitModel(regularization=sep.L2Regularization(0., reference))
+    with np.errstate(all='raise'):
+        settings = np.geterr()
+        fit = sep.fit_weights_from_separators(
+            points, obs, model=model, solver=method, linear_backend=backend,
+            connectivity_check='none',
+        )
+        assert fit.status == 'optimal' and fit.converged
+        assert (fit.solver, fit.linear_backend, fit.n_iter) == (method, backend, 1)
+        problem = sep.build_power_fit_problem(obs, model=model)
+        np.testing.assert_array_equal(problem.canonicalize_gauge([0.] * 3), reference)
+        external = sep.build_power_fit_result(problem, reference)
+        assert np.geterr() == settings
+    for result in (fit, external):
+        np.testing.assert_array_equal(result.weights, reference)
+        np.testing.assert_array_equal(result.predicted, [.5])
+        np.testing.assert_array_equal(result.residuals, [0.])
+        assert result.objective.total == 0.
+        assert np.all(np.isfinite(result.radii))
+        assert not result.warnings
+
+
+def test_component_mean_at_rounded_sum_limit_and_after_cancellation():
+    # max/3 rounds up. Its triple overflows even in a compensated sum.
+    third = sys.float_info.max / 3
+    obs = sep.resolve_separator_observations(
+        [(i, 0.) for i in range(4)], [(0, 1, .5), (1, 2, .5)],
+    )
+    for values in ([third] * 3, [1.e308, 1.e308, -1.e308]):
+        exact = sum(map(Fraction, values)) / 3
+        model = sep.FitModel(regularization=sep.L2Regularization(0., [*values, 0.]))
+        problem = sep.build_power_fit_problem(obs, model=model)
+        with np.errstate(all='raise'):
+            aligned = problem.canonicalize_gauge(np.zeros(4))
+        np.testing.assert_array_equal(aligned, [float(exact)] * 3 + [0.])
+
+
+@pytest.mark.parametrize('method', ['direct', 'admm'])
+@pytest.mark.parametrize('a, target, steps', [
+    (1.e308, 1., 1), (sys.float_info.max, 2.**1021, 5),
+    (sys.float_info.max, -(2.**1021), 5),
+])
+def test_finite_mean_cannot_certify_unsupported_weights(
+    backend, method, a, target, steps,
+):
+    # On a unit edge w0 - w1 must be 2*target - 1. In the first gauge
+    # both weights round to the same float. At the range limit one overflows.
+    model = sep.FitModel(regularization=sep.L2Regularization(0., [a, a, 0.]))
+    with np.errstate(all='raise'):
+        settings = np.geterr()
+        fit = sep.fit_weights_from_separators(
+            [(0., 0.), (1., 0.), (2., 0.)], [(0, 1, target)], model=model,
+            solver=method, linear_backend=backend, connectivity_check='none',
+            admm_max_iter=5,
+        )
+        assert np.geterr() == settings
+    assert fit.status == 'numerical_failure' and not fit.converged
+    assert (fit.solver, fit.linear_backend) == (method, backend)
+    assert fit.n_iter == (steps if method == 'admm' else 0)
+    assert fit.weights is fit.radii is fit.objective is None
+
+
+@pytest.mark.parametrize('slow, expected', [(0, [7, 1]), (2, [1, 7])])
+def test_nonfinite_last_shift_retains_longest_completed_admm_run(
+    backend, monkeypatch, slow, expected,
+):
+    from pyvoro2.inverse.separator import solver
+
+    # Conflicting soft targets use the full budget. The other edge fits
+    # immediately. Count real weight updates independently of the result.
+    solve = solver.QuadraticWeightSystem.solve
+    shift = solver._shift_to_required_mean
+    completed = []
+    steps = 0
+
+    def counted(*args, **kwargs):
+        nonlocal steps
+        w = solve(*args, **kwargs)
+        steps += 1
+        return w
+
+    def fail_second_shift(*args, **kwargs):
+        nonlocal steps
+        w = shift(*args, **kwargs)
+        completed.append(steps)
+        steps = 0
+        if len(completed) == 2:
+            w[0] = np.inf
+        return w
+
+    monkeypatch.setattr(solver.QuadraticWeightSystem, 'solve', counted)
+    monkeypatch.setattr(solver, '_shift_to_required_mean', fail_second_shift)
+    points = [(i, 0.) for i in range(4)]
+    rows = [(slow, slow + 1, .25), (slow, slow + 1, .75), (2 - slow, 3 - slow, .5)]
+    obs = sep.resolve_separator_observations(points, rows)
+    fit = sep.fit_weights_from_separators(
+        points, obs, solver='admm', linear_backend=backend, admm_max_iter=7,
+        connectivity_check='none',
+    )
+    assert completed == expected
+    assert fit.status == 'numerical_failure' and not fit.converged
+    assert 'non-finite' in fit.status_detail
+    assert fit.weights is fit.radii is fit.objective is None
+    assert fit.n_iter == fit.to_report(obs)['summary']['n_iter'] == max(completed)
+
+
+def test_nonfinite_direct_component_does_not_count_as_completed(monkeypatch):
+    from pyvoro2.inverse.separator import solver
+
+    monkeypatch.setattr(
+        solver, '_solve_component_direct', lambda *args, **kw: np.array([0., np.inf]),
+    )
+    fit = sep.fit_weights_from_separators(POINTS[:2], ROW, solver='direct')
+    assert (fit.status, fit.solver, fit.n_iter) == ('numerical_failure', 'direct', 0)
+    assert fit.weights is fit.radii is fit.objective is None
 
 
 @pytest.mark.parametrize('confidence', [0.0, 1.0])
