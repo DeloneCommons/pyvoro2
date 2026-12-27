@@ -364,8 +364,12 @@ $$
 
 where $\epsilon_{64}$ is float64 machine epsilon. The row is satisfied exactly
 when $v\le t$ and the three values are finite. The precheck allows for
-rounding both the prediction and this comparison. ADMM projects onto
-the accepted measurement interval and has separate stopping tolerances.
+rounding both the prediction and this comparison. ADMM projects between
+the accepted measurement endpoints and has separate stopping tolerances.
+Even for a fixed value close to $10^{-12}$, problem construction and
+ADMM find each endpoint in bounded work. The endpoint passes the row
+test and the next float outward fails. The original bounds still
+determine the reported violation and tolerance.
 
 ## Step 3: fit power weights
 

@@ -185,6 +185,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Bound the search for hard separator projection endpoints (#211).
+  Fixed values and intervals near the absolute tolerance could stall
+  problem construction and ADMM setup. The row test and the selected
+  endpoints are unchanged.
+
 - Require a verified negative cycle before rejecting hard separator
   restrictions (#208). `hard_feasible=True` leaves feasibility undecided.
   Conflict terms now expose the conservative bounds used for the proof.
