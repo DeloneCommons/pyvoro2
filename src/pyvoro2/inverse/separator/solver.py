@@ -933,6 +933,16 @@ def _mismatch_component_objective(
     return _stable_sum_scalar(*rows.tolist(), regularization)
 
 
+def _materially_better_huber_objective(candidate: float, other: float) -> bool:
+    """Use the same comparison for candidate selection and gauge changes."""
+
+    tolerance = _stable_product_scalar(
+        64.0 * np.finfo(np.float64).eps,
+        max(abs(candidate), abs(other)),
+    )
+    return other - candidate > tolerance
+
+
 def _solve_component_admm(
     I: np.ndarray,
     J: np.ndarray,
@@ -1005,22 +1015,34 @@ def _solve_component_admm(
         and hard_lower is None
         and hard_upper is None
     )
+
+    def huber_objective(weights: np.ndarray) -> float:
+        return _mismatch_component_objective(
+            alpha, beta, target, confidence, weights, I, J, w0, lam, model.mismatch,
+        )
+
+    def primal_checks(
+        predicted: np.ndarray,
+        auxiliary: np.ndarray,
+        residual: np.ndarray,
+    ) -> tuple[float, float, bool]:
+        r_norm = _stable_norm(residual)
+        eps_pri = (
+            np.sqrt(m_c) * tol_abs
+            + tol_rel * max(_stable_norm(predicted), _stable_norm(auxiliary))
+        )
+        hard_satisfied = True
+        if hard_lower is not None and hard_upper is not None:
+            hard_satisfied = bool(
+                np.all(_hard_row_status(hard_lower, predicted, hard_upper)[0])
+            )
+        return r_norm, eps_pri, hard_satisfied
+
     best_huber_w = None
     best_huber_objective = float('inf')
     if track_huber_candidates:
         best_huber_w = w.copy()
-        best_huber_objective = _mismatch_component_objective(
-            alpha,
-            beta,
-            target,
-            confidence,
-            w,
-            I,
-            J,
-            w0,
-            lam,
-            model.mismatch,
-        )
+        best_huber_objective = huber_objective(w)
 
     y = _stable_affine_difference(beta, alpha, w[I], w[J])
     if prox_lower is not None:
@@ -1050,18 +1072,7 @@ def _solve_component_admm(
                 )
 
             if track_huber_candidates:
-                candidate_objective = _mismatch_component_objective(
-                    alpha,
-                    beta,
-                    target,
-                    confidence,
-                    w,
-                    I,
-                    J,
-                    w0,
-                    lam,
-                    model.mismatch,
-                )
+                candidate_objective = huber_objective(w)
                 if candidate_objective < best_huber_objective:
                     best_huber_objective = candidate_objective
                     best_huber_w = w.copy()
@@ -1107,14 +1118,6 @@ def _solve_component_admm(
             ):
                 raise _NumericalFailure('ADMM iterates became non-finite')
 
-            r_norm = _stable_norm(r)
-            predicted_norm = _stable_norm(predicted_y)
-            y_norm = _stable_norm(y)
-            eps_pri = (
-                np.sqrt(m_c) * tol_abs
-                + tol_rel * max(predicted_norm, y_norm)
-            )
-
             scaled_dy = _stable_scaled_difference(
                 y,
                 y_prev,
@@ -1146,17 +1149,7 @@ def _solve_component_admm(
             dual_norm = _stable_norm(dual_vec)
             eps_dual = np.sqrt(n_c) * tol_abs + tol_rel * dual_norm
 
-            hard_satisfied = True
-            if hard_lower is not None and hard_upper is not None:
-                hard_satisfied = bool(
-                    np.all(
-                        _hard_row_status(
-                            hard_lower,
-                            predicted_y,
-                            hard_upper,
-                        )[0]
-                    )
-                )
+            r_norm, eps_pri, hard_satisfied = primal_checks(predicted_y, y, r)
             if (
                 r_norm <= eps_pri
                 and s_norm <= eps_dual
@@ -1167,39 +1160,52 @@ def _solve_component_admm(
                 break
             completed_iterations = iteration
 
-        if best_huber_w is not None:
-            final_huber_objective = _mismatch_component_objective(
-                alpha,
-                beta,
-                target,
-                confidence,
-                w,
-                I,
-                J,
-                w0,
-                lam,
-                model.mismatch,
+        terminal_iterate = True
+        retained_objective = None
+        if best_huber_w is not None and (
+            best_huber_objective == 0.0
+            or _materially_better_huber_objective(
+                best_huber_objective, huber_objective(w),
             )
-            comparison_scale = max(
-                abs(best_huber_objective),
-                abs(final_huber_objective),
-            )
-            material_improvement = _stable_product_scalar(
-                64.0 * np.finfo(np.float64).eps,
-                comparison_scale,
-            )
-            if (
-                best_huber_objective == 0.0
-                or (
-                    final_huber_objective - best_huber_objective
-                    > material_improvement
-                )
-            ):
-                w = best_huber_w
+        ):
+            terminal_iterate = np.array_equal(w, best_huber_w)
+            retained_objective = best_huber_objective
+            w = best_huber_w
         if lam == 0.0:
             w = _stable_scaled_difference(w, w[0], 1.0)
             if required_mean is not None:
                 w = _shift_to_required_mean(w, required_mean)
+
+        # Pure squared fits have their own final certificate and recovery.
+        if converged and required_mean is not None and _requires_admm(model):
+            if terminal_iterate:
+                # The dual test uses unchanged auxiliary state. Re-evaluate
+                # the full affine residual, including cancellation against y.
+                predicted_y = _stable_affine_difference(beta, alpha, w[I], w[J])
+                r = _stable_affine_residual(beta, alpha, w[I], w[J], y)
+                r_norm, eps_pri, hard_satisfied = primal_checks(predicted_y, y, r)
+                if not hard_satisfied:
+                    raise _NumericalFailure(
+                        'the proposed weights violate hard measurement bounds'
+                    )
+                if not (
+                    np.all(np.isfinite(predicted_y))
+                    and np.isfinite(r_norm)
+                    and r_norm <= eps_pri
+                ):
+                    raise _NumericalFailure(
+                        'component gauge invalidated ADMM primal convergence'
+                    )
+            if retained_objective is not None:
+                # An earlier candidate has no relation to the terminal y.
+                # Preserve its own objective, including an exact zero.
+                outgoing = huber_objective(w)
+                if not np.isfinite(outgoing) or _materially_better_huber_objective(
+                    retained_objective, outgoing,
+                ):
+                    raise _NumericalFailure(
+                        'component gauge lost the retained Huber objective'
+                    )
     except (
         np.linalg.LinAlgError,
         FloatingPointError,

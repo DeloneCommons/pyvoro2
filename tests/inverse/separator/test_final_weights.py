@@ -1,6 +1,8 @@
 """Final separator checks after gauge changes and component assembly."""
 
 from fractions import Fraction
+import json
+import math
 import sys
 
 import numpy as np
@@ -49,6 +51,187 @@ def _projected_second_weight():
     # The first projection reaches the upper endpoint y = .3 + atol + rtol*y.
     upper = (Fraction(0.3) + Fraction(ATOL)) / (1 - Fraction(RTOL))
     return 1 - 2 * float(upper)  # w1 for w0 = 0
+
+
+def _assert_late_failure(fit, obs, backend, *, method='admm', steps=1):
+    assert fit.status == 'numerical_failure' and not fit.converged
+    assert (fit.solver, fit.linear_backend, fit.n_iter) == (method, backend, steps)
+    assert fit.hard_feasible and fit.conflict is None
+    assert fit.weights is fit.radii is fit.weight_shift is fit.objective is None
+    assert fit.predicted is fit.predicted_fraction is fit.predicted_position is None
+    assert fit.residuals is fit.rms_residual is fit.max_residual is None
+    assert fit.edge_diagnostics.z_fit is fit.edge_diagnostics.residual is None
+    assert any('connected components' in warning for warning in fit.warnings)
+    report = fit.to_report(obs)
+    assert report['schema']['version'] == 1
+    assert report['summary']['n_iter'] == steps
+    assert report['constraints'] == json.loads(json.dumps(obs.to_records()))
+    assert report['warnings'] == list(fit.warnings)
+    assert report['objective_breakdown'] is report['conflict'] is None
+    for row in report['fit_records']:
+        assert row['predicted'] is row['residual'] is None
+    assert json.loads(sep.dumps_report_json(report)) == report
+
+
+def _fit_pair(backend, target, *, mean=1.e308, distance=1., **terms):
+    points = [(0., 0.), (distance, 0.), (2 * distance, 0.)]
+    obs = sep.resolve_separator_observations(points, [(0, 1, target)])
+    model = sep.FitModel(
+        regularization=sep.L2Regularization(0., [mean, mean, 0.]), **terms,
+    )
+    with np.errstate(all='raise'):
+        settings = np.geterr()
+        fit = sep.fit_weights_from_separators(
+            points, obs, model=model, solver='admm', linear_backend=backend,
+        )
+        assert np.geterr() == settings
+    return fit, obs
+
+
+@pytest.mark.parametrize('terms', [
+    dict(mismatch=sep.HuberLoss(1.)),
+    dict(feasible=sep.Interval(0., 1.)),
+    dict(penalties=(sep.SoftIntervalPenalty(0., 1., 1.),)),
+], ids=['huber', 'bounds', 'penalty'])
+def test_required_mean_must_preserve_admm_success(backend, terms):
+    # The unshifted optimum has w0 - w1 = 1/2. Rounding both entries to
+    # 1e308 loses 1/4 in prediction, well beyond 1e-6 + 1e-5 * .75.
+    failed, obs = _fit_pair(backend, .75, **terms)
+    _assert_late_failure(failed, obs, backend)
+
+    fit, obs = _fit_pair(backend, .5, **terms)
+    assert fit.status == 'optimal' and fit.converged and fit.n_iter == 1
+    np.testing.assert_array_equal(fit.weights, [1.e308, 1.e308, 0.])
+    assert fit.predicted[0] == .5 and fit.residuals[0] == fit.objective.total == 0.
+    assert np.isfinite(fit.radii).all()
+    json.dumps(fit.to_report(obs), allow_nan=False)
+
+
+def test_required_mean_cannot_lose_zero_huber_optimum_within_tolerance(backend):
+    # The primal test alone accepts the lost 2**-30, but its Huber cost
+    # is 2**-61 instead of the exact zero at [0, -2**-29].
+    fit, obs = _fit_pair(backend, .5 + 2.**-30, mismatch=sep.HuberLoss(1.))
+    _assert_late_failure(fit, obs, backend)
+
+
+@pytest.mark.parametrize('d, mean, target, other, terms', [
+    (2.**-26, -1., .75, math.nextafter(-1., 0.), dict(mismatch=sep.HuberLoss(1.))),
+    (2.**485, 2.**1023, 0., 2.**1023 - 2.**970, dict(mismatch=sep.HuberLoss(1.))),
+    (2.**485, 2.**1023, 0., 2.**1023 - 2.**970, dict(feasible=sep.Interval(0., 1.))),
+])
+def test_required_mean_can_have_another_exact_representative(
+    backend, d, mean, target, other, terms,
+):
+    def check_pair(x, y):
+        x, y = Fraction(x), Fraction(y)
+        assert float((x + y) / 2) == mean
+        assert Fraction(1, 2) + (x - y) / (2 * Fraction(d)**2) == target
+
+    check_pair(other, mean)
+    fit, obs = _fit_pair(backend, target, mean=mean, distance=d, **terms)
+    if fit.status == 'numerical_failure':
+        _assert_late_failure(fit, obs, backend)
+    else:
+        assert fit.status == 'optimal' and fit.converged and fit.n_iter == 1
+        check_pair(*map(float, fit.weights[:2]))
+        assert fit.predicted[0] == target
+        assert fit.residuals[0] == fit.objective.total == 0.
+
+
+def test_required_mean_uses_full_affine_primal_residual(backend):
+    mean = .125 + 2.**-55
+    model = sep.FitModel(
+        feasible=sep.Interval(0., 1.e308),
+        regularization=sep.L2Regularization(0., [mean, mean, 0.]),
+    )
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, .75)])
+    fit = sep.fit_weights_from_separators(
+        POINTS, obs, model=model, solver='admm', linear_backend=backend,
+    )
+    # The public prediction rounds to the auxiliary value. The complete
+    # affine residual survives and matters only at tighter tolerances.
+    assert fit.is_optimal and fit.predicted[0] == .75
+    assert _unit_prediction(fit.weights) - Fraction(3, 4) == -(2.**-55)
+    tight = sep.fit_weights_from_separators(
+        POINTS, obs, model=model, solver='admm', linear_backend=backend,
+        admm_abs_tol=1.e-20, admm_rel_tol=1.e-20,
+    )
+    _assert_late_failure(tight, obs, backend)
+    assert sum('precheck incomplete' in w for w in tight.warnings) == 1
+
+
+@pytest.mark.parametrize('target', [.5 - 2.**-30, .5 + 2.**-30])
+def test_required_mean_uses_larger_of_outgoing_and_auxiliary_norms(backend, target):
+    # The outgoing prediction rounds to .5 and the auxiliary equals target.
+    # Meet the exact threshold, then reduce it by 2**-60.
+    mean = 2.**26
+    model = sep.FitModel(
+        feasible=sep.Interval(0., 1.),
+        regularization=sep.L2Regularization(0., [mean, mean, 0.]),
+    )
+    obs = sep.resolve_separator_observations(POINTS, [(0, 1, target)])
+    delta = abs(.5 - target)
+    atol = delta * (1 - max(.5, target))
+
+    def solve(tol):
+        return sep.fit_weights_from_separators(
+            POINTS, obs, model=model, solver='admm', linear_backend=backend,
+            admm_abs_tol=tol, admm_rel_tol=delta,
+        )
+
+    fit = solve(atol)
+    assert fit.is_optimal and fit.predicted[0] == .5
+    _assert_late_failure(solve(atol - delta**2), obs, backend)
+
+
+@pytest.mark.parametrize('targets, mean, expected', [
+    ([.75], 1., .75),
+    ([.75], 1.e308, None),
+    # The objective increases by only 16 eps relative to the retained value.
+    ([.625, .875], math.nextafter(2.**26, 0.), .75 + 2.**-27),
+    ([.625, .875], 1.e308, None),
+])
+def test_required_mean_checks_retained_huber_candidate_on_its_own(
+    backend, monkeypatch, targets, mean, expected,
+):
+    from pyvoro2.inverse.separator import solver
+
+    # The warm start predicts .75. Force one worse update predicting .5.
+    # With c/rho = 2**-20, the real prox leaves y within 4e-7 of .5 and
+    # both stopping tests pass. That y cannot test the retained warm start.
+    monkeypatch.setattr(solver.QuadraticWeightSystem, 'solve', lambda *_: np.zeros(2))
+    c = 2.**-40
+    obs = sep.resolve_separator_observations(
+        POINTS, [(0, 1, t) for t in targets], confidence=[c] * len(targets),
+    )
+    model = sep.FitModel(
+        mismatch=sep.HuberLoss(1.),
+        regularization=sep.L2Regularization(0., [mean, mean, 0.]),
+    )
+    fit = sep.fit_weights_from_separators(
+        POINTS, obs, model=model, solver='admm', linear_backend=backend,
+        admm_rho=2.**-20, admm_max_iter=1,
+    )
+    if expected is None:
+        _assert_late_failure(fit, obs, backend)
+    else:
+        assert fit.is_optimal and fit.n_iter == 1
+        assert _unit_prediction(fit.weights) == expected
+        assert fit.objective.total == c * sum((t - expected)**2 for t in targets) / 2
+
+
+def test_required_mean_keeps_usable_exhausted_iterate(backend):
+    model = sep.FitModel(
+        feasible=sep.Interval(0., 1.),
+        regularization=sep.L2Regularization(0., [1.e308, 1.e308, 0.]),
+    )
+    fit = sep.fit_weights_from_separators(
+        POINTS, [(0, 1, .5), (0, 1, .75)], model=model, solver='admm',
+        linear_backend=backend, admm_max_iter=3,
+    )
+    assert fit.status == 'max_iter' and not fit.converged and fit.n_iter == 3
+    np.testing.assert_array_equal(fit.weights, [1.e308, 1.e308, 0.])
+    assert np.isfinite(fit.radii).all() and fit.objective.total == .03125
 
 
 @pytest.mark.parametrize('method', ['direct', 'admm'])

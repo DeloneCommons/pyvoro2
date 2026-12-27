@@ -199,7 +199,9 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 - Prevent a finite component mean from overflowing during separator
   gauge alignment (#211). ADMM now reports the longest completed component
-  run even when the last shift returns nonfinite weights.
+  run even when the last shift returns nonfinite weights. A required shift
+  that breaks primal convergence or materially increases a retained Huber
+  objective now gives `numerical_failure`.
 
 - Preserve the incomplete hard-precheck warning when reconstructing an
   unchanged separator problem (#211). Clarify how to match conflict indices

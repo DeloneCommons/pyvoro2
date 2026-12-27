@@ -752,6 +752,15 @@ recompute the mean safely. For example, two reference entries of `1e308`
 have mean `1e308`. The shifted weights must still pass the final checks.
 Rounding at a large offset can erase a required difference.
 
+For a converged zero-L2 ADMM component that needs alignment, the solver
+checks the outgoing weights. Purely quadratic fits use the objective-gap
+certificate above. For other models, the final iterate must still meet the
+primal tolerance against its auxiliary values. The dual test depends only
+on unchanged auxiliary state. If a Huber fit retains a better earlier
+candidate, the solver checks that candidate's own objective across the
+shift. An exact zero must remain zero. A failed check gives
+`numerical_failure` and preserves the completed iteration count.
+
 The model-coupling mask is exposed under the historical problem-field name
 `offset_identifying_constraint_mask`; despite that name, it is a solver
 decomposition detail and is not an identifiability claim. Hard restrictions may
