@@ -185,6 +185,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Align caller-supplied separator weights even when the intermediate
+  component shift overflows (#214). If a final weight is out of range,
+  `canonicalize_gauge` and the default `build_power_fit_result` now raise
+  `ValueError` before computing predictions.
+
 - Bound the search for hard separator projection endpoints (#211).
   Fixed values and intervals near the absolute tolerance could stall
   problem construction and ADMM setup. The row test and the selected

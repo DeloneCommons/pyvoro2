@@ -87,6 +87,10 @@ from .types import (
 )
 
 
+class _FitGaugeError(ValueError):
+    """The aligned candidate has a weight outside the binary64 range."""
+
+
 class _FitRadiusConversionError(ValueError):
     """Distinguish a failed radius conversion from other fit builder errors."""
 
@@ -414,7 +418,11 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         return float(parts.total)
 
     def canonicalize_gauge(self, weights: np.ndarray) -> np.ndarray:
-        """Apply the standalone component gauge convention to candidate weights."""
+        """Apply the standalone component gauge convention to candidate weights.
+
+        Raise ``ValueError`` if an aligned weight cannot be represented as
+        a finite float64.
+        """
 
         w = _validated_weight_vector(self, weights)
         components = self._model_coupling_components()
@@ -1037,8 +1045,19 @@ def _apply_component_mean_gauge(
             target_mean = 0.0
         else:
             target_mean = _gauge_mean(ref[idx])
-        current_mean = _gauge_mean(aligned[idx])
-        aligned[idx] += target_mean - current_mean
+        values = aligned[idx]
+        current_mean = _gauge_mean(values)
+        # Keep the usual two roundings. Either the shift or its addition
+        # can overflow even when the complete expression is finite.
+        with np.errstate(over='ignore'):
+            shifted = values + (target_mean - current_mean)
+        for k in np.flatnonzero(~np.isfinite(shifted)):
+            shifted[k] = _stable_sum_scalar(values[k], target_mean, -current_mean)
+            if not math.isfinite(shifted[k]):
+                raise _FitGaugeError(
+                    'component gauge produced a weight outside the finite float64 range'
+                )
+        aligned[idx] = shifted
     return aligned
 
 
