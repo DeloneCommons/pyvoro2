@@ -185,6 +185,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Preserve valid separator fits under strict NumPy error policies when
+  individual products, affine prefixes or edge differences overflow (#217).
+  Checking redundant connector geometry also keeps the same tolerance for
+  very small distances without raising underflow.
+
 - Align caller-supplied separator weights even when the intermediate
   component shift overflows (#214). If a final weight is out of range,
   `canonicalize_gauge` and the default `build_power_fit_result` now raise

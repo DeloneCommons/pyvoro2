@@ -165,6 +165,12 @@ weights. In that state `final_realization`, `candidate_diagnostics`, and
 existing final fit status, and final inner-fit convergence. Outer `converged`
 continues to mean `termination == 'self_consistent'`.
 
+A strict NumPy error policy is supported at binary64 range boundaries.
+The separator arithmetic checks products and partial sums before evaluating
+them. A large intermediate can cancel in the full expression. Redundant
+geometry checks retain their relative tolerance of eight binary64 epsilons
+with zero absolute tolerance, including for subnormal squared distances.
+
 Measurement residuals use the complete affine expression evaluated from the
 weights. A separately rounded prediction can equal its target while the
 residual is nonzero. Active result validation and report construction check
