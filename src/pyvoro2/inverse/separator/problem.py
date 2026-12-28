@@ -293,6 +293,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             rho=self.edge_weight,
             informative_mask=informative_mask,
             connectivity=self.connectivity,
+            _confidence=self.confidence,
         )
 
     @property

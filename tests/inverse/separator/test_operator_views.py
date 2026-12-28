@@ -404,14 +404,16 @@ def test_dense_only_subprocess_does_not_import_scipy() -> None:
 import json
 import sys
 import numpy as np
-import pyvoro2.inverse as inverse
-import pyvoro2.inverse.separator as separator
+from pyvoro2.inverse import separator as sep
 
 points = np.array([[0.0, 0.0], [2.0, 0.0]])
-observations = inverse.resolve_separator_observations(points, [(0, 1, 0.25)])
-problem = separator.build_power_fit_problem(observations)
+observations = sep.resolve_separator_observations(points, [(0, 1, 0.25)])
+problem = sep.build_power_fit_problem(observations)
 problem.observation_graph.incidence_dense()
-problem.quadratic_operator.observation_laplacian_dense()
+operator = problem.quadratic_operator
+operator.observation_laplacian_dense()
+operator.observation_laplacian_matvec([1., 0.])
+operator.regularized_normal_matvec([sys.float_info.max, -sys.float_info.max])
 print(json.dumps({'scipy': 'scipy' in sys.modules}))
 """
     completed = subprocess.run(

@@ -922,6 +922,32 @@ informative components. The implementation constructs $q$ directly with
 scale-safe products; `z_obs` remains diagnostic and is not required to be
 representable for a finite normal system.
 
+For a product, use `operator.observation_laplacian_matvec(v)` or
+`operator.regularized_normal_matvec(v)`. These methods can return a finite
+answer even when an entry of the corresponding matrix cannot fit in a
+binary64 float. For example, the following observation has slope 2 and
+curvature four times the largest finite float. A contrast of one eighth
+brings the product back into range.
+
+```python
+import sys
+from pyvoro2.inverse import separator as sep
+
+maximum = sys.float_info.max
+obs = sep.resolve_separator_observations(
+    [(0., 0.), (.5, 0.)], [(0, 1, .5)], confidence=[maximum],
+)
+op = sep.build_power_fit_problem(obs).quadratic_operator
+product = op.observation_laplacian_matvec([.125, 0.])
+assert product.tolist() == [maximum / 2, -maximum / 2]
+```
+
+At the other end of the range, a positive-confidence observation can have
+`graph.rho` rounded to zero. It still connects the sites and can contribute
+to a product. Dense and sparse conversions use the stored coefficients and
+can lose that contribution. See the [operator reference](../../reference/inverse/separator.md#problem-owned-graph-and-quadratic-views)
+for the range limits.
+
 Without positive L2 regularization, the observation-Laplacian nullity is the
 number of informative components, including isolated sites. One common null
 direction is global geometric gauge; additional component constants are

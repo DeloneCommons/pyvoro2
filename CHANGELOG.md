@@ -193,6 +193,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Preserve finite separator Laplacian and L2-regularized matrix-vector
+  products when individual coefficients, contrasts or intermediate sums
+  exceed binary64 range or round to zero (#218). Dense and sparse matrices
+  retain their binary64 entry limits.
+
 - Preserve the accepted active fit and real geometry when individual
   separator diagnostics exceed binary64 range (#217). History uses the
   actual aligned and relaxed evaluations. Reconstruction checks the ordered
