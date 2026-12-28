@@ -16,6 +16,7 @@ import numpy as np
 
 from ...__about__ import __version__
 from ..._internal.validation import require_bool, require_index
+from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES
 from .constraints import SeparatorObservations
 from .realize import RealizedPairDiagnostics
 from .types import (
@@ -278,41 +279,19 @@ def _objective_breakdown_record(
     }
 
 
-def _edge_diagnostics_record(
-    result: SeparatorFitResult,
-    constraints: SeparatorObservations,
-) -> dict[str, object]:
-    diagnostics = result.algebraic.edge_diagnostics
-    if diagnostics is None:
-        from .problem import _edge_diagnostics_for_result
-
-        diagnostics = _edge_diagnostics_for_result(result, constraints)
-    return {
-        'alpha': diagnostics.alpha.tolist(),
-        'beta': diagnostics.beta.tolist(),
-        'z_obs': diagnostics.z_obs.tolist(),
-        'z_fit': (
-            None if diagnostics.z_fit is None else diagnostics.z_fit.tolist()
-        ),
-        'residual': (
-            None
-            if diagnostics.residual is None
-            else diagnostics.residual.tolist()
-        ),
-        'edge_weight': diagnostics.edge_weight.tolist(),
-        'weighted_l2': (
-            None
-            if diagnostics.weighted_l2 is None
-            else float(diagnostics.weighted_l2)
-        ),
-        'weighted_rmse': (
-            None
-            if diagnostics.weighted_rmse is None
-            else float(diagnostics.weighted_rmse)
-        ),
-        'rmse': None if diagnostics.rmse is None else float(diagnostics.rmse),
-        'mae': None if diagnostics.mae is None else float(diagnostics.mae),
-    }
+def _edge_diagnostics_record(diagnostics) -> dict[str, object]:
+    record = {key: getattr(diagnostics, key) for key in _EDGE_SUMMARIES}
+    masks = diagnostics.diagnostic_masks
+    for name in _EDGE_COLUMNS:
+        values = getattr(diagnostics, name)
+        if values is None:
+            record[name] = None
+        else:
+            column = values.tolist()
+            for k in np.flatnonzero(~masks[name]):
+                column[k] = None
+            record[name] = column
+    return record
 
 
 def build_fit_report(
@@ -322,6 +301,20 @@ def build_fit_report(
     use_ids: bool = False,
 ) -> dict[str, object]:
     """Return a JSON-friendly report for a low-level fit result."""
+
+    payload = _fit_payload(result, constraints, use_ids=use_ids)
+    if 'unavailable_diagnostics' in payload or any(
+        'unavailable_diagnostics' in row for row in payload['fit_records']
+    ):
+        raise ValueError('v1 reports cannot contain infinite diagnostic values')
+    origin = _originating_observations(result, context='fit report result')
+    return _jsonable_report_value({**_report_envelope(origin), **payload})
+
+
+def _fit_payload(result, constraints, *, use_ids):
+    """Project validated fields and local reasons separately from the envelope."""
+
+    from .problem import _edge_diagnostics_for_result
 
     use_ids_value = require_bool(use_ids, name='use_ids')
     originating = _originating_observations(
@@ -337,8 +330,9 @@ def build_fit_report(
     state = result.state
     identification = result.identification
     termination = result.solver_termination
+    records = result._fit_records(constraints, use_ids=use_ids_value)
+    edge = _edge_diagnostics_for_result(result, originating)
     report = {
-        **_report_envelope(originating),
         'kind': 'power_weight_fit',
         'summary': {
             'status': termination.status,
@@ -364,10 +358,8 @@ def build_fit_report(
             ),
         },
         'constraints': list(originating.to_records(use_ids=use_ids_value)),
-        'fit_records': list(
-            result.to_records(originating, use_ids=use_ids_value)
-        ),
-        'edge_diagnostics': _edge_diagnostics_record(result, originating),
+        'fit_records': list(records),
+        'edge_diagnostics': _edge_diagnostics_record(edge),
         'objective_breakdown': _objective_breakdown_record(
             result.objective
         ),
@@ -394,6 +386,15 @@ def build_fit_report(
             ids=ids,
         ),
     }
+    missing = {
+        f'/edge_diagnostics{path}': reason
+        for path, reason in edge.unavailable_diagnostics.items()
+    }
+    for path, reason in result.unavailable_diagnostics.items():
+        if path in ('/rms_residual', '/max_residual'):
+            missing[f'/summary{path}'] = reason
+    if missing:
+        report['unavailable_diagnostics'] = missing
     return _jsonable_report_value(report)
 
 

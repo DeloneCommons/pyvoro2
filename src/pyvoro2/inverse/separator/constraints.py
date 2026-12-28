@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import InitVar, KW_ONLY, dataclass, fields
-import inspect
 import sys
 from typing import Literal, Sequence
 
@@ -37,7 +36,9 @@ from ._identity import (
     _SourceBindingInit,
     _SourceIdentity,
     _bind_resolver_source,
+    _hide_reconstruction,
     _initialize_observation_identity,
+    _require_intact_observations,
     _row_ids,
     _source_identity,
 )
@@ -128,6 +129,7 @@ def _readonly_index_array(value: np.ndarray, *, name: str) -> np.ndarray:
 _REDUNDANT_VALUE_RTOL = 8.0 * np.finfo(np.float64).eps
 
 
+@_hide_reconstruction('_source_binding_init')
 @dataclass(frozen=True, slots=True)
 class SeparatorObservations(_ObservationIdentityStorage):
     """Resolved pairwise separator observations.
@@ -339,6 +341,14 @@ class SeparatorObservations(_ObservationIdentityStorage):
             raise ValueError('SeparatorObservations.input_index must be unique')
         if np.any(self.confidence < 0.0):
             raise ValueError('SeparatorObservations.confidence must be non-negative')
+        # Each array above is a private contiguous copy. Export a read-only
+        # buffer so setflags cannot re-enable writes through an observation
+        # or its views. This also keeps wide, object-backed IDs alive.
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if isinstance(value, np.ndarray):
+                protected = np.asarray(memoryview(value).toreadonly())
+                object.__setattr__(self, field.name, protected)
         _initialize_observation_identity(self, _source_binding_init)
 
     @property
@@ -425,6 +435,7 @@ def _separator_observations_getstate(
 ) -> list[object]:
     """Preserve private source binding and canonical ownership in copies."""
 
+    _require_intact_observations(observations)
     values = [getattr(observations, field.name) for field in fields(observations)]
     values.append(_source_identity(observations))
     return values
@@ -452,18 +463,6 @@ def _separator_observations_setstate(
 # Frozen slotted dataclasses need explicit hooks for inherited private slots.
 SeparatorObservations.__getstate__ = _separator_observations_getstate
 SeparatorObservations.__setstate__ = _separator_observations_setstate
-
-# The private InitVar is an internal reconstruction channel, not a public
-# source argument.  Preserve the exact public constructor signature exposed to
-# users and documentation while dataclasses.replace can still carry binding.
-_separator_observations_signature = inspect.signature(SeparatorObservations)
-SeparatorObservations.__signature__ = _separator_observations_signature.replace(
-    parameters=tuple(
-        parameter
-        for parameter in _separator_observations_signature.parameters.values()
-        if parameter.name != '_source_binding_init'
-    )
-)
 
 
 def resolve_separator_observations(

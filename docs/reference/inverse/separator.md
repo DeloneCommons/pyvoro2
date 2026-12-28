@@ -25,10 +25,10 @@ Direct observation indices, periodic shifts, provenance indices, search and
 iteration counts, flags, and masks use the package-wide exact integer/Boolean
 contract. Numerical model, confidence, and solver inputs must be finite and
 respect their documented positive or non-negative ranges. Resolved
-observations and regularization references own C-contiguous read-only arrays;
-caller mutation after construction cannot change them. These validation and
-ownership rules do not change the documented objective or active-set
-mathematics.
+observations and regularization references own C-contiguous storage.
+Caller mutation after construction cannot change them. Resolved arrays and
+their observation views also reject `setflags(write=True)`. The original
+buffers remain independent and keep their write permissions.
 
 The public direct `SeparatorObservations` constructor accepts only dimensions
 two or three and requires exact point counts; aligned row shapes; in-range
@@ -171,6 +171,12 @@ them. A large intermediate can cancel in the full expression. Redundant
 geometry checks retain their relative tolerance of eight binary64 epsilons
 with zero absolute tolerance, including for subnormal squared distances.
 
+Before evaluating the objective or packaging external weights, the
+problem checks both working coefficients against its resolved geometry.
+For description, each slope is the once-rounded binary64 quotient
+`0.5 / distance2` or `0.5 / distance`. A subnormal slope can differ from
+the scaled working value used by the solver and hard-row checks.
+
 Measurement residuals use the complete affine expression evaluated from the
 weights. A separately rounded prediction can equal its target while the
 residual is nonzero. Active result validation and report construction check
@@ -178,6 +184,23 @@ the candidate residuals, the nested fit's active subset and both sets of
 summaries against the final weights. History retains the all-candidate
 summaries computed at each evaluated iterate, including relaxed iterates.
 See [measurement diagnostics](../../guide/inverse/separator-fitting.md#measurement-space-and-difference-space-diagnostics).
+
+For a `SeparatorFitResult`, `diagnostic_masks` maps `predicted`,
+`predicted_fraction`, `predicted_position` and `residuals` to immutable
+Boolean arrays. `SeparatorObservationView` uses its own name `predictions`
+for the first column. `AlgebraicEdgeDiagnostics` exposes masks for `alpha`,
+`beta`, `z_obs`, `edge_weight`, `z_fit` and `residual`. The same interface
+applies to `problem.edge_diagnostics(weights)`. `SeparatorAlgebraicView`
+delegates both mappings to its edge diagnostics.
+
+A true element means available at that zero-based local row. A false one
+marks a signed infinity in the corresponding `float64` array. An unavailable
+scalar is `None`. The read-only `unavailable_diagnostics` mapping gives
+`out_of_binary64_range` at each affected field path, including the index
+for array entries. Absent state has no markers or dependent masks. Empty
+fits with weights have six zero summaries. Copies and reconstructions retain
+the association with source, order and evaluated weights. Caller-owned
+buffers remain independent. Report v1 refuses unrepresentable diagnostics.
 
 `observation_view(...)` uses the shared exact origin policy before combining
 observation-owned arrays with fit-owned predictions. Two unbound objects match

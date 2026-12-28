@@ -175,8 +175,20 @@ two useful diagnostics:
 - **difference-space residuals**, expressed as errors in the implied values of
   \(w_i-w_j\).
 
-They are related through \(\alpha_r\), but they are not numerically
-interchangeable and should not share an ambiguous summary name.
+Write the measurement error as \(e_r=\beta_r+\alpha_r w_{i_r}-
+\alpha_r w_{j_r}-y_r^{\mathrm{obs}}\). The algebraic diagnostic is
+\(g_r=(y_r^{\mathrm{obs}}-\beta_r)/\alpha_r-w_{i_r}+w_{j_r}=-e_r/\alpha_r\).
+Subtracting two displayed differences can erase \(g_r\). For example, with
+unit separation, a fraction target of one and weights \(1,2^{-55}\), both
+differences round to one while \(g_r=2^{-55}\).
+
+The weighted sum \(\sum_r\lambda_r e_r^2\) uses the original confidence.
+Rounding \(\sqrt{\lambda_r}\) first can change a range decision. For \(n\)
+rows and largest finite binary64 value \(M\), the weighted norm is in range
+through \(M^2\) for the sum, its RMSE through \(nM^2\). The same principle
+applies to the unweighted RMS of each error and the mean of \(|g_r|\).
+A row outside the range can still contribute to a finite mean. In particular
+\(2M-1\) and zero have a mean absolute error of \(M-1/2\).
 
 With L2 strength \(\lambda\ge 0\) and reference
 \(w^{\mathrm{ref}}\), add
@@ -486,9 +498,9 @@ expressions, avoiding comparisons with rounded
 target-plus-or-minus-threshold values. Exceptional tests retain their exact
 sign even when their nonzero magnitude lies below binary64 range. Direct Huber
 values and derivatives classify the complete residual against both threshold
-boundaries by the same exact-sign rule. Mean-absolute diagnostics use
-exponent-aware normalization and omit only ratios too small to affect the
-rounded result, without executing an underflowing division.
+boundaries by the same exact-sign rule. Descriptive summaries use
+[separate range comparisons](../development/decisions/0007-separator-objective-contract.md#descriptive-range-217)
+before rounding.
 
 ### Certified scalar proximal coordinates
 

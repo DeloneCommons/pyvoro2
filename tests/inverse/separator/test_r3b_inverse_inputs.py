@@ -603,7 +603,9 @@ def test_separator_observations_own_all_retained_arrays() -> None:
         actual = getattr(observations, name)
         np.testing.assert_array_equal(actual, expected)
         assert actual.flags.c_contiguous
-        assert actual.flags.owndata
+        assert not np.shares_memory(actual, caller_arrays[name])
+        with pytest.raises(ValueError):
+            actual.setflags(write=True)
         assert actual.flags.writeable is False
 
 

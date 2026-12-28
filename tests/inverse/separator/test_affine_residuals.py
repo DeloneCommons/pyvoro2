@@ -244,7 +244,10 @@ def test_active_state_checks_each_nested_residual_field(tiny_result, field):
 
 
 def test_report_rechecks_the_residuals_against_weights(tiny_result):
-    tiny_result.fit.residuals[:] = 0.0
-    tiny_result.diagnostics.residuals[:] = 0.0
+    with pytest.raises(ValueError):
+        tiny_result.fit.residuals[:] = 0.0
+    # Deliberately bypass frozen storage to exercise the report boundary too.
+    for owner in (tiny_result.fit, tiny_result.diagnostics):
+        object.__setattr__(owner, 'residuals', np.zeros(1))
     with pytest.raises(ValueError, match='residual'):
         tiny_result.to_report()
