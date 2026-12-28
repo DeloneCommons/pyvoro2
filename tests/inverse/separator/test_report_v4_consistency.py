@@ -83,6 +83,69 @@ def test_one_row_weighted_norm_and_mean_must_agree(tmp_path, bad):
     _reject(tmp_path, report)
 
 
+def test_one_unit_confidence_row_cannot_lose_both_weighted_summaries(tmp_path):
+    report = _fixed(POINTS, [(0, 1, .5)], confidence=[1.])
+    assert report['fit_records'][0]['residual'] == 0.
+    report['unavailable_diagnostics'] = {}
+    for key in ('weighted_l2', 'weighted_rmse'):
+        report['edge_diagnostics'][key] = None
+        report['unavailable_diagnostics']['/edge_diagnostics/' + key] = REASON
+    _reject(tmp_path, report)
+
+
+def test_one_missing_algebraic_residual_cannot_have_two_finite_means(tmp_path):
+    report = _fixed(POINTS, [(0, 1, .5)])
+    row = report['fit_records'][0]
+    row['algebraic_residual'] = report['edge_diagnostics']['residual'][0] = None
+    row['unavailable_diagnostics'] = {'/algebraic_residual': REASON}
+    report['unavailable_diagnostics'] = {'/edge_diagnostics/residual/0': REASON}
+    _reject(tmp_path, report)
+
+
+@pytest.mark.parametrize('name', ['mae', 'rmse'])
+def test_one_algebraic_error_outside_range_precludes_either_mean(tmp_path, name):
+    # At unit spacing the algebraic error is 2*M - 1.
+    report = _fixed([(0., 0.), (1., 0.)], [(0, 1, M)], confidence=[0.])
+    _accept(tmp_path, report)
+    edge = report['edge_diagnostics']
+    assert edge['residual'] == [None] and edge[name] is None
+    edge[name] = 0.
+    del report['unavailable_diagnostics']['/edge_diagnostics/' + name]
+    _reject(tmp_path, report)
+
+
+def test_one_measurement_outside_range_precludes_finite_rms(tmp_path):
+    # M + 1/2 is outside range even though the weighted norm is zero.
+    report = _fixed(POINTS, [(0, 1, -M)], confidence=[0.])
+    _accept(tmp_path, report)
+    assert report['fit_records'][0]['residual'] is None
+    assert report['edge_diagnostics']['weighted_l2'] == 0.
+    report['summary']['rms_residual'] = 0.
+    del report['unavailable_diagnostics']['/summary/rms_residual']
+    _reject(tmp_path, report)
+
+
+def test_history_rms_requires_maximum_only_for_one_known_candidate(tmp_path):
+    report = _active().to_report()
+    step = report['history'][0]
+    assert step['rms_residual_all'] == 0.
+    step['max_residual_all'] = None
+    step['unavailable_diagnostics'] = {'/max_residual_all': REASON}
+    _accept(tmp_path, step)  # A standalone step omits the candidate count.
+    _reject(tmp_path, report)
+
+
+def test_history_can_have_finite_rms_with_one_active_of_two_candidates(tmp_path):
+    report = _active(
+        [(0, 1, .5), (0, 1, -M)], confidence=[1., 0.], active0=[True, False],
+    ).to_report()
+    step = report['history'][0]
+    assert step['n_active_fit'] == 1
+    assert step['max_residual_all'] is None and step['rms_residual_all'] is not None
+    _accept(tmp_path, report)
+    _accept(tmp_path, step)
+
+
 def test_finite_history_maximum_requires_an_available_rms(tmp_path):
     report = _active().to_report()
     step = report['history'][0]

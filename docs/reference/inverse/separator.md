@@ -76,6 +76,12 @@ are validated and transported before requested-row selection, even with
 refuse the call. Nonperiodic contacts retain legitimate zero labels. A pair
 absent from the maps needs no anchor evidence.
 
+With `return_cells=True`, `realized.cells` and `realized.geometry.cells` share
+the same list of mutable raw cell dictionaries. Later analyses of those cells
+see your edits. Editing or replacing the cells does not revalidate them against
+the fit or update the matched boundary measures, stored diagnostics or v4 report.
+Make a deep copy before editing if you need to keep the original geometry.
+
 If only another image is realized, `boundary_measure` (when requested) uses the
 first sorted realized shift's measure; it is not the measure of the absent
 requested image.
@@ -460,8 +466,17 @@ Bound results validate their scientific fields before projection. A plain
 dictionary can establish structural consistency only. Both JSON writers
 check repeated fields, identifiers, local paths and finite numeric types
 before output. Isolated records retain their own sign and shift checks.
-Conflict row numbers are local indices, even in external ID mode. The file
-writer validates before opening the destination. Report builders return
+Conflict row numbers are local indices, even in external ID mode.
+
+For a single row, the algebraic residual, MAE and RMSE must agree in
+availability. The same holds for the measurement residual, maximum
+magnitude and RMS. At unit confidence the weighted norm and weighted
+RMSE also share the measurement residual's availability. History summaries
+cover all candidates. Only a full report gives the candidate count.
+With multiple candidates a finite RMS can coexist with an unavailable
+maximum, so the writers allow that combination in a standalone step.
+
+The file writer validates before opening the destination. Report builders return
 JSON-native values. `dumps_report_json(...)` rejects
 NaN and infinity. Fit, realized, and active reports round-trip exactly through
 JSON, including active no-weights failures. Active reports add an

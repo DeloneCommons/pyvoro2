@@ -254,6 +254,16 @@ def _counters(row, attempts):
     _require(0 <= row['realized_toggle_count'] < attempts, 'realized_toggle_count')
 
 
+def _check_rms_availability(summary, count, suffix):
+    # A single magnitude is both the maximum and the RMS. With multiple
+    # rows the maximum can exceed the range even when the RMS fits.
+    key = 'rms_residual' + suffix
+    if summary['max_residual' + suffix] is not None:
+        _require(summary[key] is not None, key)
+    elif count == 1:
+        _require(summary[key] is None, key)
+
+
 def _measurement_summary(local, report, rows, present, suffix=''):
     summary = report['summary']
     for name in ('rms_residual', 'max_residual'):
@@ -264,8 +274,8 @@ def _measurement_summary(local, report, rows, present, suffix=''):
         maximum = None
         if None not in residuals:
             maximum = max(map(abs, residuals), default=0.)
-            _require(summary['rms_residual' + suffix] is not None, 'rms_residual')
         _require(maximum == summary['max_residual' + suffix], 'max_residual')
+        _check_rms_availability(summary, len(rows), suffix)
 
 
 def _fit_state(report):
@@ -357,11 +367,17 @@ def _fit(report, measurement):
     if present:
         # Even without the original operands these implications hold for
         # exact nonnegative sums. Never infer a mixed mean from rounded rows.
-        if None not in edge['residual']:
+        if len(rows) == 1:
+            missing = edge['residual'][0] is None
+            for name in ('rmse', 'mae'):
+                _require((edge[name] is None) == missing, name)
+            _require(edge['weighted_l2'] == edge['weighted_rmse'], 'weighted_rmse')
+            if report['constraints'][0]['confidence'] == 1.:
+                _require((edge['weighted_l2'] is None) == (rows[0]['residual'] is None),
+                         'weighted_l2')
+        elif None not in edge['residual']:
             _require(edge['rmse'] is not None and edge['mae'] is not None,
                      'algebraic means')
-        if len(rows) == 1:
-            _require(edge['weighted_l2'] == edge['weighted_rmse'], 'weighted_rmse')
         if edge['weighted_l2'] is not None:
             _require(edge['weighted_rmse'] is not None, 'weighted_rmse')
         if all(row['confidence'] == 0 for row in report['constraints']):
@@ -391,12 +407,11 @@ def _realized(report):
     _require(_REASONS not in report, _REASONS)
 
 
-def _step(row):
+def _step(row, *, n_candidates=None):
     local = _Local()
     for name in ('rms_residual_all', 'max_residual_all'):
         local.summary(row[name], '/' + name)
-    if row['max_residual_all'] is not None:
-        _require(row['rms_residual_all'] is not None, 'rms_residual_all')
+    _check_rms_availability(row, n_candidates, '_all')
     _number(row['weight_step_norm'], 'weight_step_norm')
     _require(row['weight_step_norm'] >= 0., 'weight_step_norm')
     _require(type(row['fit_active_offsets_identified_by_data']) is bool,
@@ -421,7 +436,7 @@ def _history(report):
     if history is None:
         return
     for k, row in enumerate(history):
-        _step(row)
+        _step(row, n_candidates=len(report['constraints']))
         _require(row['iteration'] == k + 1, 'iteration')
         if k:
             _require(row['n_active_fit'] == history[k - 1]['n_active'], 'n_active_fit')

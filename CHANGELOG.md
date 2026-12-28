@@ -38,7 +38,8 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   nested reports now use v4. Observation identities stay at v1. A numerical
   null has a local `unavailable_diagnostics` entry. Structural nulls keep
   their previous meaning. Both JSON writers check repeated summaries,
-  signs, local references and isolated records before writing. A validation
+  single-row availability, signs, local references and isolated records
+  before writing. Observation records reject stale row IDs. A validation
   error leaves an existing destination intact. See the [migration example](docs/guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
 
 - **Observed-complex measurements (#205).** Shared edges, faces and cells

@@ -375,6 +375,7 @@ class SeparatorObservations(_ObservationIdentityStorage):
         """Return one plain-Python record per constraint row."""
 
         use_ids_value = require_bool(use_ids, name='use_ids')
+        _require_intact_observations(self)
         left, right = self.pair_labels(use_ids=use_ids_value)
         rows: list[dict[str, object]] = []
         left_is_int = np.issubdtype(np.asarray(left).dtype, np.integer)
