@@ -694,21 +694,43 @@ with
  z_{\mathrm{fit}} = w_i - w_j.
 \]
 
-The edge diagnostics expose `alpha`, `beta`, `z_obs`, `z_fit`, the difference-space
-residual `z_obs - z_fit`, and edge weights
+Read `edge_diagnostics.residual` for the difference-space error
+\((y_{\mathrm{target}}-\beta)/\alpha-w_i+w_j\).
+This value can survive even when the displayed `z_obs` and `z_fit`
+round to the same number or both exceed binary64 range. Each row also
+carries `alpha`, `beta` and `edge_weight` \(=c\alpha^2\), with the original
+confidence \(c\).
 
-\[
- \omega = \mathrm{confidence} \cdot \alpha^2.
-\]
+With measurement residuals \(r_k\), `weighted_l2` is
+\(\sqrt{\sum_k c_k r_k^2}\) and `weighted_rmse` is
+\(\sqrt{\sum_k c_k r_k^2/n}\). The denominator counts every row, including
+zero-confidence repeats. The unweighted measurement summaries and algebraic
+`rmse` and `mae` also include those rows.
 
-The exported `weighted_rmse` is defined explicitly as
+#### Reading available values
 
-\[
- \sqrt{\mathrm{mean}(\omega r^2)},
-\]
+Use the array's own mask on the object that exposes it. `True` means
+available in that object's observation order.
 
-not as `sqrt(sum(w r^2) / sum(w))`. That distinction matters when you compare
-results to other code that uses a normalized weighted RMSE convention.
+```python
+edge = fit.edge_diagnostics
+available = edge.diagnostic_masks["residual"]
+usable_errors = edge.residual[available]
+reasons = edge.unavailable_diagnostics
+```
+
+An unavailable entry is a signed infinity in a read-only `float64` array.
+A numerical scalar outside the range is `None`. Both carry the reason
+`out_of_binary64_range`, for example at `/residual/1` or `/rmse`. Check
+each field independently. One extreme row can still have a finite mean
+over the full sample. A value absent because there are no weights has no
+range reason. Its array has no mask.
+
+The fit, its observation view and its algebraic diagnostics protect their
+own arrays and masks. Make an explicit copy for editing. Use
+`problem.predict(weights)` for operational predictions. Hard constraints
+continue to use those rounded values, even when the descriptive copy of a
+prediction falls just beyond the finite range.
 
 For radii output, the API makes the **global representation shift** explicit:
 

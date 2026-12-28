@@ -25,6 +25,11 @@ from ..._internal.weight_transforms import (
     validate_weight_representation_options,
     weights_to_radii,
 )
+from ._diagnostics import (
+    _Diagnostics,
+    _EDGE_COLUMNS,
+    _EDGE_SUMMARIES,
+)
 from ._objective import (
     HARD_ATOL,
     HARD_RTOL,
@@ -45,9 +50,6 @@ from ._numerics import (
     _stable_affine_difference,
     _stable_affine_residual,
     _stable_incidence_accumulate,
-    _stable_mean_abs,
-    _stable_norm,
-    _stable_product,
     _stable_ratio_difference,
     _stable_rms,
     _stable_scaled_difference,
@@ -396,12 +398,8 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
 
     def edge_diagnostics(self, weights: np.ndarray) -> AlgebraicEdgeDiagnostics:
         w = _validated_weight_vector(self, weights)
-        predictions = _predict_all(self, w)
-        return _compute_edge_diagnostics(
-            self.constraints,
-            weights=w,
-            predictions=predictions,
-        )
+        _require_diagnostic_geometry(self)
+        return _compute_edge_diagnostics(self.constraints, weights=w)
 
     def objective_breakdown(
         self,
@@ -622,13 +620,10 @@ def build_power_fit_result(
     w = _validated_weight_vector(problem, weights)
     if canonicalize_gauge_value:
         w = problem.canonicalize_gauge(w)
+    _require_diagnostic_geometry(problem)
+    # Keep operational predictions and model checks independent of descriptive
+    # range markers, including when a rounded hard-row prediction equals max.
     predictions = _predict_all(problem, w)
-    residuals = _measurement_residuals(problem, w)
-    edge_diagnostics = _compute_edge_diagnostics(
-        problem.constraints,
-        weights=w,
-        predictions=predictions,
-    )
     objective_breakdown = _objective_breakdown(problem, predictions, w)
     if status == 'optimal' or converged_value:
         if not problem.hard_feasible:
@@ -654,7 +649,7 @@ def build_power_fit_result(
         r_min=r_min_value,
         weight_shift=weight_shift_value,
     )
-    rms, mx = _residual_summary(residuals)
+    diagnostics = _Diagnostics(problem.constraints, w)
     result = SeparatorFitResult(
         status=status,
         status_detail=status_detail,
@@ -664,12 +659,12 @@ def build_power_fit_result(
         weight_shift=shift,
         measurement=problem.constraints.measurement,
         target=np.asarray(problem.measurement_target, dtype=np.float64),
-        predicted=np.asarray(predictions.measurement, dtype=np.float64),
-        predicted_fraction=np.asarray(predictions.fraction, dtype=np.float64),
-        predicted_position=np.asarray(predictions.position, dtype=np.float64),
-        residuals=residuals,
-        rms_residual=rms,
-        max_residual=mx,
+        predicted=diagnostics.values['predicted'],
+        predicted_fraction=diagnostics.values['predicted_fraction'],
+        predicted_position=diagnostics.values['predicted_position'],
+        residuals=diagnostics.values['residuals'],
+        rms_residual=diagnostics.values['rms_residual'],
+        max_residual=diagnostics.values['max_residual'],
         used_shifts=np.asarray(problem.constraints.shifts),
         solver=solver,
         linear_backend=linear_backend,
@@ -678,7 +673,7 @@ def build_power_fit_result(
         conflict=problem.hard_conflict,
         warnings=tuple(warnings_list),
         connectivity=problem.connectivity,
-        edge_diagnostics=edge_diagnostics,
+        edge_diagnostics=_edge_projection(diagnostics),
         objective_breakdown=objective_breakdown,
     )
     return _bind_originating_observations(result, problem.constraints)
@@ -792,81 +787,28 @@ def _residual_summary(residuals: np.ndarray) -> tuple[float, float]:
     return _stable_rms(residuals), maximum
 
 
+def _require_diagnostic_geometry(problem: SeparatorFitProblem) -> None:
+    """Only overflow from validated source geometry can justify an infinite slope."""
+
+    if not np.all(np.isfinite(problem.alpha)):
+        canonical = _measurement_geometry(problem.constraints)
+        if not np.array_equal(problem.alpha, canonical.alpha):
+            raise ValueError('non-canonical separator coefficient')
+
+
+def _edge_projection(diagnostics: _Diagnostics) -> AlgebraicEdgeDiagnostics:
+    return AlgebraicEdgeDiagnostics(
+        **{key: diagnostics.values[key] for key in _EDGE_COLUMNS + _EDGE_SUMMARIES},
+        _diagnostics_init=diagnostics,
+    )
+
+
 def _compute_edge_diagnostics(
     constraints: SeparatorObservations,
     *,
     weights: np.ndarray | None,
-    predictions: PowerFitPredictions | None = None,
-    geom: _MeasurementGeometry | None = None,
 ) -> AlgebraicEdgeDiagnostics:
-    if geom is None:
-        geom = _measurement_geometry(constraints)
-    alpha = np.asarray(geom.alpha, dtype=np.float64)
-    beta = np.asarray(geom.beta, dtype=np.float64)
-    target = np.asarray(geom.target, dtype=np.float64)
-    quadratic_rows = _quadratic_row_data(
-        alpha,
-        beta,
-        target,
-        constraints.confidence,
-    )
-    z_obs = quadratic_rows.z_obs
-    edge_weight = quadratic_rows.rho
-    if weights is None:
-        return AlgebraicEdgeDiagnostics(
-            alpha=alpha,
-            beta=beta,
-            z_obs=z_obs,
-            z_fit=None,
-            residual=None,
-            edge_weight=edge_weight,
-            weighted_l2=None,
-            weighted_rmse=None,
-            rmse=None,
-            mae=None,
-        )
-    if predictions is None:
-        z_fit = _stable_scaled_difference(
-            weights[constraints.i],
-            weights[constraints.j],
-            1.0,
-        )
-    else:
-        z_fit = np.asarray(predictions.difference, dtype=np.float64)
-    residual = _stable_scaled_difference(z_obs, z_fit, 1.0)
-    if residual.size:
-        measurement_residual = -_stable_affine_residual(
-            beta,
-            alpha,
-            weights[constraints.i],
-            weights[constraints.j],
-            target,
-        )
-        weighted_residual = _stable_product(
-            np.sqrt(np.asarray(constraints.confidence, dtype=np.float64)),
-            measurement_residual,
-        )
-        weighted_l2 = _stable_norm(weighted_residual)
-        weighted_rmse = _stable_rms(weighted_residual)
-        rmse = _stable_rms(residual)
-        mae = _stable_mean_abs(residual)
-    else:
-        weighted_l2 = 0.0
-        weighted_rmse = 0.0
-        rmse = 0.0
-        mae = 0.0
-    return AlgebraicEdgeDiagnostics(
-        alpha=alpha,
-        beta=beta,
-        z_obs=z_obs,
-        z_fit=z_fit,
-        residual=np.asarray(residual, dtype=np.float64),
-        edge_weight=edge_weight,
-        weighted_l2=weighted_l2,
-        weighted_rmse=weighted_rmse,
-        rmse=rmse,
-        mae=mae,
-    )
+    return _edge_projection(_Diagnostics(constraints, weights))
 
 
 def _edge_diagnostics_for_result(

@@ -3,16 +3,35 @@
 from __future__ import annotations
 
 from dataclasses import InitVar, KW_ONLY, dataclass, fields
+from types import MappingProxyType
 from typing import Sequence
 
 import numpy as np
 
+from ..._internal.weight_transforms import weights_to_radii
 from ..._internal.validation import (
     require_bool,
     require_optional_string,
     require_string,
     require_string_choice,
     require_string_tuple,
+)
+from ._availability import (
+    _DiagnosticInit,
+    _DiagnosticOwner,
+    _hide_reconstruction,
+    _projection_reduce,
+    _record_columns,
+    _row_diagnostics,
+    _require_same,
+)
+from ._diagnostics import (
+    _Diagnostics,
+    _EDGE_COLUMNS,
+    _EDGE_SUMMARIES,
+    _FIT_COLUMNS,
+    _FIT_SUMMARIES,
+    _immutable_array,
 )
 from .constraints import (
     _external_id_label,
@@ -21,8 +40,8 @@ from .constraints import (
 )
 from ._identity import (
     _ObservationBindingInit,
-    _ObservationBoundResult,
     _originating_observations,
+    _require_intact_observations,
     _require_observation_association,
     _row_ids,
 )
@@ -96,8 +115,9 @@ class ConnectivityDiagnostics:
         )
 
 
+@_hide_reconstruction
 @dataclass(frozen=True, slots=True)
-class AlgebraicEdgeDiagnostics:
+class AlgebraicEdgeDiagnostics(_DiagnosticOwner):
     """Edge-space diagnostics matching the paper-side algebraic formulas."""
 
     alpha: np.ndarray
@@ -111,21 +131,14 @@ class AlgebraicEdgeDiagnostics:
     rmse: float | None
     mae: float | None
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, 'alpha', _readonly_array(self.alpha, dtype=np.float64))
-        object.__setattr__(self, 'beta', _readonly_array(self.beta, dtype=np.float64))
-        object.__setattr__(self, 'z_obs', _readonly_array(self.z_obs, dtype=np.float64))
-        object.__setattr__(self, 'z_fit', _readonly_array(self.z_fit, dtype=np.float64))
-        object.__setattr__(
-            self,
-            'residual',
-            _readonly_array(self.residual, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'edge_weight',
-            _readonly_array(self.edge_weight, dtype=np.float64),
-        )
+    _: KW_ONLY
+    _diagnostics_init: InitVar[_Diagnostics | None] = _DiagnosticInit()
+
+    _diagnostic_fields = _EDGE_COLUMNS + _EDGE_SUMMARIES
+    __reduce__ = _projection_reduce
+
+    def __post_init__(self, _diagnostics_init):
+        self._bind_diagnostics(_diagnostics_init)
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,6 +346,18 @@ class SeparatorFitStateView:
     backend_radii: np.ndarray | None
     global_representation_shift: float | None
 
+    def __post_init__(self):
+        for name in ('mathematical_weights', 'backend_radii'):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, _immutable_array(value))
+
+    def __reduce__(self):
+        return type(self), (
+            self.mathematical_weights, self.backend_radii,
+            self.global_representation_shift,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class SeparatorIdentificationView:
@@ -368,8 +393,9 @@ class SeparatorIdentificationView:
         )
 
 
+@_hide_reconstruction
 @dataclass(frozen=True, slots=True)
-class SeparatorObservationView:
+class SeparatorObservationView(_DiagnosticOwner):
     """Observation-space targets, predictions, residuals, and confidence.
 
     Arrays are references to the fit result or supplied resolved observations;
@@ -389,7 +415,13 @@ class SeparatorObservationView:
     max_residual: float | None
     requested_shifts: np.ndarray
 
-    def __post_init__(self) -> None:
+    _: KW_ONLY
+    _diagnostics_init: InitVar[_Diagnostics | None] = _DiagnosticInit()
+
+    _diagnostic_fields = ('predictions',) + _FIT_COLUMNS[1:] + _FIT_SUMMARIES
+    __reduce__ = _projection_reduce
+
+    def __post_init__(self, _diagnostics_init):
         object.__setattr__(
             self,
             'measurement',
@@ -399,6 +431,20 @@ class SeparatorObservationView:
                 choices=('fraction', 'position'),
             ),
         )
+        self._bind_diagnostics(_diagnostics_init, view=True)
+        if _diagnostics_init is not None:
+            obs = _diagnostics_init.observations
+            _require_same('measurement', self.measurement, obs.measurement)
+            for name, expected in (
+                ('targets', obs.target), ('confidence', obs.confidence),
+                ('target_fraction', obs.target_fraction),
+                ('target_position', obs.target_position),
+                ('requested_shifts', obs.shifts),
+            ):
+                value = getattr(self, name)
+                _require_same(name, value, expected)
+                if value is not expected or value.flags.writeable:
+                    object.__setattr__(self, name, _immutable_array(value))
 
 
 @dataclass(frozen=True, slots=True)
@@ -411,6 +457,24 @@ class SeparatorAlgebraicView:
 
     edge_diagnostics: AlgebraicEdgeDiagnostics | None
     connectivity: ConnectivityDiagnostics | None
+
+    @property
+    def diagnostic_masks(self):
+        """Availability in the enclosed edge diagnostics."""
+
+        return (
+            self.edge_diagnostics.diagnostic_masks
+            if self.edge_diagnostics else MappingProxyType({})
+        )
+
+    @property
+    def unavailable_diagnostics(self):
+        """Reasons in the enclosed edge diagnostics."""
+
+        return (
+            self.edge_diagnostics.unavailable_diagnostics
+            if self.edge_diagnostics else MappingProxyType({})
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -462,8 +526,9 @@ class SeparatorSolverTerminationView:
         )
 
 
+@_hide_reconstruction
 @dataclass(frozen=True, slots=True)
-class SeparatorFitResult(_ObservationBoundResult):
+class SeparatorFitResult(_DiagnosticOwner):
     """Result of fitting power weights from separator observations.
 
     A built-in ``hard_feasible=False`` result includes a verified ``conflict``.
@@ -500,9 +565,13 @@ class SeparatorFitResult(_ObservationBoundResult):
         SeparatorObservations | None
     ] = _ObservationBindingInit()
 
+    _diagnostics_init: InitVar[_Diagnostics | None] = _DiagnosticInit()
+    _diagnostic_fields = _FIT_COLUMNS + _FIT_SUMMARIES
+
     def __post_init__(
         self,
         _originating_observations_init: SeparatorObservations | None,
+        _diagnostics_init: _Diagnostics | None,
     ) -> None:
         object.__setattr__(
             self,
@@ -547,6 +616,51 @@ class SeparatorFitResult(_ObservationBoundResult):
                 '_originating_observations',
                 _originating_observations_init,
             )
+
+        snapshot = _diagnostics_init
+        if snapshot is None and self.edge_diagnostics is not None:
+            snapshot = self.edge_diagnostics._diagnostics
+        self._bind_diagnostics(snapshot)
+        if snapshot is not None:
+            _require_same('weights', self.weights, snapshot.weights)
+            if self.edge_diagnostics is None:
+                raise ValueError('missing separator edge diagnostics')
+            self.edge_diagnostics._check_diagnostics(snapshot)
+            if _originating_observations_init is not None:
+                _require_observation_association(
+                    _originating_observations_init, snapshot.observations,
+                    context='fit diagnostics',
+                )
+            object.__setattr__(self, 'weights', snapshot.weights)
+        elif self.weights is not None:
+            object.__setattr__(self, 'weights', _immutable_array(self.weights))
+        for name in ('target', 'used_shifts', 'radii'):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, _immutable_array(value))
+
+    def _validated_diagnostics(self, observations):
+        """Check duplicated columns and range evidence against the actual inputs."""
+
+        if self._diagnostics is not None:
+            _require_same('weights', self.weights, self._diagnostics.weights)
+        if self.weights is not None:
+            radii, shift = weights_to_radii(
+                self.weights, weight_shift=self.weight_shift,
+            )
+            _require_same('radii', self.radii, radii)
+            _require_same('weight_shift', self.weight_shift, shift)
+        elif self.radii is not None or self.weight_shift is not None:
+            raise ValueError('unavailable weights cannot have a radius representation')
+        expected = _Diagnostics(observations, self.weights)
+        self._check_diagnostics(expected)
+        if self.edge_diagnostics is not None:
+            if self._diagnostics is None or self.edge_diagnostics._diagnostics is None:
+                raise ValueError('missing separator diagnostic evidence')
+            self.edge_diagnostics._check_diagnostics(expected)
+        elif self._diagnostics is not None:
+            raise ValueError('missing separator edge diagnostics')
+        return expected
 
     @property
     def is_optimal(self) -> bool:
@@ -627,6 +741,9 @@ class SeparatorFitResult(_ObservationBoundResult):
             context='fit result',
         )
 
+        _require_intact_observations(originating)
+        if observations is not originating:
+            _require_intact_observations(observations)
         if self.measurement != originating.measurement:
             raise ValueError(
                 'fit result measurement does not match its originating '
@@ -661,7 +778,11 @@ class SeparatorFitResult(_ObservationBoundResult):
                     f'fit result {name} must have shape (n_observations,)'
                 )
 
+        snapshot = self._validated_diagnostics(observations)
+        if observations is originating and self._diagnostics is not None:
+            snapshot = self._diagnostics
         return SeparatorObservationView(
+            _diagnostics_init=snapshot,
             measurement=self.measurement,
             targets=self.target,
             target_fraction=observations.target_fraction,
@@ -713,6 +834,12 @@ class SeparatorFitResult(_ObservationBoundResult):
         *,
         use_ids: bool = False,
     ) -> tuple[dict[str, object], ...]:
+        rows = self._fit_records(constraints, use_ids=use_ids)
+        if any('unavailable_diagnostics' in row for row in rows):
+            raise ValueError('v1 records cannot contain infinite diagnostic values')
+        return rows
+
+    def _fit_records(self, constraints, *, use_ids):
         use_ids_value = require_bool(use_ids, name='use_ids')
         originating = _originating_observations(
             self,
@@ -728,6 +855,10 @@ class SeparatorFitResult(_ObservationBoundResult):
         from .problem import _edge_diagnostics_for_result
 
         edge_diag = _edge_diagnostics_for_result(self, constraints)
+        columns = _record_columns(self, _FIT_COLUMNS, {'residuals': 'residual'})
+        columns.update(_record_columns(
+            edge_diag, _EDGE_COLUMNS, {'residual': 'algebraic_residual'},
+        ))
         rows: list[dict[str, object]] = []
         left_is_int = np.issubdtype(np.asarray(left).dtype, np.integer)
         right_is_int = np.issubdtype(np.asarray(right).dtype, np.integer)
@@ -743,34 +874,7 @@ class SeparatorFitResult(_ObservationBoundResult):
                     'shift': tuple(int(v) for v in constraints.shifts[k]),
                     'measurement': self.measurement,
                     'target': float(self.target[k]),
-                    'predicted': (
-                        None if self.predicted is None else float(self.predicted[k])
-                    ),
-                    'predicted_fraction': (
-                        None
-                        if self.predicted_fraction is None
-                        else float(self.predicted_fraction[k])
-                    ),
-                    'predicted_position': (
-                        None
-                        if self.predicted_position is None
-                        else float(self.predicted_position[k])
-                    ),
-                    'residual': (
-                        None if self.residuals is None else float(self.residuals[k])
-                    ),
-                    'alpha': float(edge_diag.alpha[k]),
-                    'beta': float(edge_diag.beta[k]),
-                    'z_obs': float(edge_diag.z_obs[k]),
-                    'z_fit': (
-                        None if edge_diag.z_fit is None else float(edge_diag.z_fit[k])
-                    ),
-                    'algebraic_residual': (
-                        None
-                        if edge_diag.residual is None
-                        else float(edge_diag.residual[k])
-                    ),
-                    'edge_weight': float(edge_diag.edge_weight[k]),
+                    **_row_diagnostics(columns, k),
                 }
             )
         return tuple(rows)
@@ -794,6 +898,7 @@ def _separator_fit_result_getstate(
 
     values = [getattr(result, field.name) for field in fields(result)]
     values.append(getattr(result, '_originating_observations', None))
+    values.append(result._diagnostics)
     return values
 
 
@@ -805,6 +910,7 @@ def _separator_fit_result_setstate(
 
     result_fields = fields(result)
     values = list(state)
+    snapshot = values.pop() if len(values) == len(result_fields) + 2 else None
     if len(values) == len(result_fields) + 1:
         originating = values.pop()
     elif len(values) == len(result_fields):
@@ -813,12 +919,7 @@ def _separator_fit_result_setstate(
         raise ValueError('invalid SeparatorFitResult reconstruction state')
     for field, value in zip(result_fields, values):
         object.__setattr__(result, field.name, value)
-    if originating is not None:
-        object.__setattr__(
-            result,
-            '_originating_observations',
-            originating,
-        )
+    result.__post_init__(originating, snapshot)
 
 
 # Python 3.10's frozen/slotted dataclass decorator replaces state hooks declared

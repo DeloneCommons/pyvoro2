@@ -713,6 +713,13 @@ def _require_observation_association(
         )
 
 
+def _require_intact_observations(observations: SeparatorObservations) -> None:
+    """Recheck the original row identities before flattening bound data."""
+
+    if _build_observation_identity(observations) != _observation_identity(observations):
+        raise ValueError('separator row data no longer match their source identity')
+
+
 def _require_observation_row_data(
     observations: SeparatorObservations,
     *,

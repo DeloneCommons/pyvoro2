@@ -1218,6 +1218,14 @@ External solvers can exclude valid candidates by imposing those differences
 exactly. Technical incompleteness without a proof adds one fit warning.
 Public signatures, row tolerances and report schema v1 are unchanged.
 
+**Diagnostic range ([#217](https://github.com/DeloneCommons/pyvoro2/issues/217)).**
+Fixed separator fits, observation views, algebraic views and standalone
+edge diagnostics expose read-only `diagnostic_masks` (true for an available
+array element) and `unavailable_diagnostics` (local range reasons). Result
+arrays are immutable. Structural absence has no numerical reason. Working
+predictions, solver contracts, public constructor signatures and lifecycle
+assignments are unchanged.
+
 ### Current retained names and report schema
 
 `PowerFitBounds`, `PowerFitPredictions`, `PowerFitObjectiveBreakdown`, and
