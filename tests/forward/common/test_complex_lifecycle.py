@@ -190,8 +190,9 @@ def test_joint_copy_edited_raw_snapshot_and_detached_lifetime(d, copier):
     with pytest.raises((FrozenInstanceError, TypeError)):
         v.id = 7
     a = g.vertex_positions
-    a.resize(a.size)
+    assert not a.flags.writeable
     a.setflags(write=True)
+    a.resize(a.size)
     a[:] = 100
     del r, fork, g, table
     assert v.position == vertex.position == o.position
