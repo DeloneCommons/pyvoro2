@@ -310,6 +310,33 @@ Use `observation_laplacian_matvec(...)` and
 lazily; requesting sparse conversion without it raises an actionable
 `ImportError`. Matrix conversion alone does not select a solver.
 
+For a problem-owned operator, each matrix-free product uses the original
+read-only confidence and the stored working `alpha`. An observation contributes
+`confidence * alpha**2 * (v[i] - v[j])` at site `i` and its negative at `j`.
+Zero confidence or equal entries give zero. The regularized product includes
+`regularization_strength * v[k]` in the same site sum, even when the
+unregularized coordinate would overflow. The reference enters only the
+right-hand side.
+
+Ordinary products use vectorized binary64 arithmetic. If a contrast or
+product risks range loss, a partial sum could overflow, or cancellation or
+underflow threatens a site result, the operator recomputes that coordinate
+from **all** incident observations. For finite operands it sums these terms
+exactly and rounds once. Final overflow gives signed infinity and a small
+enough result rounds to zero. An infinite working slope cannot supply a
+finite source coefficient. A standalone graph constructed with only the
+listed fields has only its supplied `rho` for the products.
+
+Dense and sparse matrices store binary64 entries assembled from `graph.rho`.
+An entry can overflow, disappear or lose precision in the subnormal range.
+For example, one midpoint fraction observation at distance `2**511` and
+unit confidence has curvature `2**-2046`. Both explicit matrices at zero L2
+are zero, yet applying either matrix-free method to `[sys.float_info.max, 0.]`
+gives `[sys.float_info.min, -sys.float_info.min]`. Repeated rows can disappear
+individually even if their sum would be representable. Summing finite
+curvatures on a diagonal can also overflow during conversion. NumPy may
+warn or raise according to the caller's error policy.
+
 `fit_weights_from_separators(...)` separates numerical method from linear
 backend. `solver='direct'` is the default certified quadratic solve;
 `solver='admm'` executes ADMM whenever a component solve is required and is

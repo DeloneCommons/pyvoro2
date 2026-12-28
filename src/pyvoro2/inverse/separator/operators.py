@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import math
+import sys
 
 import numpy as np
 
 from ..._internal.inputs import coerce_finite_vector
 from ..._internal.validation import require_string
 from ._numerics import (
-    _stable_incidence_accumulate,
-    _stable_scaled_difference,
-    _stable_sum_products,
+    _can_multiply,
+    _can_subtract,
+    _direct_product,
+    _stable_scaled_difference_scalar,
 )
 from .types import ConnectivityDiagnostics, ConstraintGraphDiagnostics, PowerFitBounds
 
@@ -59,6 +62,11 @@ class SeparatorObservationGraphView:
     rho: np.ndarray
     informative_mask: np.ndarray
     connectivity: ConnectivityDiagnostics
+    # Share the problem's read-only operand. A standalone graph built with
+    # only the original fields can apply only its supplied coefficients.
+    _confidence: np.ndarray | None = field(
+        default=None, kw_only=True, repr=False, compare=False,
+    )
 
     @property
     def n_observations(self) -> int:
@@ -151,6 +159,129 @@ class SeparatorObservationGraphView:
         return incidence.asformat(format)
 
 
+# Every finite binary64 is a multiple of 2**-1074. An expanded site term
+# contains at most four factors (confidence, slope twice, vector entry).
+_MATVEC_BITS = 4 * 1074
+
+
+def _product_units(*factors: float) -> int:
+    """Express a product exactly on the common grid, without rounding it."""
+
+    units = 1
+    shift = _MATVEC_BITS
+    for factor in factors:
+        numerator, denominator = float(factor).as_integer_ratio()
+        units *= numerator
+        shift -= denominator.bit_length() - 1
+    return units << shift
+
+
+def _repair_matvec(
+    result: np.ndarray,
+    sites: np.ndarray,
+    graph: SeparatorObservationGraphView,
+    factors: tuple[np.ndarray, ...],
+    active: np.ndarray,
+    value: np.ndarray,
+    strength: float,
+) -> None:
+    """Rebuild each affected coordinate from all its original incident terms."""
+
+    totals = {k: _product_units(strength, value[k]) for k in np.flatnonzero(sites)}
+    nonfinite: dict[int, float] = {}
+    i, j = graph.site_i, graph.site_j
+    for row in np.flatnonzero(active & (sites[i] | sites[j])):
+        a, b = i[row], j[row]
+        scales = tuple(float(f[row]) for f in factors)
+        if not all(map(math.isfinite, scales)):
+            # A working slope can itself be infinite. Retain the sign of
+            # the contrast without subtracting two infinite products.
+            q = _stable_scaled_difference_scalar(value[a], value[b], *scales)
+            nonfinite[a] = nonfinite.get(a, 0.0) + q
+            nonfinite[b] = nonfinite.get(b, 0.0) - q
+            continue
+        term = _product_units(*scales, value[a]) - _product_units(*scales, value[b])
+        if sites[a]:
+            totals[a] += term
+        if sites[b]:
+            totals[b] -= term
+    for k, total in totals.items():
+        if k in nonfinite:
+            result[k] = nonfinite[k]
+            continue
+        try:
+            result[k] = total / (1 << _MATVEC_BITS)
+        except OverflowError:
+            result[k] = -math.inf if total < 0 else math.inf
+
+
+def _matvec(
+    graph: SeparatorObservationGraphView, vector: np.ndarray, strength: float,
+) -> np.ndarray:
+    """Apply the signed incidence sum and optional diagonal in one pass."""
+
+    n = int(graph.n_sites)
+    value = _vector(vector, n, name='vector')
+    i, j = graph.site_i, graph.site_j
+    left, right = value[i], value[j]
+    # Older serialized graphs also lack the source operand.
+    confidence = getattr(graph, '_confidence', None)
+    factors = (graph.rho,) if confidence is None else (
+        confidence, graph.alpha, graph.alpha,
+    )
+    active = (factors[0] != 0.0) & (left != right)
+    safe = _can_subtract(left, right)
+    contrast = np.zeros_like(left)
+    np.subtract(left, right, out=contrast, where=active & safe)
+    # Check every multiplication prefix, including subnormal curvature.
+    edge, direct = _direct_product((*factors, contrast))
+
+    # Leave room for every partial sum and the 64-fold error comparison.
+    # Unsafe entries are omitted only from the provisional vectorized sum.
+    limit = sys.float_info.max / (128 * (i.size + 1))
+    safe &= direct & (np.abs(edge) <= limit)
+    edge[~safe] = 0.0
+    risky = active & ~safe
+    repair = np.zeros(n, dtype=bool)
+    repair[i[risky]] = repair[j[risky]] = True
+    diagonal = np.zeros_like(value)
+    if strength > 0.0:
+        safe = _can_multiply(value, np.broadcast_to(strength, value.shape))
+        np.multiply(value, strength, out=diagonal, where=safe)
+        safe &= np.abs(diagonal) <= limit
+        diagonal[~safe] = 0.0
+        repair |= ~safe
+
+    # Split by sign to measure cancellation in the complete site expression.
+    pos, neg = np.maximum(edge, 0.0), np.maximum(-edge, 0.0)
+    positive = (
+        np.bincount(i, weights=pos, minlength=n)
+        + np.bincount(j, weights=neg, minlength=n)
+        + np.maximum(diagonal, 0.0)
+    )
+    negative = (
+        np.bincount(j, weights=pos, minlength=n)
+        + np.bincount(i, weights=neg, minlength=n)
+        + np.maximum(-diagonal, 0.0)
+    )
+    result = positive - negative
+    magnitude = np.abs(result)
+    # Include the lowest normal bin in case rounding crossed the boundary.
+    repair |= (magnitude > 0.0) & (magnitude < 2 * sys.float_info.min)
+
+    # At degree d >= 1, each term sees at most four edge operations and
+    # d additions including L2. With unit roundoff eps/2, (d+2)*eps covers
+    # this error. Compare to ADR 0007's 64*eps after cancelling eps to
+    # avoid underflow. At d+2 >= 64 every mixed sum qualifies.
+    degree = np.bincount(i, minlength=n) + np.bincount(j, minlength=n)
+    repair |= (positive > 0.0) & (negative > 0.0) & (
+        np.minimum(degree + 2, 64) * (positive + negative) >= 64 * magnitude
+    )
+    if np.any(repair):
+        _repair_matvec(result, repair, graph, factors, active, value, strength)
+    return result
+
+
 @dataclass(frozen=True, slots=True)
 class SeparatorQuadraticOperatorView:
     """Least-squares normal operator for a quadratic separator problem.
@@ -223,37 +354,24 @@ class SeparatorQuadraticOperatorView:
         )
 
     def observation_laplacian_matvec(self, vector: np.ndarray) -> np.ndarray:
-        """Apply ``L_obs = B @ diag(rho) @ B.T`` without forming a matrix."""
+        """Apply ``L_obs = B @ diag(rho) @ B.T`` without forming a matrix.
 
-        graph = self.observation_graph
-        value = _vector(vector, int(graph.n_sites), name='vector')
-        edge_value = _stable_scaled_difference(
-            value[graph.site_i],
-            value[graph.site_j],
-            graph.rho,
-        )
-        return _stable_incidence_accumulate(
-            int(graph.n_sites),
-            graph.site_i,
-            graph.site_j,
-            edge_value,
-        )
+        Problem-owned views retain the confidence and working slope even
+        when the corresponding binary64 ``rho`` overflows or rounds to zero.
+        """
+
+        return _matvec(self.observation_graph, vector, 0.0)
 
     def regularized_normal_matvec(self, vector: np.ndarray) -> np.ndarray:
-        """Apply ``A = L_obs + regularization_strength * I``."""
+        """Apply ``A = L_obs + regularization_strength * I``.
 
-        graph = self.observation_graph
-        value = _vector(vector, int(graph.n_sites), name='vector')
-        result = self.observation_laplacian_matvec(value)
-        strength = float(self.regularization_strength)
-        if strength > 0.0:
-            result = _stable_sum_products(
-                (
-                    (result,),
-                    (strength, value),
-                )
-            )
-        return result
+        Include the diagonal in each site sum before final range rounding.
+        The regularization reference contributes only to the right-hand side.
+        """
+
+        return _matvec(
+            self.observation_graph, vector, float(self.regularization_strength),
+        )
 
     def observation_laplacian_dense(self) -> np.ndarray:
         """Return ``L_obs`` as a dense NumPy array."""
