@@ -168,7 +168,7 @@ Every report adds these common top-level records:
 {
   "schema": {
     "name": "pyvoro2.inverse.separator.report",
-    "version": 1
+    "version": 4
   },
   "producer": {
     "name": "pyvoro2",
@@ -199,15 +199,29 @@ source uses `binding="bound"`, its exact source fingerprint, caller-order
 points, exact domain record, and exact IDs provenance. A bound
 `{"kind": "none"}` domain is distinct from an unbound null domain.
 
-Every observation-aligned exported row adds `row_id` without removing or
-renaming existing fields. Report builders return JSON-native values before
-serialization. `dumps_report_json` uses `allow_nan=False`; finite fit,
-realization, and active reports round-trip exactly through JSON.
+Every observation-aligned exported row carries `row_id`. Report builders
+return JSON-native values. `dumps_report_json` uses `allow_nan=False`.
+The final-state rules in [ADR 0015](0015-atomic-separator-active-state.md)
+preserve structural absence after a failed refit.
 
-R6 does not redesign active-set final-state availability. If an existing active
-failure contains non-finite placeholders, report serialization fails closed.
-R7 owns any future null/unavailable/reason representation and coherent
-all-failure-state round trip.
+#### Report migration under [#217](https://github.com/DeloneCommons/pyvoro2/issues/217)
+
+The development report envelope advances from v1 to v4 for every kind,
+including ordinary and nested reports. Versions 2 and 3 were used on the
+archived line. All four canonical identity payloads above stay at version 1.
+No writer selects a version from the data or converts historical files.
+
+A numerical null requires exactly one local JSON Pointer in the owning
+`unavailable_diagnostics` map, with value `out_of_binary64_range`.
+Use the report's local array order. Each observation record and history row
+owns its own paths. Parents omit children's paths. Structural nulls have
+no numerical reason and empty maps are omitted. A row outside range can
+contribute to a finite aggregate under [ADR 0007](0007-separator-objective-contract.md).
+
+Validate against the ordered source and evaluated weights before projecting
+a bound result. Once flattened, the writers can check finite JSON, local
+absence reasons, types, row order and repeated values. A dictionary cannot
+prove how a numerical result was obtained.
 
 ### Private implementation boundary
 

@@ -15,6 +15,7 @@ from ..._internal.validation import (
     require_string_choice,
     require_string_tuple,
 )
+from ._diagnostics import _immutable_array
 from .constraints import (
     _external_id_label,
     _validated_ids_array,
@@ -37,6 +38,7 @@ from ._identity import (
     _bind_full_source,
     _bind_originating_observations,
     _originating_observations,
+    _require_intact_observations,
     _require_observation_association,
     _row_ids,
 )
@@ -55,9 +57,13 @@ def _plain_value(value: object) -> object:
     return value.item() if hasattr(value, 'item') else value
 
 
-def _boundary_value(values: np.ndarray | None, index: int) -> float | None:
-    if values is None or np.isnan(values[index]):
+def _boundary_value(values, index, realized) -> float | None:
+    """An unrequested or unrealized measure is structurally absent."""
+
+    if values is None or (not realized and np.isnan(values[index])):
         return None
+    if not realized or not np.isfinite(values[index]):
+        raise ValueError('inconsistent realized boundary measure')
     return float(values[index])
 
 
@@ -204,6 +210,13 @@ class RealizedPairDiagnostics(_ObservationBoundResult):
             'warnings',
             require_string_tuple(self.warnings, name='warnings'),
         )
+        for name in (
+            'realized', 'realized_same_shift', 'realized_other_shift',
+            'endpoint_i_empty', 'endpoint_j_empty', 'boundary_measure',
+        ):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, _immutable_array(value))
         if _originating_observations_init is not None:
             _bind_originating_observations(
                 self,
@@ -254,6 +267,9 @@ class RealizedPairDiagnostics(_ObservationBoundResult):
             constraints,
             context='realized diagnostics records',
         )
+        _require_intact_observations(originating)
+        if originating is not constraints:
+            _require_intact_observations(constraints)
         left, right = constraints.pair_labels(use_ids=use_ids_value)
         rows: list[dict[str, object]] = []
         left_is_int = np.issubdtype(np.asarray(left).dtype, np.integer)
@@ -278,7 +294,9 @@ class RealizedPairDiagnostics(_ObservationBoundResult):
                     'realized_shifts': realized_shifts,
                     'endpoint_i_empty': bool(self.endpoint_i_empty[k]),
                     'endpoint_j_empty': bool(self.endpoint_j_empty[k]),
-                    'boundary_measure': _boundary_value(self.boundary_measure, k),
+                    'boundary_measure': _boundary_value(
+                        self.boundary_measure, k, self.realized[k],
+                    ),
                 }
             )
         return tuple(rows)

@@ -752,6 +752,15 @@ rounded predictions. Otherwise the unaligned refit is retained. Positive L2
 fixes the component means as part of the objective, so aligning such a fit to
 a previous iterate would change the optimization problem and is not performed.
 
+Let \(A\) be the final selected indices and \(C\) the full candidate set.
+At the accepted refit weights \(w^*\), the inner measurement RMS uses
+\(\sum_{r\in A} e_r(w^*)^2/|A|\) under the square root. The full RMS uses
+\(C\) in both places. A history entry uses \(C\) and its own evaluated
+\(w^{(k)}\), after alignment and relaxation. For example, an excluded
+outlier can put the full maximum outside the finite range while the selected
+maximum and both RMS values remain available. A failed refit leaves no
+\(w^*\) for either final summary.
+
 ## Interpreting a result
 
 A scientifically useful report should answer separate questions:

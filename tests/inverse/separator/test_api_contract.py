@@ -1309,7 +1309,7 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
     ):
         assert report['schema'] == {
             'name': 'pyvoro2.inverse.separator.report',
-            'version': 1,
+            'version': 4,
         }
         assert report['producer'] == {
             'name': 'pyvoro2',

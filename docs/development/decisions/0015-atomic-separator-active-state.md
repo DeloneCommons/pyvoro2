@@ -92,10 +92,27 @@ vector is normalized to the existing structured `numerical_failure` boundary
 where safe. Other inconsistent combinations fail clearly rather than producing
 a misleading active result.
 
+### Numerical availability under [#217](https://github.com/DeloneCommons/pyvoro2/issues/217)
+
+Classify each diagnostic under [ADR 0007](0007-separator-objective-contract.md).
+An unavailable row value or summary preserves an otherwise usable final
+state. Use the final accepted weights for both candidate and selected
+calculations. Match repeated columns by the selected row IDs. Recompute
+each summary with its own row count, including zero-confidence rows.
+
+For requested history, record each summary and reason at the actual
+evaluation after alignment, any radius fallback and relaxation. Retain
+the source, step, scalar fields and compact associations with the fitted
+mask, post-toggle mask and evaluated weights. The outer loop stores no
+additional weight trajectory. A mandatory refit creates no history row.
+If it fails, keep history and source-only diagnostics and leave every
+weights-dependent final layer absent.
+
 ### Active report availability
 
-The ADR 0014 report envelope, schema name/version, source provenance, row IDs,
-and `kind="self_consistent_power_fit"` remain unchanged. Active reports add:
+Use the v4 envelope in [ADR 0014](0014-separator-observation-and-source-identity.md)
+for the active report and both nested reports. Keep
+`kind="self_consistent_power_fit"` and the state-level availability block.
 
 ```json
 "availability": {
@@ -112,6 +129,10 @@ candidate diagnostics, marginal records, tessellation diagnostics, and final
 realization/residual summary values are JSON null. The active summary retains
 the outer stop while the nested fit retains the final inner status and
 convergence.
+
+Numerical reasons in the active report cover only its own final summaries.
+Candidate, marginal and history records and the nested fit each have local
+paths. A failed refit leaves no numerical marker for a missing final summary.
 
 Every active report, including a no-weights failure, round-trips exactly
 through strict JSON with no NaN or infinity.
@@ -130,8 +151,9 @@ has no new global-convergence claim.
 - Callers can distinguish outer self-consistency from final inner convergence.
 - A no-weights result is inspectable and serializable without implying that
   final geometry exists.
-- Existing successful field names and record schemas remain; the experimental
-  active fields and views become optional only where their inputs do not exist.
+- Existing successful field names remain. A diagnostic null can be a
+  numerical range exit or structural absence. Only the former has a local
+  reason.
 - Active report consumers must accept the additive `availability` block and
   JSON null in unavailable weights-dependent sections.
 - ADR 0014 provenance remains the only observation/source identity system.

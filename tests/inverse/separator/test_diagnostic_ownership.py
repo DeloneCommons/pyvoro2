@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 
 from pyvoro2.inverse import separator as s
-from pyvoro2.inverse.separator import report
 
 
 M = sys.float_info.max
@@ -128,15 +127,15 @@ def test_export_rechecks_field_values_and_signs_before_flattening(bad):
     with pytest.raises(ValueError):
         result.to_records(problem.constraints)
     with pytest.raises(ValueError):
-        report._fit_payload(result, problem.constraints, use_ids=False)
+        s.build_fit_report(result, problem.constraints, use_ids=False)
 
 
-def test_fixed_projection_maps_rows_separately_and_v1_refuses_numerical_nulls():
+def test_fixed_projection_maps_rows_separately_for_either_order():
     for reverse in (False, True):
         problem = _problem(reverse=reverse)
         obs = problem.constraints
         fit = s.build_power_fit_result(problem, [0., 0.])
-        payload = report._fit_payload(fit, obs, use_ids=True)
+        payload = s.build_fit_report(fit, obs, use_ids=True)
         assert json.loads(json.dumps(payload, allow_nan=False)) == payload
         k = 0 if reverse else 1
         assert payload['unavailable_diagnostics'] == {
@@ -155,11 +154,10 @@ def test_fixed_projection_maps_rows_separately_and_v1_refuses_numerical_nulls():
             '/z_obs': REASON, '/algebraic_residual': REASON,
         }
         assert 'unavailable_diagnostics' not in payload['fit_records'][1 - k]
-        with pytest.raises(ValueError):
-            fit.to_report(obs)
+        assert fit.to_report(obs, use_ids=True) == payload
 
 
-def test_v1_refuses_unavailable_scalar_even_with_finite_rows():
+def test_report_marks_unavailable_scalar_even_with_finite_rows():
     obs = _problem(.5, (M, 0.)).constraints
     obs = replace(obs, confidence=[2., 0.])
     model = s.FitModel(mismatch=s.HuberLoss(.125))
@@ -167,13 +165,12 @@ def test_v1_refuses_unavailable_scalar_even_with_finite_rows():
     fit = s.build_power_fit_result(
         problem, [.25, .5], canonicalize_gauge=False, status='trial', converged=False,
     )
-    payload = report._fit_payload(fit, obs, use_ids=False)
+    payload = s.build_fit_report(fit, obs, use_ids=False)
     assert payload['unavailable_diagnostics'] == {
         '/edge_diagnostics/weighted_l2': REASON,
     }
     assert payload['edge_diagnostics']['weighted_rmse'] == M
-    with pytest.raises(ValueError):
-        fit.to_report(obs)
+    assert fit.to_report(obs) == payload
 
 
 def test_ordinary_batch_stays_vectorized(monkeypatch):
@@ -201,7 +198,7 @@ def test_stale_source_identity_and_forged_numeric_metadata_do_not_export():
         fit = s.build_power_fit_result(s.build_power_fit_problem(obs), [0., 0.])
         object.__setattr__(obs, field, getattr(obs, field)[::-1])
         with pytest.raises(ValueError):
-            report._fit_payload(fit, obs, use_ids=False)
+            s.build_fit_report(fit, obs, use_ids=False)
 
     problem = _problem()
     fit = s.build_power_fit_result(problem, [0., 0.])
@@ -210,7 +207,7 @@ def test_stale_source_identity_and_forged_numeric_metadata_do_not_export():
         replace(edge._diagnostics, missing=())
     object.__setattr__(edge._diagnostics, 'missing', ())
     with pytest.raises(ValueError):
-        report._fit_payload(fit, problem.constraints, use_ids=False)
+        s.build_fit_report(fit, problem.constraints, use_ids=False)
 
 
 def test_unsupported_infinity_is_not_evidence_for_geometry_fallback():
@@ -241,12 +238,12 @@ def test_state_view_copies_retain_immutable_representation():
         _assert_locked(state.backend_radii)
 
 
-def test_private_projection_rejects_erased_proof_before_null_conversion():
+def test_projection_rejects_erased_proof_before_null_conversion():
     problem = _problem(.5, (.5, .5))
     result = s.build_power_fit_result(problem, [0., 0.])
     object.__setattr__(result.edge_diagnostics, '_diagnostics', None)
     with pytest.raises(ValueError):
-        report._fit_payload(result, problem.constraints, use_ids=False)
+        s.build_fit_report(result, problem.constraints, use_ids=False)
 
 
 def test_stale_independent_observation_copy_cannot_override_report_origin():
@@ -255,7 +252,7 @@ def test_stale_independent_observation_copy_cannot_override_report_origin():
     other = copy.deepcopy(problem.constraints)
     object.__setattr__(other, 'input_index', other.input_index[::-1])
     with pytest.raises(ValueError):
-        report._fit_payload(fit, other, use_ids=False)
+        s.build_fit_report(fit, other, use_ids=False)
 
 
 def test_nearly_exact_repeated_fit_and_positive_tail_stay_vectorized(monkeypatch):

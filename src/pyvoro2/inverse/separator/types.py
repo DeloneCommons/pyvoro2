@@ -862,12 +862,8 @@ class SeparatorFitResult(_DiagnosticOwner):
         *,
         use_ids: bool = False,
     ) -> tuple[dict[str, object], ...]:
-        rows = self._fit_records(constraints, use_ids=use_ids)
-        if any('unavailable_diagnostics' in row for row in rows):
-            raise ValueError('v1 records cannot contain infinite diagnostic values')
-        return rows
+        """Project one row per observation, with local numerical null reasons."""
 
-    def _fit_records(self, constraints, *, use_ids):
         use_ids_value = require_bool(use_ids, name='use_ids')
         originating = _originating_observations(
             self,

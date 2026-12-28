@@ -1119,7 +1119,8 @@ Useful fields include:
   endpoint-empty flags, boundary measure, toggle counts, and generic status
   labels,
 - `result.rms_residual_all` / `result.max_residual_all`: summaries over **all**
-  candidate constraints, or `None` when final weights are unavailable,
+  candidate constraints, each `None` if the value is outside the finite
+  range or if final weights are absent,
 - `result.tessellation_diagnostics`: final tessellation-wide checks,
 - `result.marginal_constraints`: indices of toggling / cycle / wrong-shift
   pairs.
@@ -1129,6 +1130,13 @@ that iteration, including any relaxation. Final candidate summaries use the
 final refit weights, which can differ from the last relaxed iterate. The
 nested fit summarizes only its active rows. Both RMS and maximum absolute
 residual are unweighted and include zero-confidence rows in the relevant set.
+
+Inspect `result.unavailable_diagnostics` for the two final summaries and
+`result.history[k].unavailable_diagnostics` for that step. A missing final
+state leaves the final mapping empty. A range exit leaves the state intact.
+Use `result.diagnostics.diagnostic_masks["residuals"]` in full candidate
+order and `result.fit.diagnostic_masks["residuals"]` in selected order.
+Match rows across these orders by `row_id`, including duplicate pairs.
 
 The layered aliases make the inner/outer boundary explicit:
 
@@ -1184,7 +1192,8 @@ objects. The power-fitting package now exposes lightweight record exporters:
 
 ```python
 rows = result.to_records(use_ids=True)
-fit_rows = result.fit.to_records(result.constraints, use_ids=True)
+selected = result.constraints.subset(result.active_mask)
+fit_rows = result.fit.to_records(selected, use_ids=True)
 realized_rows = (
     None
     if result.realized is None
@@ -1197,6 +1206,48 @@ if result.fit.conflict is not None:
 These helpers keep the core API numerical while making it straightforward to
 feed results into custom logs, JSON encoders, or dataframe construction in a
 downstream package.
+
+### Migrating a reader to v4
+
+Read `schema.version` on every report, including nested fits and
+realizations. New reports always use version 4, even for ordinary finite
+data. The schema name, report kinds and v1 observation identities stay
+the same. Use the existing reader for saved v1 files. There is no conversion
+or version selector. Versions 2 and 3 belong to the archived development line.
+
+Consider two unit-separated sites with fraction targets \(0.5,M\) and
+confidences \(1,0\), where \(M\) is the largest finite binary64 value.
+The second algebraic residual \(2M-1\) is outside the range. Its measurement
+residual remains finite and the two-row algebraic MAE rounds to \(M\).
+
+```python
+import sys
+from pyvoro2.inverse import separator
+
+M = sys.float_info.max
+points = [(0., 0.), (1., 0.)]
+observations = separator.resolve_separator_observations(
+    points, [(0, 1, .5), (0, 1, M)], confidence=[1., 0.],
+)
+fit = separator.fit_weights_from_separators(points, observations)
+mask = fit.edge_diagnostics.diagnostic_masks["residual"]
+assert mask.tolist() == [True, False]
+report = fit.to_report(observations)
+second = report["fit_records"][1]
+assert second["algebraic_residual"] is None
+assert second["unavailable_diagnostics"]["/algebraic_residual"] == "out_of_binary64_range"
+assert second["residual"] == -M
+assert report["edge_diagnostics"]["mae"] == M
+```
+
+The corresponding JSON uses `null`. Each report, observation record and
+history row owns its own `unavailable_diagnostics` map. Keys are local JSON
+Pointers. The report above lists `/edge_diagnostics/z_obs/1`,
+`/edge_diagnostics/residual/1` and `/edge_diagnostics/rmse`. The second
+record lists `/z_obs` and `/algebraic_residual`. No parent repeats a child's
+paths. Empty maps are omitted. Missing state and unrequested boundary
+measures have no range reason. The [reports notebook](../../notebooks/06_powerfit_reports.md)
+runs this example and shows the JSON.
 
 ## Full report bundles
 
@@ -1224,7 +1275,7 @@ retains its existing `kind` and adds the same versioned envelope:
 ```python
 assert fit_report['schema'] == {
     'name': 'pyvoro2.inverse.separator.report',
-    'version': 1,
+    'version': 4,
 }
 assert fit_report['producer'] == {
     'name': 'pyvoro2',
@@ -1286,7 +1337,8 @@ text = separator.dumps_report_json(solve_report, sort_keys=True)
 separator.write_report_json(solve_report, 'solve_report.json', sort_keys=True)
 ```
 
-`dumps_report_json(...)` rejects NaN and infinity. Fit, realized, and active
+`dumps_report_json(...)` and `write_report_json(...)` reject NaN, infinity,
+inconsistent copies and mismatched numerical nulls and reasons. Fit, realized, and active
 reports round-trip exactly through JSON, including active no-weights failures.
 The active report's `availability` block records `weights`, `realization`,
 `records`, and `reason`. When unavailable, all three flags are false, `reason`
@@ -1425,6 +1477,7 @@ Four focused notebooks complement the guide:
 - [`06_powerfit_reports`](../../notebooks/06_powerfit_reports.md)
   shows how to export low-level fits, realized-pair diagnostics, and
   self-consistent active-set results as rows or JSON-friendly reports.
+  It includes the v4 mask and numerical null example.
 - [`07_powerfit_infeasibility`](../../notebooks/07_powerfit_infeasibility.md)
   shows how contradictory hard restrictions are reported through
   `status`, `is_infeasible`, `conflict`, and report bundles.

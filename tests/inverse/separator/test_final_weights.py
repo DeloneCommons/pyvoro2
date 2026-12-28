@@ -63,7 +63,7 @@ def _assert_late_failure(fit, obs, backend, *, method='admm', steps=1):
     assert fit.edge_diagnostics.z_fit is fit.edge_diagnostics.residual is None
     assert any('connected components' in warning for warning in fit.warnings)
     report = fit.to_report(obs)
-    assert report['schema']['version'] == 1
+    assert report['schema']['version'] == 4
     assert report['summary']['n_iter'] == steps
     assert report['constraints'] == json.loads(json.dumps(obs.to_records()))
     assert report['warnings'] == list(fit.warnings)
@@ -329,7 +329,7 @@ def test_external_gauge_recovers_finite_weights_across_overflow(a, isolated):
     assert fit.predicted[0] == .5 and fit.residuals[0] == fit.objective.total == 0.
     assert np.all(np.isfinite(fit.radii))
     report = fit.to_report(obs)
-    assert report['schema']['version'] == 1
+    assert report['schema']['version'] == 4
     json.dumps(report, allow_nan=False)
 
 

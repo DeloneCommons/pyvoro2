@@ -83,7 +83,7 @@ def test_rounded_prediction_and_complete_affine_residual(backend, dim, a):
     assert result.rms_residual_all == result.max_residual_all == a / 2
     assert result.to_records()[0]['residual'] == a / 2
     report = json.loads(sep.dumps_report_json(result.to_report()))
-    assert report['schema']['version'] == 1
+    assert report['schema']['version'] == 4
     assert report['fit']['fit_records'][0]['residual'] == a / 2
     assert report['diagnostics'][0]['residual'] == a / 2
     assert report['diagnostics'][0]['predicted'] == fit.predicted[0]

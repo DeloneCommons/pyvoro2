@@ -200,7 +200,16 @@ scalar is `None`. The read-only `unavailable_diagnostics` mapping gives
 for array entries. Absent state has no markers or dependent masks. Empty
 fits with weights have six zero summaries. Copies and reconstructions retain
 the association with source, order and evaluated weights. Caller-owned
-buffers remain independent. Report v1 refuses unrepresentable diagnostics.
+buffers remain independent.
+
+`PairConstraintDiagnostics` exposes the same four masks as the fit in
+full candidate order. `SelfConsistentPowerFitResult.unavailable_diagnostics`
+and `ActiveSetIteration.unavailable_diagnostics` cover `/rms_residual_all`
+and `/max_residual_all` independently. A range exit on a candidate row or
+summary leaves `final_state_available` true if the final fit state is usable.
+An absent final state has neither final diagnostic masks nor numerical
+reasons for missing final summaries. Retained history still describes
+each actual evaluation.
 
 `observation_view(...)` uses the shared exact origin policy before combining
 observation-owned arrays with fit-owned predictions. Two unbound objects match
@@ -391,7 +400,7 @@ Fit, realized-pair, and active-set reports retain the kinds
 {
   "schema": {
     "name": "pyvoro2.inverse.separator.report",
-    "version": 1
+    "version": 4
   },
   "producer": {
     "name": "pyvoro2",
@@ -422,7 +431,32 @@ fingerprint, caller-order point rows, exact domain record, and IDs. Bound
 comes from the result or diagnostic's authoritative origin, never from an
 arbitrary same-length supplied object.
 
-Report builders return JSON-native values. `dumps_report_json(...)` rejects
+Version 4 applies unconditionally to all three kinds and to nested reports.
+The schema name and v1 identity construction are unchanged. Existing files
+are not rewritten. In reports and `to_records(...)` a numerical absence
+becomes a JSON null with a local `unavailable_diagnostics` map. An owner
+with no numerical absences omits the map. Every key is a JSON Pointer
+from that owner to its own null. The only value is
+`out_of_binary64_range`.
+
+| Owner | Example local pointer |
+|---|---|
+| Fit report, including a nested fit | `/edge_diagnostics/residual/1`, `/edge_diagnostics/mae`, `/summary/max_residual` |
+| Fit record | `/algebraic_residual`, `/residual` |
+| Active report | `/summary/rms_residual_all` |
+| Candidate or marginal record | `/residual` |
+| History entry | `/max_residual_all` |
+
+Array indices use the owner's zero-based order. Nested fit indices are local
+to the selected subset. Use `row_id` for joins. Independent records retain
+their reasons when extracted. Parents omit child paths. A missing boundary
+measure or a value dependent on absent weights is a structural null without
+a range reason. See [the v4 example](../../guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
+
+Bound results validate their scientific fields before projection. A plain
+dictionary can establish structural consistency only. Both JSON writers
+check repeated fields, identifiers, local paths and finite numeric types
+before output. Report builders return JSON-native values. `dumps_report_json(...)` rejects
 NaN and infinity. Fit, realized, and active reports round-trip exactly through
 JSON, including active no-weights failures. Active reports add an
 `availability` block with `weights`, `realization`, `records`, and `reason`.

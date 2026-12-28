@@ -17,6 +17,7 @@ import numpy as np
 from ...__about__ import __version__
 from ..._internal.validation import require_bool, require_index
 from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES
+from ._report_validation import _SCHEMA, _validate_projection
 from .constraints import SeparatorObservations
 from .realize import RealizedPairDiagnostics
 from .types import (
@@ -33,18 +34,11 @@ from ._identity import (
 )
 
 
-_REPORT_SCHEMA_NAME = 'pyvoro2.inverse.separator.report'
-_REPORT_SCHEMA_VERSION = 1
-
-
 def _report_envelope(
     observations: SeparatorObservations,
 ) -> dict[str, object]:
     return {
-        'schema': {
-            'name': _REPORT_SCHEMA_NAME,
-            'version': _REPORT_SCHEMA_VERSION,
-        },
+        'schema': dict(_SCHEMA),
         'producer': {
             'name': 'pyvoro2',
             'version': __version__,
@@ -263,19 +257,17 @@ def _objective_breakdown_record(
     if breakdown is None:
         return None
     return {
-        'total': float(breakdown.total),
-        'mismatch': float(breakdown.mismatch),
-        'penalties_total': float(breakdown.penalties_total),
+        'total': breakdown.total,
+        'mismatch': breakdown.mismatch,
+        'penalties_total': breakdown.penalties_total,
         'penalty_terms': [
-            {'name': str(name), 'value': float(value)}
+            {'name': name, 'value': value}
             for name, value in breakdown.penalty_terms
         ],
-        'regularization': float(breakdown.regularization),
-        'hard_constraints_satisfied': bool(
-            breakdown.hard_constraints_satisfied
-        ),
-        'hard_max_violation': float(breakdown.hard_max_violation),
-        'hard_max_tolerance': float(breakdown.hard_max_tolerance),
+        'regularization': breakdown.regularization,
+        'hard_constraints_satisfied': breakdown.hard_constraints_satisfied,
+        'hard_max_violation': breakdown.hard_max_violation,
+        'hard_max_tolerance': breakdown.hard_max_tolerance,
     }
 
 
@@ -302,18 +294,6 @@ def build_fit_report(
 ) -> dict[str, object]:
     """Return a JSON-friendly report for a low-level fit result."""
 
-    payload = _fit_payload(result, constraints, use_ids=use_ids)
-    if 'unavailable_diagnostics' in payload or any(
-        'unavailable_diagnostics' in row for row in payload['fit_records']
-    ):
-        raise ValueError('v1 reports cannot contain infinite diagnostic values')
-    origin = _originating_observations(result, context='fit report result')
-    return _jsonable_report_value({**_report_envelope(origin), **payload})
-
-
-def _fit_payload(result, constraints, *, use_ids):
-    """Project validated fields and local reasons separately from the envelope."""
-
     from .problem import _edge_diagnostics_for_result
 
     use_ids_value = require_bool(use_ids, name='use_ids')
@@ -330,9 +310,10 @@ def _fit_payload(result, constraints, *, use_ids):
     state = result.state
     identification = result.identification
     termination = result.solver_termination
-    records = result._fit_records(constraints, use_ids=use_ids_value)
+    records = result.to_records(constraints, use_ids=use_ids_value)
     edge = _edge_diagnostics_for_result(result, originating)
     report = {
+        **_report_envelope(originating),
         'kind': 'power_weight_fit',
         'summary': {
             'status': termination.status,
@@ -395,7 +376,7 @@ def _fit_payload(result, constraints, *, use_ids):
             missing[f'/summary{path}'] = reason
     if missing:
         report['unavailable_diagnostics'] = missing
-    return _jsonable_report_value(report)
+    return _checked_projection(report)
 
 
 def build_realized_report(
@@ -446,7 +427,7 @@ def build_realized_report(
             geometry.tessellation_diagnostics
         ),
     }
-    return _jsonable_report_value(report)
+    return _checked_projection(report)
 
 
 def build_active_set_report(
@@ -506,8 +487,8 @@ def build_active_set_report(
                     'n_realized': int(row.n_realized),
                     'n_added': int(row.n_added),
                     'n_removed': int(row.n_removed),
-                    'rms_residual_all': float(row.rms_residual_all),
-                    'max_residual_all': float(row.max_residual_all),
+                    'rms_residual_all': row.rms_residual_all,
+                    'max_residual_all': row.max_residual_all,
                     'weight_step_norm': float(row.weight_step_norm),
                     'n_active_fit': (
                         None
@@ -537,10 +518,15 @@ def build_active_set_report(
                 }
             )
 
-    result_records = result.to_records(use_ids=use_ids_value)
-    diagnostic_rows = (
-        None if result_records is None else list(result_records)
-    )
+            if row.unavailable_diagnostics:
+                history_rows[-1]['unavailable_diagnostics'] = dict(
+                    row.unavailable_diagnostics,
+                )
+
+    diagnostic_rows = None
+    if state.diagnostics is not None:
+        ids = originating.ids if use_ids_value else None
+        diagnostic_rows = list(state.diagnostics.to_records(ids=ids))
     marginal_rows = (
         None
         if diagnostic_rows is None
@@ -624,7 +610,12 @@ def build_active_set_report(
             ids=(result.constraints.ids if use_ids_value else None),
         ),
     }
-    return _jsonable_report_value(report)
+    if result.unavailable_diagnostics:
+        report['unavailable_diagnostics'] = {
+            f'/summary{path}': reason
+            for path, reason in result.unavailable_diagnostics.items()
+        }
+    return _checked_projection(report)
 
 
 def _jsonable_report_value(value: Any) -> Any:
@@ -638,9 +629,12 @@ def _jsonable_report_value(value: Any) -> Any:
     if isinstance(value, (list, tuple)):
         return [_jsonable_report_value(item) for item in value]
     if isinstance(value, np.ndarray):
-        return [_jsonable_report_value(item) for item in value.tolist()]
+        return _jsonable_report_value(value.tolist())
     if isinstance(value, np.generic):
-        return _jsonable_report_value(value.item())
+        item = value.item()
+        if isinstance(item, np.generic):
+            raise TypeError('separator reports require JSON-native scalars')
+        return _jsonable_report_value(item)
     if value is None or type(value) in (str, bool, int):
         return value
     if type(value) is float:
@@ -653,6 +647,12 @@ def _jsonable_report_value(value: Any) -> Any:
         'separator reports require JSON-native values; received '
         f'{type(value).__name__}'
     )
+
+
+def _checked_projection(value):
+    native = _jsonable_report_value(value)
+    _validate_projection(native)
+    return native
 
 
 def dumps_report_json(
@@ -670,7 +670,7 @@ def dumps_report_json(
     )
     sort_keys_value = require_bool(sort_keys, name='sort_keys')
     return json.dumps(
-        _jsonable_report_value(report),
+        _checked_projection(report),
         indent=indent_value,
         sort_keys=sort_keys_value,
         allow_nan=False,
