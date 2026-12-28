@@ -937,10 +937,11 @@ explicitly unsupported rather than filled with misleading placeholders.
 
 ADR 0014 fixes the two-layer observation model used by those results: every row
 and ordered observation set has stable source-independent identity, while exact
-points/domain/ID source binding is optional, monotonic provenance. Version 1 of
-the `pyvoro2.inverse.separator.report` schema preserves that provenance and the
-existing `power_weight_fit`, `realized_pair_diagnostics`, and
-`self_consistent_power_fit` kinds as strict JSON-native data.
+points/domain/ID source binding is optional, monotonic provenance. The v4
+`pyvoro2.inverse.separator.report` schema preserves v1 observation identity
+for `power_weight_fit`, `realized_pair_diagnostics` and
+`self_consistent_power_fit`, including nested reports. Each numerical null
+has a local JSON Pointer reason. Structural absence has no numerical reason.
 
 ADR 0015 makes active-set final state atomic. Outer termination and final-inner-
 fit status are distinct. Final realization/diagnostic layers are present only

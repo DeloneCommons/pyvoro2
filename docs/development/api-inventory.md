@@ -1253,6 +1253,9 @@ The v4 switch includes ordinary and nested reports. Identity payloads
 remain v1. A numerical null is paired with `out_of_binary64_range` at its
 local JSON Pointer in the owning report or row's `unavailable_diagnostics`
 map. Empty maps are omitted. Historical files retain their original format.
+Both JSON writers check local references, repeated fields and numerical
+implications before output. Active reconstruction checks the recorded
+path, counters, source and backend radii without a new public identifier.
 See the [reader migration](../guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
 
 Report payloads are strict JSON-native round trips. Row-aligned records carry

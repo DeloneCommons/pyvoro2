@@ -94,10 +94,6 @@ def _ordered_rows(report, rows):
                  'constraint_index')
         namespace = namespace or match[1]
         _require(namespace == match[1], 'row_id')
-        if 'input_index' in row:
-            _require(type(row['input_index']) is int and str(row['input_index']) == (
-                match[2]
-            ), 'input_index')
     if namespace:
         _require(observations['fingerprint'] == _set_fingerprint(
             'sha256:' + namespace, ids,
@@ -105,22 +101,84 @@ def _ordered_rows(report, rows):
 
 
 def _observation(row, measurement):
+    _require(measurement in ('fraction', 'position'), 'measurement')
+    _require(type(row['input_index']) is int and str(row['input_index']) == (
+        _ROW_ID.fullmatch(row['row_id'])[2]
+    ), 'input_index')
     for name in (
         'target', 'confidence', 'distance', 'target_fraction', 'target_position',
     ):
         _number(row[name], name)
+    _require(row['confidence'] >= 0. and row['distance'] > 0., 'observation')
     _require(row['measurement'] == measurement, 'measurement')
     _require(row['target'] == row['target_' + measurement], 'target')
     _require(type(row['explicit_shift']) is bool, 'explicit_shift')
     _require(_REASONS not in row, _REASONS)
 
 
-def _labels(row, dimension=None):
-    for name in ('site_i', 'site_j', 'constraint_index'):
-        _require(type(row[name]) is int, name)
+def _pair(row):
+    for name in ('site_i', 'site_j'):
+        _require(type(row[name]) is int and row[name] >= 0, name)
+    _require(row['site_i'] != row['site_j'], 'site pair')
+
+
+def _shift(values, dimension=None):
+    _require(type(values) is list and len(values) in (2, 3), 'shift')
     if dimension is not None:
-        _length(row['shift'], dimension, 'shift')
-    _require(all(type(v) is int for v in row['shift']), 'shift')
+        _length(values, dimension, 'shift')
+    _require(all(type(v) is int for v in values), 'shift')
+
+
+def _labels(row, dimension=None):
+    _pair(row)
+    index = row['constraint_index']
+    _require(type(index) is int and index >= 0, 'constraint_index')
+    _require(_ROW_ID.fullmatch(row['row_id']), 'row_id')
+    _shift(row['shift'], dimension)
+
+
+def _site_bounds(report):
+    """The report uses either zero-based indices or external site IDs."""
+
+    sites = []
+
+    def pairs(rows):
+        for row in rows:
+            sites.extend((row['site_i'], row['site_j']))
+
+    if report['kind'] == _REALIZED:
+        pairs(report['records'])
+        pairs(report['unaccounted_pairs'])
+    else:
+        pairs(report['constraints'])
+    conflict = report.get('conflict')
+    if conflict is not None:
+        sites.extend(conflict['component_nodes'])
+        sites.extend(conflict['cycle_nodes'])
+        pairs(conflict['terms'])
+    connectivity = report.get('connectivity')
+    if connectivity is not None:
+        sites.extend(connectivity['unconstrained_points'])
+        for key in ('candidate_graph', 'effective_graph', 'active_graph',
+                    'active_effective_graph'):
+            graph = connectivity[key]
+            if graph is not None:
+                sites.extend(graph['isolated_points'])
+                for nodes in graph['connected_components']:
+                    sites.extend(nodes)
+    _require(all(type(k) is int and k >= 0 for k in sites), 'site label')
+    source = report['source']
+    geometry = report.get('tessellation_diagnostics')
+    if geometry is not None:
+        # The realization backend receives the source points in index order.
+        # External labeling only applies to the reported pairs and graphs.
+        for name in ('empty_ids', 'missing_ids'):
+            _require(all(type(k) is int and 0 <= k < source['n_points']
+                         for k in geometry[name]), name)
+    # Unbound reports omit the ID table, even when records use external IDs.
+    if source['binding'] == 'bound' and any(k >= source['n_points'] for k in sites):
+        _require(source['ids'] is not None and set(sites) <= set(source['ids']),
+                 'site label')
 
 
 def _row(row, *, present, fit, measurement):
@@ -130,6 +188,7 @@ def _row(row, *, present, fit, measurement):
     for name in _MEASUREMENTS:
         local.diagnostic(row[name], f'/{name}', present=present)
     if measurement is not None:
+        _require(measurement in ('fraction', 'position'), 'measurement')
         _require(row['predicted'] == row['predicted_' + measurement], 'predicted')
     if fit:
         for name in _EDGE_COLUMNS:
@@ -140,8 +199,13 @@ def _row(row, *, present, fit, measurement):
                 local.diagnostic(row[key], f'/{key}', present=present or (
                     key not in _DEPENDENT
                 ))
+        for name in ('alpha', 'beta'):
+            _require(row[name] is None or row[name] > 0., name)
+        weight = row['edge_weight']
+        _require(weight is None or weight >= 0., 'edge_weight')
     else:
         _number(row['confidence'], 'confidence')
+        _require(row['confidence'] >= 0., 'confidence')
         for name in ('active', 'marginal'):
             _require(type(row[name]) is bool, name)
         for name in ('toggle_count', 'realized_toggle_count', 'first_realized_iter',
@@ -151,13 +215,43 @@ def _row(row, *, present, fit, measurement):
     local.finish(row)
 
 
+def _boundaries(row, dimension):
+    measure = row['boundary_measure']
+    if measure is not None:
+        _number(measure, 'boundary_measure')
+        _require(measure >= 0., 'boundary_measure')
+    shifts = row['realized_shifts']
+    _require(type(shifts) is list, 'realized_shifts')
+    for shift in shifts:
+        _shift(shift, dimension)
+        dimension = len(shift)
+
+
 def _geometry(row):
-    if row['boundary_measure'] is not None:
-        _number(row['boundary_measure'], 'boundary_measure')
+    _boundaries(row, len(row['shift']))
     for name in _GEOMETRY_FLAGS:
         _require(type(row[name]) is bool, name)
-    for shift in row['realized_shifts']:
-        _require(all(type(value) is int for value in shift), 'realized_shifts')
+    shifts = row['realized_shifts']
+    same = row['shift'] in shifts
+    _require(row['realized'] == bool(shifts), 'realized')
+    _require(row['realized_same_shift'] == same, 'realized_same_shift')
+    _require(row['realized_other_shift'] == (bool(shifts) and not same),
+             'realized_other_shift')
+    _require(shifts or row['boundary_measure'] is None, 'boundary_measure')
+
+
+def _unaccounted(row, dimension=None):
+    _pair(row)
+    _boundaries(row, dimension)
+    _require(row['realized_shifts'] and _REASONS not in row, 'unaccounted pair')
+
+
+def _counters(row, attempts):
+    first, last = row['first_realized_iter'], row['last_realized_iter']
+    _require((first == last == -1) or 1 <= first <= last <= attempts,
+             'realized iterations')
+    _require(0 <= row['toggle_count'] <= attempts, 'toggle_count')
+    _require(0 <= row['realized_toggle_count'] < attempts, 'realized_toggle_count')
 
 
 def _measurement_summary(local, report, rows, present, suffix=''):
@@ -183,6 +277,8 @@ def _fit_state(report):
             _length(report[name], n, name)
             for value in report[name]:
                 _number(value, name)
+                if name == 'radii':
+                    _require(value >= 0., name)
         else:
             _require(report[name] is None, name)
     objective = report['objective_breakdown']
@@ -199,17 +295,52 @@ def _fit_state(report):
     return present
 
 
+def _term(term):
+    _pair(term)
+    index = term['constraint_index']
+    _require(type(index) is int and index >= 0, 'constraint_index')
+    _require(term['relation'] in ('<=', '>='), 'relation')
+    _number(term['bound_value'], 'bound_value')
+    _require(_REASONS not in term, _REASONS)
+
+
+def _conflict(report):
+    indices = report['summary']['conflicting_constraint_indices']
+    conflict = report['conflict']
+    if conflict is None:
+        _require(indices == [], 'conflicting_constraint_indices')
+        return
+    local = conflict['constraint_indices']
+    _require(all(type(i) is int for i in local) and indices == local,
+             'constraint_indices')
+    rows = report['constraints']
+    referenced = set()
+    for term in conflict['terms']:
+        _term(term)
+        index = term['constraint_index']
+        _require(index < len(rows), 'constraint_index')
+        _same(term, rows[index], ('site_i', 'site_j'))
+        referenced.add(index)
+    _require(local == sorted(referenced), 'constraint_indices')
+
+
 def _fit(report, measurement):
     local = _Local()
     present = _fit_state(report)
     _require(report['summary']['measurement'] == measurement, 'measurement')
+    for name in ('is_optimal', 'is_infeasible', 'hard_feasible', 'converged'):
+        _require(type(report['summary'][name]) is bool, name)
     rows = report['fit_records']
     _ordered_rows(report, rows)
+    _conflict(report)
     _length(report['used_shifts'], len(rows), 'used_shifts')
     for k, (row, obs) in enumerate(zip(rows, report['constraints'])):
         _row(row, present=present, fit=True, measurement=measurement)
         _same(obs, row, ('site_i', 'site_j', 'shift', 'measurement', 'target'))
+        _shift(report['used_shifts'][k], len(row['shift']))
         _require(report['used_shifts'][k] == row['shift'], 'used_shifts')
+        if obs['confidence'] == 0.:
+            _require(row['edge_weight'] == 0., 'zero-confidence edge_weight')
     edge = report['edge_diagnostics']
     for name in _EDGE_COLUMNS:
         values = edge[name]
@@ -229,6 +360,8 @@ def _fit(report, measurement):
         if None not in edge['residual']:
             _require(edge['rmse'] is not None and edge['mae'] is not None,
                      'algebraic means')
+        if len(rows) == 1:
+            _require(edge['weighted_l2'] == edge['weighted_rmse'], 'weighted_rmse')
         if edge['weighted_l2'] is not None:
             _require(edge['weighted_rmse'] is not None, 'weighted_rmse')
         if all(row['confidence'] == 0 for row in report['constraints']):
@@ -243,12 +376,6 @@ def _realized(report):
     for row in rows:
         _labels(row, report['source']['dimension'])
         _geometry(row)
-        shifts = row['realized_shifts']
-        same = row['shift'] in shifts
-        _require(row['realized'] == bool(shifts), 'realized')
-        _require(row['realized_same_shift'] == same, 'realized_same_shift')
-        _require(row['realized_other_shift'] == (bool(shifts) and not same),
-                 'realized_other_shift')
         _require(_REASONS not in row, _REASONS)
     absent = [k for k, row in enumerate(rows) if not row['realized']]
     _require(report['unrealized'] == absent, 'unrealized')
@@ -260,8 +387,7 @@ def _realized(report):
     _length(report['unaccounted_pairs'], summary['n_unaccounted_pairs'],
             'unaccounted_pairs')
     for row in report['unaccounted_pairs']:
-        if row['boundary_measure'] is not None:
-            _number(row['boundary_measure'], 'boundary_measure')
+        _unaccounted(row, report['source']['dimension'])
     _require(_REASONS not in report, _REASONS)
 
 
@@ -269,7 +395,10 @@ def _step(row):
     local = _Local()
     for name in ('rms_residual_all', 'max_residual_all'):
         local.summary(row[name], '/' + name)
+    if row['max_residual_all'] is not None:
+        _require(row['rms_residual_all'] is not None, 'rms_residual_all')
     _number(row['weight_step_norm'], 'weight_step_norm')
+    _require(row['weight_step_norm'] >= 0., 'weight_step_norm')
     _require(type(row['fit_active_offsets_identified_by_data']) is bool,
              'fit_active_offsets_identified_by_data')
     for name in ('fit_active_graph_n_components',
@@ -306,6 +435,8 @@ def _active(report, measurement):
     _report(fit, _FIT)
     _same(report, fit, ('source', 'producer'))
     summary = report['summary']
+    _require(summary['converged'] is (summary['termination'] == 'self_consistent'),
+             'converged')
     constraints = report['constraints']
     present = fit['weights'] is not None
     availability = report['availability']
@@ -323,6 +454,9 @@ def _active(report, measurement):
         _require(fit['constraints'][k] == expected, 'active subset')
     rows = report['diagnostics']
     if present:
+        if len(subset) == len(constraints):
+            for name in ('rms_residual', 'max_residual'):
+                _require(summary[name + '_all'] == fit['summary'][name], name)
         realized = report['realized']
         _report(realized, _REALIZED)
         _same(report, realized, ('source', 'producer', 'observation_set',
@@ -333,6 +467,7 @@ def _active(report, measurement):
         fitted = iter(fit['fit_records'])
         for row, obs, geometry in zip(rows, constraints, realized['records']):
             _row(row, present=True, fit=False, measurement=measurement)
+            _counters(row, summary['n_outer_iter'])
             _same(row, obs, ('site_i', 'site_j', 'shift', 'target', 'confidence'))
             _same(row, geometry, geometry.keys())
             _require(row['active'] == (row['row_id'] in selected), 'active')
@@ -393,7 +528,8 @@ def _source(source):
             _number(x, 'coordinate')
     if source['ids'] is not None:
         _length(source['ids'], count, 'ids')
-        _require(all(type(v) is int for v in source['ids']), 'ids')
+        _require(all(type(v) is int and v >= 0 for v in source['ids']), 'ids')
+        _require(len(set(source['ids'])) == count, 'ids')
     _numeric_metadata(source['domain'], 'domain')
     expected = _fingerprint_payload({
         'type': _SOURCE_TYPE, 'version': _IDENTITY_VERSION,
@@ -407,6 +543,7 @@ def _report(report, kind):
     _require(report['schema'] == _SCHEMA and report['kind'] == kind, 'schema')
     _require(type(report['schema']['version']) is int, 'schema version')
     _source(report['source'])
+    _site_bounds(report)
     for name in (
         'connectivity', 'conflict', 'path_summary', 'tessellation_diagnostics',
         'unaccounted_pairs', 'unrealized', 'used_shifts',
@@ -414,8 +551,8 @@ def _report(report, kind):
         if report.get(name) is not None:
             _numeric_metadata(report[name], name)
     for name, value in report['summary'].items():
-        if name.startswith('n_') and name != 'n_realized_final':
-            _require(type(value) is int, name)
+        if name.startswith('n_') and not (name == 'n_realized_final' and value is None):
+            _require(type(value) is int and value >= 0, name)
         if name.endswith('_indices'):
             _require(all(type(v) is int for v in value), name)
     measurement = report['observation_set']['measurement']
@@ -467,13 +604,24 @@ def _projection(value):
             _report(value, kind)
         elif 'constraint_index' in value and 'predicted' in value:
             _check_locations(value, 'row')
-            _require(_ROW_ID.fullmatch(value['row_id']), 'row_id')
             fit = 'algebraic_residual' in value
             markers = value.get(_REASONS, {})
             present = not fit or any(
                 value[name] is not None or '/' + name in markers for name in _DEPENDENT
             )
             _row(value, present=present, fit=fit, measurement=value.get('measurement'))
+        elif 'realized_shifts' in value or 'realized_same_shift' in value:
+            _check_locations(value, None)
+            if 'row_id' in value or 'constraint_index' in value or 'realized' in value:
+                _labels(value)
+                _geometry(value)
+            else:
+                _unaccounted(value)
+        elif 'constraint_index' in value and 'target_fraction' in value:
+            _labels(value)
+            _observation(value, value['measurement'])
+        elif 'constraint_index' in value and 'bound_value' in value:
+            _term(value)
         elif 'iteration' in value and 'rms_residual_all' in value:
             _check_locations(value, 'step')
             _step(value)

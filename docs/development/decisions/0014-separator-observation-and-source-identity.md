@@ -223,6 +223,14 @@ a bound result. Once flattened, the writers can check finite JSON, local
 absence reasons, types, row order and repeated values. A dictionary cannot
 prove how a numerical result was obtained.
 
+The writers reject contradictions supported by the payload. A one-row
+weighted norm and weighted RMSE agree, including availability. An available
+history maximum implies an available RMS. Zero confidence forces zero edge
+weight even if the slope is unavailable. When every candidate is selected,
+both sets of final measurement summaries agree. Check conflict indices
+against the local fit and site labels against the available source bounds.
+Unbound records can carry external IDs without a source ID table.
+
 ### Private implementation boundary
 
 Canonical encoding, exact comparisons, binding lifecycle, and association

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import InitVar, KW_ONLY, dataclass, fields, replace
-import inspect
 import sys
 from types import MappingProxyType
 from typing import Literal, Sequence
@@ -36,6 +35,8 @@ from ._availability import (
 )
 from ._diagnostics import _Diagnostics, _FIT_COLUMNS, _immutable_array
 from ._history import (
+    _Acceptance,
+    _acceptance,
     _HistoryBound,
     _HistoryInit,
     _Step,
@@ -59,6 +60,7 @@ from .constraints import (
 )
 from .model import FitModel
 from .realize import (
+    _bind_realization,
     _boundary_value,
     _require_realization_domain,
     RealizedPairDiagnostics,
@@ -214,8 +216,9 @@ class ActiveSetIteration(_HistoryBound):
         return MappingProxyType(dict(reasons))
 
 
+@_hide_reconstruction('_history_init')
 @dataclass(frozen=True, slots=True)
-class ActiveSetPathSummary:
+class ActiveSetPathSummary(_HistoryBound):
     """Compact summary of transient active-set path diagnostics."""
 
     n_iterations: int
@@ -229,6 +232,11 @@ class ActiveSetPathSummary:
     first_fit_active_graph_disconnected_iter: int | None = None
     first_fit_active_effective_graph_disconnected_iter: int | None = None
     first_unaccounted_pairs_iter: int | None = None
+    _: KW_ONLY
+    _history_init: InitVar[_Acceptance | None] = _HistoryInit()
+
+    def __post_init__(self, _history_init):
+        object.__setattr__(self, '_evidence', _history_init)
 
 
 @dataclass(slots=True)
@@ -264,6 +272,7 @@ class _CandidateSnapshot(_Diagnostics):
         return type(self), (self.observations, self.weights, self.context)
 
 
+@_hide_reconstruction('_originating_observations_init', '_diagnostics_init')
 @dataclass(frozen=True, slots=True)
 class PairConstraintDiagnostics(_DiagnosticOwner):
     site_i: np.ndarray
@@ -433,14 +442,6 @@ def _pair_constraint_diagnostics_setstate(
 
 PairConstraintDiagnostics.__getstate__ = _pair_constraint_diagnostics_getstate
 PairConstraintDiagnostics.__setstate__ = _pair_constraint_diagnostics_setstate
-_pair_diagnostics_signature = inspect.signature(PairConstraintDiagnostics)
-PairConstraintDiagnostics.__signature__ = _pair_diagnostics_signature.replace(
-    parameters=tuple(
-        parameter
-        for parameter in _pair_diagnostics_signature.parameters.values()
-        if parameter.name not in ('_originating_observations_init', '_diagnostics_init')
-    )
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -725,6 +726,7 @@ class _AcceptedActiveSetState:
             realized_origin,
             context='accepted active-state realization',
         )
+        self.realized._check_realization(candidate, fit_radii)
         diagnostics_origin = _originating_observations(
             self.diagnostics,
             context='accepted active-state diagnostics',
@@ -790,7 +792,7 @@ class _AcceptedActiveSetState:
                 'accepted active-state diagnostics and realization use '
                 'different boundary measures'
             )
-        if self.tessellation_diagnostics is not self.realized.tessellation_diagnostics:
+        if self.tessellation_diagnostics != self.realized.tessellation_diagnostics:
             raise ValueError(
                 'accepted active-state tessellation diagnostics do not match '
                 'the final realization'
@@ -831,7 +833,7 @@ class _AcceptedActiveSetState:
             max_residual_all=self.max_residual_all,
             tessellation_diagnostics=self.tessellation_diagnostics,
             history=self.history,
-            path_summary=self.path_summary,
+            path_summary=replace(self.path_summary, _history_init=_acceptance(self)),
             warnings=self.warnings,
             connectivity=self.connectivity,
         )
@@ -889,6 +891,16 @@ class SelfConsistentPowerFitResult(_HistoryBound):
             'warnings',
             require_string_tuple(self.warnings, name='warnings'),
         )
+        object.__setattr__(self, 'converged', require_bool(
+            self.converged, name='converged',
+        ))
+        for name in ('n_outer_iter', 'cycle_length'):
+            value = getattr(self, name)
+            if name == 'cycle_length' and value is None:
+                continue
+            object.__setattr__(self, name, require_positive_index(
+                value, name=name, maximum=sys.maxsize,
+            ))
         _bind_trace(self, self.marginal_constraints, self.path_summary, _history_init)
         _accepted_state_from_result(self)
 
@@ -1027,7 +1039,7 @@ def _accepted_state_from_result(
         accepted_outer_iteration=result.n_outer_iter,
         generation=generation,
     )
-    return _AcceptedActiveSetState(
+    state = _AcceptedActiveSetState(
         origin=origin,
         fit=result.fit,
         accepted_weights=(
@@ -1050,6 +1062,11 @@ def _accepted_state_from_result(
         warnings=result.warnings,
         connectivity=result.connectivity,
     )
+    if state.path_summary is None or (
+        state.path_summary._evidence != _acceptance(state, result._evidence)
+    ):
+        raise ValueError('active state does not match the accepted path')
+    return state
 
 
 def _normalize_fit_for_accepted_state(
@@ -1196,7 +1213,7 @@ def _assemble_accepted_active_set_state(
             contact_tol=contact_tol,
             unaccounted_pair_check=unaccounted_pair_check,
         )
-        _bind_originating_observations(realized, constraints)
+        _bind_realization(realized, constraints, fit.radii)
         warnings.extend(realized.warnings)
 
         marginal = path_marginal | realized.realized_other_shift
@@ -1612,7 +1629,7 @@ def solve_self_consistent_power_weights(
         if return_history_value:
             history_rows.append(_evaluated_step(
                 ActiveSetIteration, resolved, weights_eval, active, new_active,
-                iteration=outer_iter,
+                realized_same, iteration=outer_iter,
                 n_realized=int(np.count_nonzero(realized_same)),
                 weight_step_norm=step_norm,
                 fit_active_graph_n_components=(

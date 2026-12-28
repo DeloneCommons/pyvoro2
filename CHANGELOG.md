@@ -37,7 +37,9 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 - **Separator report migration (#217).** All fixed, realized, active and
   nested reports now use v4. Observation identities stay at v1. A numerical
   null has a local `unavailable_diagnostics` entry. Structural nulls keep
-  their previous meaning. See the [migration example](docs/guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
+  their previous meaning. Both JSON writers check repeated summaries,
+  signs, local references and isolated records before writing. A validation
+  error leaves an existing destination intact. See the [migration example](docs/guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
 
 - **Observed-complex measurements (#205).** Shared edges, faces and cells
   now use the same lifted mean vertices. Use `edge.centroid` for the former
@@ -192,8 +194,9 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 - Preserve the accepted active fit and real geometry when individual
   separator diagnostics exceed binary64 range (#217). History uses the
-  actual aligned and relaxed evaluations. A failed mandatory refit still
-  leaves final weights and geometry absent.
+  actual aligned and relaxed evaluations. Reconstruction checks the ordered
+  path, terminal counters and geometry against the accepted fit and backend
+  radii. A failed mandatory refit still leaves final weights and geometry absent.
 
 - Evaluate each separator diagnostic and summary independently on the
   original measurements and fitted weights (#217). Use `diagnostic_masks`

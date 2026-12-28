@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import astuple, dataclass, fields
 from hashlib import sha256
 from types import MappingProxyType
 
@@ -10,7 +10,12 @@ import numpy as np
 
 from ._availability import _require_same
 from ._diagnostics import _Diagnostics, _FIT_SUMMARIES, _immutable_array, _REASON
-from ._identity import _observation_identity, _source_identity
+from ._identity import (
+    _fingerprint_payload,
+    _observation_identity,
+    _source_identity,
+    _vector_id,
+)
 
 
 def _summary_reasons(diagnostics):
@@ -29,6 +34,7 @@ class _Step:
     fitted_mask: bytes
     next_mask: bytes
     evaluated_weights: bytes
+    realized_mask: bytes
     fields: tuple[tuple[str, object], ...]
     reasons: tuple[tuple[str, str], ...]
 
@@ -43,10 +49,12 @@ class _Step:
 
 
 def _mask_id(mask):
-    return sha256(np.asarray(mask, dtype=bool).tobytes()).digest()
+    return _vector_id(mask, dtype=bool)
 
 
-def _evaluated_step(cls, observations, weights, active, new_active, **values):
+def _evaluated_step(
+    cls, observations, weights, active, new_active, realized, **values,
+):
     """Measure once at the vector sent to realization, after any fallback."""
 
     diagnostics = _Diagnostics(observations, weights)
@@ -61,7 +69,7 @@ def _evaluated_step(cls, observations, weights, active, new_active, **values):
     step = _Step(
         _observation_identity(observations), _source_identity(observations),
         _mask_id(active), _mask_id(new_active),
-        sha256(np.asarray(weights, dtype='<f8').tobytes()).digest(),
+        _vector_id(weights), _mask_id(realized),
         tuple(values.items()), tuple(_summary_reasons(diagnostics).items()),
     )
     return cls(**values, _history_init=step)
@@ -71,8 +79,50 @@ def _evaluated_step(cls, observations, weights, active, new_active, **values):
 class _Trace:
     active_mask: bytes
     marginal: tuple[int, ...]
-    steps: tuple[_Step, ...] | None
+    sequence: bytes | None
     summary: tuple | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Acceptance:
+    """Producer binding carried by the path summary, even without history."""
+
+    trace: _Trace
+    observations: str
+    source: str
+    termination: tuple
+    fit: tuple
+    counters: tuple[bytes, ...]
+    realization: object | None
+
+
+def _acceptance(state, trace=None):
+    """Join the evaluated path to the separately accepted terminal refit."""
+
+    origin = state.origin
+    observations = origin.candidate_observations
+    if trace is None:
+        trace = _trace(origin.active_mask, state.marginal_constraints,
+                       state.history, state.path_summary)
+    fit = state.fit
+    objective = fit.objective_breakdown
+    counters = ()
+    if state.diagnostics is not None:
+        counters = tuple(
+            _vector_id(getattr(state.diagnostics, key), dtype='<i8')
+            for key in ('toggle_count', 'realized_toggle_count',
+                        'first_realized_iter', 'last_realized_iter')
+        )
+    return _Acceptance(
+        trace, _observation_identity(observations).fingerprint,
+        _source_identity(observations).fingerprint,
+        (state.n_outer_iter, state.termination, state.converged, state.cycle_length),
+        (fit.status, fit.n_iter, fit.solver, fit.linear_backend, fit.converged,
+         fit.hard_feasible, None if objective is None else astuple(objective),
+         fit.conflicting_constraint_indices, _vector_id(fit.weights),
+         _vector_id(fit.radii), fit.weight_shift),
+        counters, None if state.realized is None else state.realized._realization,
+    )
 
 
 class _HistoryInit:
@@ -95,22 +145,33 @@ class _HistoryBound:
 
 
 def _trace(mask, marginal, history, summary):
-    steps = None if history is None else tuple(row._evidence for row in history)
-    if steps:
+    sequence = None
+    if history is not None:
+        # Hash fixed-length step components in evaluation order. The
+        # producer retains this digest on the path summary, so even direct
+        # construction from public fields must match the original sequence.
+        chain = sha256()
         previous = None
-        for iteration, (row, step) in enumerate(zip(history, steps), start=1):
+        for iteration, row in enumerate(history, start=1):
+            step = row._evidence
             if not isinstance(step, _Step) or row.iteration != iteration:
                 raise ValueError('missing or misplaced active history step')
             step.check(row)
             if previous is not None and previous != step.fitted_mask:
                 raise ValueError('inconsistent active history fit mask')
             previous = step.next_mask
-        if previous != _mask_id(mask):
+            chain.update(step.observations.fingerprint.encode('ascii'))
+            chain.update(step.source.fingerprint.encode('ascii'))
+            chain.update(step.fitted_mask + step.next_mask + step.realized_mask)
+            chain.update(step.evaluated_weights)
+            chain.update(_fingerprint_payload(dict(step.fields)).encode('ascii'))
+        if previous is not None and previous != _mask_id(mask):
             raise ValueError('active history does not end at the accepted mask')
+        sequence = chain.digest()
     path = None if summary is None else tuple(
         getattr(summary, f.name) for f in fields(summary)
     )
-    return _Trace(_mask_id(mask), tuple(marginal), steps, path)
+    return _Trace(_mask_id(mask), tuple(marginal), sequence, path)
 
 
 def _bind_trace(owner, marginal, summary, evidence):
@@ -118,6 +179,9 @@ def _bind_trace(owner, marginal, summary, evidence):
         object.__setattr__(owner, 'history', tuple(owner.history))
     mask = _immutable_array(owner.active_mask)
     trace = _trace(mask, marginal, owner.history, summary)
+    if summary is not None and summary._evidence is not None:
+        if trace != summary._evidence.trace:
+            raise ValueError('active history does not match the evaluated path')
     if evidence is not None and trace != evidence:
         raise ValueError('inconsistent active history or final mask')
     object.__setattr__(owner, 'active_mask', mask)
@@ -127,6 +191,8 @@ def _bind_trace(owner, marginal, summary, evidence):
 def _check_path(summary, rows, attempts, termination, cycle_length):
     """Check repeated path facts on the bound result and its plain projection."""
 
+    if type(attempts) is not int or attempts < 1:
+        raise ValueError('invalid outer iteration count')
     if termination == 'cycle_detected':
         if type(cycle_length) is not int or not 1 <= cycle_length <= attempts:
             raise ValueError('inconsistent active cycle length')
@@ -181,10 +247,11 @@ def _check_history(result):
         raise ValueError('inconsistent active history or final mask')
     _check_path(result.path_summary, result.history, result.n_outer_iter,
                 result.termination, result.cycle_length)
-    if trace.steps is None:
-        return
-    for step in trace.steps:
-        if step.observations != _observation_identity(result.constraints) or (
-            step.source != _source_identity(result.constraints)
-        ):
+    observations = _observation_identity(result.constraints)
+    source = _source_identity(result.constraints)
+    if source is None:
+        raise ValueError('active result requires a bound geometry source')
+    for row in result.history or ():
+        step = row._evidence
+        if step.observations != observations or step.source != source:
             raise ValueError('active history has different source observations')

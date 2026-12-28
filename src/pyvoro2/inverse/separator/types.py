@@ -274,22 +274,18 @@ class HardConstraintConflictTerm:
     def _to_record(self, ids: np.ndarray | None) -> dict[str, object]:
         """Return a record using IDs already validated by the caller."""
 
-        site_i = (
-            int(self.site_i)
-            if ids is None
-            else _external_id_label(ids, self.site_i)
-        )
-        site_j = (
-            int(self.site_j)
-            if ids is None
-            else _external_id_label(ids, self.site_j)
-        )
+        i = require_nonnegative_index(self.site_i, name='conflict site_i')
+        j = require_nonnegative_index(self.site_j, name='conflict site_j')
         return {
-            'constraint_index': int(self.constraint_index),
-            'site_i': site_i,
-            'site_j': site_j,
+            'constraint_index': require_nonnegative_index(
+                self.constraint_index, name='conflict constraint_index',
+            ),
+            'site_i': i if ids is None else _external_id_label(ids, i),
+            'site_j': j if ids is None else _external_id_label(ids, j),
             'relation': self.relation,
-            'bound_value': float(self.bound_value),
+            'bound_value': require_finite_real(
+                self.bound_value, name='conflict bound_value',
+            ),
         }
 
     def to_record(
@@ -341,7 +337,12 @@ class HardConstraintConflict:
 
     @property
     def constraint_indices(self) -> tuple[int, ...]:
-        return tuple(sorted({int(term.constraint_index) for term in self.terms}))
+        return tuple(sorted({
+            require_nonnegative_index(
+                term.constraint_index, name='conflict constraint_index',
+            )
+            for term in self.terms
+        }))
 
     def to_records(
         self,

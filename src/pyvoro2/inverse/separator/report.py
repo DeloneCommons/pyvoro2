@@ -15,7 +15,11 @@ from typing import Any
 import numpy as np
 
 from ...__about__ import __version__
-from ..._internal.validation import require_bool, require_index
+from ..._internal.validation import (
+    require_bool,
+    require_index,
+    require_nonnegative_index,
+)
 from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES
 from ._report_validation import _SCHEMA, _validate_projection
 from .constraints import SeparatorObservations
@@ -51,10 +55,13 @@ def _report_envelope(
 def _label_nodes(nodes: tuple[int, ...], ids: np.ndarray | None) -> list[object]:
     labeled: list[object] = []
     for node in nodes:
+        index = require_nonnegative_index(
+            node, name='node', maximum=None if ids is None else len(ids) - 1,
+        )
         if ids is None:
-            labeled.append(int(node))
+            labeled.append(index)
             continue
-        value = ids[int(node)]
+        value = ids[index]
         labeled.append(value.item() if hasattr(value, 'item') else value)
     return labeled
 
@@ -67,16 +74,16 @@ def _graph_record(
     if graph is None:
         return None
     return {
-        'n_points': int(graph.n_points),
-        'n_constraints': int(graph.n_constraints),
-        'n_edges': int(graph.n_edges),
+        'n_points': graph.n_points,
+        'n_constraints': graph.n_constraints,
+        'n_edges': graph.n_edges,
         'isolated_points': _label_nodes(graph.isolated_points, ids),
         'connected_components': [
             _label_nodes(component, ids)
             for component in graph.connected_components
         ],
-        'n_components': int(graph.n_components),
-        'fully_connected': bool(graph.fully_connected),
+        'n_components': graph.n_components,
+        'fully_connected': graph.fully_connected,
     }
 
 
@@ -96,15 +103,13 @@ def _connectivity_record(
             diagnostics.active_effective_graph,
             ids=ids,
         ),
-        'candidate_offsets_identified_by_data': bool(
+        'candidate_offsets_identified_by_data': (
             diagnostics.candidate_offsets_identified_by_data
         ),
         'active_offsets_identified_by_data': (
-            None
-            if diagnostics.active_offsets_identified_by_data is None
-            else bool(diagnostics.active_offsets_identified_by_data)
+            diagnostics.active_offsets_identified_by_data
         ),
-        'offsets_identified_in_objective': bool(
+        'offsets_identified_in_objective': (
             diagnostics.offsets_identified_in_objective
         ),
         'gauge_policy': diagnostics.gauge_policy,
@@ -169,66 +174,66 @@ def _tessellation_record(diagnostics: Any | None) -> dict[str, object] | None:
     if hasattr(diagnostics, 'domain_volume'):
         return {
             'dimension': 3,
-            'n_sites_expected': int(diagnostics.n_sites_expected),
-            'n_cells_returned': int(diagnostics.n_cells_returned),
-            'sum_cell_measure': float(diagnostics.sum_cell_volume),
-            'domain_measure': float(diagnostics.domain_volume),
-            'measure_ratio': float(diagnostics.volume_ratio),
-            'measure_gap': float(diagnostics.volume_gap),
-            'measure_overlap': float(diagnostics.volume_overlap),
-            'sum_cell_volume': float(diagnostics.sum_cell_volume),
-            'domain_volume': float(diagnostics.domain_volume),
-            'volume_ratio': float(diagnostics.volume_ratio),
-            'volume_gap': float(diagnostics.volume_gap),
-            'volume_overlap': float(diagnostics.volume_overlap),
-            'missing_ids': [int(value) for value in diagnostics.missing_ids],
-            'empty_ids': [int(value) for value in diagnostics.empty_ids],
-            'boundary_shift_available': bool(diagnostics.face_shift_available),
-            'face_shift_available': bool(diagnostics.face_shift_available),
-            'reciprocity_checked': bool(diagnostics.reciprocity_checked),
-            'n_boundaries_total': int(diagnostics.n_faces_total),
-            'n_boundaries_orphan': int(diagnostics.n_faces_orphan),
-            'n_boundaries_mismatched': int(diagnostics.n_faces_mismatched),
-            'n_faces_total': int(diagnostics.n_faces_total),
-            'n_faces_orphan': int(diagnostics.n_faces_orphan),
-            'n_faces_mismatched': int(diagnostics.n_faces_mismatched),
-            'ok_measure': bool(diagnostics.ok_volume),
-            'ok_volume': bool(diagnostics.ok_volume),
-            'ok_reciprocity': bool(diagnostics.ok_reciprocity),
-            'ok': bool(diagnostics.ok),
+            'n_sites_expected': diagnostics.n_sites_expected,
+            'n_cells_returned': diagnostics.n_cells_returned,
+            'sum_cell_measure': diagnostics.sum_cell_volume,
+            'domain_measure': diagnostics.domain_volume,
+            'measure_ratio': diagnostics.volume_ratio,
+            'measure_gap': diagnostics.volume_gap,
+            'measure_overlap': diagnostics.volume_overlap,
+            'sum_cell_volume': diagnostics.sum_cell_volume,
+            'domain_volume': diagnostics.domain_volume,
+            'volume_ratio': diagnostics.volume_ratio,
+            'volume_gap': diagnostics.volume_gap,
+            'volume_overlap': diagnostics.volume_overlap,
+            'missing_ids': list(diagnostics.missing_ids),
+            'empty_ids': list(diagnostics.empty_ids),
+            'boundary_shift_available': diagnostics.face_shift_available,
+            'face_shift_available': diagnostics.face_shift_available,
+            'reciprocity_checked': diagnostics.reciprocity_checked,
+            'n_boundaries_total': diagnostics.n_faces_total,
+            'n_boundaries_orphan': diagnostics.n_faces_orphan,
+            'n_boundaries_mismatched': diagnostics.n_faces_mismatched,
+            'n_faces_total': diagnostics.n_faces_total,
+            'n_faces_orphan': diagnostics.n_faces_orphan,
+            'n_faces_mismatched': diagnostics.n_faces_mismatched,
+            'ok_measure': diagnostics.ok_volume,
+            'ok_volume': diagnostics.ok_volume,
+            'ok_reciprocity': diagnostics.ok_reciprocity,
+            'ok': diagnostics.ok,
             'issues': issue_rows,
         }
 
     if hasattr(diagnostics, 'domain_area'):
         return {
             'dimension': 2,
-            'n_sites_expected': int(diagnostics.n_sites_expected),
-            'n_cells_returned': int(diagnostics.n_cells_returned),
-            'sum_cell_measure': float(diagnostics.sum_cell_area),
-            'domain_measure': float(diagnostics.domain_area),
-            'measure_ratio': float(diagnostics.area_ratio),
-            'measure_gap': float(diagnostics.area_gap),
-            'measure_overlap': float(diagnostics.area_overlap),
-            'sum_cell_area': float(diagnostics.sum_cell_area),
-            'domain_area': float(diagnostics.domain_area),
-            'area_ratio': float(diagnostics.area_ratio),
-            'area_gap': float(diagnostics.area_gap),
-            'area_overlap': float(diagnostics.area_overlap),
-            'missing_ids': [int(value) for value in diagnostics.missing_ids],
-            'empty_ids': [int(value) for value in diagnostics.empty_ids],
-            'boundary_shift_available': bool(diagnostics.edge_shift_available),
-            'edge_shift_available': bool(diagnostics.edge_shift_available),
-            'reciprocity_checked': bool(diagnostics.reciprocity_checked),
-            'n_boundaries_total': int(diagnostics.n_edges_total),
-            'n_boundaries_orphan': int(diagnostics.n_edges_orphan),
-            'n_boundaries_mismatched': int(diagnostics.n_edges_mismatched),
-            'n_edges_total': int(diagnostics.n_edges_total),
-            'n_edges_orphan': int(diagnostics.n_edges_orphan),
-            'n_edges_mismatched': int(diagnostics.n_edges_mismatched),
-            'ok_measure': bool(diagnostics.ok_area),
-            'ok_area': bool(diagnostics.ok_area),
-            'ok_reciprocity': bool(diagnostics.ok_reciprocity),
-            'ok': bool(diagnostics.ok),
+            'n_sites_expected': diagnostics.n_sites_expected,
+            'n_cells_returned': diagnostics.n_cells_returned,
+            'sum_cell_measure': diagnostics.sum_cell_area,
+            'domain_measure': diagnostics.domain_area,
+            'measure_ratio': diagnostics.area_ratio,
+            'measure_gap': diagnostics.area_gap,
+            'measure_overlap': diagnostics.area_overlap,
+            'sum_cell_area': diagnostics.sum_cell_area,
+            'domain_area': diagnostics.domain_area,
+            'area_ratio': diagnostics.area_ratio,
+            'area_gap': diagnostics.area_gap,
+            'area_overlap': diagnostics.area_overlap,
+            'missing_ids': list(diagnostics.missing_ids),
+            'empty_ids': list(diagnostics.empty_ids),
+            'boundary_shift_available': diagnostics.edge_shift_available,
+            'edge_shift_available': diagnostics.edge_shift_available,
+            'reciprocity_checked': diagnostics.reciprocity_checked,
+            'n_boundaries_total': diagnostics.n_edges_total,
+            'n_boundaries_orphan': diagnostics.n_edges_orphan,
+            'n_boundaries_mismatched': diagnostics.n_edges_mismatched,
+            'n_edges_total': diagnostics.n_edges_total,
+            'n_edges_orphan': diagnostics.n_edges_orphan,
+            'n_edges_mismatched': diagnostics.n_edges_mismatched,
+            'ok_measure': diagnostics.ok_area,
+            'ok_area': diagnostics.ok_area,
+            'ok_reciprocity': diagnostics.ok_reciprocity,
+            'ok': diagnostics.ok,
             'issues': issue_rows,
         }
 
@@ -319,15 +324,15 @@ def build_fit_report(
             'status': termination.status,
             'is_optimal': bool(result.is_optimal),
             'is_infeasible': bool(result.is_infeasible),
-            'hard_feasible': bool(termination.hard_feasible),
+            'hard_feasible': termination.hard_feasible,
             'solver': termination.solver,
             'linear_backend': termination.linear_backend,
             'measurement': result.measurement,
             'n_constraints': int(originating.n_constraints),
             'n_points': int(originating.n_points),
-            'converged': bool(termination.converged),
+            'converged': termination.converged,
             'status_detail': termination.status_detail,
-            'n_iter': int(termination.n_iter),
+            'n_iter': termination.n_iter,
             'rms_residual': (
                 None if result.rms_residual is None else float(result.rms_residual)
             ),
@@ -548,13 +553,9 @@ def build_active_set_report(
         },
         'summary': {
             'termination': outer_termination.status,
-            'converged': bool(outer_termination.converged),
-            'n_outer_iter': int(outer_termination.n_outer_iter),
-            'cycle_length': (
-                None
-                if outer_termination.cycle_length is None
-                else int(outer_termination.cycle_length)
-            ),
+            'converged': outer_termination.converged,
+            'n_outer_iter': outer_termination.n_outer_iter,
+            'cycle_length': outer_termination.cycle_length,
             'n_constraints': int(result.constraints.n_constraints),
             'n_active_final': int(np.count_nonzero(path.active_mask)),
             'n_realized_final': (

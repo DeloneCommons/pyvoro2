@@ -6,7 +6,7 @@ import math
 import pickle
 import sys
 import warnings
-from dataclasses import replace
+from dataclasses import fields, replace
 from decimal import Decimal, localcontext
 from fractions import Fraction as Q
 
@@ -378,3 +378,186 @@ def test_requested_realized_measure_cannot_be_lost_during_record_export(bad):
     values[1] = bad
     with pytest.raises(ValueError):
         replace(realized, boundary_measure=values).to_records(result.constraints)
+
+
+def _from_fields(result, **changes):
+    values = {f.name: getattr(result, f.name) for f in fields(result)}
+    return type(result)(**(values | changes))
+
+
+def _assert_reconstruction(result):
+    expected = result.to_report()
+    # Independently serialized fields need not retain any shared object identity.
+    detached = {
+        f.name: pickle.loads(pickle.dumps(getattr(result, f.name)))
+        for f in fields(result)
+    }
+    for rebuilt in (
+        _from_fields(result), type(result)(**detached), replace(result),
+        copy.copy(result), copy.deepcopy(result), pickle.loads(pickle.dumps(result)),
+    ):
+        assert rebuilt.to_records() == result.to_records()
+        assert rebuilt.to_report() == expected
+        assert json.loads(s.dumps_report_json(expected)) == expected
+
+
+def _reject_mixture(result, **changes):
+    for rebuild in (replace, _from_fields):
+        with pytest.raises(ValueError):
+            rebuild(result, **changes)
+
+    # Export and reconstruction must check the same facts, even if an edit
+    # bypassed the constructor.
+    damaged = copy.copy(result)
+    for name, value in changes.items():
+        object.__setattr__(damaged, name, value)
+    for check in (damaged.to_records, damaged.to_report,
+                  lambda: copy.deepcopy(damaged),
+                  lambda: pickle.loads(pickle.dumps(damaged))):
+        with pytest.raises(ValueError):
+            check()
+
+
+_THREE = [(0., 0.), (.5, 0.), (0., .5)]
+
+
+def _three_sites(w, t, *, history=True, tessellation=False):
+    return _solve(
+        _THREE, [(0, 1, t)], [0.], '1', history=history,
+        model=s.FitModel(regularization=s.L2Regularization(8., [0., w, 0.])),
+        options=s.ActiveSetOptions(max_iter=1), return_boundary_measure=True,
+        return_tessellation_diagnostics=tessellation,
+    )
+
+
+@pytest.mark.parametrize('t', [.5, -M])
+def test_actual_radii_bind_geometry_beyond_observed_pairs(policy, t):
+    a, b = _three_sites(0., t), _three_sites(.5, t)
+    for result, w in ((a, 0.), (b, .5)):
+        np.testing.assert_array_equal(result.fit.radii, [0., math.sqrt(w), 0.])
+        assert result.realized.boundary_measure.tolist() == [1.25]
+        pairs = {(p.site_i, p.site_j): p.boundary_measure
+                 for p in result.realized.unaccounted_pairs}
+        assert pairs[0, 2] == 3.25 - w
+        _assert_reconstruction(result)
+    _reject_mixture(b, realized=a.realized)
+    with pytest.raises(ValueError):
+        replace(b.realized, unaccounted_pairs=a.realized.unaccounted_pairs).to_report(
+            b.constraints,
+        )
+
+
+@pytest.mark.parametrize('t', [.5, -M])
+def test_accepted_layers_cannot_move_to_different_evaluations(policy, t):
+    a, b = _three_sites(0., t), _three_sites(.5, t)
+    _reject_mixture(
+        a, fit=b.fit, realized=b.realized, diagnostics=b.diagnostics,
+        max_residual_all=b.max_residual_all, rms_residual_all=b.rms_residual_all,
+    )
+
+
+@pytest.mark.parametrize('t', [0., -M])
+def test_three_step_splice_with_identical_masks_and_final_refit(policy, t):
+    def run(relax):
+        return _solve(
+            _THREE[:2], [(0, 1, t), (0, 1, -.5)], [0., 1.], '10',
+            options=s.ActiveSetOptions(max_iter=3, relax=relax),
+        )
+
+    a, b = run(.25), run(1.)
+    assert a.n_outer_iter == b.n_outer_iter == 3
+    assert a.active_mask.tolist() == b.active_mask.tolist() == [True, True]
+    np.testing.assert_array_equal(a.fit.weights, [-.25, .25])
+    np.testing.assert_array_equal(a.fit.weights, b.fit.weights)
+    assert a.history[1].weight_step_norm != b.history[1].weight_step_norm
+    _assert_reconstruction(a)
+    _assert_reconstruction(b)
+    rows = a.history[:2] + b.history[2:]
+    _reject_mixture(a, history=rows)
+    with pytest.raises(ValueError):
+        _from_fields(a.path, history=rows)
+
+
+@pytest.mark.parametrize('history', [True, False])
+def test_terminal_counters_belong_to_that_path(policy, history):
+    def run(n):
+        return _solve(
+            _THREE[:2], [(0, 1, .5)], [0.], '0', history=history,
+            options=s.ActiveSetOptions(max_iter=n), return_boundary_measure=True,
+        )
+
+    a, b = run(1), run(2)
+    for result, n in ((a, 1), (b, 2)):
+        assert result.n_outer_iter == n
+        assert result.diagnostics.last_realized_iter.tolist() == [n]
+        _assert_reconstruction(result)
+    _reject_mixture(a, diagnostics=b.diagnostics)
+    _reject_mixture(b, diagnostics=a.diagnostics)
+
+
+def test_same_geometry_with_different_backend_radii_is_not_the_same_run(policy):
+    result = _three_sites(0., .5, history=False, tessellation=True)
+    other = s.match_realized_pairs(
+        _THREE, constraints=result.constraints, domain=BOX, radii=np.ones(3),
+        return_boundary_measure=True, return_tessellation_diagnostics=True,
+    )
+    np.testing.assert_array_equal(
+        result.realized.boundary_measure, other.boundary_measure,
+    )
+    assert other.unaccounted_pairs == result.realized.unaccounted_pairs
+    _assert_reconstruction(result)
+    _reject_mixture(
+        result, realized=other, tessellation_diagnostics=other.tessellation_diagnostics,
+    )
+
+
+def test_failed_refit_reconstruction_keeps_absent_layers_and_history(policy):
+    result = _solve(
+        _THREE[:2], [(0, 1, .5), (1, 0, -M)], [2., 0.], '00',
+        options=s.ActiveSetOptions(max_iter=1), fit_solver='admm',
+        model=s.FitModel(feasible=s.FixedValue(.3)),
+    )
+    assert result.fit.is_infeasible and result.realized is result.diagnostics is None
+    assert result.history[0].max_residual_all is None
+    _assert_reconstruction(result)
+
+
+def test_terminal_geometry_cannot_drop_unobserved_pairs_at_equal_radii(policy):
+    result = _three_sites(0., .5)
+    kwargs = dict(
+        constraints=result.constraints, domain=BOX, radii=result.fit.radii,
+        return_boundary_measure=True,
+    )
+    same = s.match_realized_pairs(_THREE, **kwargs, unaccounted_pair_check='warn')
+    assert replace(result, realized=same).to_report() == result.to_report()
+    partial = s.match_realized_pairs(_THREE, **kwargs, unaccounted_pair_check='none')
+    assert result.realized.unaccounted_pairs and not partial.unaccounted_pairs
+    _reject_mixture(result, realized=partial)
+
+
+def test_same_steps_cannot_be_substituted_from_a_translated_source(policy):
+    def run(x):
+        return _solve(
+            [(x, 0.), (x + .5, 0.)], [(0, 1, .5)], [1.], '1',
+            options=s.ActiveSetOptions(max_iter=1),
+        )
+
+    left, right = run(0.), run(1.)
+    assert left.history == right.history
+    _reject_mixture(left, history=right.history)
+    with pytest.raises(ValueError):
+        _from_fields(left.path, history=right.history)
+
+
+def test_an_active_source_cannot_be_unbound_by_field_reconstruction(policy):
+    result = _three_sites(0., .5)
+    unbound = _from_fields(result.constraints)
+    with pytest.raises(ValueError):
+        _from_fields(result, constraints=unbound)
+
+
+def test_unaccounted_records_cannot_publish_replaced_geometry(policy):
+    a, b = _three_sites(0., .5), _three_sites(.5, .5)
+    object.__setattr__(a.realized, 'unaccounted_pairs', b.realized.unaccounted_pairs)
+    with pytest.raises(ValueError):
+        a.realized.unaccounted_records()

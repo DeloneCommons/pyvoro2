@@ -1138,6 +1138,12 @@ Use `result.diagnostics.diagnostic_masks["residuals"]` in full candidate
 order and `result.fit.diagnostic_masks["residuals"]` in selected order.
 Match rows across these orders by `row_id`, including duplicate pairs.
 
+Keep the final fit, realization, candidate diagnostics and path from the
+same run. Matching masks alone cannot establish that two relaxed steps
+are consecutive. Matching observed lengths also leaves the other boundaries
+undetermined. Copies and same-version pickle round trips retain the
+associations with the actual step order and backend radii.
+
 The layered aliases make the inner/outer boundary explicit:
 
 ```python
@@ -1248,6 +1254,12 @@ record lists `/z_obs` and `/algebraic_residual`. No parent repeats a child's
 paths. Empty maps are omitted. Missing state and unrequested boundary
 measures have no range reason. The [reports notebook](../../notebooks/06_powerfit_reports.md)
 runs this example and shows the JSON.
+
+When saving a report, keep the original numeric types and repeated fields
+consistent. For example, the zero-confidence row above still has
+`edge_weight == 0`. Adding a local reason for a missing edge weight would
+contradict its confidence. Both writers reject that edit.
+`write_report_json` checks the payload before opening the destination.
 
 ## Full report bundles
 

@@ -209,7 +209,10 @@ and `/max_residual_all` independently. A range exit on a candidate row or
 summary leaves `final_state_available` true if the final fit state is usable.
 An absent final state has neither final diagnostic masks nor numerical
 reasons for missing final summaries. Retained history still describes
-each actual evaluation.
+each actual evaluation. Its order, masks and counters remain bound to
+the accepted terminal state. The final realization uses the recorded
+backend radii. Substituting results from a different evaluation can raise
+`ValueError` even when the observed pairs have identical lengths.
 
 `observation_view(...)` uses the shared exact origin policy before combining
 observation-owned arrays with fit-owned predictions. Two unbound objects match
@@ -456,7 +459,10 @@ a range reason. See [the v4 example](../../guide/inverse/separator-fitting.md#mi
 Bound results validate their scientific fields before projection. A plain
 dictionary can establish structural consistency only. Both JSON writers
 check repeated fields, identifiers, local paths and finite numeric types
-before output. Report builders return JSON-native values. `dumps_report_json(...)` rejects
+before output. Isolated records retain their own sign and shift checks.
+Conflict row numbers are local indices, even in external ID mode. The file
+writer validates before opening the destination. Report builders return
+JSON-native values. `dumps_report_json(...)` rejects
 NaN and infinity. Fit, realized, and active reports round-trip exactly through
 JSON, including active no-weights failures. Active reports add an
 `availability` block with `weights`, `realization`, `records`, and `reason`.

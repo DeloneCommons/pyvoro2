@@ -102,11 +102,21 @@ each summary with its own row count, including zero-confidence rows.
 
 For requested history, record each summary and reason at the actual
 evaluation after alignment, any radius fallback and relaxation. Retain
-the source, step, scalar fields and compact associations with the fitted
-mask, post-toggle mask and evaluated weights. The outer loop stores no
-additional weight trajectory. A mandatory refit creates no history row.
-If it fails, keep history and source-only diagnostics and leave every
-weights-dependent final layer absent.
+the source, step, scalar fields and compact associations with the fitted,
+realized and post-toggle masks and evaluated weights. A digest covers
+these associations in evaluation order. The outer loop stores no extra
+weight trajectory. A mandatory refit creates no history row. If it fails,
+keep history and source-only diagnostics and leave every weights-dependent
+final layer absent.
+
+The producer binds this ordered path to the terminal mask, counts, refit,
+weights and geometry through the path summary. This binding also covers
+runs without detailed history. Realization records the actual backend
+radii and matching output, including unobserved pairs. Two fits can have
+the same observed boundary length and different unobserved lengths.
+Reconstruction checks these associations by value, even when the fields
+were serialized independently. It never requires the final refit to equal
+the last relaxed evaluation.
 
 ### Active report availability
 

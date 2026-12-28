@@ -87,6 +87,14 @@ def _fingerprint_payload(payload: dict[str, object]) -> str:
     return _FINGERPRINT_PREFIX + hashlib.sha256(encoded).hexdigest()
 
 
+def _vector_id(vector, *, dtype='<f8') -> bytes | None:
+    """Compact value association for fixed-size, ordered internal vectors."""
+
+    if vector is None:
+        return None
+    return hashlib.sha256(np.asarray(vector, dtype=dtype).tobytes()).digest()
+
+
 def _ids_tuple(ids: np.ndarray | None) -> tuple[int, ...] | None:
     if ids is None:
         return None
