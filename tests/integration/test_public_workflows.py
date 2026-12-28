@@ -65,6 +65,8 @@ def test_chemvoro_shaped_workflow_preserves_ids_metadata_and_layers() -> None:
     matching = realization.requested_image_matching
     assert matching.same_requested_shift.tolist() == [True, True, False]
     assert matching.another_periodic_shift.tolist() == [False, False, True]
+    assert workflow['fit_report']['schema'] == workflow['realization_report']['schema']
+    assert workflow['fit_report']['schema']['version'] == 4
     assert workflow['fit_report']['summary']['status'] == 'optimal'
     assert workflow['realization_report']['summary']['n_other_shift'] == 1
 

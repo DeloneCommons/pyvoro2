@@ -1431,7 +1431,9 @@ def test_finite_active_report_roundtrips_and_nonfinite_failure_fails_closed() ->
             replace(finite.diagnostics, **{name: value})
 
     tampered = copy.deepcopy(finite)
-    tampered.diagnostics.site_i[0] = 1
+    with pytest.raises(ValueError):
+        tampered.diagnostics.site_i[0] = 1
+    object.__setattr__(tampered.diagnostics, 'site_i', np.array([1]))
     with pytest.raises(ValueError, match=r'origin \(site_i\)'):
         build_active_set_report(tampered)
 

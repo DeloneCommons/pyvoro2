@@ -115,7 +115,7 @@ def _check_rejection(points, problem, indices, component, backend='dense'):
     assert json.loads(sep.dumps_report_json(report)) == json.loads(
         json.dumps(report, allow_nan=False)
     )
-    assert report['schema']['version'] == 1
+    assert report['schema']['version'] == 4
     record = report['conflict']
     assert record['constraint_indices'] == list(indices)
     assert report['summary']['conflicting_constraint_indices'] == list(indices)

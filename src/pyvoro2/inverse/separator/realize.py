@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import InitVar, KW_ONLY, dataclass, fields
-import inspect
+from dataclasses import InitVar, KW_ONLY, astuple, dataclass, fields
 from typing import Any, Literal, Sequence
 
 
@@ -12,9 +11,13 @@ import numpy as np
 from ..._internal.inputs import coerce_point_array
 from ..._internal.validation import (
     require_bool,
+    require_index,
+    require_nonnegative_finite_real,
+    require_nonnegative_index,
     require_string_choice,
     require_string_tuple,
 )
+from ._diagnostics import _immutable_array
 from .constraints import (
     _external_id_label,
     _validated_ids_array,
@@ -36,9 +39,15 @@ from ._identity import (
     _ObservationBoundResult,
     _bind_full_source,
     _bind_originating_observations,
+    _fingerprint_payload,
+    _hide_reconstruction,
+    _observation_identity,
     _originating_observations,
+    _require_intact_observations,
     _require_observation_association,
     _row_ids,
+    _source_identity,
+    _vector_id,
 )
 
 ShiftTuple = tuple[int, ...]
@@ -55,9 +64,13 @@ def _plain_value(value: object) -> object:
     return value.item() if hasattr(value, 'item') else value
 
 
-def _boundary_value(values: np.ndarray | None, index: int) -> float | None:
-    if values is None or np.isnan(values[index]):
+def _boundary_value(values, index, realized) -> float | None:
+    """An unrequested or unrealized measure is structurally absent."""
+
+    if values is None or (not realized and np.isnan(values[index])):
         return None
+    if not realized or not np.isfinite(values[index]) or values[index] < 0.:
+        raise ValueError('inconsistent realized boundary measure')
     return float(values[index])
 
 
@@ -99,19 +112,19 @@ class UnaccountedRealizedPair:
     def _to_record(self, ids: np.ndarray | None) -> dict[str, object]:
         """Return a record using IDs already validated by the caller."""
 
-        if ids is None:
-            site_i: object = int(self.site_i)
-            site_j: object = int(self.site_j)
-        else:
-            site_i = _external_id_label(ids, self.site_i)
-            site_j = _external_id_label(ids, self.site_j)
+        i = require_nonnegative_index(self.site_i, name='site_i')
+        j = require_nonnegative_index(self.site_j, name='site_j')
+        measure = self.boundary_measure
+        if measure is not None:
+            measure = require_nonnegative_finite_real(measure, name='boundary_measure')
         return {
-            'site_i': site_i,
-            'site_j': site_j,
+            'site_i': i if ids is None else _external_id_label(ids, i),
+            'site_j': j if ids is None else _external_id_label(ids, j),
             'realized_shifts': [
-                tuple(int(v) for v in shift) for shift in self.realized_shifts
+                tuple(require_index(v, name='shift') for v in shift)
+                for shift in self.realized_shifts
             ],
-            'boundary_measure': self.boundary_measure,
+            'boundary_measure': measure,
         }
 
     def to_record(
@@ -175,7 +188,71 @@ class RealizedGeometryView:
 
 
 @dataclass(frozen=True, slots=True)
-class RealizedPairDiagnostics(_ObservationBoundResult):
+class _Realization:
+    """Keep the backend input and matching output together across copies."""
+
+    observations: str
+    source: str
+    radii: bytes
+    geometry: str
+    tessellation: tuple | None
+
+
+class _RealizationBound(_ObservationBoundResult):
+    __slots__ = ('_realization',)
+
+
+class _RealizationInit:
+    def __get__(self, instance, owner=None):
+        return getattr(instance, '_realization', None)
+
+
+def _realization(diagnostics, observations, radii_id):
+    # The measure column can contain structural NaNs. Compare its binary64
+    # representation separately from the finite, JSON-native geometry.
+    column = diagnostics.boundary_measure
+    if column is not None and (
+        column.dtype != np.float64 or column.shape != (observations.n_constraints,)
+    ):
+        raise ValueError('inconsistent realized boundary measure column')
+    measures = _vector_id(column)
+    geometry = _fingerprint_payload({
+        'realized': diagnostics.realized,
+        'same': diagnostics.realized_same_shift,
+        'other': diagnostics.realized_other_shift,
+        'shifts': diagnostics.realized_shifts,
+        'absent': diagnostics.unrealized,
+        'empty_i': diagnostics.endpoint_i_empty,
+        'empty_j': diagnostics.endpoint_j_empty,
+        'measures': None if measures is None else measures.hex(),
+        'unaccounted': [
+            (p.site_i, p.site_j, p.realized_shifts, p.boundary_measure)
+            for p in diagnostics.unaccounted_pairs
+        ],
+    })
+    source = _source_identity(observations)
+    if source is None or radii_id is None:
+        raise ValueError('realization requires a bound source and backend radii')
+    tessellation = diagnostics.tessellation_diagnostics
+    return _Realization(
+        _observation_identity(observations).fingerprint, source.fingerprint,
+        radii_id, geometry, None if tessellation is None else astuple(tessellation),
+    )
+
+
+def _bind_realization(diagnostics, observations, radii):
+    _bind_originating_observations(diagnostics, observations)
+    if diagnostics._realization is None:
+        evidence = _realization(diagnostics, observations, _vector_id(radii))
+        object.__setattr__(diagnostics, '_realization', evidence)
+    else:
+        diagnostics._check_realization(observations, radii)
+    return diagnostics
+
+
+@_hide_reconstruction('_originating_observations_init', '_realization_init')
+@dataclass(frozen=True, slots=True)
+class RealizedPairDiagnostics(_RealizationBound):
     """Diagnostics for matching candidate constraints to realized boundaries."""
 
     realized: np.ndarray
@@ -194,21 +271,42 @@ class RealizedPairDiagnostics(_ObservationBoundResult):
     _originating_observations_init: InitVar[
         SeparatorObservations | None
     ] = _ObservationBindingInit()
+    _realization_init: InitVar[_Realization | None] = _RealizationInit()
 
     def __post_init__(
         self,
         _originating_observations_init: SeparatorObservations | None,
+        _realization_init: _Realization | None,
     ) -> None:
+        object.__setattr__(self, '_realization', _realization_init)
         object.__setattr__(
             self,
             'warnings',
             require_string_tuple(self.warnings, name='warnings'),
         )
+        for name in (
+            'realized', 'realized_same_shift', 'realized_other_shift',
+            'endpoint_i_empty', 'endpoint_j_empty', 'boundary_measure',
+        ):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, _immutable_array(value))
         if _originating_observations_init is not None:
             _bind_originating_observations(
                 self,
                 _originating_observations_init,
             )
+            if _realization_init is not None:
+                self._check_realization(_originating_observations_init)
+
+    def _check_realization(self, observations, radii=None):
+        evidence = self._realization
+        if evidence is None:
+            raise ValueError('missing separator realization evidence')
+        if radii is not None and _vector_id(radii) != evidence.radii:
+            raise ValueError('realization does not match the accepted radii')
+        if evidence != _realization(self, observations, evidence.radii):
+            raise ValueError('inconsistent separator realization geometry')
 
     @property
     def requested_image_matching(self) -> RequestedImageMatchView:
@@ -254,6 +352,10 @@ class RealizedPairDiagnostics(_ObservationBoundResult):
             constraints,
             context='realized diagnostics records',
         )
+        _require_intact_observations(originating)
+        self._check_realization(originating)
+        if originating is not constraints:
+            _require_intact_observations(constraints)
         left, right = constraints.pair_labels(use_ids=use_ids_value)
         rows: list[dict[str, object]] = []
         left_is_int = np.issubdtype(np.asarray(left).dtype, np.integer)
@@ -278,7 +380,9 @@ class RealizedPairDiagnostics(_ObservationBoundResult):
                     'realized_shifts': realized_shifts,
                     'endpoint_i_empty': bool(self.endpoint_i_empty[k]),
                     'endpoint_j_empty': bool(self.endpoint_j_empty[k]),
-                    'boundary_measure': _boundary_value(self.boundary_measure, k),
+                    'boundary_measure': _boundary_value(
+                        self.boundary_measure, k, self.realized[k],
+                    ),
                 }
             )
         return tuple(rows)
@@ -290,6 +394,10 @@ class RealizedPairDiagnostics(_ObservationBoundResult):
     ) -> tuple[dict[str, object], ...]:
         """Return one record per realized-but-unaccounted unordered pair."""
 
+        origin = getattr(self, '_originating_observations', None)
+        if origin is not None:
+            _require_intact_observations(origin)
+            self._check_realization(origin)
         ids_array = None if ids is None else _validated_ids_array(ids)
         return tuple(
             pair._to_record(ids_array) for pair in self.unaccounted_pairs
@@ -318,6 +426,7 @@ def _realized_pair_diagnostics_getstate(
 ) -> list[object]:
     values = [getattr(diagnostics, field.name) for field in fields(diagnostics)]
     values.append(getattr(diagnostics, '_originating_observations', None))
+    values.append(diagnostics._realization)
     return values
 
 
@@ -327,6 +436,7 @@ def _realized_pair_diagnostics_setstate(
 ) -> None:
     diagnostic_fields = fields(diagnostics)
     values = list(state)
+    evidence = values.pop() if len(values) == len(diagnostic_fields) + 2 else None
     if len(values) == len(diagnostic_fields) + 1:
         originating = values.pop()
     elif len(values) == len(diagnostic_fields):
@@ -335,19 +445,11 @@ def _realized_pair_diagnostics_setstate(
         raise ValueError('invalid RealizedPairDiagnostics reconstruction state')
     for field, value in zip(diagnostic_fields, values):
         object.__setattr__(diagnostics, field.name, value)
-    diagnostics.__post_init__(originating)
+    diagnostics.__post_init__(originating, evidence)
 
 
 RealizedPairDiagnostics.__getstate__ = _realized_pair_diagnostics_getstate
 RealizedPairDiagnostics.__setstate__ = _realized_pair_diagnostics_setstate
-_realized_diagnostics_signature = inspect.signature(RealizedPairDiagnostics)
-RealizedPairDiagnostics.__signature__ = _realized_diagnostics_signature.replace(
-    parameters=tuple(
-        parameter
-        for parameter in _realized_diagnostics_signature.parameters.values()
-        if parameter.name != '_originating_observations_init'
-    )
-)
 
 
 def match_realized_pairs(
@@ -511,7 +613,7 @@ def match_realized_pairs(
         unaccounted_pairs=unaccounted_pairs,
         warnings=tuple(warning_messages),
     )
-    return _bind_originating_observations(diagnostics, constraints)
+    return _bind_realization(diagnostics, constraints, result.backend_radii)
 
 
 def _canonical_pair_and_shift(

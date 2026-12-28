@@ -49,8 +49,14 @@ def test_edge_subtraction_keeps_the_unique_l2_solution(policy):
         np.testing.assert_array_equal(result.weights, reference)
         assert np.isfinite(result.radii).all()
         assert result.edge_diagnostics.residual[0] == math.inf
-        with pytest.raises(ValueError, match='infinite'):
-            result.to_report(obs)
+        report = result.to_report(obs)
+        assert report['schema']['version'] == 4
+        assert report['edge_diagnostics']['residual'][0] is None
+        assert report['unavailable_diagnostics'] == {
+            '/edge_diagnostics/residual/0': 'out_of_binary64_range',
+        }
+        assert math.isfinite(report['edge_diagnostics']['mae'])
+        assert math.isfinite(report['edge_diagnostics']['rmse'])
         assert np.geterr() == policy
 
 

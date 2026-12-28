@@ -76,6 +76,12 @@ are validated and transported before requested-row selection, even with
 refuse the call. Nonperiodic contacts retain legitimate zero labels. A pair
 absent from the maps needs no anchor evidence.
 
+With `return_cells=True`, `realized.cells` and `realized.geometry.cells` share
+the same list of mutable raw cell dictionaries. Later analyses of those cells
+see your edits. Editing or replacing the cells does not revalidate them against
+the fit or update the matched boundary measures, stored diagnostics or v4 report.
+Make a deep copy before editing if you need to keep the original geometry.
+
 If only another image is realized, `boundary_measure` (when requested) uses the
 first sorted realized shift's measure; it is not the measure of the absent
 requested image.
@@ -200,7 +206,19 @@ scalar is `None`. The read-only `unavailable_diagnostics` mapping gives
 for array entries. Absent state has no markers or dependent masks. Empty
 fits with weights have six zero summaries. Copies and reconstructions retain
 the association with source, order and evaluated weights. Caller-owned
-buffers remain independent. Report v1 refuses unrepresentable diagnostics.
+buffers remain independent.
+
+`PairConstraintDiagnostics` exposes the same four masks as the fit in
+full candidate order. `SelfConsistentPowerFitResult.unavailable_diagnostics`
+and `ActiveSetIteration.unavailable_diagnostics` cover `/rms_residual_all`
+and `/max_residual_all` independently. A range exit on a candidate row or
+summary leaves `final_state_available` true if the final fit state is usable.
+An absent final state has neither final diagnostic masks nor numerical
+reasons for missing final summaries. Retained history still describes
+each actual evaluation. Its order, masks and counters remain bound to
+the accepted terminal state. The final realization uses the recorded
+backend radii. Substituting results from a different evaluation can raise
+`ValueError` even when the observed pairs have identical lengths.
 
 `observation_view(...)` uses the shared exact origin policy before combining
 observation-owned arrays with fit-owned predictions. Two unbound objects match
@@ -391,7 +409,7 @@ Fit, realized-pair, and active-set reports retain the kinds
 {
   "schema": {
     "name": "pyvoro2.inverse.separator.report",
-    "version": 1
+    "version": 4
   },
   "producer": {
     "name": "pyvoro2",
@@ -422,7 +440,44 @@ fingerprint, caller-order point rows, exact domain record, and IDs. Bound
 comes from the result or diagnostic's authoritative origin, never from an
 arbitrary same-length supplied object.
 
-Report builders return JSON-native values. `dumps_report_json(...)` rejects
+Version 4 applies unconditionally to all three kinds and to nested reports.
+The schema name and v1 identity construction are unchanged. Existing files
+are not rewritten. In reports and `to_records(...)` a numerical absence
+becomes a JSON null with a local `unavailable_diagnostics` map. An owner
+with no numerical absences omits the map. Every key is a JSON Pointer
+from that owner to its own null. The only value is
+`out_of_binary64_range`.
+
+| Owner | Example local pointer |
+|---|---|
+| Fit report, including a nested fit | `/edge_diagnostics/residual/1`, `/edge_diagnostics/mae`, `/summary/max_residual` |
+| Fit record | `/algebraic_residual`, `/residual` |
+| Active report | `/summary/rms_residual_all` |
+| Candidate or marginal record | `/residual` |
+| History entry | `/max_residual_all` |
+
+Array indices use the owner's zero-based order. Nested fit indices are local
+to the selected subset. Use `row_id` for joins. Independent records retain
+their reasons when extracted. Parents omit child paths. A missing boundary
+measure or a value dependent on absent weights is a structural null without
+a range reason. See [the v4 example](../../guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
+
+Bound results validate their scientific fields before projection. A plain
+dictionary can establish structural consistency only. Both JSON writers
+check repeated fields, identifiers, local paths and finite numeric types
+before output. Isolated records retain their own sign and shift checks.
+Conflict row numbers are local indices, even in external ID mode.
+
+For a single row, the algebraic residual, MAE and RMSE must agree in
+availability. The same holds for the measurement residual, maximum
+magnitude and RMS. At unit confidence the weighted norm and weighted
+RMSE also share the measurement residual's availability. History summaries
+cover all candidates. Only a full report gives the candidate count.
+With multiple candidates a finite RMS can coexist with an unavailable
+maximum, so the writers allow that combination in a standalone step.
+
+The file writer validates before opening the destination. Report builders return
+JSON-native values. `dumps_report_json(...)` rejects
 NaN and infinity. Fit, realized, and active reports round-trip exactly through
 JSON, including active no-weights failures. Active reports add an
 `availability` block with `weights`, `realization`, `records`, and `reason`.

@@ -520,7 +520,7 @@ The inequalities telescope to the impossible \(0\le\sum c<0\).
 
 If an edge or recovery invariant was unsupported and no proof succeeded,
 include one nonfatal warning in the fit. Ordinary ambiguity stays silent.
-The conflict terms preserve row indices and site labels in strict JSON v1.
+The conflict terms preserve row indices and site labels in strict JSON, including v4.
 
 `hard_max_violation` remains the maximum raw \(v_r\);
 `hard_max_tolerance` is the maximum tolerance actually used, or zero when no

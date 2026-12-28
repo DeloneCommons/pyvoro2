@@ -1199,7 +1199,7 @@ Active diagnostics and reports use the same complete affine residual as
 fixed fits. History summaries use each evaluated vector, while final
 summaries use the refit weights. Read the residual fields directly because
 rounded predictions can conceal small errors. Signatures, defaults, lifecycle
-assignments and report schema v1 are unchanged.
+assignments and the then-current v1 report schema were unchanged by #192.
 
 **Quadratic certification ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208)).**
 For unconstrained squared loss with optional L2, built-in direct and
@@ -1207,7 +1207,7 @@ converged ADMM fits certify each component after final alignment and any
 recovery. Rounding in `objective_breakdown` cannot establish success.
 Uncertified results use the existing `numerical_failure` status without
 weights or an objective breakdown. The public signatures, tolerances,
-lifecycle and report schema v1 are unchanged.
+lifecycle and the then-current v1 report schema were unchanged by #208.
 
 **Hard conflict certification ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208)).**
 The built-in precheck sets `hard_feasible=False` only with a verified
@@ -1216,15 +1216,17 @@ the finite conservative bounds used for that cycle. The original
 measurements and nominal differences in `PowerFitBounds` are unchanged.
 External solvers can exclude valid candidates by imposing those differences
 exactly. Technical incompleteness without a proof adds one fit warning.
-Public signatures, row tolerances and report schema v1 are unchanged.
+That correction retained public signatures, row tolerances and the v1 report schema.
 
 **Diagnostic range ([#217](https://github.com/DeloneCommons/pyvoro2/issues/217)).**
-Fixed separator fits, observation views, algebraic views and standalone
-edge diagnostics expose read-only `diagnostic_masks` (true for an available
+Fixed separator fits, observation views, algebraic views, active candidate
+diagnostics and standalone edges expose read-only `diagnostic_masks` (true for an available
 array element) and `unavailable_diagnostics` (local range reasons). Result
-arrays are immutable. Structural absence has no numerical reason. Observation
-views share protected source arrays. Descriptive slopes round once and
-ordinary RMS summaries replay independently of BLAS thread count. Working
+diagnostic arrays and masks are immutable. Active results and individual
+history steps expose local `unavailable_diagnostics` for their scalar
+summaries. Structural absence has no numerical reason. Observation views
+share protected source arrays. Descriptive slopes round once and ordinary
+RMS summaries replay independently of BLAS thread count. Working
 predictions, solver contracts, public constructor signatures and lifecycle
 assignments are unchanged. Runtime field annotations exclude private
 reconstruction inputs so that Python 3.10 can resolve them.
@@ -1238,7 +1240,7 @@ not evidence that the removed `pyvoro2.powerfit` package survives, and R9 does
 not cosmetically rename them.
 
 Separator reports use the frozen schema name
-`pyvoro2.inverse.separator.report`, schema version `1`, and these retained
+`pyvoro2.inverse.separator.report`, schema version `4`, and these retained
 report kinds:
 
 ```text
@@ -1246,6 +1248,15 @@ power_weight_fit
 realized_pair_diagnostics
 self_consistent_power_fit
 ```
+
+The v4 switch includes ordinary and nested reports. Identity payloads
+remain v1. A numerical null is paired with `out_of_binary64_range` at its
+local JSON Pointer in the owning report or row's `unavailable_diagnostics`
+map. Empty maps are omitted. Historical files retain their original format.
+Both JSON writers check local references, repeated fields and numerical
+implications before output. Active reconstruction checks the recorded
+path, counters, source and backend radii without a new public identifier.
+See the [reader migration](../guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
 
 Report payloads are strict JSON-native round trips. Row-aligned records carry
 stable row IDs and explicit bound/unbound provenance. Active results expose

@@ -176,6 +176,8 @@ def test_self_consistent_solver_reports_realized_other_shift_for_periodic_pair()
 
 
 def test_self_consistent_solver_detects_active_mask_cycle(monkeypatch):
+    import copy
+    import pickle
     import pyvoro2.inverse.separator.active as active_mod
     from pyvoro2 import Box
     from pyvoro2.inverse.separator import ActiveSetOptions
@@ -229,6 +231,8 @@ def test_self_consistent_solver_detects_active_mask_cycle(monkeypatch):
     assert res.outer_termination.status == 'cycle_detected'
     assert res.outer_termination.cycle_length == 2
     assert res.path.marginal_constraint_indices == res.marginal_constraints
+    for restored in (copy.deepcopy(res), pickle.loads(pickle.dumps(res))):
+        assert restored.to_report() == res.to_report()
 
 
 def test_self_consistent_result_exports_records_with_ids():

@@ -1,5 +1,6 @@
 """Exact-input range oracles for the descriptive separator quantities."""
 
+import json
 import math
 import sys
 import warnings
@@ -151,6 +152,32 @@ def _check_fit(problem, fit):
             ('alpha', 'beta', 'z_obs', 'z_fit', 'residual', 'edge_weight'),
             ('weighted_l2', 'weighted_rmse', 'rmse', 'mae'),
         )
+
+    payload = fit.to_report(problem.constraints)
+    assert payload['schema']['version'] == 4
+    records = fit.to_records(problem.constraints)
+    assert json.loads(json.dumps(records, allow_nan=False)) == payload['fit_records']
+    assert json.loads(s.dumps_report_json(payload)) == payload
+    expected = {
+        '/edge_diagnostics' + key: REASON
+        for key in fit.edge_diagnostics.unavailable_diagnostics
+    }
+    for key in ('rms_residual', 'max_residual'):
+        if '/' + key in fit.unavailable_diagnostics:
+            expected['/summary/' + key] = REASON
+    assert payload.get('unavailable_diagnostics', {}) == expected
+    for row, record in zip(rows, records):
+        absent = {}
+        for name, value in row.items():
+            key = {'residual': 'algebraic_residual', 'residuals': 'residual'}.get(
+                name, name,
+            )
+            if abs(value) > LIMIT:
+                assert record[key] is None
+                absent['/' + key] = REASON
+            else:
+                assert record[key] == pytest.approx(float(value), rel=2e-14, abs=0)
+        assert record.get('unavailable_diagnostics', {}) == absent
 
 
 @pytest.mark.parametrize('confidence', [2., math.nextafter(1., math.inf), 1.])

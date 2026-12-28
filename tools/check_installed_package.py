@@ -374,7 +374,7 @@ def _run_workflows(
         )
     if report.get('schema') != {
         'name': 'pyvoro2.inverse.separator.report',
-        'version': 1,
+        'version': 4,
     }:
         raise InstalledPackageCheckError(
             'the installed fit report has the wrong schema identity'
@@ -403,7 +403,7 @@ def _run_workflows(
     print('periodic workflow: planar unit-cell coverage with image shifts')
     print('weight/radius transforms: public routes round-trip finite values')
     print('inverse workflow: optimal direct+dense fit with finite values')
-    print('report workflow: schema 1 power_weight_fit strict JSON round trip')
+    print('report workflow: schema 4 power_weight_fit strict JSON round trip')
     if require_scipy:
         print('sparse inverse workflow: optimal direct+SciPy fit')
 

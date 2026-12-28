@@ -153,6 +153,16 @@ def test_row_identity_and_view_buffers_survive_joint_reconstruction(target, wide
             )
 
 
+def test_observation_records_reject_a_stale_row_identity():
+    obs = s.resolve_separator_observations(
+        [(0., 0.), (1., 0.)], [(0, 1, .5), (0, 1, .75)],
+    )
+    assert obs.to_records()[1]['input_index'] == 1
+    object.__setattr__(obs, 'input_index', np.array([0, 7]))
+    with pytest.raises(ValueError, match='identity'):
+        obs.to_records()
+
+
 @pytest.mark.parametrize('rebuild', [copy.deepcopy, _roundtrip])
 def test_forced_source_edit_cannot_acquire_a_new_identity_in_a_copy(rebuild):
     p = _problem(1., .5)

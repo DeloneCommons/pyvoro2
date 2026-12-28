@@ -48,10 +48,8 @@ from ._objective import (
 from ._numerics import (
     _fraction,
     _stable_affine_difference,
-    _stable_affine_residual,
     _stable_incidence_accumulate,
     _stable_ratio_difference,
-    _stable_rms,
     _stable_scaled_difference,
     _stable_sum_products,
     _stable_sum_scalar,
@@ -761,31 +759,6 @@ def _predict_all(
         position=np.asarray(position, dtype=np.float64),
         measurement=np.asarray(measurement, dtype=np.float64),
     )
-
-
-def _measurement_residuals(
-    problem: SeparatorFitProblem,
-    weights: np.ndarray,
-    *,
-    active: np.ndarray | None = None,
-) -> np.ndarray:
-    """Return direct affine residuals without materializing predictions."""
-
-    return _stable_affine_residual(
-        problem.beta,
-        problem.alpha,
-        weights[problem.constraints.i],
-        weights[problem.constraints.j],
-        problem.measurement_target,
-        active=active,
-    )
-
-
-def _residual_summary(residuals: np.ndarray) -> tuple[float, float]:
-    """Return the unweighted RMS and maximum absolute measurement error."""
-
-    maximum = float(np.max(np.abs(residuals))) if residuals.size else 0.0
-    return _stable_rms(residuals), maximum
 
 
 def _require_working_geometry(problem: SeparatorFitProblem) -> None:

@@ -25,12 +25,12 @@ class _DiagnosticInit:
         return getattr(instance, '_diagnostics', None)
 
 
-def _require_same(name, actual, expected):
+def _require_same(name, actual, expected, *, equal_nan=False):
     if isinstance(expected, np.ndarray):
         valid = (
             isinstance(actual, np.ndarray)
             and actual.dtype == expected.dtype
-            and np.array_equal(actual, expected)
+            and np.array_equal(actual, expected, equal_nan=equal_nan)
         )
     else:
         valid = type(actual) is type(expected) and actual == expected

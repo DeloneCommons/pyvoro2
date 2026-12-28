@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import InitVar, KW_ONLY, dataclass, fields, replace
-import inspect
 import sys
+from types import MappingProxyType
 from typing import Literal, Sequence
 
 import numpy as np
@@ -26,6 +26,26 @@ from ..._internal.weight_transforms import (
     validate_weight_representation_options,
     weights_to_radii,
 )
+from ._availability import (
+    _DiagnosticInit,
+    _DiagnosticOwner,
+    _record_columns,
+    _require_same,
+    _row_diagnostics,
+)
+from ._diagnostics import _Diagnostics, _FIT_COLUMNS, _immutable_array
+from ._history import (
+    _Acceptance,
+    _acceptance,
+    _HistoryBound,
+    _HistoryInit,
+    _Step,
+    _Trace,
+    _bind_trace,
+    _check_history,
+    _evaluated_step,
+    _summary_reasons,
+)
 from ._numerics import (
     _stable_norm,
     _stable_sum,
@@ -40,6 +60,8 @@ from .constraints import (
 )
 from .model import FitModel
 from .realize import (
+    _bind_realization,
+    _boundary_value,
     _require_realization_domain,
     RealizedPairDiagnostics,
     match_realized_pairs,
@@ -49,8 +71,7 @@ from .problem import (
     _fit_weights_to_radii,
     _FitRadiusConversionError,
     _InvalidFitSuccessError,
-    _measurement_residuals,
-    _residual_summary,
+    _compute_edge_diagnostics,
     _standalone_gauge_policy_description,
     build_power_fit_problem,
     build_power_fit_result,
@@ -68,10 +89,11 @@ from ...planar.diagnostics import TessellationDiagnostics as TessellationDiagnos
 from ...planar.domains import Box as Box2D, RectangularCell
 from ._identity import (
     _ObservationBindingInit,
-    _ObservationBoundResult,
+    _hide_reconstruction,
     _bind_full_source,
     _bind_originating_observations,
     _originating_observations,
+    _require_intact_observations,
     _require_observation_association,
     _require_observation_row_data,
     _row_ids,
@@ -96,12 +118,6 @@ def _label_value(
     if ids is None:
         return int(values[index])
     return _external_id_label(ids, int(values[index]))
-
-
-def _boundary_value(values: np.ndarray | None, index: int) -> float | None:
-    if values is None or np.isnan(values[index]):
-        return None
-    return float(values[index])
 
 
 def _require_self_consistent_supported_dim(
@@ -164,25 +180,45 @@ class ActiveSetOptions:
         object.__setattr__(self, 'weight_step_tol', weight_step_tol)
 
 
+@_hide_reconstruction('_history_init')
 @dataclass(frozen=True, slots=True)
-class ActiveSetIteration:
+class ActiveSetIteration(_HistoryBound):
     iteration: int
     n_active: int
     n_realized: int
     n_added: int
     n_removed: int
-    rms_residual_all: float
-    max_residual_all: float
+    rms_residual_all: float | None
+    max_residual_all: float | None
     weight_step_norm: float
     n_active_fit: int | None = None
     fit_active_graph_n_components: int | None = None
     fit_active_effective_graph_n_components: int | None = None
     fit_active_offsets_identified_by_data: bool | None = None
     n_unaccounted_pairs: int | None = None
+    _: KW_ONLY
+    _history_init: InitVar[_Step | None] = _HistoryInit()
+
+    def __post_init__(self, _history_init):
+        object.__setattr__(self, '_evidence', _history_init)
+        if _history_init is not None:
+            _history_init.check(self)
+        elif any(value is None or not np.isfinite(value) for value in (
+            self.rms_residual_all, self.max_residual_all,
+        )):
+            raise ValueError('missing active history diagnostic evidence')
+
+    @property
+    def unavailable_diagnostics(self):
+        """Numerical range exits for this evaluation of all candidate rows."""
+
+        reasons = () if self._evidence is None else self._evidence.reasons
+        return MappingProxyType(dict(reasons))
 
 
+@_hide_reconstruction('_history_init')
 @dataclass(frozen=True, slots=True)
-class ActiveSetPathSummary:
+class ActiveSetPathSummary(_HistoryBound):
     """Compact summary of transient active-set path diagnostics."""
 
     n_iterations: int
@@ -196,6 +232,11 @@ class ActiveSetPathSummary:
     first_fit_active_graph_disconnected_iter: int | None = None
     first_fit_active_effective_graph_disconnected_iter: int | None = None
     first_unaccounted_pairs_iter: int | None = None
+    _: KW_ONLY
+    _history_init: InitVar[_Acceptance | None] = _HistoryInit()
+
+    def __post_init__(self, _history_init):
+        object.__setattr__(self, '_evidence', _history_init)
 
 
 @dataclass(slots=True)
@@ -213,8 +254,27 @@ class _ActiveSetPathAccumulator:
     first_unaccounted_pairs_iter: int | None = None
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class _CandidateSnapshot(_Diagnostics):
+    """Share immutable row roles with their evaluated candidate columns."""
+
+    context: tuple[tuple[str, object], ...]
+
+    def __post_init__(self):
+        _Diagnostics.__post_init__(self)
+        object.__setattr__(self, 'context', tuple(
+            (key, _immutable_array(value) if isinstance(value, np.ndarray) else value)
+            for key, value in self.context
+        ))
+
+    def __reduce__(self):
+        self.check_origin()
+        return type(self), (self.observations, self.weights, self.context)
+
+
+@_hide_reconstruction('_originating_observations_init', '_diagnostics_init')
 @dataclass(frozen=True, slots=True)
-class PairConstraintDiagnostics(_ObservationBoundResult):
+class PairConstraintDiagnostics(_DiagnosticOwner):
     site_i: np.ndarray
     site_j: np.ndarray
     shift: np.ndarray
@@ -242,10 +302,13 @@ class PairConstraintDiagnostics(_ObservationBoundResult):
     _originating_observations_init: InitVar[
         SeparatorObservations | None
     ] = _ObservationBindingInit()
+    _diagnostics_init: InitVar[_Diagnostics | None] = _DiagnosticInit()
+    _diagnostic_fields = _FIT_COLUMNS
 
     def __post_init__(
         self,
         _originating_observations_init: SeparatorObservations | None,
+        _diagnostics_init: _Diagnostics | None,
     ) -> None:
         object.__setattr__(
             self,
@@ -265,6 +328,25 @@ class PairConstraintDiagnostics(_ObservationBoundResult):
                 target=self.target,
                 confidence=self.confidence,
                 context='active constraint diagnostics',
+            )
+            if _diagnostics_init is not None:
+                _require_observation_association(
+                    _originating_observations_init, _diagnostics_init.observations,
+                    context='active constraint diagnostics',
+                )
+        self._bind_diagnostics(_diagnostics_init)
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if isinstance(value, np.ndarray):
+                object.__setattr__(self, field.name, _immutable_array(value))
+
+    def _check_diagnostics(self, expected):
+        _DiagnosticOwner._check_diagnostics(self, expected)
+        if not isinstance(self._diagnostics, _CandidateSnapshot):
+            raise ValueError('missing active row roles')
+        for name, value in self._diagnostics.context:
+            _require_same(
+                name, getattr(self, name), value, equal_nan=name == 'boundary_measure',
             )
 
     def to_records(
@@ -288,6 +370,11 @@ class PairConstraintDiagnostics(_ObservationBoundResult):
             confidence=self.confidence,
             context='active constraint diagnostics records',
         )
+        _require_intact_observations(originating)
+        if self._diagnostics is None or self._diagnostics.weights is None:
+            raise ValueError('missing active diagnostic evidence')
+        self._check_diagnostics(_Diagnostics(originating, self._diagnostics.weights))
+        columns = _record_columns(self, _FIT_COLUMNS, {'residuals': 'residual'})
         row_ids = _row_ids(originating)
         rows: list[dict[str, object]] = []
         for k in range(int(self.site_i.shape[0])):
@@ -304,10 +391,7 @@ class PairConstraintDiagnostics(_ObservationBoundResult):
                     'shift': tuple(int(v) for v in self.shift[k]),
                     'target': float(self.target[k]),
                     'confidence': float(self.confidence[k]),
-                    'predicted': float(self.predicted[k]),
-                    'predicted_fraction': float(self.predicted_fraction[k]),
-                    'predicted_position': float(self.predicted_position[k]),
-                    'residual': float(self.residuals[k]),
+                    **_row_diagnostics(columns, k),
                     'active': bool(self.active[k]),
                     'realized': bool(self.realized[k]),
                     'realized_same_shift': bool(self.realized_same_shift[k]),
@@ -315,7 +399,9 @@ class PairConstraintDiagnostics(_ObservationBoundResult):
                     'realized_shifts': realized_shifts,
                     'endpoint_i_empty': bool(self.endpoint_i_empty[k]),
                     'endpoint_j_empty': bool(self.endpoint_j_empty[k]),
-                    'boundary_measure': _boundary_value(self.boundary_measure, k),
+                    'boundary_measure': _boundary_value(
+                        self.boundary_measure, k, self.realized[k],
+                    ),
                     'toggle_count': int(self.toggle_count[k]),
                     'realized_toggle_count': int(self.realized_toggle_count[k]),
                     'first_realized_iter': int(self.first_realized_iter[k]),
@@ -332,6 +418,7 @@ def _pair_constraint_diagnostics_getstate(
 ) -> list[object]:
     values = [getattr(diagnostics, field.name) for field in fields(diagnostics)]
     values.append(getattr(diagnostics, '_originating_observations', None))
+    values.append(diagnostics._diagnostics)
     return values
 
 
@@ -341,6 +428,7 @@ def _pair_constraint_diagnostics_setstate(
 ) -> None:
     diagnostic_fields = fields(diagnostics)
     values = list(state)
+    snapshot = values.pop() if len(values) == len(diagnostic_fields) + 2 else None
     if len(values) == len(diagnostic_fields) + 1:
         originating = values.pop()
     elif len(values) == len(diagnostic_fields):
@@ -349,19 +437,11 @@ def _pair_constraint_diagnostics_setstate(
         raise ValueError('invalid PairConstraintDiagnostics reconstruction state')
     for field, value in zip(diagnostic_fields, values):
         object.__setattr__(diagnostics, field.name, value)
-    diagnostics.__post_init__(originating)
+    diagnostics.__post_init__(originating, snapshot)
 
 
 PairConstraintDiagnostics.__getstate__ = _pair_constraint_diagnostics_getstate
 PairConstraintDiagnostics.__setstate__ = _pair_constraint_diagnostics_setstate
-_pair_diagnostics_signature = inspect.signature(PairConstraintDiagnostics)
-PairConstraintDiagnostics.__signature__ = _pair_diagnostics_signature.replace(
-    parameters=tuple(
-        parameter
-        for parameter in _pair_diagnostics_signature.parameters.values()
-        if parameter.name != '_originating_observations_init'
-    )
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -397,14 +477,20 @@ class ActiveSetTerminationView:
         )
 
 
+@_hide_reconstruction('_history_init')
 @dataclass(frozen=True, slots=True)
-class ActiveSetPathView:
+class ActiveSetPathView(_HistoryBound):
     """Final active state and optional outer-loop path diagnostics."""
 
     active_mask: np.ndarray
     marginal_constraint_indices: tuple[int, ...]
     history: tuple[ActiveSetIteration, ...] | None
     summary: ActiveSetPathSummary | None
+    _: KW_ONLY
+    _history_init: InitVar[_Trace | None] = _HistoryInit()
+
+    def __post_init__(self, _history_init):
+        _bind_trace(self, self.marginal_constraint_indices, self.summary, _history_init)
 
 
 @dataclass(frozen=True, slots=True)
@@ -625,21 +711,9 @@ class _AcceptedActiveSetState:
                 'available active state realization radii do not represent '
                 'the final weights'
             )
-        if (
-            self.realized is None
-            or self.diagnostics is None
-            or self.rms_residual_all is None
-            or self.max_residual_all is None
-        ):
+        if self.realized is None or self.diagnostics is None:
             raise ValueError(
-                'available active state requires realization, diagnostics, '
-                'and residual summaries'
-            )
-        if not np.isfinite(self.rms_residual_all) or not np.isfinite(
-            self.max_residual_all
-        ):
-            raise ValueError(
-                'available active-state residual summaries must be finite'
+                'available active state requires realization and diagnostics'
             )
 
         candidate = self.origin.candidate_observations
@@ -652,6 +726,7 @@ class _AcceptedActiveSetState:
             realized_origin,
             context='accepted active-state realization',
         )
+        self.realized._check_realization(candidate, fit_radii)
         diagnostics_origin = _originating_observations(
             self.diagnostics,
             context='accepted active-state diagnostics',
@@ -717,67 +792,23 @@ class _AcceptedActiveSetState:
                 'accepted active-state diagnostics and realization use '
                 'different boundary measures'
             )
-        if self.tessellation_diagnostics is not self.realized.tessellation_diagnostics:
+        if self.tessellation_diagnostics != self.realized.tessellation_diagnostics:
             raise ValueError(
                 'accepted active-state tessellation diagnostics do not match '
                 'the final realization'
             )
-        problem = build_power_fit_problem(candidate)
-        expected_prediction = problem.predict(weights)
-        expected_residuals = _measurement_residuals(problem, weights)
-        for name, actual, expected in (
-            ('predicted', self.diagnostics.predicted, expected_prediction.measurement),
-            (
-                'predicted_fraction',
-                self.diagnostics.predicted_fraction,
-                expected_prediction.fraction,
-            ),
-            (
-                'predicted_position',
-                self.diagnostics.predicted_position,
-                expected_prediction.position,
-            ),
-            ('residuals', self.diagnostics.residuals, expected_residuals),
-        ):
-            if not np.array_equal(actual, expected):
-                raise ValueError(
-                    'accepted active-state diagnostics were not derived from '
-                    f'the final weights ({name})'
-                )
-        active_mask = self.origin.active_mask
-        for name, actual, expected in (
-            ('predicted', self.fit.predicted, expected_prediction.measurement),
-            (
-                'predicted_fraction',
-                self.fit.predicted_fraction,
-                expected_prediction.fraction,
-            ),
-            (
-                'predicted_position',
-                self.fit.predicted_position,
-                expected_prediction.position,
-            ),
-            ('residuals', self.fit.residuals, expected_residuals),
-        ):
-            if actual is None or not np.array_equal(actual, expected[active_mask]):
-                raise ValueError(
-                    'accepted active-state final fit was not rebuilt from '
-                    f'the final weights ({name})'
-                )
-        if (self.fit.rms_residual, self.fit.max_residual) != _residual_summary(
-            expected_residuals[active_mask]
-        ):
-            raise ValueError(
-                'accepted active-state final fit residual summaries were not '
-                'derived from the final weights'
-            )
-        if (self.rms_residual_all, self.max_residual_all) != _residual_summary(
-            expected_residuals
-        ):
-            raise ValueError(
-                'accepted active-state residual summaries were not derived '
-                'from the final weights'
-            )
+        # The nested fit has already been checked on its own ordered
+        # subset. Check the all-row calculation independently, including
+        # the availability of each summary, then join the repeated fields.
+        if self.diagnostics._diagnostics is None:
+            raise ValueError('missing active diagnostic evidence')
+        expected = _Diagnostics(candidate, weights)
+        self.diagnostics._check_diagnostics(expected)
+        for name in ('rms_residual', 'max_residual'):
+            _require_same(name, getattr(self, name + '_all'), expected.values[name])
+        for name in _FIT_COLUMNS:
+            selected = getattr(self.diagnostics, name)[self.origin.active_mask]
+            _require_same(name, getattr(self.fit, name), selected)
         if tuple(np.flatnonzero(self.diagnostics.marginal).tolist()) != (
             self.marginal_constraints
         ):
@@ -802,14 +833,15 @@ class _AcceptedActiveSetState:
             max_residual_all=self.max_residual_all,
             tessellation_diagnostics=self.tessellation_diagnostics,
             history=self.history,
-            path_summary=self.path_summary,
+            path_summary=replace(self.path_summary, _history_init=_acceptance(self)),
             warnings=self.warnings,
             connectivity=self.connectivity,
         )
 
 
+@_hide_reconstruction('_history_init')
 @dataclass(frozen=True, slots=True)
-class SelfConsistentPowerFitResult:
+class SelfConsistentPowerFitResult(_HistoryBound):
     constraints: SeparatorObservations
     fit: SeparatorFitResult
     realized: RealizedPairDiagnostics | None
@@ -835,8 +867,10 @@ class SelfConsistentPowerFitResult:
     path_summary: ActiveSetPathSummary | None = None
     warnings: tuple[str, ...] = ()
     connectivity: ConnectivityDiagnostics | None = None
+    _: KW_ONLY
+    _history_init: InitVar[_Trace | None] = _HistoryInit()
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, _history_init) -> None:
         object.__setattr__(
             self,
             'termination',
@@ -857,7 +891,26 @@ class SelfConsistentPowerFitResult:
             'warnings',
             require_string_tuple(self.warnings, name='warnings'),
         )
+        object.__setattr__(self, 'converged', require_bool(
+            self.converged, name='converged',
+        ))
+        for name in ('n_outer_iter', 'cycle_length'):
+            value = getattr(self, name)
+            if name == 'cycle_length' and value is None:
+                continue
+            object.__setattr__(self, name, require_positive_index(
+                value, name=name, maximum=sys.maxsize,
+            ))
+        _bind_trace(self, self.marginal_constraints, self.path_summary, _history_init)
         _accepted_state_from_result(self)
+
+    @property
+    def unavailable_diagnostics(self):
+        """Numerical range exits for final summaries on all candidate rows."""
+
+        if self.diagnostics is None:
+            return MappingProxyType({})
+        return _summary_reasons(self.diagnostics._diagnostics)
 
     @property
     def inner_fit(self) -> SeparatorFitResult:
@@ -894,6 +947,7 @@ class SelfConsistentPowerFitResult:
         """Return the final active state and optional path history."""
 
         return ActiveSetPathView(
+            _history_init=self._evidence,
             active_mask=self.active_mask,
             marginal_constraint_indices=self.marginal_constraints,
             history=self.history,
@@ -926,6 +980,7 @@ class SelfConsistentPowerFitResult:
         """Return candidate records, or ``None`` without final weights."""
 
         use_ids_value = require_bool(use_ids, name='use_ids')
+        _accepted_state_from_result(self)
         if self.diagnostics is None:
             return None
         ids = self.constraints.ids if use_ids_value else None
@@ -969,6 +1024,8 @@ def _accepted_state_from_result(
 ) -> _AcceptedActiveSetState:
     """Reconstitute and validate the private accepted state for public views."""
 
+    _require_intact_observations(result.constraints)
+    _check_history(result)
     active_constraints = result.constraints.subset(result.active_mask)
     generation: _ActiveStateGeneration = (
         'outer_failure'
@@ -982,7 +1039,7 @@ def _accepted_state_from_result(
         accepted_outer_iteration=result.n_outer_iter,
         generation=generation,
     )
-    return _AcceptedActiveSetState(
+    state = _AcceptedActiveSetState(
         origin=origin,
         fit=result.fit,
         accepted_weights=(
@@ -1005,6 +1062,11 @@ def _accepted_state_from_result(
         warnings=result.warnings,
         connectivity=result.connectivity,
     )
+    if state.path_summary is None or (
+        state.path_summary._evidence != _acceptance(state, result._evidence)
+    ):
+        raise ValueError('active state does not match the accepted path')
+    return state
 
 
 def _normalize_fit_for_accepted_state(
@@ -1063,7 +1125,8 @@ def _normalize_fit_for_accepted_state(
             max_residual=None,
             converged=False,
             warnings=fit.warnings + (message,),
-            edge_diagnostics=None,
+            edge_diagnostics=_compute_edge_diagnostics(constraints, weights=None),
+            _diagnostics_init=None,
             objective_breakdown=None,
         )
         return _bind_originating_observations(normalized, constraints)
@@ -1150,34 +1213,8 @@ def _assemble_accepted_active_set_state(
             contact_tol=contact_tol,
             unaccounted_pair_check=unaccounted_pair_check,
         )
-        _bind_originating_observations(realized, constraints)
+        _bind_realization(realized, constraints, fit.radii)
         warnings.extend(realized.warnings)
-
-        prediction = full_problem.predict(accepted_weights)
-        predicted_fraction = np.asarray(
-            prediction.fraction,
-            dtype=np.float64,
-        )
-        predicted_position = np.asarray(
-            prediction.position,
-            dtype=np.float64,
-        )
-        predicted = np.asarray(prediction.measurement, dtype=np.float64)
-        residuals = _measurement_residuals(full_problem, accepted_weights)
-        if not all(
-            np.all(np.isfinite(values))
-            for values in (
-                predicted,
-                predicted_fraction,
-                predicted_position,
-                residuals,
-            )
-        ):
-            raise ValueError(
-                'finite final weights produced non-finite active candidate '
-                'diagnostics'
-            )
-        rms_residual_all, max_residual_all = _residual_summary(residuals)
 
         marginal = path_marginal | realized.realized_other_shift
         status = _build_constraint_statuses(
@@ -1187,34 +1224,36 @@ def _assemble_accepted_active_set_state(
             realized_toggle_count=realized_toggle_count,
             termination=termination,
         )
-        diagnostics = PairConstraintDiagnostics(
-            site_i=constraints.i.copy(),
-            site_j=constraints.j.copy(),
-            shift=constraints.shifts.copy(),
-            target=constraints.target.copy(),
-            confidence=constraints.confidence.copy(),
-            predicted=predicted,
-            predicted_fraction=predicted_fraction,
-            predicted_position=predicted_position,
-            residuals=residuals,
-            active=active_mask.copy(),
-            realized=realized.realized.copy(),
-            realized_same_shift=realized.realized_same_shift.copy(),
-            realized_other_shift=realized.realized_other_shift.copy(),
+        context = dict(
+            active=active_mask,
+            realized=realized.realized,
+            realized_same_shift=realized.realized_same_shift,
+            realized_other_shift=realized.realized_other_shift,
             realized_shifts=realized.realized_shifts,
-            endpoint_i_empty=realized.endpoint_i_empty.copy(),
-            endpoint_j_empty=realized.endpoint_j_empty.copy(),
-            boundary_measure=(
-                None
-                if realized.boundary_measure is None
-                else realized.boundary_measure.copy()
-            ),
-            toggle_count=toggle_count.copy(),
-            realized_toggle_count=realized_toggle_count.copy(),
-            first_realized_iter=first_realized_iter.copy(),
-            last_realized_iter=last_realized_iter.copy(),
-            marginal=marginal.copy(),
+            endpoint_i_empty=realized.endpoint_i_empty,
+            endpoint_j_empty=realized.endpoint_j_empty,
+            boundary_measure=realized.boundary_measure,
+            toggle_count=toggle_count,
+            realized_toggle_count=realized_toggle_count,
+            first_realized_iter=first_realized_iter,
+            last_realized_iter=last_realized_iter,
+            marginal=marginal,
             status=status,
+        )
+        snapshot = _CandidateSnapshot(
+            full_problem.constraints, accepted_weights, tuple(context.items()),
+        )
+        rms_residual_all = snapshot.values['rms_residual']
+        max_residual_all = snapshot.values['max_residual']
+        diagnostics = PairConstraintDiagnostics(
+            site_i=constraints.i,
+            site_j=constraints.j,
+            shift=constraints.shifts,
+            target=constraints.target,
+            confidence=constraints.confidence,
+            _diagnostics_init=snapshot,
+            **{name: snapshot.values[name] for name in _FIT_COLUMNS},
+            **dict(snapshot.context),
         )
         _bind_originating_observations(diagnostics, constraints)
         tessellation_diagnostics = realized.tessellation_diagnostics
@@ -1587,23 +1626,12 @@ def solve_self_consistent_power_weights(
 
         toggled = new_active != active
         toggle_count += toggled
-        n_added = int(np.count_nonzero((~active) & new_active))
-        n_removed = int(np.count_nonzero(active & (~new_active)))
-
-        rms_residual_all, max_residual_all = _residual_summary(
-            _measurement_residuals(full_problem, weights_eval)
-        )
-        history_rows.append(
-            ActiveSetIteration(
-                iteration=outer_iter,
-                n_active=int(np.count_nonzero(new_active)),
+        if return_history_value:
+            history_rows.append(_evaluated_step(
+                ActiveSetIteration, resolved, weights_eval, active, new_active,
+                realized_same, iteration=outer_iter,
                 n_realized=int(np.count_nonzero(realized_same)),
-                n_added=n_added,
-                n_removed=n_removed,
-                rms_residual_all=rms_residual_all,
-                max_residual_all=max_residual_all,
                 weight_step_norm=step_norm,
-                n_active_fit=int(np.count_nonzero(active)),
                 fit_active_graph_n_components=(
                     fit_active_connectivity.active_graph.n_components
                     if fit_active_connectivity.active_graph is not None
@@ -1618,8 +1646,7 @@ def solve_self_consistent_power_weights(
                     fit_active_connectivity.active_offsets_identified_by_data
                 ),
                 n_unaccounted_pairs=n_unaccounted_pairs,
-            )
-        )
+            ))
 
         if (
             np.array_equal(new_active, active)
@@ -1716,8 +1743,8 @@ def solve_self_consistent_power_weights(
         realized_toggle_count=realized_toggle_count,
         first_realized_iter=first_realized_iter,
         last_realized_iter=last_realized_iter,
-        n_outer_iter=len(history_rows),
-        accepted_outer_iteration=len(history_rows),
+        n_outer_iter=path_acc.n_iterations,
+        accepted_outer_iteration=path_acc.n_iterations,
         generation='final_refit',
         converged=converged,
         termination=termination,

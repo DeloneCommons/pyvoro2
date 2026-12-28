@@ -1090,6 +1090,17 @@ def test_active_final_weight_dependent_types_are_optional() -> None:
         assert type(None) in get_args(get_type_hints(accessor)['return'])
 
 
+def test_active_reconstruction_preserves_runtime_field_annotations() -> None:
+    for cls in (
+        separator.SelfConsistentPowerFitResult, separator.ActiveSetIteration,
+        separator.ActiveSetPathView, separator.ActiveSetPathSummary,
+        separator.RealizedPairDiagnostics, separator.PairConstraintDiagnostics,
+    ):
+        hints = get_type_hints(cls)
+        assert {field.name for field in fields(cls)} <= hints.keys()
+        assert '_' not in hints and not any(k.endswith('_init') for k in hints)
+
+
 def test_inverse_record_and_report_schemas_are_characterized() -> None:
     points = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
     domain = pv.Box(((-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0)))
@@ -1309,7 +1320,7 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
     ):
         assert report['schema'] == {
             'name': 'pyvoro2.inverse.separator.report',
-            'version': 1,
+            'version': 4,
         }
         assert report['producer'] == {
             'name': 'pyvoro2',

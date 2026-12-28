@@ -87,6 +87,14 @@ def _fingerprint_payload(payload: dict[str, object]) -> str:
     return _FINGERPRINT_PREFIX + hashlib.sha256(encoded).hexdigest()
 
 
+def _vector_id(vector, *, dtype='<f8') -> bytes | None:
+    """Compact value association for fixed-size, ordered internal vectors."""
+
+    if vector is None:
+        return None
+    return hashlib.sha256(np.asarray(vector, dtype=dtype).tobytes()).digest()
+
+
 def _ids_tuple(ids: np.ndarray | None) -> tuple[int, ...] | None:
     if ids is None:
         return None
@@ -300,20 +308,25 @@ def _build_observation_identity(
         row_fingerprints.append(row_fingerprint)
         row_ids.append(row_id)
 
-    set_payload = {
-        'type': _OBSERVATION_SET_TYPE,
-        'version': _IDENTITY_VERSION,
-        'namespace_fingerprint': namespace_fingerprint,
-        'row_ids': row_ids,
-    }
     return _ObservationIdentity(
         namespace=namespace,
         namespace_fingerprint=namespace_fingerprint,
         rows=tuple(rows),
         row_fingerprints=tuple(row_fingerprints),
         row_ids=tuple(row_ids),
-        fingerprint=_fingerprint_payload(set_payload),
+        fingerprint=_set_fingerprint(namespace_fingerprint, row_ids),
     )
+
+
+def _set_fingerprint(namespace_fingerprint: str, row_ids: list[str]) -> str:
+    """Bind the ordered IDs independently of the report envelope version."""
+
+    return _fingerprint_payload({
+        'type': _OBSERVATION_SET_TYPE,
+        'version': _IDENTITY_VERSION,
+        'namespace_fingerprint': namespace_fingerprint,
+        'row_ids': row_ids,
+    })
 
 
 def _canonical_domain(
@@ -736,6 +749,11 @@ def _require_intact_observations(observations: SeparatorObservations) -> None:
 
     if _build_observation_identity(observations) != _observation_identity(observations):
         raise ValueError('separator row data no longer match their source identity')
+    source = _source_identity(observations)
+    if source is not None and source.fingerprint != _fingerprint_payload(
+        source.payload()
+    ):
+        raise ValueError('separator source fingerprint is inconsistent')
 
 
 def _require_observation_row_data(

@@ -186,6 +186,10 @@ solve_report["path_summary"]
 ```
 ## 5) Serialize the report bundle
 ```python
+for report in (fit_report, realized_report, solve_report,
+               solve_report["fit"], solve_report["realized"]):
+    assert report["schema"] == {"name": "pyvoro2.inverse.separator.report", "version": 4}
+
 text = separator.dumps_report_json(solve_report, sort_keys=True)
 text[:200]
 ```
@@ -196,3 +200,47 @@ text[:200]
 ```
 The numerical API stays array-oriented, while the report helpers make it
 easy to hand plain Python dictionaries or rows to downstream packages.
+## 6) Migrate a reader to v4
+
+A repeated, zero-confidence observation can exceed the range of the
+difference-space diagnostic while the two-row mean absolute error stays
+finite. The array mask is true for available values. Each report and each
+record gives its own paths to numerical nulls. Structural nulls, such as a
+missing boundary measure, have no range reason. The row ID format stays v1.
+```python
+import json
+import sys
+
+limit = sys.float_info.max
+pair = [(0., 0.), (1., 0.)]
+rows = inverse.resolve_separator_observations(
+    pair, [(0, 1, .5), (0, 1, limit)], confidence=[1., 0.],
+)
+example = inverse.fit_weights_from_separators(pair, rows, connectivity_check="none")
+edge = example.edge_diagnostics
+mask = edge.diagnostic_masks["residual"]
+payload = json.loads(separator.dumps_report_json(example.to_report(rows)))
+second = payload["fit_records"][1]
+
+assert mask.tolist() == [True, False]
+assert edge.residual[mask].tolist() == [0.]
+assert second["algebraic_residual"] is None
+assert second["residual"] == -limit
+assert payload["edge_diagnostics"]["mae"] == limit
+print(mask.tolist())
+print(json.dumps({
+    "algebraic_residual": second["algebraic_residual"],
+    "reason": second["unavailable_diagnostics"]["/algebraic_residual"],
+    "mae": payload["edge_diagnostics"]["mae"],
+}, indent=2, allow_nan=False))
+```
+**Output**
+
+```text
+[True, False]
+{
+  "algebraic_residual": null,
+  "reason": "out_of_binary64_range",
+  "mae": 1.7976931348623157e+308
+}
+```

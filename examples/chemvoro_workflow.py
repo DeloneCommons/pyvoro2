@@ -131,6 +131,7 @@ def _summary(workflow: dict[str, object]) -> dict[str, object]:
     tessellation = workflow['tessellation']
     realization = workflow['realization']
     return {
+        'report_schema': workflow['fit_report']['schema'],
         'solver': fit.solver_termination.solver,
         'linear_backend': fit.solver_termination.linear_backend,
         'site_ids': [int(value) for value in tessellation.ids],

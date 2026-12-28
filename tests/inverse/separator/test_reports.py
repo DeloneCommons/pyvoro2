@@ -376,7 +376,7 @@ def test_active_conflict_indices_are_local_to_the_nested_fit():
     payload = json.loads(sep.dumps_report_json(report))
     assert payload == json.loads(json.dumps(report, allow_nan=False))
     fit = payload['fit']
-    assert payload['schema']['version'] == fit['schema']['version'] == 1
+    assert payload['schema']['version'] == fit['schema']['version'] == 4
     assert payload['summary']['termination'] == 'infeasible_active_set'
     assert fit['summary']['status'] == 'infeasible_hard_constraints'
     assert fit['conflict']['constraint_indices'] == [0, 1]
