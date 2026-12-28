@@ -543,9 +543,16 @@ range decisions are separate from solver arithmetic.
 #### Descriptive range ([#217](https://github.com/DeloneCommons/pyvoro2/issues/217))
 
 Use the ordered source rows and the actual evaluated weights. Preserve
-both rounded connector lengths, `distance` and `distance2`. Use the
-canonical rounded slope for each prediction and its corresponding offset.
-Only when that slope overflows may the diagnostic calculation use the exact
+both stored geometric operands, `distance` and `distance2`. Round
+`0.5 / distance2` (fraction) or `0.5 / distance` (position) once to
+binary64. Use this slope with its corresponding offset in each complete
+expression. Direct division is safe for quotients between \(2^{-1022}\)
+and \(2^{1023}\). Outside that interval, form the exact quotient first.
+In particular, rounding a mantissa before scaling can change a subnormal
+slope by one unit and reverse the range decision for an implied difference.
+The solver retains its scaled coefficients. Verify both working coefficients
+against that operational definition before accepting an external result.
+Only when the descriptive slope overflows may diagnostics use the exact
 ratio \(1/(2d^2)\) or \(1/(2d)\) from the respective validated stored value.
 Never pass this substitution or a range marker to working arithmetic,
 hard-row tests, certification, or stopping rules.
@@ -565,11 +572,15 @@ A sufficient vectorized bound admits zeros and nonzero operands of magnitude
 products and sums lie on a \(2^{-304}\) grid, with magnitudes below
 \(2^{202}\). A nonzero algebraic error has magnitude at least \(2^{-404}\).
 The largest contribution is below \(2^{504}\), so even \(2^{63}\) rows
-are safe. Error-free products and sums retain cancellation. For the other
-rows use exact input ratios. In a mixed reduction the bounded rows can
-change classification only within their total allowance. At equality a
-positive tail suffices. For a smaller unresolved gap re-evaluate those
-rows exactly. Only the range decision is exact in general.
+are safe. Even the smallest nonzero squared term divided by that count
+is at least \(2^{-871}\). Sum the contiguous arrays of squares in a fixed
+NumPy reduction order for the two descriptive RMS values. Changing BLAS
+thread counts then preserves exact replay checks. Error-free products and
+sums retain cancellation. For the other rows use exact input ratios. In a
+mixed reduction the bounded rows can change classification only within
+their total allowance. At equality a positive tail suffices. For a smaller
+unresolved gap re-evaluate those rows exactly. Only the range decision is
+exact in general.
 
 Each masked infinity or unavailable scalar needs evidence for its own
 expression, source, order and evaluated weights. Missing state has no such

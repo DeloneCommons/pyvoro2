@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import InitVar, KW_ONLY, dataclass, fields
+import sys
 from types import MappingProxyType
 from typing import Sequence
 
@@ -11,6 +12,8 @@ import numpy as np
 from ..._internal.weight_transforms import weights_to_radii
 from ..._internal.validation import (
     require_bool,
+    require_finite_real,
+    require_nonnegative_index,
     require_optional_string,
     require_string,
     require_string_choice,
@@ -318,6 +321,24 @@ class HardConstraintConflict:
             require_string(self.message, name='message'),
         )
 
+    def _check_observations(self, observations: SeparatorObservations) -> None:
+        """Check fit-local references before converting to external IDs."""
+
+        for node in (*self.component_nodes, *self.cycle_nodes):
+            require_nonnegative_index(
+                node, name='conflict node', maximum=observations.n_points - 1,
+            )
+        for term in self.terms:
+            k = require_nonnegative_index(
+                term.constraint_index, name='conflict constraint_index',
+                maximum=observations.n_constraints - 1,
+            )
+            i = require_nonnegative_index(term.site_i, name='conflict site_i')
+            j = require_nonnegative_index(term.site_j, name='conflict site_j')
+            if (i, j) != (observations.i[k], observations.j[k]):
+                raise ValueError('conflict sites disagree with the observation row')
+            require_finite_real(term.bound_value, name='conflict bound_value')
+
     @property
     def constraint_indices(self) -> tuple[int, ...]:
         return tuple(sorted({int(term.constraint_index) for term in self.terms}))
@@ -610,6 +631,10 @@ class SeparatorFitResult(_DiagnosticOwner):
             'warnings',
             require_string_tuple(self.warnings, name='warnings'),
         )
+        object.__setattr__(
+            self, 'n_iter',
+            require_nonnegative_index(self.n_iter, name='n_iter', maximum=sys.maxsize),
+        )
         if _originating_observations_init is not None:
             object.__setattr__(
                 self,
@@ -642,6 +667,9 @@ class SeparatorFitResult(_DiagnosticOwner):
     def _validated_diagnostics(self, observations):
         """Check duplicated columns and range evidence against the actual inputs."""
 
+        require_nonnegative_index(self.n_iter, name='n_iter', maximum=sys.maxsize)
+        if self.conflict is not None:
+            self.conflict._check_observations(observations)
         if self._diagnostics is not None:
             _require_same('weights', self.weights, self._diagnostics.weights)
         if self.weights is not None:

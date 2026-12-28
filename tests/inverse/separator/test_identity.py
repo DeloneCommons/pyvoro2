@@ -310,7 +310,8 @@ def _assert_owned_observation_arrays(observations: SeparatorObservations) -> Non
         value = getattr(observations, name)
         if not isinstance(value, np.ndarray):
             continue
-        assert value.flags.owndata, name
+        with pytest.raises(ValueError):
+            value.setflags(write=True)
         assert value.flags.c_contiguous, name
         assert not value.flags.writeable, name
 

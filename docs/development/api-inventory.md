@@ -1222,7 +1222,9 @@ Public signatures, row tolerances and report schema v1 are unchanged.
 Fixed separator fits, observation views, algebraic views and standalone
 edge diagnostics expose read-only `diagnostic_masks` (true for an available
 array element) and `unavailable_diagnostics` (local range reasons). Result
-arrays are immutable. Structural absence has no numerical reason. Working
+arrays are immutable. Structural absence has no numerical reason. Observation
+views share protected source arrays. Descriptive slopes round once and
+ordinary RMS summaries replay independently of BLAS thread count. Working
 predictions, solver contracts, public constructor signatures and lifecycle
 assignments are unchanged.
 

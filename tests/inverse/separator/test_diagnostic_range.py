@@ -365,3 +365,38 @@ def test_reference_optimum_preserves_both_finite_algebraic_means():
     assert math.isfinite(result.edge_diagnostics.rmse)
     assert math.isfinite(result.edge_diagnostics.mae)
     _check_fit(problem, result)
+
+
+@pytest.mark.parametrize('distance, target, available', [
+    ('0x1.428f5c28f5c29p+511', '0x1.c27fd6b857343p+0', True),
+    ('0x1.6666666666666p+511', '0x1.85397829cbc14p+0', False),
+])
+def test_subnormal_slope_rounds_once_before_complete_expressions(
+    distance, target, available,
+):
+    d0, t0 = float.fromhex(distance), float.fromhex(target)
+    for d in _neighbors(d0):
+        for t in _neighbors(t0):
+            problem = _problem(d, [t], [0.])
+            obs = problem.constraints
+            alpha = float(Q(1, 2) / Q.from_float(float(obs.distance2[0])))
+            q = (Q.from_float(t) - Q(1, 2)) / Q.from_float(alpha)
+            fit = _trial(problem, [0., 0.])
+            edge = fit.edge_diagnostics
+            assert edge.alpha[0] == alpha
+            for name in ('z_obs', 'residual'):
+                assert edge.diagnostic_masks[name][0] == (q <= LIMIT)
+            if q <= LIMIT:
+                assert edge.z_obs[0] == edge.residual[0] == float(q)
+                assert edge.mae == edge.rmse == float(q)
+            else:
+                assert edge.z_obs[0] == edge.residual[0] == math.inf
+                assert edge.mae is edge.rmse is None
+            if (d, t) == (d0, t0):
+                assert (q <= LIMIT) is available
+                working = ('0x0.509ff5ae15cd0p-1022' if available
+                           else '0x0.414e5e0a72f06p-1022')
+                assert problem.alpha[0] == float.fromhex(working)
+                if available:
+                    assert float(q) == math.nextafter(M, 0.)
+            _check_fit(problem, fit)

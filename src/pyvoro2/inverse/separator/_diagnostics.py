@@ -24,8 +24,6 @@ from ._identity import (
 )
 from ._numerics import (
     _stable_affine_residual,
-    _stable_ratio_difference,
-    _stable_rms,
     _two_product_error,
     _two_sum,
 )
@@ -168,6 +166,20 @@ def _ordinary_rows(obs, weights, rows, fraction, position):
     return values
 
 
+def _slope(distance):
+    """Round the descriptive quotient once, including at the subnormal end."""
+
+    # One binary64 division is safe for exact quotients in [2^-1022, 2^1023].
+    # Scaling a rounded mantissa down to a subnormal can round it again.
+    normal = (distance >= 2.**-1024) & (distance <= 2.**1021)
+    slope = np.empty_like(distance)
+    np.divide(.5, distance, out=slope, where=normal)
+    for k in np.flatnonzero(~normal):
+        ratio = Fraction(1, 2) / Fraction.from_float(float(distance[k]))
+        slope[k] = math.inf if ratio > _MAX else float(ratio)
+    return slope
+
+
 def _ratio(coefficient, distance) -> Fraction:
     """Use only the canonical coefficient, or prove overflow from geometry."""
 
@@ -228,13 +240,18 @@ def _summaries(obs, weights, safe, ordinary, exceptional, fraction, position):
     q = ordinary['residual']
     c = obs.confidence[safe]
     maximum = float(np.max(np.abs(r), initial=0.))
+    # The ordinary box proves even the smallest nonzero squared term
+    # divided by n stays normal and the largest possible sum fits. Use the
+    # same contiguous NumPy reductions on replay, independent of BLAS threads.
+    rr = float(np.sum(r * r))
+    qq = float(np.sum(q * q))
     weighted = float(np.sum(c * r * r))
     if not exceptional:
         return {
-            'rms_residual': _stable_rms(r), 'max_residual': maximum,
+            'rms_residual': math.sqrt(rr / n), 'max_residual': maximum,
             'weighted_l2': math.sqrt(weighted),
             'weighted_rmse': math.sqrt(weighted / n),
-            'rmse': _stable_rms(q), 'mae': float(np.mean(np.abs(q))),
+            'rmse': math.sqrt(qq / n), 'mae': float(np.mean(np.abs(q))),
         }
 
     sums = [Fraction() for _ in range(4)]
@@ -251,7 +268,7 @@ def _summaries(obs, weights, safe, ordinary, exceptional, fraction, position):
     # that squares and weighted squares vanish only for true zeros. Adding
     # the subtotal as a Fraction preserves even that smallest positive tail.
     # A strictly positive but ambiguous gap requires the original operands.
-    approx = (np.sum(r*r), weighted, np.sum(q*q), np.sum(np.abs(q)))
+    approx = (rr, weighted, qq, np.sum(np.abs(q)))
     bounds = ((_MAX_SQUARE * n,), (_MAX_SQUARE, _MAX_SQUARE * n),
               (_MAX_SQUARE * n,), (_MAX * n,))
     allowance = int(r.size) << 504
@@ -282,8 +299,8 @@ def _calculate(
 ):
     """Compute one set of source diagnostics, independent of working arrays."""
 
-    fraction = _stable_ratio_difference(.5, 0., obs.distance2)
-    position = _stable_ratio_difference(.5, 0., obs.distance)
+    fraction = _slope(obs.distance2)
+    position = _slope(obs.distance)
     if not np.all(np.isfinite(fraction)) or not np.all(np.isfinite(position)):
         _require_intact_observations(obs)
     safe = _ordinary(fraction, position, .5 * obs.distance, obs.target, obs.confidence)

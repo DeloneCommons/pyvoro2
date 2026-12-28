@@ -699,7 +699,11 @@ Read `edge_diagnostics.residual` for the difference-space error
 This value can survive even when the displayed `z_obs` and `z_fit`
 round to the same number or both exceed binary64 range. Each row also
 carries `alpha`, `beta` and `edge_weight` \(=c\alpha^2\), with the original
-confidence \(c\).
+confidence \(c\). The diagnostic `alpha` rounds the quotient once from
+the stored squared distance for fractions, or the stored distance for
+positions. At subnormal scales this can differ from `problem.alpha`.
+Keep the solver's working coefficients together with their original
+observations when reconstructing a problem.
 
 With measurement residuals \(r_k\), `weighted_l2` is
 \(\sqrt{\sum_k c_k r_k^2}\) and `weighted_rmse` is

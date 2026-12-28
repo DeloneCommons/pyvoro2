@@ -398,7 +398,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
 
     def edge_diagnostics(self, weights: np.ndarray) -> AlgebraicEdgeDiagnostics:
         w = _validated_weight_vector(self, weights)
-        _require_diagnostic_geometry(self)
+        _require_working_geometry(self)
         return _compute_edge_diagnostics(self.constraints, weights=w)
 
     def objective_breakdown(
@@ -406,6 +406,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         weights: np.ndarray,
     ) -> PowerFitObjectiveBreakdown:
         w = _validated_weight_vector(self, weights)
+        _require_working_geometry(self)
         predictions = _predict_all(self, w)
         return _objective_breakdown(self, predictions, w)
 
@@ -618,9 +619,9 @@ def build_power_fit_result(
         weight_shift,
     )
     w = _validated_weight_vector(problem, weights)
+    _require_working_geometry(problem)
     if canonicalize_gauge_value:
         w = problem.canonicalize_gauge(w)
-    _require_diagnostic_geometry(problem)
     # Keep operational predictions and model checks independent of descriptive
     # range markers, including when a rounded hard-row prediction equals max.
     predictions = _predict_all(problem, w)
@@ -787,13 +788,15 @@ def _residual_summary(residuals: np.ndarray) -> tuple[float, float]:
     return _stable_rms(residuals), maximum
 
 
-def _require_diagnostic_geometry(problem: SeparatorFitProblem) -> None:
-    """Only overflow from validated source geometry can justify an infinite slope."""
+def _require_working_geometry(problem: SeparatorFitProblem) -> None:
+    """Reject stale model rows before certifying or describing a candidate."""
 
-    if not np.all(np.isfinite(problem.alpha)):
-        canonical = _measurement_geometry(problem.constraints)
-        if not np.array_equal(problem.alpha, canonical.alpha):
-            raise ValueError('non-canonical separator coefficient')
+    # Compare against the operational coefficients, including legitimate
+    # derived infinities. Descriptive slopes have their own rounding rule.
+    canonical = _measurement_geometry(problem.constraints)
+    for name in ('alpha', 'beta'):
+        if not np.array_equal(getattr(problem, name), getattr(canonical, name)):
+            raise ValueError(f'non-canonical separator coefficient {name}')
 
 
 def _edge_projection(diagnostics: _Diagnostics) -> AlgebraicEdgeDiagnostics:

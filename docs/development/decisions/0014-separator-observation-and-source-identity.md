@@ -76,8 +76,10 @@ The direct constructor remains public with its existing dataclass fields,
 order, and public signature. It validates dimension, point count, endpoint and
 shift integer categories and ranges, aligned shapes, distinct endpoints,
 unique non-negative `input_index`, finite non-negative confidence, finite
-nonzero connector geometry, IDs, and warnings. Its arrays are owned,
-C-contiguous, and read-only.
+nonzero connector geometry, IDs, and warnings. Each array uses privately
+owned, C-contiguous storage exposed through a read-only buffer. This also
+protects observation views against writes through `setflags`. Copies and
+pickle snapshots check the original row identities before reconstruction.
 
 `distance2` and `distance` are recomputed from `delta`, and
 `target_fraction` and `target_position` are recomputed from the canonical

@@ -189,7 +189,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   original measurements and fitted weights (#217). Use `diagnostic_masks`
   to select available array entries and `unavailable_diagnostics` to look
   up range exits. The fit keeps usable weights, other finite statistics
-  and small residuals hidden by rounded differences.
+  and small residuals hidden by rounded differences. Descriptive slopes
+  round once, even for subnormals. Changing BLAS thread counts preserves
+  both descriptive RMS values on reconstruction. Observation views protect
+  row identity, and external fits reject stale working coefficients.
 
 - Preserve valid separator fits under strict NumPy error policies when
   individual products, affine prefixes or edge differences overflow (#217).

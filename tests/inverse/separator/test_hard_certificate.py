@@ -410,7 +410,19 @@ def test_reconstruction_uses_current_precheck_inputs_without_rechecking_builder(
         _one_warning(result(wide))
         assert not result(ordinary).warnings
     assert calls == 2 and not obs.warnings
-    assert not result(replace(wide, alpha=np.ones(1))).warnings
+    with pytest.raises(ValueError, match='alpha'):
+        result(replace(wide, alpha=np.ones(1)))
+    # A legitimate change to alpha also carries its new source geometry.
+    diagonal = sep.resolve_separator_observations(
+        [(0., 0.), (.5, .5)], [(0, 1, .5)],
+    )
+    other = sep.build_power_fit_problem(diagonal, model=wide.model)
+    assert other.alpha[0] == 1.
+    rebuilt = replace(
+        wide, constraints=diagonal, alpha=other.alpha, bounds=other.bounds,
+        edge_weight=other.edge_weight, z_obs=other.z_obs,
+    )
+    assert not result(rebuilt).warnings
     narrowed = replace(wide, model=ordinary.model, bounds=ordinary.bounds)
     assert not result(narrowed).warnings
     _one_warning(result(replace(ordinary, model=wide.model, bounds=wide.bounds)))

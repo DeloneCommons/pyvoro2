@@ -206,7 +206,7 @@ def test_stale_source_identity_and_forged_numeric_metadata_do_not_export():
     problem = _problem()
     fit = s.build_power_fit_result(problem, [0., 0.])
     edge = fit.edge_diagnostics
-    with pytest.raises(ValueError):
+    with pytest.raises((ValueError, TypeError), match='init=False'):
         replace(edge._diagnostics, missing=())
     object.__setattr__(edge._diagnostics, 'missing', ())
     with pytest.raises(ValueError):
