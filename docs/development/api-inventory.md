@@ -1226,7 +1226,8 @@ arrays are immutable. Structural absence has no numerical reason. Observation
 views share protected source arrays. Descriptive slopes round once and
 ordinary RMS summaries replay independently of BLAS thread count. Working
 predictions, solver contracts, public constructor signatures and lifecycle
-assignments are unchanged.
+assignments are unchanged. Runtime field annotations exclude private
+reconstruction inputs so that Python 3.10 can resolve them.
 
 ### Current retained names and report schema
 

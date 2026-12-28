@@ -193,6 +193,7 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   round once, even for subnormals. Changing BLAS thread counts preserves
   both descriptive RMS values on reconstruction. Observation views protect
   row identity, and external fits reject stale working coefficients.
+  Public field type hints remain usable on Python 3.10.
 
 - Preserve valid separator fits under strict NumPy error policies when
   individual products, affine prefixes or edge differences overflow (#217).

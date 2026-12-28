@@ -8,8 +8,9 @@ changes row IDs or the ordered observation-set fingerprint.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 import hashlib
+import inspect
 import json
 import sys
 from threading import Lock
@@ -201,6 +202,23 @@ class _ObservationIdentityStorage:
     """Private slots added without changing public dataclass fields."""
 
     __slots__ = ('_observation_identity', '_source_identity')
+
+
+def _hide_reconstruction(*private_names):
+    """Keep private reconstruction inputs out of public inspection."""
+
+    def decorate(cls):
+        signature = inspect.signature(cls)
+        cls.__signature__ = signature.replace(parameters=[
+            p for name, p in signature.parameters.items() if name not in private_names
+        ])
+        # Python 3.10 cannot resolve postponed KW_ONLY or InitVar annotations
+        # as types. Once dataclasses has built the constructor, expose only
+        # actual fields to get_type_hints. replace() still sees the InitVars.
+        cls.__annotations__ = {f.name: f.type for f in fields(cls)}
+        return cls
+
+    return decorate
 
 
 class _SourceBindingInit:

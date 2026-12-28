@@ -22,7 +22,6 @@ from ..._internal.validation import (
 from ._availability import (
     _DiagnosticInit,
     _DiagnosticOwner,
-    _hide_reconstruction,
     _projection_reduce,
     _record_columns,
     _row_diagnostics,
@@ -43,6 +42,7 @@ from .constraints import (
 )
 from ._identity import (
     _ObservationBindingInit,
+    _hide_reconstruction,
     _originating_observations,
     _require_intact_observations,
     _require_observation_association,
@@ -118,7 +118,7 @@ class ConnectivityDiagnostics:
         )
 
 
-@_hide_reconstruction
+@_hide_reconstruction('_diagnostics_init')
 @dataclass(frozen=True, slots=True)
 class AlgebraicEdgeDiagnostics(_DiagnosticOwner):
     """Edge-space diagnostics matching the paper-side algebraic formulas."""
@@ -414,7 +414,7 @@ class SeparatorIdentificationView:
         )
 
 
-@_hide_reconstruction
+@_hide_reconstruction('_diagnostics_init')
 @dataclass(frozen=True, slots=True)
 class SeparatorObservationView(_DiagnosticOwner):
     """Observation-space targets, predictions, residuals, and confidence.
@@ -547,7 +547,7 @@ class SeparatorSolverTerminationView:
         )
 
 
-@_hide_reconstruction
+@_hide_reconstruction('_diagnostics_init')
 @dataclass(frozen=True, slots=True)
 class SeparatorFitResult(_DiagnosticOwner):
     """Result of fitting power weights from separator observations.

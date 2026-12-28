@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import InitVar, KW_ONLY, dataclass, fields
-import inspect
 import sys
 from typing import Literal, Sequence
 
@@ -37,6 +36,7 @@ from ._identity import (
     _SourceBindingInit,
     _SourceIdentity,
     _bind_resolver_source,
+    _hide_reconstruction,
     _initialize_observation_identity,
     _require_intact_observations,
     _row_ids,
@@ -129,6 +129,7 @@ def _readonly_index_array(value: np.ndarray, *, name: str) -> np.ndarray:
 _REDUNDANT_VALUE_RTOL = 8.0 * np.finfo(np.float64).eps
 
 
+@_hide_reconstruction('_source_binding_init')
 @dataclass(frozen=True, slots=True)
 class SeparatorObservations(_ObservationIdentityStorage):
     """Resolved pairwise separator observations.
@@ -462,18 +463,6 @@ def _separator_observations_setstate(
 # Frozen slotted dataclasses need explicit hooks for inherited private slots.
 SeparatorObservations.__getstate__ = _separator_observations_getstate
 SeparatorObservations.__setstate__ = _separator_observations_setstate
-
-# The private InitVar is an internal reconstruction channel, not a public
-# source argument.  Preserve the exact public constructor signature exposed to
-# users and documentation while dataclasses.replace can still carry binding.
-_separator_observations_signature = inspect.signature(SeparatorObservations)
-SeparatorObservations.__signature__ = _separator_observations_signature.replace(
-    parameters=tuple(
-        parameter
-        for parameter in _separator_observations_signature.parameters.values()
-        if parameter.name != '_source_binding_init'
-    )
-)
 
 
 def resolve_separator_observations(

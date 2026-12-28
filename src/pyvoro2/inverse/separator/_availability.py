@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import fields
-import inspect
 from types import MappingProxyType
 from typing import Mapping
 
@@ -17,17 +16,6 @@ from ._diagnostics import (
     _REASON,
 )
 from ._identity import _ObservationBoundResult, _require_observation_association
-
-
-def _hide_reconstruction(cls):
-    """Retain the public constructor signature across private InitVars."""
-
-    signature = inspect.signature(cls)
-    cls.__signature__ = signature.replace(parameters=[
-        parameter for name, parameter in signature.parameters.items()
-        if name != '_diagnostics_init'
-    ])
-    return cls
 
 
 class _DiagnosticInit:

@@ -194,3 +194,15 @@ def test_conflict_terms_must_belong_to_local_observations(bad):
         object.__setattr__(a, name, value)
     with pytest.raises(ValueError):
         fit.to_report(obs)
+
+
+def test_reconstruction_preserves_runtime_type_hints_for_public_fields():
+    from typing import get_type_hints
+
+    for cls in (
+        s.AlgebraicEdgeDiagnostics, s.SeparatorObservationView,
+        s.SeparatorFitResult, s.SeparatorObservations,
+    ):
+        hints = get_type_hints(cls)
+        assert {f.name for f in fields(cls)} <= hints.keys()
+        assert '_' not in hints and not any(k.endswith('_init') for k in hints)
