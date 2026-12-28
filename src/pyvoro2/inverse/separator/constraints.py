@@ -41,6 +41,7 @@ from ._identity import (
     _row_ids,
     _source_identity,
 )
+from ._numerics import _stable_product
 
 ConstraintRow = (
     tuple[int | np.integer, int | np.integer, float]
@@ -622,11 +623,15 @@ def _require_redundant_match(
 ) -> None:
     """Require the frozen binary64 constructor-consistency tolerance."""
 
-    if not np.allclose(
-        supplied,
-        derived,
-        rtol=_REDUNDANT_VALUE_RTOL,
-        atol=0.0,
+    unequal = supplied != derived
+    if not np.any(unequal):
+        return
+    left, right = supplied[unequal], derived[unequal]
+    # Opposite signs cannot pass a purely relative tolerance below one.
+    # Subtract only like signs and preserve the rounded rtol * abs(derived),
+    # even when this tolerance is subnormal or rounds to zero.
+    if np.any(np.signbit(left) != np.signbit(right)) or np.any(
+        np.abs(left - right) > _stable_product(_REDUNDANT_VALUE_RTOL, np.abs(right))
     ):
         raise ValueError(f'{name} is inconsistent with canonical geometry')
 

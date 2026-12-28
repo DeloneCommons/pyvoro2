@@ -1595,55 +1595,42 @@ def _stable_ratio_difference_scalar(
 
 
 def _can_add(left: np.ndarray, right: np.ndarray) -> np.ndarray:
-    finite = np.isfinite(left) & np.isfinite(right)
-    opposite = np.signbit(left) != np.signbit(right)
-    return finite & (
-        opposite
-        | (np.abs(left) <= _FLOAT_MAX - np.abs(right))
+    """Admit finite sums without trusting a rounded max - small."""
+
+    a, b = np.abs(left), np.abs(right)
+    # If both magnitudes are below max/2 their sum fits. Otherwise
+    # max - larger is exact by Sterbenz's lemma, including at equality.
+    room = _FLOAT_MAX - np.maximum(a, b)
+    return np.isfinite(left) & np.isfinite(right) & (
+        (np.signbit(left) != np.signbit(right)) | (np.minimum(a, b) <= room)
     )
 
 
 def _can_subtract(left: np.ndarray, right: np.ndarray) -> np.ndarray:
-    finite = np.isfinite(left) & np.isfinite(right)
-    same = np.signbit(left) == np.signbit(right)
-    return finite & (
-        same
-        | (np.abs(left) <= _FLOAT_MAX - np.abs(right))
-    )
+    return _can_add(left, -right)
 
 
 def _can_multiply(left: np.ndarray, right: np.ndarray) -> np.ndarray:
+    """Check both ends of the product range before multiplying in place."""
+
     finite = np.isfinite(left) & np.isfinite(right)
-    left_absolute = np.abs(left)
-    right_absolute = np.abs(right)
-    large_left = left_absolute > 1.0
-    threshold = np.full(left.shape, _FLOAT_MAX, dtype=np.float64)
-    threshold[large_left] = _FLOAT_MAX / left_absolute[large_left]
-    range_safe = finite & (
-        (left_absolute == 0.0)
-        | (right_absolute == 0.0)
-        | ~large_left
-        | (right_absolute <= threshold)
-    )
-    nonzero = (
-        finite
-        & (left_absolute != 0.0)
-        & (right_absolute != 0.0)
-    )
-    underflow_risk = np.zeros(left.shape, dtype=bool)
+    zero = (left == 0.0) | (right == 0.0)
+    nonzero = finite & ~zero
+    safe = np.asarray(finite & zero)
     if np.any(nonzero):
-        left_part, left_exponent = np.frexp(left_absolute[nonzero])
-        right_part, right_exponent = np.frexp(right_absolute[nonzero])
-        _, normalization = np.frexp(left_part * right_part)
-        product_exponent = (
-            left_exponent
-            + right_exponent
-            + normalization
+        left_part, left_exponent = np.frexp(left[nonzero])
+        right_part, right_exponent = np.frexp(right[nonzero])
+        # The magnitude is in [1/4, 1). Rounding here commutes with
+        # normal binary scaling, even when max / left rounded upward.
+        part, normalization = np.frexp(left_part * right_part)
+        exponent = left_exponent + right_exponent + normalization
+        # Route rounding onto the smallest normal through scaled arithmetic
+        # too: tininess can be detected before rounding.
+        safe[nonzero] = (exponent <= 1024) & (
+            (exponent > _NORMAL_MIN_EXPONENT)
+            | ((exponent == _NORMAL_MIN_EXPONENT) & (np.abs(part) > 0.5))
         )
-        underflow_risk[nonzero] = (
-            product_exponent < _NORMAL_MIN_EXPONENT
-        )
-    return range_safe & ~underflow_risk
+    return safe
 
 
 def _direct_product(
