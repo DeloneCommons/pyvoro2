@@ -148,8 +148,9 @@ def test_hidden_images_outlive_raw_records_and_result(d, copier):
     assert hidden == graph.cells.by_id(37).translated(delta)
     assert hidden != image
     mask = graph.empty_mask
-    mask.resize((1, 3))
+    assert not mask.flags.writeable
     mask.setflags(write=True)
+    mask.resize((1, 3))
     mask[:] = False
     del r, g, other, cells
     assert graph.empty_mask.tolist() == [False, True, False]
