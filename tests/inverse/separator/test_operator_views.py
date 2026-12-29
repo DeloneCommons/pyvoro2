@@ -412,6 +412,7 @@ problem = sep.build_power_fit_problem(observations)
 problem.observation_graph.incidence_dense()
 operator = problem.quadratic_operator
 operator.observation_laplacian_dense()
+operator.regularized_normal_matrix_dense()
 operator.observation_laplacian_matvec([1., 0.])
 operator.regularized_normal_matvec([sys.float_info.max, -sys.float_info.max])
 print(json.dumps({'scipy': 'scipy' in sys.modules}))

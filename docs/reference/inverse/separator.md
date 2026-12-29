@@ -280,6 +280,9 @@ For `m` observation rows and `n` sites, `graph.incidence_dense()` returns
 column order is the resolved observation row order;
 `graph.observation_indices` retains the originating input indices. Repeated
 rows and rows for different periodic images are never collapsed.
+To change the row order, rebuild the problem from reordered observations.
+Using `dataclasses.replace` to permute individual graph fields can separate
+the public row arrays from the retained confidence values.
 
 The informative mask is true only for positive-confidence separator rows.
 Zero-confidence rows remain in every row array and in `B`, but have `rho == 0`,
@@ -322,20 +325,50 @@ Ordinary products use vectorized binary64 arithmetic. If a contrast or
 product risks range loss, a partial sum could overflow, or cancellation or
 underflow threatens a site result, the operator recomputes that coordinate
 from **all** incident observations. For finite operands it sums these terms
-exactly and rounds once. Final overflow gives signed infinity and a small
-enough result rounds to zero. An infinite working slope cannot supply a
-finite source coefficient. A standalone graph constructed with only the
-listed fields has only its supplied `rho` for the products.
+exactly and rounds once. This rounding guarantee applies to recomputed
+coordinates. Final overflow gives signed infinity and a small enough result
+rounds to signed zero. An infinite working slope can give infinite contributions
+whose opposite signs at the same site produce NaN.
 
-Dense and sparse matrices store binary64 entries assembled from `graph.rho`.
-An entry can overflow, disappear or lose precision in the subnormal range.
+### Explicit matrix conversion
+
+Both backends return an `(n, n)` binary64 matrix. Sparse conversion defaults
+to CSR and accepts a SciPy `format` such as `'csc'` or `'coo'`. Sparse assembly
+uses storage proportional to the sites and observation rows before conversion
+to the requested format. It needs no dense incidence or site matrix.
+
+For each oriented column $b_r=e_i-e_j$, problem-owned views accumulate
+$c_r\alpha_r^2 b_r b_r^\mathsf{T}$ from the original binary64 confidence
+and stored working slope. Repeated, reversed and periodic observations
+contribute to the same entries. Zero confidence and zero incidence contribute
+nothing, even for an infinite slope. The stored `graph.rho` remains unchanged.
+A standalone graph constructed without source confidence has only the
+supplied `rho` for both conversions and products. Any range or precision
+already lost in that coefficient cannot be recovered.
+
+Each complete entry rounds once to nearest binary64, ties to even. For
+`A`, the diagonal sum includes the L2 strength before rounding. Exact zeros
+and nonzero subnormals are valid. A nonzero sum that rounds to zero or
+infinity, or a nonfinite contribution that cannot be resolved, raises
+`FloatingPointError` for the entire conversion under any NumPy error policy.
+The message identifies `L` or `A`, the first failing zero-based `(i, j)` in
+row-major order, the reason and the corresponding `observation_laplacian_matvec`
+or `regularized_normal_matvec` method.
+
 For example, one midpoint fraction observation at distance `2**511` and
-unit confidence has curvature `2**-2046`. Both explicit matrices at zero L2
-are zero, yet applying either matrix-free method to `[sys.float_info.max, 0.]`
-gives `[sys.float_info.min, -sys.float_info.min]`. Repeated rows can disappear
-individually even if their sum would be representable. Summing finite
-curvatures on a diagonal can also overflow during conversion. NumPy may
-warn or raise according to the caller's error policy.
+unit confidence has curvature `2**-2046`. At zero L2, all four explicit
+conversions fail. Applying either matrix-free method to
+`[sys.float_info.max, 0.]` gives
+`[sys.float_info.min, -sys.float_info.min]`. Even when conversion succeeds,
+multiplying a matrix of rounded entries can differ from applying the
+operator directly.
+
+`observation_nullity` and `regularized_normal_nullity` describe the
+mathematical operators. Rounding entries independently can change the
+nullspace or definiteness of an exported dense or sparse matrix. Even with
+positive L2 strength, the exported normal matrix can be singular.
+
+### Solver selection
 
 `fit_weights_from_separators(...)` separates numerical method from linear
 backend. `solver='direct'` is the default certified quadratic solve;

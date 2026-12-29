@@ -891,7 +891,10 @@ For `n` sites and `m` observations, `B.shape == (n, m)`. Column `r` has
 a column: repeated measurements and observations for different periodic images
 of the same site pair are not deduplicated. `graph.observation_indices` maps
 those columns back to the resolved input indices, while
-`graph.requested_shifts` retains image identity.
+`graph.requested_shifts` retains image identity. To reorder rows, rebuild
+the problem from the reordered observations. Permuting fields of a derived
+graph with `dataclasses.replace` can leave the retained confidence values
+in the old order.
 
 The view names the two systems separately:
 
@@ -942,11 +945,27 @@ product = op.observation_laplacian_matvec([.125, 0.])
 assert product.tolist() == [maximum / 2, -maximum / 2]
 ```
 
+In this example, `op.observation_laplacian_dense()` and its sparse counterpart
+raise `FloatingPointError` at entry `(0, 0)`. The message names the operator,
+the first failing entry in row-major order and the matching matrix-free
+method. Check the product for your particular vector. A different contrast
+can still overflow, and opposite contributions from infinite working slopes
+can give NaN at a site.
+
 At the other end of the range, a positive-confidence observation can have
-`graph.rho` rounded to zero. It still connects the sites and can contribute
-to a product. Dense and sparse conversions use the stored coefficients and
-can lose that contribution. See the [operator reference](../../reference/inverse/separator.md#problem-owned-graph-and-quadratic-views)
-for the range limits.
+`graph.rho` rounded to zero. It still connects the sites. Both NumPy and
+SciPy conversions use the original confidence and working slope to sum
+each entry exactly, including L2 on the diagonal of `A`, then round once.
+For example, let `U = math.ulp(0.0)`. A midpoint fraction observation at unit
+distance with confidence `U` contributes `U/4` to each diagonal. A single
+row causes conversion to fail because that nonzero entry rounds to zero.
+Three such rows together give representable diagonal entries of `U` and
+off-diagonal entries of `-U`.
+
+If you only need a product, the matrix-free methods also avoid rounding each
+matrix entry before multiplication. The [operator reference](../../reference/inverse/separator.md#explicit-matrix-conversion)
+describes the range limits and the reduced guarantee for standalone graphs
+that have only the supplied `rho`.
 
 Without positive L2 regularization, the observation-Laplacian nullity is the
 number of informative components, including isolated sites. One common null
@@ -955,6 +974,13 @@ unidentified offsets that can affect the complete realized diagram. Positive
 L2 regularization removes those null directions from `A`, but it does not make
 the separator observations themselves connected or observationally identify
 the offsets.
+
+These null directions describe the mathematical operators. Rounding each
+entry of a dense or sparse matrix can change its nullspace or definiteness.
+For example, consider two sites joined by one observation with unit
+curvature. With L2 strength `1e-17`, both diagonal entries of `A` round
+to `1.0`. The exported matrix maps `[1, 1]` to zero, while
+`regularized_normal_matvec([1, 1])` returns `[1e-17, 1e-17]`.
 
 The repository benchmark harness
 `benchmarks/benchmark_sparse_separator.py` covers small dense-favorable and

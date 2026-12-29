@@ -326,24 +326,20 @@ def test_explicit_and_matrix_free_products_on_ordinary_data(sparse):
     for k, matrix in enumerate(_matrices(p.quadratic_operator, sparse)):
         expected = np.array([pair[k] for pair in columns], dtype=float).T
         entries = matrix.toarray() if sparse else matrix
-        np.testing.assert_allclose(entries, expected, rtol=rtol, atol=0.)
+        np.testing.assert_array_equal(entries, expected)
         np.testing.assert_allclose(
             matrix @ vector, list(map(float, products[k])), rtol=rtol, atol=0.,
         )
 
 
-@pytest.mark.parametrize('sparse', [False, True])
-@pytest.mark.parametrize('distance, confidence, count, x, entry', [
-    (.5, M, 1, .125, math.inf),
-    (2.**511, 1., 1, M, 0.),
-    (1., U, 3, 1., 0.),  # Three lost U/4 rows would round to U together.
+@pytest.mark.parametrize('distance, confidence, count, x, expected', [
+    (.5, M, 1, .125, M / 2),
+    (2.**511, 1., 1, M, sys.float_info.min),
+    (1., U, 3, 1., U),
 ])
-def test_explicit_entries_can_overflow_or_disappear(
-    sparse, distance, confidence, count, x, entry,
+def test_finite_products_despite_lost_stored_curvature(
+    distance, confidence, count, x, expected,
 ):
     p = _problem([(0., 0.), (distance, 0.)], [(0, 1)] * count, [confidence] * count)
-    for matrix in _matrices(p.quadratic_operator, sparse):
-        entries = matrix.toarray() if sparse else matrix
-        np.testing.assert_array_equal(entries, [[entry, -entry], [-entry, entry]])
-    laplacian, _ = _check(p, [x, 0.])
-    assert 0. < float(laplacian[0]) <= M
+    laplacian, normal = _check(p, [x, 0.])
+    assert laplacian == normal and float(laplacian[0]) == expected
