@@ -195,8 +195,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 - Preserve finite separator Laplacian and L2-regularized matrix-vector
   products when individual coefficients, contrasts or intermediate sums
-  exceed binary64 range or round to zero (#218). Dense and sparse matrices
-  retain their binary64 entry limits.
+  exceed binary64 range or round to zero (#218). Dense NumPy and sparse
+  SciPy conversions now round each complete entry once, including L2.
+  They raise `FloatingPointError` on an unresolved nonfinite contribution
+  or a nonzero entry that rounds to zero or infinity. The error identifies
+  the entry and suggests the corresponding matrix-free product.
 
 - Preserve the accepted active fit and real geometry when individual
   separator diagnostics exceed binary64 range (#217). History uses the

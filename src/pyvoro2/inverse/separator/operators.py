@@ -322,6 +322,150 @@ def _matvec(
     return result
 
 
+# A finite matrix sum is numerator / 2**exponent. Keep each denominator
+# local to its entry so ordinary sparse graphs need only small integers.
+# None marks an unresolved nonfinite contribution.
+_Entry = tuple[int, int] | None
+
+
+def _coefficient(c: float, alpha: float | None = None) -> _Entry:
+    """Use a supplied scalar directly, or multiply by the working slope squared."""
+
+    if c == 0.0 or alpha == 0.0:
+        return (0, 0)
+    if not math.isfinite(c) or (alpha is not None and not math.isfinite(alpha)):
+        return None
+    numerator, denominator = c.as_integer_ratio()
+    exponent = denominator.bit_length() - 1
+    if alpha is not None:
+        a, d = alpha.as_integer_ratio()
+        numerator *= a * a
+        exponent += 2 * (d.bit_length() - 1)
+    return numerator, exponent
+
+
+def _add_entry(x: _Entry, y: _Entry) -> _Entry:
+    """Align the two power-of-two denominators before adding numerators."""
+
+    if x is None or y is None:
+        return None
+    a, d = x
+    b, e = y
+    if d >= e:
+        return a + (b << (d - e)), d
+    return (a << (e - d)) + b, e
+
+
+def _pair_weights(
+    graph: SeparatorObservationGraphView,
+) -> dict[tuple[int, int], _Entry]:
+    """Sum exact coefficients by unordered pair without changing graph rows."""
+
+    left = _scalar_view(graph.site_i, np.intp)
+    right = _scalar_view(graph.site_j, np.intp)
+    confidence = getattr(graph, '_confidence', None)
+    if confidence is None:
+        coefficients = _scalar_view(graph.rho, np.float64)
+        slopes = None
+    else:
+        coefficients = _scalar_view(confidence, np.float64)
+        slopes = _scalar_view(graph.alpha, np.float64)
+
+    pairs: dict[tuple[int, int], _Entry] = {}
+    for row, (i, j, c) in enumerate(zip(left, right, coefficients, strict=True)):
+        if i == j or c == 0.0:
+            continue
+        key = (i, j) if i < j else (j, i)
+        weight = _coefficient(c, slopes[row] if slopes is not None else None)
+        if key in pairs:
+            weight = _add_entry(pairs[key], weight)
+        pairs[key] = weight
+    return pairs
+
+
+def _matrix_entries(
+    graph: SeparatorObservationGraphView, strength: float | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Assemble L (strength absent) or A (including zero L2) in coordinates."""
+
+    n = int(graph.n_sites)
+    pairs = _pair_weights(graph)
+    diagonal = [_coefficient(0.0 if strength is None else float(strength))] * n
+    size = n + 2 * len(pairs)
+    rows = memoryview(np.empty(size, dtype=np.intp))
+    cols = memoryview(np.empty(size, dtype=np.intp))
+    data = memoryview(np.empty(size, dtype=np.float64))
+    failure: tuple[int, int, str] | None = None
+
+    def rounded(i: int, j: int, total: _Entry) -> float | None:
+        nonlocal failure
+        if total is None:
+            reason = 'has a nonfinite contribution'
+        else:
+            numerator, exponent = total
+            try:
+                value = numerator / (1 << exponent)
+            except OverflowError:
+                reason = 'would overflow binary64'
+            else:
+                if value or not numerator:
+                    return value
+                reason = 'would underflow to zero in binary64'
+        # By symmetry the first failure is in the upper triangle. Track
+        # its row-major index without sorting the sparse entries.
+        if failure is None or (i, j) < failure[:2]:
+            failure = i, j, reason
+        return None
+
+    count = 0
+    for (i, j), weight in pairs.items():
+        # Both endpoints receive the exact pair sum. Negation is exact,
+        # so the two off-diagonal entries share a single rounding.
+        diagonal[i] = _add_entry(diagonal[i], weight)
+        diagonal[j] = _add_entry(diagonal[j], weight)
+        value = rounded(i, j, weight)
+        if value:
+            rows[count], cols[count], data[count] = i, j, -value
+            rows[count + 1], cols[count + 1], data[count + 1] = j, i, -value
+            count += 2
+    for i, total in enumerate(diagonal):
+        value = rounded(i, i, total)
+        if value:
+            rows[count], cols[count], data[count] = i, i, value
+            count += 1
+
+    if failure is not None:
+        i, j, reason = failure
+        if strength is None:
+            name, method = 'L', 'observation_laplacian_matvec'
+        else:
+            name, method = 'A', 'regularized_normal_matvec'
+        raise FloatingPointError(
+            f'{name} entry ({i}, {j}) {reason}. Try {method} for a product.'
+        )
+    return rows.obj[:count], cols.obj[:count], data.obj[:count]
+
+
+def _dense_matrix(
+    graph: SeparatorObservationGraphView, strength: float | None = None,
+) -> np.ndarray:
+    rows, cols, data = _matrix_entries(graph, strength)
+    n = int(graph.n_sites)
+    matrix = np.zeros((n, n), dtype=np.float64)
+    matrix[rows, cols] = data
+    return matrix
+
+
+def _sparse_matrix(
+    graph: SeparatorObservationGraphView, format: str, strength: float | None = None,
+) -> object:
+    format = require_string(format, name='format')
+    sparse = _scipy_sparse()
+    rows, cols, data = _matrix_entries(graph, strength)
+    n = int(graph.n_sites)
+    return sparse.coo_matrix((data, (rows, cols)), shape=(n, n)).asformat(format)
+
+
 @dataclass(frozen=True, slots=True)
 class SeparatorQuadraticOperatorView:
     """Least-squares normal operator for a quadratic separator problem.
@@ -334,6 +478,11 @@ class SeparatorQuadraticOperatorView:
     objective while ``SeparatorFitProblem.bounds`` separately defines
     feasibility, and the unconstrained normal equation need not hold at a
     constrained optimum.
+
+    Explicit matrices sum each entry exactly from confidence and the stored
+    slope, then round once to binary64. Standalone graphs without confidence
+    use the supplied ``rho`` instead. A failed conversion identifies the first
+    offending zero-based entry in row-major order and the matching product.
     """
 
     observation_graph: SeparatorObservationGraphView
@@ -398,6 +547,7 @@ class SeparatorQuadraticOperatorView:
 
         Problem-owned views retain the confidence and working slope even
         when the corresponding binary64 ``rho`` overflows or rounds to zero.
+        Opposite infinite contributions at a site can produce NaN.
         """
 
         return _matvec(self.observation_graph, vector, 0.0)
@@ -407,6 +557,7 @@ class SeparatorQuadraticOperatorView:
 
         Include the diagonal in each site sum before final range rounding.
         The regularization reference contributes only to the right-hand side.
+        Opposite infinite contributions at a site can produce NaN.
         """
 
         return _matvec(
@@ -414,58 +565,50 @@ class SeparatorQuadraticOperatorView:
         )
 
     def observation_laplacian_dense(self) -> np.ndarray:
-        """Return ``L_obs`` as a dense NumPy array."""
+        """Return the NumPy observation Laplacian with once-rounded entries.
 
-        graph = self.observation_graph
-        n_sites = int(graph.n_sites)
-        matrix = np.zeros((n_sites, n_sites), dtype=np.float64)
-        np.add.at(matrix, (graph.site_i, graph.site_i), graph.rho)
-        np.add.at(matrix, (graph.site_j, graph.site_j), graph.rho)
-        np.add.at(matrix, (graph.site_i, graph.site_j), -graph.rho)
-        np.add.at(matrix, (graph.site_j, graph.site_i), -graph.rho)
-        return matrix
+        Raise ``FloatingPointError`` for a nonfinite contribution or a nonzero
+        entry that rounds to zero or infinity. For a product, try
+        ``observation_laplacian_matvec``.
+        """
+
+        return _dense_matrix(self.observation_graph)
 
     def regularized_normal_matrix_dense(self) -> np.ndarray:
-        """Return ``A = L_obs + regularization_strength * I`` as NumPy."""
+        """Return the NumPy normal matrix, including L2 before rounding.
 
-        matrix = self.observation_laplacian_dense()
-        strength = float(self.regularization_strength)
-        if strength > 0.0:
-            matrix += strength * np.eye(matrix.shape[0], dtype=np.float64)
-        return matrix
+        Raise ``FloatingPointError`` for a nonfinite contribution or a nonzero
+        entry that rounds to zero or infinity. For a product, try
+        ``regularized_normal_matvec``.
+        """
+
+        return _dense_matrix(self.observation_graph, self.regularization_strength)
 
     def observation_laplacian_sparse(self, *, format: str = 'csr') -> object:
-        """Return ``L_obs`` in a requested optional SciPy sparse format."""
+        """Return the observation Laplacian in the requested SciPy format.
 
-        format = require_string(format, name='format')
-        sparse = _scipy_sparse()
-        graph = self.observation_graph
-        incidence = graph.incidence_sparse(format='csc')
-        edge_weights = sparse.diags(graph.rho, format='csc')
-        matrix = incidence @ edge_weights @ incidence.T
-        matrix.sum_duplicates()
-        matrix.eliminate_zeros()
-        return matrix.asformat(format)
+        Use the same entry rounding and ``FloatingPointError`` conditions as
+        ``observation_laplacian_dense``. For a product, try
+        ``observation_laplacian_matvec``.
+        """
+
+        return _sparse_matrix(self.observation_graph, format)
 
     def regularized_normal_matrix_sparse(
         self,
         *,
         format: str = 'csr',
     ) -> object:
-        """Return ``A`` in a requested optional SciPy sparse format."""
+        """Return the normal matrix in the requested SciPy format.
 
-        format = require_string(format, name='format')
-        sparse = _scipy_sparse()
-        matrix = self.observation_laplacian_sparse(format=format)
-        strength = float(self.regularization_strength)
-        if strength > 0.0:
-            identity = sparse.eye(
-                int(self.observation_graph.n_sites),
-                dtype=np.float64,
-                format=format,
-            )
-            matrix = matrix + strength * identity
-        return matrix.asformat(format)
+        Include L2 before rounding, with the same ``FloatingPointError``
+        conditions as ``regularized_normal_matrix_dense``. For a product, try
+        ``regularized_normal_matvec``.
+        """
+
+        return _sparse_matrix(
+            self.observation_graph, format, self.regularization_strength,
+        )
 
 
 __all__ = [
