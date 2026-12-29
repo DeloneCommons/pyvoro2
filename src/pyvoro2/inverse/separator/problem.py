@@ -58,6 +58,7 @@ from ._quadratic import _gauge_mean
 from .constraints import SeparatorObservations
 from ._identity import _bind_originating_observations
 from .model import (
+    _scalar_model,
     ExponentialBoundaryPenalty,
     FitModel,
     FixedValue,
@@ -181,6 +182,8 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         # row representation overflows. Only the builder may retain those
         # derived infinities; direct construction remains finite-strict.
         from_builder = _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.get()
+        if not from_builder:
+            _scalar_model(self.model, self.measurement).bind(self.constraints)
         derived_vector = coerce_real_vector if from_builder else coerce_finite_vector
         alpha = _readonly_array(
             derived_vector(self.alpha, name='alpha', n=m),
@@ -457,6 +460,7 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
         raise ValueError('invalid SeparatorFitProblem reconstruction state')
     for field, value in zip(problem_fields, state):
         object.__setattr__(problem, field.name, value)
+    _scalar_model(problem.model, problem.measurement).bind(problem.constraints)
     warnings = state[-1] if len(state) > len(problem_fields) else ()
     object.__setattr__(problem, '_precheck_warnings', warnings)
 
@@ -502,8 +506,10 @@ def build_power_fit_problem(
     exactly in an external solver can exclude a valid weight vector.
     """
 
-    if model is None:
-        model = FitModel()
+    # Keep an implicitly bound scalar specification reusable on another
+    # source. An explicitly bound model retains its original association.
+    specification = _scalar_model(model, constraints.measurement)
+    model = specification.bind(constraints)
     geom = _measurement_geometry(constraints)
     reg_ref = _regularization_reference(model.regularization, constraints.n_points)
     hard_measurement = _hard_constraint_measurement_bounds(
@@ -547,7 +553,7 @@ def build_power_fit_problem(
     try:
         problem = SeparatorFitProblem(
             constraints=constraints,
-            model=model,
+            model=specification,
             alpha=alpha,
             beta=beta,
             z_obs=quadratic_rows.z_obs,

@@ -494,19 +494,26 @@ def test_inverse_supporting_signatures_and_defaults_are_characterized() -> None:
                 ('sort_keys', False),
             ),
         ),
-        (separator.SquaredLoss, ()),
+        (separator.SquaredLoss, (('space', None),)),
         (separator.HuberLoss, (('delta', 1.0),)),
         (
             separator.Interval,
-            (('lower', REQUIRED), ('upper', REQUIRED)),
+            (
+                ('lower', REQUIRED), ('upper', REQUIRED),
+                ('space', None), ('applicable', True),
+            ),
         ),
-        (separator.FixedValue, (('value', REQUIRED),)),
+        (
+            separator.FixedValue,
+            (('value', REQUIRED), ('space', None), ('applicable', True)),
+        ),
         (
             separator.SoftIntervalPenalty,
             (
                 ('lower', REQUIRED),
                 ('upper', REQUIRED),
                 ('strength', REQUIRED),
+                ('space', None),
             ),
         ),
         (
@@ -622,6 +629,10 @@ def test_inverse_supporting_signatures_and_defaults_are_characterized() -> None:
 
 def test_documented_inverse_method_signatures_are_characterized() -> None:
     signatures = (
+        (
+            separator.FitModel.bind,
+            (('self', REQUIRED), ('obs', REQUIRED)),
+        ),
         (
             separator.SeparatorObservations.pair_labels,
             (('self', REQUIRED), ('use_ids', False)),

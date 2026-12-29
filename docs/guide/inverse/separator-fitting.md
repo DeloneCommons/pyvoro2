@@ -64,7 +64,7 @@ their documented positive, non-negative, or signed ranges. Validation happens
 before casting or solver work.
 
 Resolved observations own read-only C-contiguous copies of their numerical and
-mask data. Model scalars are canonical built-in floats,
+mask data. Numeric model scalars are canonical built-in floats,
 `L2Regularization.reference` is an owned read-only float64 copy even when its
 strength is zero, and `FitModel.penalties` is an owned tuple. Mutating a caller
 array or list after construction therefore does not change these values.
@@ -166,6 +166,11 @@ between-sites restriction when that is part of the observation model.
 This is why `pyvoro2` exposes the measurement type explicitly: a loss in
 fraction-space and a loss in position-space are **different optimization
 problems**.
+
+Use `measurement="f"` for `"fraction"` or `measurement="p"` for `"position"`.
+These exact short spellings also work for model units. Observations, row
+IDs and reports use the full spelling. Switching spellings preserves the
+fit. Switching units changes the meaning of the numbers you supply.
 
 ## Step 1: resolve separator observations once
 
@@ -286,6 +291,40 @@ Built-in pieces currently include:
 - `ExponentialBoundaryPenalty(...)`
 - `ReciprocalBoundaryPenalty(...)`
 - `L2Regularization(...)`
+
+### Bind a model to a specific set of observations
+
+Scalar models still work without explicit binding. To check a model
+against the source and ordered rows before fitting, use `bind`. The
+returned model belongs to those observations. Reuse the original scalar
+specification to fit another source.
+
+```python
+from pyvoro2.inverse import separator as sep
+
+sites = [[0., 0.], [2., 0.]]
+obs = sep.resolve_separator_observations(sites, [(0, 1, .25)], measurement="f")
+spec = sep.FitModel(
+    mismatch=sep.SquaredLoss(space="fraction"),
+    feasible=sep.Interval(0., 1.),
+    regularization=sep.L2Regularization(.5, reference=[0., 1.]),
+)
+bound = spec.bind(obs)
+result = sep.fit_weights_from_separators(sites, obs, model=bound, solver="admm")
+```
+
+Omitted units inherit the source measurement. Equal hard endpoints specify
+a fixed value. The reference always follows site order, even when the
+number of sites equals the number of observations.
+
+**Binding only.** You can also validate per-observation conditions and
+different term units with `bind`. Fixed and active fits and problem export
+still require scalar terms in the source unit with every hard condition
+applicable. They reject unsupported specifications before solving.
+See the [binding reference](../../reference/inverse/separator.md#binding-model-terms)
+for the accepted shapes.
+
+### Objective normalization
 
 For residual
 

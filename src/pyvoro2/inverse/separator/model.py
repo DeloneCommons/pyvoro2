@@ -8,16 +8,98 @@ used to fit power weights from those constraints.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import InitVar, KW_ONLY, dataclass, field, fields, replace
 from fractions import Fraction
+
 import numpy as np
 
 from ..._internal.inputs import coerce_finite_1d_array, owned_readonly_array
 from ..._internal.validation import (
+    require_bool,
+    require_bool_mask,
     require_finite_real,
     require_nonnegative_finite_real,
     require_positive_finite_real,
 )
+from ._diagnostics import _immutable_array
+from ._identity import (
+    _ObservationBindingInit,
+    _ObservationBoundResult,
+    _bind_originating_observations,
+    _hide_reconstruction,
+    _originating_observations,
+    _require_intact_observations,
+    _require_observation_association,
+)
+from .constraints import SeparatorObservations, _canonical_space, _SpaceInput
+
+
+_Values = float | Sequence[float] | np.ndarray
+_HardSpace = _SpaceInput | Sequence[_SpaceInput] | np.ndarray | None
+_Applicable = bool | Sequence[bool] | np.ndarray
+
+
+def _is_sequence(value: object) -> bool:
+    return isinstance(value, (Sequence, np.ndarray)) and not isinstance(
+        value, (str, bytes)
+    )
+
+
+def _numeric_parameter(value: _Values, name: str) -> float | np.ndarray:
+    if not _is_sequence(value):
+        return require_finite_real(value, name=name)
+    # An empty typed array still declares its element category.
+    if isinstance(value, np.ndarray) and value.dtype.kind not in 'iufO':
+        raise ValueError(f'{name} must contain only real numeric values')
+    return _immutable_array(coerce_finite_1d_array(value, name=name))
+
+
+def _space(value, name: str, *, rowwise: bool = False):
+    if value is None:
+        return None
+    if rowwise and _is_sequence(value):
+        if isinstance(value, np.ndarray) and (
+            value.ndim != 1 or value.dtype.kind not in 'UOT'
+        ):
+            raise ValueError(f'{name} must be a scalar or a vector of units')
+        return _immutable_array(
+            [_canonical_space(item, name=name) for item in value], dtype=np.str_,
+        )
+    return _canonical_space(value, name=name)
+
+
+def _boolean_vector(value, *, name: str, length: int | None = None) -> np.ndarray:
+    # Preserve mixed Python categories and accept an empty sequence without
+    # inferring a float dtype. Typed arrays still have to declare Booleans.
+    if not isinstance(value, np.ndarray):
+        value = np.asarray(value, dtype=object)
+    return require_bool_mask(value, name=name, length=length)
+
+
+def _interval(lower, upper, *, name: str, strict: bool):
+    lo = _numeric_parameter(lower, f'{name}.lower')
+    hi = _numeric_parameter(upper, f'{name}.upper')
+    if isinstance(lo, np.ndarray) and isinstance(hi, np.ndarray):
+        if lo.shape != hi.shape:
+            raise ValueError(f'{name} endpoint vectors must have the same shape')
+    if not np.all(hi > lo if strict else hi >= lo):
+        op = '>' if strict else '>='
+        raise ValueError(f'{name} requires upper {op} lower')
+    return lo, hi
+
+
+def _restore_model_part(cls, values):
+    return cls(**values)
+
+
+def _model_reduce(part):
+    # Re-enter the validating constructors. NumPy pickle alone would
+    # recreate writable arrays and slots alone would lose the row origin.
+    values = {f.name: getattr(part, f.name) for f in fields(part)}
+    if isinstance(part, FitModel):
+        values['_observations'] = part._observations
+    return _restore_model_part, (type(part), values)
 
 
 class ScalarMismatch:
@@ -27,6 +109,12 @@ class ScalarMismatch:
 @dataclass(frozen=True, slots=True)
 class SquaredLoss(ScalarMismatch):
     """Quadratic mismatch loss ``0.5 * (predicted - target)**2``."""
+
+    _: KW_ONLY
+    space: _SpaceInput | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'space', _space(self.space, 'SquaredLoss.space'))
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,29 +142,49 @@ class HardConstraint:
 
 @dataclass(frozen=True, slots=True)
 class Interval(HardConstraint):
-    """Hard interval restriction in the chosen measurement space."""
+    """Inclusive hard bounds. Equal endpoints specify an equality."""
 
-    lower: float
-    upper: float
+    lower: _Values
+    upper: _Values
+    _: KW_ONLY
+    space: _HardSpace = None
+    applicable: _Applicable = True
+
+    __reduce__ = _model_reduce
 
     def __post_init__(self) -> None:
-        lower = require_finite_real(self.lower, name='Interval.lower')
-        upper = require_finite_real(self.upper, name='Interval.upper')
-        if not upper > lower:
-            raise ValueError('Interval requires upper > lower')
-        object.__setattr__(self, 'lower', lower)
-        object.__setattr__(self, 'upper', upper)
+        lo, hi = _interval(self.lower, self.upper, name='Interval', strict=False)
+        object.__setattr__(self, 'lower', lo)
+        object.__setattr__(self, 'upper', hi)
+        _set_hard_options(self)
 
 
 @dataclass(frozen=True, slots=True)
 class FixedValue(HardConstraint):
-    """Hard equality restriction in the chosen measurement space."""
+    """Hard equality at a scalar or a value per observation."""
 
-    value: float
+    value: _Values
+    _: KW_ONLY
+    space: _HardSpace = None
+    applicable: _Applicable = True
+
+    __reduce__ = _model_reduce
 
     def __post_init__(self) -> None:
-        value = require_finite_real(self.value, name='FixedValue.value')
+        value = _numeric_parameter(self.value, 'FixedValue.value')
         object.__setattr__(self, 'value', value)
+        _set_hard_options(self)
+
+
+def _set_hard_options(term: Interval | FixedValue) -> None:
+    space = _space(term.space, f'{type(term).__name__}.space', rowwise=True)
+    object.__setattr__(term, 'space', space)
+    value = term.applicable
+    if _is_sequence(value):
+        value = _immutable_array(_boolean_vector(value, name='applicable'))
+    else:
+        value = require_bool(value, name='applicable')
+    object.__setattr__(term, 'applicable', value)
 
 
 class ScalarPenalty:
@@ -91,28 +199,24 @@ class SoftIntervalPenalty(ScalarPenalty):
     ``strength * (max(lower - y, 0)**2 + max(y - upper, 0)**2)``.
     """
 
-    lower: float
-    upper: float
-    strength: float
+    lower: _Values
+    upper: _Values
+    strength: _Values
+    _: KW_ONLY
+    space: _SpaceInput | None = None
+
+    __reduce__ = _model_reduce
 
     def __post_init__(self) -> None:
-        lower = require_finite_real(
-            self.lower,
-            name='SoftIntervalPenalty.lower',
-        )
-        upper = require_finite_real(
-            self.upper,
-            name='SoftIntervalPenalty.upper',
-        )
-        strength = require_nonnegative_finite_real(
-            self.strength,
-            name='SoftIntervalPenalty.strength',
-        )
-        if not upper > lower:
-            raise ValueError('SoftIntervalPenalty requires upper > lower')
-        object.__setattr__(self, 'lower', lower)
-        object.__setattr__(self, 'upper', upper)
+        name = 'SoftIntervalPenalty'
+        lo, hi = _interval(self.lower, self.upper, name=name, strict=True)
+        strength = _numeric_parameter(self.strength, f'{name}.strength')
+        if np.any(strength < 0):
+            raise ValueError(f'{name}.strength must be non-negative')
+        object.__setattr__(self, 'lower', lo)
+        object.__setattr__(self, 'upper', hi)
         object.__setattr__(self, 'strength', strength)
+        object.__setattr__(self, 'space', _space(self.space, f'{name}.space'))
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +337,8 @@ class L2Regularization:
     strength: float = 0.0
     reference: np.ndarray | None = None
 
+    __reduce__ = _model_reduce
+
     def __post_init__(self) -> None:
         strength = require_nonnegative_finite_real(
             self.strength,
@@ -252,8 +358,9 @@ class L2Regularization:
             )
 
 
+@_hide_reconstruction('_observations')
 @dataclass(frozen=True, slots=True)
-class FitModel:
+class FitModel(_ObservationBoundResult):
     """Complete objective definition for inverse power-weight fitting.
 
     The objective consists of:
@@ -269,12 +376,20 @@ class FitModel:
     feasible: HardConstraint | None = None
     penalties: tuple[ScalarPenalty, ...] = ()
     regularization: L2Regularization = field(default_factory=L2Regularization)
+    _: KW_ONLY
+    _observations: InitVar[SeparatorObservations | None] = _ObservationBindingInit()
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.mismatch, ScalarMismatch):
-            raise ValueError('FitModel.mismatch must be a ScalarMismatch instance')
-        if self.feasible is not None and not isinstance(self.feasible, HardConstraint):
-            raise ValueError('FitModel.feasible must be a HardConstraint or None')
+    __reduce__ = _model_reduce
+
+    def __post_init__(self, _observations: SeparatorObservations | None) -> None:
+        if not isinstance(self.mismatch, (SquaredLoss, HuberLoss)):
+            raise ValueError('FitModel.mismatch must be SquaredLoss or HuberLoss')
+        if self.feasible is not None and not isinstance(
+            self.feasible, (Interval, FixedValue)
+        ):
+            raise ValueError('FitModel.feasible must be Interval, FixedValue or None')
+        if isinstance(self.penalties, (set, frozenset, dict)):
+            raise ValueError('FitModel.penalties must be ordered')
         try:
             penalties = tuple(self.penalties)
         except TypeError:
@@ -282,9 +397,135 @@ class FitModel:
                 'FitModel.penalties must be an iterable of ScalarPenalty instances'
             ) from None
         object.__setattr__(self, 'penalties', penalties)
-        if not all(isinstance(p, ScalarPenalty) for p in penalties):
+        supported = (
+            SoftIntervalPenalty, ExponentialBoundaryPenalty, ReciprocalBoundaryPenalty,
+        )
+        if not all(isinstance(p, supported) for p in penalties):
             raise ValueError('FitModel.penalties must contain ScalarPenalty instances')
         if not isinstance(self.regularization, L2Regularization):
             raise ValueError(
                 'FitModel.regularization must be an L2Regularization instance'
             )
+        reg = self.regularization
+        if reg.reference is not None:
+            # Own an immutable snapshot, even if the caller unlocks the
+            # original L2 array. Share it through every row selection.
+            reference = _immutable_array(reg.reference)
+            if reference is not reg.reference:
+                reg = replace(reg)
+                object.__setattr__(reg, 'reference', reference)
+                object.__setattr__(self, 'regularization', reg)
+        if _observations is not None:
+            self._resolve(_observations)
+
+    def bind(self, obs: SeparatorObservations) -> FitModel:
+        """Resolve inherited units and bind row parameters to this exact source.
+
+        Use the complete candidate set. Observation vectors require explicit
+        binding even for one row. A regularization reference follows sites.
+        Binding validates vector and mixed-unit specifications. Public
+        solves and problem exports still require scalar source-space terms.
+        """
+        if not isinstance(obs, SeparatorObservations):
+            raise ValueError('FitModel.bind requires SeparatorObservations')
+        if self._observations is None:
+            return replace(self, _observations=obs)
+        _require_intact_observations(obs)
+        if self._observations is obs:
+            return self
+        _require_intact_observations(self._observations)
+        _require_observation_association(self._observations, obs, context='FitModel')
+        # Equivalent sources may carry different warnings. Selection follows
+        # the supplied observations, including their first source binding.
+        return replace(self, _observations=obs)
+
+    def _resolve(self, obs: SeparatorObservations) -> None:
+        _require_intact_observations(obs)
+        for term in (self.feasible, *self.penalties):
+            for name, value in _row_vectors(term).items():
+                if value.shape != (obs.n_constraints,):
+                    raise ValueError(
+                        f'{type(term).__name__}.{name} must have shape '
+                        f'({obs.n_constraints},) in observation order'
+                    )
+        ref = self.regularization.reference
+        if ref is not None and ref.shape != (obs.n_points,):
+            raise ValueError('regularization.reference must have shape (n,)')
+
+        def inherit(term):
+            if isinstance(term, _SPACE_TERMS) and term.space is None:
+                return replace(term, space=obs.measurement)
+            return term
+
+        object.__setattr__(self, 'mismatch', inherit(self.mismatch))
+        object.__setattr__(self, 'feasible', inherit(self.feasible))
+        object.__setattr__(self, 'penalties', tuple(map(inherit, self.penalties)))
+        _bind_originating_observations(self, obs)
+        if not self._scalar_source_terms(obs.measurement) and (
+            isinstance(self.mismatch, HuberLoss)
+            or any(not isinstance(p, SoftIntervalPenalty) for p in self.penalties)
+        ):
+            raise ValueError(
+                'HuberLoss and boundary penalties require scalar source-space terms'
+            )
+
+    def _has_vectors(self) -> bool:
+        return any(_row_vectors(term) for term in (self.feasible, *self.penalties))
+
+    def _scalar_source_terms(self, measurement: str) -> bool:
+        return (
+            not self._has_vectors()
+            and (self.feasible is None or self.feasible.applicable)
+            and all(
+                term.space in (None, measurement)
+                for term in (self.mismatch, self.feasible, *self.penalties)
+                if isinstance(term, _SPACE_TERMS)
+            )
+        )
+
+    def _select(
+        self, mask: Sequence[bool] | np.ndarray,
+    ) -> tuple[SeparatorObservations, FitModel]:
+        """Select in local row order. Select again from the owner for re-entry."""
+        obs = _originating_observations(self, context='FitModel')
+        _require_intact_observations(obs)
+        mask = _boolean_vector(mask, name='mask', length=obs.n_constraints)
+        selected = obs.subset(mask)
+
+        def subset(term):
+            rows = {k: v[mask] for k, v in _row_vectors(term).items()}
+            return replace(term, **rows) if rows else term
+
+        return selected, replace(
+            self, feasible=subset(self.feasible),
+            penalties=tuple(map(subset, self.penalties)), _observations=selected,
+        )
+
+
+_SPACE_TERMS = (SquaredLoss, Interval, FixedValue, SoftIntervalPenalty)
+
+
+def _row_vectors(term) -> dict[str, np.ndarray]:
+    """Only these terms have observation fields. Never visit the site axis."""
+    if not isinstance(term, (Interval, FixedValue, SoftIntervalPenalty)):
+        return {}
+    return {
+        f.name: value for f in fields(term)
+        if isinstance(value := getattr(term, f.name), np.ndarray)
+    }
+
+
+def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
+    """Check capabilities before resolution, solver work or v4 export."""
+    if model is None:
+        return FitModel()
+    if not isinstance(model, FitModel):
+        raise ValueError('model must be a FitModel')
+    if model._observations is None and model._has_vectors():
+        raise ValueError('observation vectors require explicit FitModel.bind(obs)')
+    if not model._scalar_source_terms(measurement):
+        raise ValueError(
+            'separator solves and exports currently support only scalar '
+            'source-space terms with all hard conditions applicable'
+        )
+    return model

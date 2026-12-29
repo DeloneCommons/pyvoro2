@@ -16,7 +16,6 @@ from ..._internal.validation import (
     require_nonnegative_index,
     require_optional_string,
     require_string,
-    require_string_choice,
     require_string_tuple,
 )
 from ._availability import (
@@ -36,6 +35,7 @@ from ._diagnostics import (
     _immutable_array,
 )
 from .constraints import (
+    _canonical_space,
     _external_id_label,
     _validated_ids_array,
     SeparatorObservations,
@@ -444,15 +444,7 @@ class SeparatorObservationView(_DiagnosticOwner):
     __reduce__ = _projection_reduce
 
     def __post_init__(self, _diagnostics_init):
-        object.__setattr__(
-            self,
-            'measurement',
-            require_string_choice(
-                self.measurement,
-                name='measurement',
-                choices=('fraction', 'position'),
-            ),
-        )
+        object.__setattr__(self, 'measurement', _canonical_space(self.measurement))
         self._bind_diagnostics(_diagnostics_init, view=True)
         if _diagnostics_init is not None:
             obs = _diagnostics_init.observations
@@ -605,15 +597,7 @@ class SeparatorFitResult(_DiagnosticOwner):
             'status_detail',
             require_optional_string(self.status_detail, name='status_detail'),
         )
-        object.__setattr__(
-            self,
-            'measurement',
-            require_string_choice(
-                self.measurement,
-                name='measurement',
-                choices=('fraction', 'position'),
-            ),
-        )
+        object.__setattr__(self, 'measurement', _canonical_space(self.measurement))
         object.__setattr__(
             self,
             'solver',

@@ -52,6 +52,17 @@ ConstraintInput = Sequence[ConstraintRow]
 Domain3D = Box3D | OrthorhombicCell | PeriodicCell
 Domain2D = Box2D | RectangularCell
 DomainAny = Domain2D | Domain3D
+_SpaceInput = Literal['fraction', 'position', 'f', 'p']
+
+
+def _canonical_space(
+    value: object, *, name: str = 'measurement',
+) -> Literal['fraction', 'position']:
+    """Normalize scalar input before any unit comparison or row identity."""
+    choice = require_string_choice(
+        value, name=name, choices=('fraction', 'position', 'f', 'p'),
+    )
+    return 'fraction' if choice in ('f', 'fraction') else 'position'
 
 
 def _plain_value(value: object) -> object:
@@ -145,7 +156,7 @@ class SeparatorObservations(_ObservationIdentityStorage):
     shifts: np.ndarray
     target: np.ndarray
     confidence: np.ndarray
-    measurement: Literal['fraction', 'position']
+    measurement: _SpaceInput
     distance: np.ndarray
     distance2: np.ndarray
     delta: np.ndarray
@@ -159,11 +170,7 @@ class SeparatorObservations(_ObservationIdentityStorage):
     _source_binding_init: InitVar[_SourceIdentity | None] = _SourceBindingInit()
 
     def __post_init__(self, _source_binding_init: _SourceIdentity | None) -> None:
-        measurement = require_string_choice(
-            self.measurement,
-            name='measurement',
-            choices=('fraction', 'position'),
-        )
+        measurement = _canonical_space(self.measurement)
         warnings = require_string_tuple(self.warnings, name='warnings')
         object.__setattr__(self, 'measurement', measurement)
         object.__setattr__(self, 'warnings', warnings)
@@ -470,7 +477,7 @@ def resolve_separator_observations(
     points: np.ndarray,
     constraints: ConstraintInput,
     *,
-    measurement: Literal['fraction', 'position'] = 'fraction',
+    measurement: _SpaceInput = 'fraction',
     domain: DomainAny | None = None,
     ids: Sequence[int | np.integer] | np.ndarray | None = None,
     index_mode: Literal['index', 'id'] = 'index',
@@ -488,7 +495,8 @@ def resolve_separator_observations(
             apply to the original source site ``j`` in the original row basis.
         measurement: Whether ``value`` is interpreted as a normalized coordinate
             on the connector line or as an absolute position from the first
-            site. Fractions outside ``[0, 1]`` are valid unless the fitting model
+            site. Use "fraction" ("f") or "position" ("p").
+            Fractions outside ``[0, 1]`` are valid unless the fitting model
             adds a separate between-sites restriction.
         domain: Optional non-periodic or periodic domain.
         ids: Unique non-negative integer external IDs aligned with ``points``.
@@ -509,11 +517,7 @@ def resolve_separator_observations(
     displacement, not the exact image-search squared-distance key.
     """
 
-    measurement = require_string_choice(
-        measurement,
-        name='measurement',
-        choices=('fraction', 'position'),
-    )
+    measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
         name='index_mode',

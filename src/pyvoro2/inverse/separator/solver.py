@@ -57,12 +57,14 @@ from ._quadratic import (
     solve_quadratic_component,
 )
 from .constraints import (
+    _canonical_space,
+    _SpaceInput,
     DomainAny,
     SeparatorObservations,
     resolve_separator_observations,
 )
 from ._identity import _bind_fitting_source, _bind_originating_observations
-from .model import FitModel, HuberLoss, SquaredLoss
+from .model import FitModel, HuberLoss, SquaredLoss, _scalar_model
 from .problem import (
     _compute_edge_diagnostics,
     _connected_components,
@@ -273,7 +275,7 @@ def fit_weights_from_separators(
     points: np.ndarray,
     constraints: SeparatorObservations | list[tuple] | tuple[tuple, ...],
     *,
-    measurement: Literal['fraction', 'position'] = 'fraction',
+    measurement: _SpaceInput = 'fraction',
     domain: DomainAny | None = None,
     ids: Sequence[int | np.integer] | np.ndarray | None = None,
     index_mode: Literal['index', 'id'] = 'index',
@@ -313,11 +315,7 @@ def fit_weights_from_separators(
     Supported numerical failure of the optional direct ADMM warm start falls
     back to the reference or zero initialization.
     """
-    measurement = require_string_choice(
-        measurement,
-        name='measurement',
-        choices=('fraction', 'position'),
-    )
+    measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
         name='index_mode',
@@ -376,17 +374,17 @@ def fit_weights_from_separators(
         dim=int(raw_points.shape[1]),
     )
 
-    if model is None:
-        model = FitModel()
-
+    source_unit = (
+        constraints.measurement
+        if isinstance(constraints, SeparatorObservations) else measurement
+    )
+    model = _scalar_model(model, source_unit)
     if isinstance(constraints, SeparatorObservations):
         resolved = constraints
         if resolved.n_points != pts.shape[0]:
             raise ValueError('resolved constraints do not match the number of points')
         if resolved.dim != pts.shape[1]:
             raise ValueError('resolved constraints do not match the point dimension')
-        if resolved.measurement != measurement:
-            measurement = resolved.measurement
     else:
         resolved = resolve_separator_observations(
             pts,
@@ -400,8 +398,8 @@ def fit_weights_from_separators(
             confidence=confidence,
             allow_empty=True,
         )
-        measurement = resolved.measurement
 
+    model = model.bind(resolved)
     _bind_fitting_source(resolved, pts, domain)
 
     return _fit_power_weights_resolved(

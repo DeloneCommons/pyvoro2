@@ -8,6 +8,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Added
 
+- Separator observations and term spaces accept `"f"` and `"p"` as
+  shorthand for `"fraction"` and `"position"` (#224). `FitModel.bind(obs)`
+  checks units and row parameters against the ordered observations.
+  Equal hard endpoints specify an equality. Solves and exports still
+  require scalar terms in the source unit with all hard rows applicable.
+  Row identities and v4 reports retain canonical units.
+
 - Typed local cells, original directed faces and planar edges, stored generator
   anchors and preparation shifts (#198). Measure local geometry without
   contact capture. Join an observed side with `g.boundary_for(side)` and
