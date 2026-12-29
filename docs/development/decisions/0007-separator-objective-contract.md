@@ -770,6 +770,27 @@ ADMM solutions may change where the earlier relative scaling was inconsistent.
   leaves feasibility undecided.
 - Successful solver metadata implies a finite reported soft objective.
 
+### Known implementation limitation at extreme separations
+
+The defect reported in [#229](https://github.com/DeloneCommons/pyvoro2/pull/229)
+predates the matrix changes. Take points `(0, 0)` and `(2.0**-530, 0)`,
+`measurement="fraction"`, one target `0.5`, unit confidence and the default
+squared loss. The stored squared distance is \(2^{-1060}\). The working
+slope \(2^{1059}\) overflows binary64. At weights `[0, 0]` the exact
+objective is zero. The affine fallback tries to convert infinity to an
+integer ratio. Direct evaluation and trial result packaging both raise
+`OverflowError`, even with `canonicalize_gauge=False` on the trial result.
+With zero confidence or separation `2.0**-512`, both return a zero objective.
+
+**Deferred.** Native insertion rejects separations at or below `1e-5`
+in input units. Direct inverse observations bypass that check, so the
+defect is reachable at scales far below those used for tessellation.
+Keep this objective issue separate from matrix assembly and descriptive
+diagnostics. Recheck the example when revisiting quadratic loss in
+[step 3 of #224](https://github.com/DeloneCommons/pyvoro2/issues/224)
+or sooner if it affects practical inputs. The input policy for inverse
+observations stays unchanged.
+
 ## Alternatives considered
 
 ### Preserve the old squared-loss and L2 report scaling

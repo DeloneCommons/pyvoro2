@@ -1493,6 +1493,16 @@ positive infinity for hard infeasibility or a genuine extended-real objective.
 If the optional direct ADMM warm start fails, the solver initializes from
 the reference or zero.
 
+**Known limitation at extremely small separations.** You can supply
+separator observations directly without passing the
+[generator separation check](../operations.md#coordinate-scale-and-numerical-safety).
+With `measurement="fraction"`, the working slope `alpha = 0.5 / distance2`
+can overflow even when the squared distance is positive and finite.
+For `SquaredLoss` with positive confidence, `problem.evaluate_objective(...)`,
+`problem.objective_breakdown(...)` and `build_power_fit_result(...)` can then
+raise `OverflowError` even when the exact loss is zero. If this happens,
+check `problem.alpha` for infinite entries before judging the candidate.
+
 ## Current scope
 
 The current implementation supports both **3D** domains through `pyvoro2` and
