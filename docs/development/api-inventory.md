@@ -1155,9 +1155,15 @@ solve_self_consistent_power_weights(
 
 `match_realized_pairs(...)` requires exactly one of `weights=` and `radii=`.
 The active-set wrapper forwards the same method and linear-backend choices
-through the `fit_*` parameters. Report helper defaults and the
-objective/model/active-set constructor defaults are exactly those listed in
-the retained constructor table above.
+through the `fit_*` parameters. Report helper and constructor defaults
+follow the retained table above with the following provisional additions
+under [#224](https://github.com/DeloneCommons/pyvoro2/issues/224).
+`SquaredLoss`, `Interval`, `FixedValue` and `SoftIntervalPenalty` accept
+keyword-only `space=None`. Both hard terms also accept keyword-only
+`applicable=True`. Exact inputs `"f"` and `"p"` expand to `"fraction"`
+and `"position"` for `measurement` and `space`. `FitModel.bind(obs)`
+validates [row parameters and term spaces](../reference/inverse/separator.md#binding-model-terms).
+Solves and exports retain the scalar source-space contract.
 
 The public row-only chain
 

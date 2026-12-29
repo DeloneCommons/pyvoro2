@@ -143,6 +143,48 @@ domain; an explicit non-`None` domain establishes or verifies that exact
 domain. The observation object's IDs remain authoritative. Realization and
 active-set operations establish or verify the complete source they use.
 
+## Binding model terms
+
+`FitModel.bind(obs)` returns a frozen `FitModel` associated with exactly
+those observations under the source and ordered row identity rules above.
+Copies, `dataclasses.replace` and same-version pickle round trips retain
+the association. A different source or row order requires a new binding
+from the original specification. Repeated pairs and periodic images keep
+their separate rows. No model term changes the source targets, confidence
+or residuals at fixed weights.
+
+The provisional constructors accept these keyword-only options.
+
+| Constructor | Scalar or exact `(m,)` parameters | Unit |
+|---|---|---|
+| `SquaredLoss(*, space=None)` | None | One loss space |
+| `Interval(lower, upper, *, space=None, applicable=True)` | `lower`, `upper`, `applicable` | One space or `(m,)`, shared by both endpoints |
+| `FixedValue(value, *, space=None, applicable=True)` | `value`, `applicable` | One space or `(m,)` |
+| `SoftIntervalPenalty(lower, upper, strength, *, space=None)` | `lower`, `upper`, `strength` | One space per term |
+
+`measurement` and `space` accept exactly `"fraction"`, `"f"`, `"position"`
+or `"p"`. Input aliases normalize before comparison and identity creation.
+Only `space` accepts scalar `None`, which inherits the source measurement.
+Every element of a space vector must name a unit. Reports and records
+require canonical spellings.
+
+Bind vectors explicitly in observation order, including for one or zero
+rows. Only a scalar broadcasts. Numerical values must be finite real
+numbers. Hard bounds may coincide. Soft intervals require positive
+width and nonnegative strength. `applicable` accepts only Booleans.
+Checks include disabled rows. Binding owns immutable vectors and preserves
+penalty order without rescaling. `L2Regularization` has one scalar strength
+and an optional site reference of shape `(n_points,)`. This reference
+alone never requires explicit binding.
+
+**Current solve and export limits.** The fixed fit, active fit and
+`build_power_fit_problem` accept the existing scalar model in the source
+measurement, with `applicable=True`. Scalar Huber and boundary penalties
+retain their original interfaces. Vector values, omitted hard conditions
+and different term units are staged for squared loss and soft intervals.
+Only binding supports them. There is no mixed solver or model snapshot in
+report v4.
+
 ## Layered result access
 
 The provisional view types below organize existing result data without adding

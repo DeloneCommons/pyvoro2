@@ -53,12 +53,14 @@ from ._numerics import (
     _stable_sum_scalar,
 )
 from .constraints import (
+    _canonical_space,
+    _SpaceInput,
     _external_id_label,
     _validated_ids_array,
     SeparatorObservations,
     resolve_separator_observations,
 )
-from .model import FitModel
+from .model import FitModel, _scalar_model
 from .realize import (
     _bind_realization,
     _boundary_value,
@@ -1300,7 +1302,7 @@ def solve_self_consistent_power_weights(
     points: np.ndarray,
     constraints: SeparatorObservations | list[tuple] | tuple[tuple, ...],
     *,
-    measurement: Literal['fraction', 'position'] = 'fraction',
+    measurement: _SpaceInput = 'fraction',
     domain: Box2D | RectangularCell | Box3D | OrthorhombicCell | PeriodicCell,
     ids: Sequence[int | np.integer] | np.ndarray | None = None,
     index_mode: Literal['index', 'id'] = 'index',
@@ -1329,11 +1331,7 @@ def solve_self_consistent_power_weights(
 ) -> SelfConsistentPowerFitResult:
     """Iteratively refine an active pair set against realized power-diagram
     boundaries."""
-    measurement = require_string_choice(
-        measurement,
-        name='measurement',
-        choices=('fraction', 'position'),
-    )
+    measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
         name='index_mode',
@@ -1420,11 +1418,14 @@ def solve_self_consistent_power_weights(
     if pts.shape[1] in (2, 3):
         _require_realization_domain(int(pts.shape[1]), domain)
 
-    if model is None:
-        model = FitModel()
     if options is None:
         options = ActiveSetOptions()
 
+    source_unit = (
+        constraints.measurement
+        if isinstance(constraints, SeparatorObservations) else measurement
+    )
+    model = _scalar_model(model, source_unit)
     if isinstance(constraints, SeparatorObservations):
         resolved = constraints
         if resolved.n_points != pts.shape[0]:
@@ -1451,6 +1452,7 @@ def solve_self_consistent_power_weights(
             allow_empty=True,
         )
 
+    model = model.bind(resolved)
     _bind_full_source(resolved, pts, domain)
 
     m = resolved.n_constraints
@@ -1483,11 +1485,11 @@ def solve_self_consistent_power_weights(
     converged = False
 
     for outer_iter in range(1, options.max_iter + 1):
-        active_constraints = resolved.subset(active)
+        active_constraints, active_model = model._select(active)
         fit = fit_weights_from_separators(
             pts,
             active_constraints,
-            model=model,
+            model=active_model,
             r_min=r_min_value,
             weight_shift=weight_shift_value,
             solver=fit_solver,
@@ -1547,7 +1549,7 @@ def solve_self_consistent_power_weights(
             aligned = _align_weights_to_reference(
                 fit.weights,
                 prev_weights_eval,
-                _active_alignment_components(active_constraints, model),
+                _active_alignment_components(active_constraints, active_model),
             )
 
         # Relaxation can make an otherwise unusable alignment representable.
@@ -1681,11 +1683,11 @@ def solve_self_consistent_power_weights(
     else:
         termination = 'max_outer_iter'
 
-    active_constraints = resolved.subset(active)
+    active_constraints, active_model = model._select(active)
     final_fit = fit_weights_from_separators(
         pts,
         active_constraints,
-        model=model,
+        model=active_model,
         r_min=r_min_value,
         weight_shift=weight_shift_value,
         solver=fit_solver,
@@ -1708,7 +1710,7 @@ def solve_self_consistent_power_weights(
             final_weights = _align_weights_to_reference(
                 final_weights,
                 prev_weights_eval,
-                _active_alignment_components(active_constraints, model),
+                _active_alignment_components(active_constraints, active_model),
             )
         # Even identical exact contrasts can round to different predictions.
         # Keep the validated refit until its proposed alignment passes too.
@@ -1717,7 +1719,7 @@ def solve_self_consistent_power_weights(
                 final_fit,
                 active_constraints,
                 final_weights,
-                model=model,
+                model=active_model,
                 r_min=r_min_value,
                 weight_shift=weight_shift_value,
             )
