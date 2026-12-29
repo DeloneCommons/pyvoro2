@@ -138,6 +138,25 @@ def test_equal_stored_curvatures_can_have_unequal_source_products():
     assert laplacian == normal and laplacian[0] < 0
 
 
+def test_center_uses_both_unrounded_incident_products():
+    p = _problem(
+        [(0., 0.), (.5, 0.), (1., 0.)], [(0, 1), (1, 2)],
+        [0.8122821528136115, 1.515602483396167],
+    )
+    # Only the center needs repair. Its two edges have opposite incidence
+    # signs there. Summing rounded edge products misses the result by 109 ulp.
+    vector = np.empty(6)[::-2]
+    vector[:] = [
+        0.23478916507397152, -0.052288531993703646, -0.20661448812522343,
+    ]
+    vector.flags.writeable = False
+    expected = 0.002834850266057279
+    assert float(_products(p, vector)[0][1]) == expected
+    op = p.quadratic_operator
+    for apply in (op.observation_laplacian_matvec, op.regularized_normal_matvec):
+        assert apply(vector)[1] == expected
+
+
 def test_cancellation_recovers_bits_lost_in_finite_contrasts_and_l2():
     p = _problem(STAR[:3], [(0, 1), (2, 0)], [.25, .25])
     laplacian, _ = _check(p, [1., -2.**60, 2.**60])
@@ -239,6 +258,20 @@ def test_standalone_views_can_still_apply_the_supplied_coefficients():
     np.testing.assert_array_equal(
         standalone.regularized_normal_matvec([2., 1.]), [2.5, -1.75],
     )
+    # Force exact repair with an overflowing contrast, using only the
+    # supplied rho. Standalone arrays need not have native buffer formats.
+    swapped = np.dtype('f8').newbyteorder('S')
+    graph = replace(
+        graph, site_i=g.site_i.astype(np.int32), site_j=g.site_j.astype('q'),
+        rho=np.array([.125], dtype=swapped),
+    )
+    standalone = replace(standalone, observation_graph=graph)
+    np.testing.assert_array_equal(
+        standalone.observation_laplacian_matvec([M, -M]), [M / 4, -M / 4],
+    )
+    np.testing.assert_array_equal(
+        standalone.regularized_normal_matvec([M, -M]), [M / 2, -M / 2],
+    )
 
 
 def test_nonfinite_working_slope_preserves_exact_zero_cases():
@@ -252,6 +285,23 @@ def test_nonfinite_working_slope_preserves_exact_zero_cases():
     )
     inactive = _problem(points, [(0, 1)], [0.]).quadratic_operator
     np.testing.assert_array_equal(inactive.regularized_normal_matvec([M, -M]), [0., 0.])
+
+
+def test_opposing_infinite_contributions_leave_other_sites_intact():
+    d = 2.**-530
+    p = _problem(
+        [(0., 0.), (d, 0.), (-d, 0.), (1., 0.)],
+        [(0, 1), (2, 0), (0, 3)], [1., 1., .5], strength=.25,
+    )
+    op = p.quadratic_operator
+    vector = [0., -1., 1., .125]
+    for apply, last in (
+        (op.observation_laplacian_matvec, 1 / 64),
+        (op.regularized_normal_matvec, 3 / 64),
+    ):
+        np.testing.assert_array_equal(
+            apply(vector), [math.nan, -math.inf, math.inf, last],
+        )
 
 
 def _matrices(op, sparse):

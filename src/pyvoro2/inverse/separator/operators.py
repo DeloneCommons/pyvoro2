@@ -162,6 +162,7 @@ class SeparatorObservationGraphView:
 # Every finite binary64 is a multiple of 2**-1074. An expanded site term
 # contains at most four factors (confidence, slope twice, vector entry).
 _MATVEC_BITS = 4 * 1074
+_MATVEC_DENOMINATOR = 1 << _MATVEC_BITS
 
 
 def _product_units(*factors: float) -> int:
@@ -176,6 +177,31 @@ def _product_units(*factors: float) -> int:
     return units << shift
 
 
+def _weighted_contrast_units(c: float, alpha: float, x: float, y: float) -> int:
+    """Return c * alpha**2 * (x - y) in exact integer units."""
+
+    xn, xd = x.as_integer_ratio()
+    yn, yd = y.as_integer_ratio()
+    dx, dy = xd.bit_length(), yd.bit_length()
+    d = dx if dx > dy else dy
+    delta = (xn << (d - dx)) - (yn << (d - dy))
+    cn, cd = c.as_integer_ratio()
+    an, ad = alpha.as_integer_ratio()
+    # Each bit length exceeds its denominator exponent by one, so the
+    # aligned difference has denominator 2**(d - 1). The four exponents
+    # are each at most 1074, leaving a nonnegative shift onto the grid.
+    shift = _MATVEC_BITS + 4 - d - cd.bit_length() - 2 * ad.bit_length()
+    return (cn * an * an * delta) << shift
+
+
+def _scalar_view(array: np.ndarray, dtype: type) -> memoryview:
+    """Read Python scalars directly, including from strided read-only arrays."""
+
+    # memoryview indexing needs a native format. Normalize byte order,
+    # width and alignment only when necessary, without making Python lists.
+    return memoryview(np.require(array, dtype=dtype, requirements=['A']))
+
+
 def _repair_matvec(
     result: np.ndarray,
     sites: np.ndarray,
@@ -187,30 +213,44 @@ def _repair_matvec(
 ) -> None:
     """Rebuild each affected coordinate from all its original incident terms."""
 
-    totals = {k: _product_units(strength, value[k]) for k in np.flatnonzero(sites)}
+    keys = memoryview(np.flatnonzero(sites))
+    values = _scalar_view(value, np.float64)
+    if strength:
+        totals = {k: _product_units(strength, values[k]) for k in keys}
+    else:
+        totals = dict.fromkeys(keys, 0)
     nonfinite: dict[int, float] = {}
     i, j = graph.site_i, graph.site_j
-    for row in np.flatnonzero(active & (sites[i] | sites[j])):
-        a, b = i[row], j[row]
-        scales = tuple(float(f[row]) for f in factors)
-        if not all(map(math.isfinite, scales)):
+    rows = np.flatnonzero(active & (sites[i] | sites[j]))
+    left, right = _scalar_view(i, np.intp), _scalar_view(j, np.intp)
+    coefficients = _scalar_view(factors[0], np.float64)
+    slopes = _scalar_view(factors[1], np.float64) if len(factors) > 1 else None
+    for row in memoryview(rows):
+        a, b = left[row], right[row]
+        x, y = values[a], values[b]
+        c = coefficients[row]
+        alpha = slopes[row] if slopes is not None else None
+        if not math.isfinite(c) or (alpha is not None and not math.isfinite(alpha)):
             # A working slope can itself be infinite. Retain the sign of
             # the contrast without subtracting two infinite products.
-            q = _stable_scaled_difference_scalar(value[a], value[b], *scales)
+            q = _stable_scaled_difference_scalar(x, y, *(f[row] for f in factors))
             nonfinite[a] = nonfinite.get(a, 0.0) + q
             nonfinite[b] = nonfinite.get(b, 0.0) - q
             continue
-        term = _product_units(*scales, value[a]) - _product_units(*scales, value[b])
-        if sites[a]:
+        if alpha is None:  # Standalone graph with only a supplied rho.
+            term = _product_units(c, x) - _product_units(c, y)
+        else:
+            term = _weighted_contrast_units(c, alpha, x, y)
+        if a in totals:
             totals[a] += term
-        if sites[b]:
+        if b in totals:
             totals[b] -= term
     for k, total in totals.items():
         if k in nonfinite:
             result[k] = nonfinite[k]
             continue
         try:
-            result[k] = total / (1 << _MATVEC_BITS)
+            result[k] = total / _MATVEC_DENOMINATOR
         except OverflowError:
             result[k] = -math.inf if total < 0 else math.inf
 
