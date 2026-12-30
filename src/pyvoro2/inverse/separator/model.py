@@ -62,8 +62,9 @@ def _numeric_parameter(value: _Values, name: str) -> float | np.ndarray:
 def _space(value, name: str, *, rowwise: bool = False):
     if value is None:
         return None
-    require_unmasked(value, name=name)
-    if rowwise and _is_sequence(value):
+    vector = rowwise and _is_sequence(value)
+    value = require_unmasked(value, name=name)
+    if vector:
         if isinstance(value, np.ndarray) and (
             value.ndim != 1 or value.dtype.kind not in 'UOT'
         ):

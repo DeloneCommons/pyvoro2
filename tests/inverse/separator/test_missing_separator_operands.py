@@ -101,6 +101,23 @@ def test_complete_buffers_preserve_rows_and_exact_object_ids():
         sep.resolve_separator_observations(P, ROWS, domain=BOX, ids=bad.data)
 
 
+def test_row_unit_vector_is_consumed_only_once():
+    from collections.abc import Sequence
+
+    class Spaces(Sequence):
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, k):
+            assert k not in seen
+            seen.add(k)
+            return ['fraction', 'position'][k]
+
+    seen = set()
+    term = sep.FixedValue([.5, .25], space=Spaces())
+    assert term.space.tolist() == ['fraction', 'position']
+
+
 @pytest.mark.parametrize('operation,field', [
     (fn, name)
     for fn, names in [

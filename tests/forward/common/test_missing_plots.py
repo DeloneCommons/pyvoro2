@@ -329,6 +329,34 @@ def test_streamed_labels_are_saved_before_advancing(view, fn, missing_at):
     assert [a[0] for k, a in view.commands if k == 'addLabel'] == ['one', 'two']
 
 
+@pytest.mark.parametrize('structured', [False, True])
+def test_indexed_object_rows_snapshot_the_coordinates_inside_each_field(
+    view, structured,
+):
+    class Points:
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, k):
+            coordinate[()] = (.25, .75)[k]
+            coordinate.mask = k == missing_at
+            return row
+
+    row = np.empty(3, dtype=[('x', object)] if structured else object)
+    coordinate = np.ma.array(.25)
+    values = row['x'] if structured else row
+    values[:] = [coordinate, .5, .5]
+    missing_at = None
+    viz3d.add_sites(view, Points())
+    assert [a[0]['center']['x'] for _, a in view.commands] == [.25, .75]
+    before = view.commands.copy()
+    for missing_at in (0, 1):
+        with pytest.raises(ValueError, match='points.*masked'):
+            viz3d.add_sites(view, Points())
+        assert view.commands == before
+    assert values[0] is coordinate
+
+
 @pytest.mark.parametrize('missing_at', [None, 0, 1])
 @pytest.mark.parametrize('layer', ['wireframe', 'view'])
 def test_spatial_cells_freeze_geometry_selection_and_markers(view, layer, missing_at):

@@ -306,6 +306,15 @@ def _mask_any(mask) -> bool:
     return bool(mask.any())
 
 
+def _check_array(value, name: str, reject_temporal: bool) -> None:
+    if isinstance(value, np.ma.MaskedArray) and value.size:
+        mask = np.ma.getmask(value)
+        if mask is not np.ma.nomask and _mask_any(mask):
+            raise ValueError(f'{name} must not contain masked values')
+    if reject_temporal and value.dtype.kind in 'mM':
+        raise ValueError(f'{name} must contain only real numeric values')
+
+
 def _indexed_rows(value: object) -> bool:
     # NumPy also accepts the sequence protocol without ABC registration.
     # Leave mappings, scalars and providers of their own arrays alone.
@@ -328,13 +337,37 @@ def require_unmasked(
     Keep the visit table local to this call, since even a read-only array can
     have a mutable mask. Never expand nomask to the shape of the data.
     """
-    if type(values) is np.ndarray and not values.dtype.hasobject:
-        if reject_temporal and values.dtype.kind in 'mM':
-            raise ValueError(f'{name} must contain only real numeric values')
+    if isinstance(values, np.ndarray) and not values.dtype.hasobject:
+        _check_array(values, name, reject_temporal)
         return values
     if values is None or type(values) in (str, bytes, int, float, bool):
         return values
-    return _checked_operand(values, name, reject_temporal, {})
+    # Finish each child before requesting its next sibling. An explicit stack
+    # keeps deeply nested lists and cycles in object storage off the call stack.
+    pending = [_checked_operand(values, name, reject_temporal, {})]
+    checked = None
+    while pending:
+        try:
+            child = pending[-1].send(checked)
+        except StopIteration as done:
+            checked = done.value
+            pending.pop()
+        else:
+            pending.append(child)
+            checked = None
+    return checked
+
+
+def _object_fields(array):
+    """Yield only views containing object slots, including subarray fields."""
+    pending = [np.asarray(array)]
+    while pending:
+        field = pending.pop()
+        if field.dtype.names is None:
+            yield field
+        else:
+            pending.extend(field[k] for k in field.dtype.names
+                           if field.dtype[k].hasobject)
 
 
 def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
@@ -347,43 +380,42 @@ def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
     if id(value) in seen:
         return seen[id(value)]
     if isinstance(value, (np.ndarray, np.void)):
-        if isinstance(value, np.ma.MaskedArray) and value.size:
-            mask = np.ma.getmask(value)
-            if mask is not np.ma.nomask and _mask_any(mask):
-                raise ValueError(f'{name} must not contain masked values')
+        _check_array(value, name, reject_temporal)
+        if isinstance(value, np.ma.MaskedArray):
             seen[id(value)] = value
-        if reject_temporal and value.dtype.kind in 'mM':
-            raise ValueError(f'{name} must contain only real numeric values')
+        result = value
+        if freeze:
+            if isinstance(value, np.ma.MaskedArray):
+                result = np.asarray(value)
+            result = result.copy()
         if value.dtype.hasobject:
-            # Retain temporary field views too, so their ids cannot be reused.
-            seen[id(value)] = value
-            array = np.asarray(value)
-            if array.dtype.names is None:
-                for item in array.flat:
-                    _checked_operand(item, name, reject_temporal, seen)
-            else:
-                for field in array.dtype.names:
-                    if array.dtype[field].hasobject:
-                        _checked_operand(array[field], name, reject_temporal, seen)
+            # A shallow array copy still aliases mutable object coordinates.
+            seen[id(value)] = result
+            for field in _object_fields(result):
+                for k, item in enumerate(field.flat):
+                    checked = yield _checked_operand(
+                        item, name, reject_temporal, seen, freeze=freeze,
+                    )
+                    if freeze and checked is not item:
+                        field.flat[k] = checked
         if freeze:
             # The next row may reuse this very array with different contents.
             seen.pop(id(value), None)
-            if isinstance(value, np.ma.MaskedArray):
-                value = np.asarray(value)
-            return value.copy()
-        return value
+        return result
 
     plain = type(value) in (list, tuple)
     if not plain and not _indexed_rows(value):
         return value
-    seen[id(value)] = value
+    items = []
+    # A cycle back to a producer must point at the snapshot. Otherwise NumPy
+    # can call the producer again while discovering the array shape.
+    seen[id(value)] = value if plain and not freeze else items
     rows = value if isinstance(value, Iterable) else (
         value[k] for k in range(len(value))
     )
     changed = freeze or not plain
-    items = []
     for item in rows:
-        checked = _checked_operand(
+        checked = yield _checked_operand(
             item, name, reject_temporal, seen, freeze=freeze or not plain,
         )
         if checked is not item:

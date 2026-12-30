@@ -407,6 +407,21 @@ def test_structured_object_fields_include_nested_subarrays_and_cycles():
             require_unmasked(array, name='samples')
 
 
+def test_original_value_walk_handles_a_deep_cycle_without_recursion():
+    from pyvoro2._internal.validation import require_unmasked
+
+    cycle = []
+    row = cycle
+    for _ in range(1500):
+        row.append([])
+        row = row[0]
+    row.append(cycle)
+    require_unmasked(cycle, name='samples')
+    row.append(np.ma.masked)
+    with pytest.raises(ValueError, match='samples.*masked'):
+        require_unmasked(cycle, name='samples')
+
+
 def test_array_conversion_uses_checked_items_without_promotion_or_rereading():
     from collections.abc import Sequence
     from pyvoro2._internal.inputs import coerce_external_id_array, coerce_point_array
@@ -432,6 +447,10 @@ def test_array_conversion_uses_checked_items_without_promotion_or_rereading():
             coerce_point_array(Once(row), dim=2, name='points')
     with pytest.raises(ValueError, match='points.*shape'):
         coerce_point_array(Once(1., 2.), dim=2, name='points')
+    cycle = Once()
+    cycle.items = (cycle,)
+    with pytest.raises(ValueError, match='points'):
+        coerce_point_array(cycle, dim=2, name='points')
 
 
 def test_row_protocol_does_not_inspect_mappings_or_array_provider_metadata():
