@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from ._internal.native_evidence import ContactCapture
-from ._internal.validation import require_bool, require_string_choice
+from ._internal.validation import require_bool, require_string_choice, require_unmasked
 
 
 def _requested_products(product=None, measures=False, *, retain=False):
@@ -149,10 +149,14 @@ class BoundaryAttribution:
         return iter(self.rows)
 
     def __getitem__(self, occurrence: tuple[int, int]) -> ContactBoundary:
+        if not (type(occurrence) is tuple and len(occurrence) == 2
+                and type(occurrence[0]) is int and type(occurrence[1]) is int):
+            require_unmasked(occurrence, name='occurrence')
         return self._by_occurrence[occurrence]
 
     def for_cell(self, cell_id: int) -> tuple[ContactBoundary, ...]:
         """All original rows for an external ID, including unresolved rows."""
+        require_unmasked(cell_id, name='cell_id')
         return self._by_cell[cell_id]
 
     @staticmethod

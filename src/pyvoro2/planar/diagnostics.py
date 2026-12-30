@@ -18,7 +18,7 @@ from .._internal.tessellation_diagnostics import (
     observed_contact_diagnostics,
     classify_expected_ids,
     diagnostics_ok,
-    reset_owned_annotations,
+    cell_identity,
     stable_measure_sum,
     validate_cell_measure,
 )
@@ -194,14 +194,15 @@ def _analyze_tessellation(
     empty_ids: list[int] = []
     present_ids: list[int] = []
     for cell in cells:
-        cid = int(cell.get('id', -1))
+        cid, empty = cell_identity(cell)
         if cid >= 0:
             present_ids.append(cid)
-        empty = bool(cell.get('empty', False))
         if empty:
             if cid >= 0:
                 empty_ids.append(cid)
         measure = validate_cell_measure(cell, field='area', empty=empty)
+        if measure.masked:
+            mark_edges = False
         if not measure.valid:
             measures_valid = False
             for code in measure.issue_codes:
@@ -296,16 +297,6 @@ def _analyze_tessellation(
                     examples=tuple(missing_ids[:10]),
                 )
             )
-
-    if mark_edges:
-        reset_owned_annotations(
-            (
-                edge
-                for cell in cells
-                for edge in (cell.get('edges') or [])
-            ),
-            fields=('orphan', 'reciprocal_missing', 'reciprocal_mismatch'),
-        )
 
     findings = observed_contact_diagnostics(
         contacts, required=reciprocity_required,

@@ -21,13 +21,14 @@ from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import is_periodic_domain
 from ._internal.tessellation_diagnostics import diagnostics_ok
 from ._internal.normalization import (
-    normalized_boundary_records, reciprocal_boundary_records,
+    normalized_boundary_records, normalized_count, reciprocal_boundary_records,
 )
 from ._internal.validation import (
     require_bool,
     require_nonnegative_index,
     require_string,
     require_string_choice,
+    require_unmasked,
 )
 from .normalize import NormalizedVertices, NormalizedTopology
 
@@ -198,15 +199,15 @@ def validate_normalized_topology(
     )
     example_probe_limit = max(max_examples, 1)
 
-    cells = list(normalized.cells)
-    n_cells = len(cells)
-    n_global_vertices = int(normalized.global_vertices.shape[0])
+    cells = normalized.cells
+    n_cells = normalized_count(cells)
+    n_global_vertices = normalized_count(normalized.global_vertices)
 
     n_global_edges: int | None = None
     n_global_faces: int | None = None
     if isinstance(normalized, NormalizedTopology):
-        n_global_edges = len(normalized.global_edges)
-        n_global_faces = len(normalized.global_faces)
+        n_global_edges = normalized_count(normalized.global_edges)
+        n_global_faces = normalized_count(normalized.global_faces)
 
     periodic = bool(is_periodic_domain(domain))
     fully_periodic = bool(_fully_periodic(domain))
@@ -218,6 +219,12 @@ def validate_normalized_topology(
     try:
         records = normalized_boundary_records(normalized, domain, 3)
         has_wall_faces = any(record['wall'] for record in records)
+        # Face correspondence does not consume the separate edge map.
+        if (check_incidence and fully_periodic and not has_wall_faces
+                and isinstance(normalized, NormalizedTopology)):
+            for cell in cells:
+                require_unmasked(cell.get('edges'), name='cell.edges')
+                require_unmasked(cell.get('edge_global_id'), name='cell.edge_global_id')
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         representation_valid = False
         records = []
@@ -391,7 +398,7 @@ def validate_normalized_topology(
             cid = int(c.get('id', -1))
             if cid < 0 or bool(c.get('empty', False)):
                 continue
-            faces = c.get('faces') or []
+            faces = c['faces']
             face_cycles: list[list[int]] = []
             for f in faces:
                 idx = _iter_face_vertex_indices(f)

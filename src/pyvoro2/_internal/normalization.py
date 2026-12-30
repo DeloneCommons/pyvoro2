@@ -15,6 +15,7 @@ from .validation import (
     require_index,
     require_index_array,
     require_nonnegative_index,
+    require_unmasked,
 )
 
 
@@ -321,17 +322,30 @@ def boundary_translation(first, second):
     return None
 
 
+def normalized_count(values):
+    """Report zero rows for a scalar pending representation diagnostics."""
+    return 0 if isinstance(values, np.ndarray) and values.ndim == 0 else len(values)
+
+
 def normalized_boundary_records(normalized, domain, dim):
     """Check this product's index/shift maps without requiring shared neighbors.
 
     This is a local representation check, not an arbitrary-object certification
     or a replay of construction's exact finite reconstruction tolerance.
     """
-    from .boundary_association import BoundaryAssociation, unpack_cells
+    from .boundary_association import (
+        BoundaryAssociation, boundary_records, unpack_cells,
+    )
     from ..contacts import canonical_key
 
     kind = 'edges' if dim == 2 else 'faces'
     id_key = 'edge_global_id' if dim == 2 else 'face_global_id'
+    for name in ('global_edges', 'global_faces'):
+        table = getattr(normalized, name, None)
+        if isinstance(table, np.ma.MaskedArray):
+            require_unmasked(table, name=name)
+        if isinstance(table, np.ndarray) and not table.ndim:
+            raise ValueError(f'{name} must be a sequence')
     global_boundaries = getattr(normalized, 'global_'+kind, None)
     pool = coerce_normalization_vertices(normalized.global_vertices,
                                          name='global_vertices', dim=dim)
@@ -340,6 +354,7 @@ def normalized_boundary_records(normalized, domain, dim):
     records = []
     seen_cells, seen_occurrences = set(), set()
     for cell in cells:
+        require_unmasked(cell.get('empty'), name='cell.empty')
         cid = require_cell_id(cell['id'], name='cell.id')
         if cid in seen_cells:
             raise ValueError('normalized cell IDs must be unique')
@@ -351,7 +366,7 @@ def normalized_boundary_records(normalized, domain, dim):
             n_vertices=len(vertices), n_global_vertices=len(pool))
         shifts = require_shift_rows(cell.get('vertex_shift'), name='cell.vertex_shift',
                                     rows=len(vertices), dim=dim)
-        boundaries = cell.get(kind) or []
+        boundaries = boundary_records(cell, kind)
         if global_boundaries is not None:
             boundary_ids = require_global_vertex_ids(
                 cell.get(id_key), name='cell.'+id_key, n_vertices=len(boundaries),
@@ -384,6 +399,7 @@ def normalized_boundary_records(normalized, domain, dim):
                 if row is not None:
                     adjacent, shift = attributed_boundary_identity(
                         boundary, dim=dim, name=kind, row=row)
+                    require_unmasked(stored['cells'], name='global boundary.cells')
                     first, second = stored['cells']
                     owners = [require_adjacent_cell_id(
                         owner, name=f'global boundary.cells[{i}]')

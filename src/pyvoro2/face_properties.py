@@ -17,8 +17,11 @@ import numpy as np
 
 from .contacts import BoundaryAttribution
 from .domains import Box, OrthorhombicCell, PeriodicCell
-from ._internal.boundary_association import BoundaryAssociation, unpack_cells
+from ._internal.boundary_association import (
+    BoundaryAssociation, boundary_records, unpack_cells,
+)
 from ._internal.boundary_properties import local_measure, reported_other, row_normal
+from ._internal.validation import require_unmasked, unmasked_view
 from .diagnostics import TessellationDiagnostics
 
 
@@ -143,25 +146,34 @@ def annotate_face_properties(
 
     cells, contacts = unpack_cells(cells, contacts, domain=domain, editing=True)
     association = BoundaryAssociation(contacts, domain)
-    site_by_id = {int(c['id']): np.asarray(c['site'], dtype=float) for c in cells
-                  if 'site' in c}
-
+    tol = unmasked_view(tol, name='tol')
     eps2d = float(max(tol, 1e-12))
+    site_by_id = {}
+    for c in cells:
+        require_unmasked(c.get('id'), name='cell.id')
+        if 'site' in c:
+            raw = unmasked_view(c['site'], name='cell.site')
+            site_by_id[int(c['id'])] = np.asarray(raw, dtype=float)
 
+    # Keep descriptors private until every consumed field and contact agrees.
+    pending = []
     for c in cells:
         cid = int(c.get('id', -1))
         site = site_by_id.get(cid)
-        faces = c.get('faces')
-        if site is None or faces is None:
+        if site is None or c.get('faces') is None:
             continue
-        verts = np.asarray(c.get('vertices', []), dtype=np.float64)
+        raw = unmasked_view(c.get('vertices', []), name='cell.vertices')
+        verts = np.asarray(raw, dtype=np.float64)
         if verts.size == 0:
             continue
 
-        for f in faces:
-            idx = np.asarray(f.get('vertices', []), dtype=np.int64)
+        for face in boundary_records(c, 'faces'):
+            indices = unmasked_view(face.get('vertices', []), name='face.vertices')
+            idx = np.asarray(indices, dtype=np.int64)
             vv = verts[idx]
-            table, row = association.resolve(c, f, geometry=vv)
+            table, row = association.resolve(c, face, geometry=vv)
+            f = {}
+            pending.append((face, f))
             if idx.size < 3:
                 # Reset prior descriptors when edited unattributed geometry
                 # becomes degenerate; no historical image claim can survive.
@@ -205,7 +217,7 @@ def annotate_face_properties(
                 f['intersection_edge_min_dist'] = None
                 continue
 
-            association.resolve(c, f, site=True)
+            association.resolve(c, face, site=True)
             d = other - site
             denom = float(np.dot(n, d))
             if abs(denom) < float(tol):
@@ -250,3 +262,6 @@ def annotate_face_properties(
             f['intersection_inside'] = bool(inside)
             f['intersection_centroid_dist'] = float(np.linalg.norm(x - centroid))
             f['intersection_edge_min_dist'] = float(dmin) if dmin is not None else None
+
+    for face, properties in pending:
+        face.update(properties)

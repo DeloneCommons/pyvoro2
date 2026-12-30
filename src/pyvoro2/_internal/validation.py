@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from numbers import Real
 import operator
 import sys
@@ -351,6 +351,14 @@ def unmasked_view(values: Any, *, name: str) -> Any:
     """Detach a checked mask without copying ordinary array storage."""
     require_unmasked(values, name=name)
     return np.asarray(values) if isinstance(values, np.ma.MaskedArray) else values
+
+
+def unmasked_sequence(values: Any, *, name: str) -> Any:
+    """Materialize one-shot inputs once, preserving any visible array mask."""
+    if (isinstance(values, Iterable)
+            and not isinstance(values, (np.ndarray, Sequence, set, frozenset))):
+        values = tuple(values)
+    return unmasked_view(values, name=name)
 
 
 def _as_original_array(values: Any, *, name: str) -> np.ndarray:

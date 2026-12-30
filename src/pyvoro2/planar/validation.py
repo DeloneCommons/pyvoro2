@@ -10,13 +10,14 @@ from typing import Any, Literal
 from .._internal.planar.domain_geometry import geometry2d
 from .._internal.tessellation_diagnostics import diagnostics_ok
 from .._internal.normalization import (
-    normalized_boundary_records, reciprocal_boundary_records,
+    normalized_boundary_records, normalized_count, reciprocal_boundary_records,
 )
 from .._internal.validation import (
     require_bool,
     require_nonnegative_index,
     require_string,
     require_string_choice,
+    require_unmasked,
 )
 from .domains import Box, RectangularCell
 from .normalize import NormalizedTopology, NormalizedVertices
@@ -171,12 +172,12 @@ def validate_normalized_topology(
     )
     example_probe_limit = max(max_examples, 1)
 
-    cells = list(normalized.cells)
-    n_cells = len(cells)
-    n_global_vertices = int(normalized.global_vertices.shape[0])
+    cells = normalized.cells
+    n_cells = normalized_count(cells)
+    n_global_vertices = normalized_count(normalized.global_vertices)
     n_global_edges: int | None = None
     if isinstance(normalized, NormalizedTopology):
-        n_global_edges = len(normalized.global_edges)
+        n_global_edges = normalized_count(normalized.global_edges)
 
     periodic = _is_periodic_domain(domain)
     fully_periodic = _fully_periodic(domain)
@@ -188,6 +189,12 @@ def validate_normalized_topology(
     try:
         records = normalized_boundary_records(normalized, domain, 2)
         has_wall_edges = any(record['wall'] for record in records)
+        # Incidence also visits global edges not referenced by any local cell.
+        if (check_incidence and fully_periodic and not has_wall_edges
+                and isinstance(normalized, NormalizedTopology)):
+            for edge in normalized.global_edges:
+                for key in ('vertices', 'vertex_shifts'):
+                    require_unmasked(edge[key], name='global edge.' + key)
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         representation_valid = False
         records = []
@@ -281,10 +288,8 @@ def validate_normalized_topology(
             cid = int(cell.get('id', -1))
             if cid < 0 or bool(cell.get('empty', False)):
                 continue
-            verts = cell.get('vertices') or []
-            edges = cell.get('edges') or []
-            nv = len(verts)
-            ne = len(edges)
+            nv = len(cell.get('vertices', ()))
+            ne = len(cell['edges'])
             if nv != ne:
                 n_cells_bad_polygon += 1
                 if len(examples) < example_probe_limit:
