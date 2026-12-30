@@ -11,12 +11,13 @@ import numpy as np
 from ..._internal.inputs import (
     coerce_finite_matrix,
     coerce_finite_vector,
-    coerce_point_array,
     owned_readonly_array,
 )
 from ..._internal.validation import (
     INT64_MAX,
     INT64_MIN,
+    _as_original_array,
+    _finite_float64_array,
     require_bool,
     require_bool_mask,
     require_finite_real,
@@ -39,6 +40,7 @@ from ._identity import (
     _bind_resolver_source,
     _hide_reconstruction,
     _initialize_observation_identity,
+    _require_complete_observations,
     _require_intact_observations,
     _row_ids,
     _source_identity,
@@ -125,16 +127,11 @@ def _external_id_label(ids: np.ndarray, site_index: int) -> int:
 def _readonly_index_array(value: np.ndarray, *, name: str) -> np.ndarray:
     """Return a read-only int64 array without lossy element conversion."""
 
-    array = np.asarray(value, dtype=object)
-    if array.ndim != 1:
-        raise ValueError(f'{name} must have shape (m,)')
     owned = require_index_array(
-        array,
-        name=name,
-        shape=array.shape,
-        minimum=INT64_MIN,
-        maximum=INT64_MAX,
+        value, name=name, minimum=INT64_MIN, maximum=INT64_MAX,
     )
+    if owned.ndim != 1:
+        raise ValueError(f'{name} must have shape (m,)')
     owned.setflags(write=False)
     return owned
 
@@ -188,20 +185,18 @@ class SeparatorObservations(_ObservationIdentityStorage):
         m = int(i.shape[0])
         if j.shape != (m,):
             raise ValueError('SeparatorObservations.j must have shape (m,)')
-        raw_shifts = np.asarray(self.shifts, dtype=object)
-        if raw_shifts.ndim != 2 or raw_shifts.shape[0] != m:
-            raise ValueError('SeparatorObservations.shifts must have shape (m, d)')
-        if raw_shifts.shape[1] not in (2, 3):
-            raise ValueError(
-                'SeparatorObservations dimension must be exactly 2 or 3'
-            )
         shifts = require_index_array(
-            raw_shifts,
+            self.shifts,
             name='SeparatorObservations.shifts',
-            shape=raw_shifts.shape,
             minimum=INT64_MIN,
             maximum=INT64_MAX,
         )
+        if shifts.ndim != 2 or shifts.shape[0] != m:
+            raise ValueError('SeparatorObservations.shifts must have shape (m, d)')
+        if shifts.shape[1] not in (2, 3):
+            raise ValueError(
+                'SeparatorObservations dimension must be exactly 2 or 3'
+            )
         shifts.setflags(write=False)
 
         target = owned_readonly_array(
@@ -240,7 +235,7 @@ class SeparatorObservations(_ObservationIdentityStorage):
             coerce_finite_matrix(
                 self.delta,
                 name='SeparatorObservations.delta',
-                shape=(m, raw_shifts.shape[1]),
+                shape=(m, shifts.shape[1]),
             ),
             dtype=np.float64,
         )
@@ -260,11 +255,8 @@ class SeparatorObservations(_ObservationIdentityStorage):
             ),
             dtype=np.float64,
         )
-        input_index_raw = np.asarray(self.input_index, dtype=object)
-        if input_index_raw.shape != (m,):
-            raise ValueError('SeparatorObservations.input_index must have shape (m,)')
         input_index = require_index_array(
-            input_index_raw,
+            self.input_index,
             name='SeparatorObservations.input_index',
             shape=(m,),
             minimum=0,
@@ -372,6 +364,8 @@ class SeparatorObservations(_ObservationIdentityStorage):
         """Return the left/right pair labels as indices or external ids."""
 
         use_ids_value = require_bool(use_ids, name='use_ids')
+        for name in ('i', 'j', 'ids'):
+            require_unmasked(getattr(self, name), name=name)
         if use_ids_value:
             if self.ids is None:
                 raise ValueError(
@@ -419,6 +413,7 @@ class SeparatorObservations(_ObservationIdentityStorage):
             name='mask',
             length=self.n_constraints,
         )
+        _require_complete_observations(self)
         return SeparatorObservations(
             n_points=self.n_points,
             i=self.i[mask].copy(),
@@ -473,6 +468,17 @@ def _separator_observations_setstate(
 # Frozen slotted dataclasses need explicit hooks for inherited private slots.
 SeparatorObservations.__getstate__ = _separator_observations_getstate
 SeparatorObservations.__setstate__ = _separator_observations_setstate
+
+
+def _separator_points(points, *, resolving=False) -> np.ndarray:
+    """Inspect original coordinates before inferring their dimension."""
+    raw = _as_original_array(points, name='points')
+    if resolving:
+        if raw.ndim != 2 or raw.shape[1] not in (2, 3):
+            raise ValueError('points must have shape (n, d) with d in {2, 3}')
+    elif raw.ndim != 2 or raw.shape[1] <= 0:
+        raise ValueError('points must have shape (n, d) with d >= 1')
+    return _finite_float64_array(raw, name='points')
 
 
 def resolve_separator_observations(
@@ -537,15 +543,7 @@ def resolve_separator_observations(
     )
     allow_empty_value = require_bool(allow_empty, name='allow_empty')
 
-    raw_points = np.asarray(points, dtype=object)
-    if raw_points.ndim != 2 or raw_points.shape[1] not in (2, 3):
-        raise ValueError('points must have shape (n, d) with d in {2, 3}')
-    pts = coerce_point_array(
-        raw_points,
-        name='points',
-        dim=int(raw_points.shape[1]),
-    )
-
+    pts = _separator_points(points, resolving=True)
     ids_arr = None if ids is None else _validated_ids_array(ids, int(pts.shape[0]))
 
     i_idx, j_idx, target, shifts, shift_given, warnings = _parse_constraints(
@@ -772,6 +770,8 @@ def _parse_constraints(
     else:
         id_to_index = None
 
+    if isinstance(constraints, np.ma.MaskedArray):
+        require_unmasked(constraints, name='constraints')
     m = len(constraints)
     if m == 0 and not allow_empty:
         raise ValueError('constraints must be non-empty')
@@ -868,14 +868,7 @@ def _geometry_for_dim(dim: int, domain: DomainAny | None):
 
 
 def _maybe_remap_points(points: np.ndarray, domain: DomainAny | None) -> np.ndarray:
-    raw = np.asarray(points, dtype=object)
-    if raw.ndim != 2:
-        raise ValueError('points must have shape (n, d)')
-    pts = coerce_point_array(
-        raw,
-        name='points',
-        dim=int(raw.shape[1]),
-    )
+    pts = _separator_points(points)
     return _geometry_for_dim(int(pts.shape[1]), domain).remap_cart(pts)
 
 
@@ -958,14 +951,9 @@ def _resolve_constraint_shifts(
 
 
 def shift_to_cart(shifts: np.ndarray, domain: DomainAny | None) -> np.ndarray:
-    raw = np.asarray(shifts, dtype=object)
-    if raw.ndim != 2:
-        raise ValueError('shifts must have shape (m, d)')
     sh = require_index_array(
-        raw,
-        name='shifts',
-        shape=raw.shape,
-        minimum=INT64_MIN,
-        maximum=INT64_MAX,
+        shifts, name='shifts', minimum=INT64_MIN, maximum=INT64_MAX,
     )
+    if sh.ndim != 2:
+        raise ValueError('shifts must have shape (m, d)')
     return _geometry_for_dim(int(sh.shape[1]), domain).shift_to_cart(sh)

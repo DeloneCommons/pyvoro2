@@ -8,17 +8,19 @@ from typing import Any, Literal, Sequence
 
 import numpy as np
 
-from ..._internal.inputs import coerce_point_array
 from ..._internal.validation import (
     require_bool,
     require_index,
     require_nonnegative_finite_real,
     require_nonnegative_index,
+    require_optional_nonnegative_finite_real,
     require_string_choice,
     require_string_tuple,
+    unmasked_view,
 )
 from ._diagnostics import _immutable_array
 from .constraints import (
+    _separator_points,
     _external_id_label,
     _validated_ids_array,
     SeparatorObservations,
@@ -43,6 +45,7 @@ from ._identity import (
     _hide_reconstruction,
     _observation_identity,
     _originating_observations,
+    _require_complete_observations,
     _require_intact_observations,
     _require_observation_association,
     _row_ids,
@@ -500,14 +503,15 @@ def match_realized_pairs(
         return_tessellation_diagnostics,
         name='return_tessellation_diagnostics',
     )
-    raw_points = np.asarray(points, dtype=object)
-    if raw_points.ndim != 2 or raw_points.shape[1] <= 0:
-        raise ValueError('points must have shape (n, d) with d >= 1')
-    pts = coerce_point_array(
-        raw_points,
-        name='points',
-        dim=int(raw_points.shape[1]),
+    pts = _separator_points(points)
+    # First use can permanently bind a direct observation set. Inspect the
+    # caller's operands here, leaving power conversion to Forward.
+    weights = unmasked_view(weights, name='weights')
+    radii = unmasked_view(radii, name='radii')
+    contact_tol = require_optional_nonnegative_finite_real(
+        contact_tol, name='contact_tol',
     )
+    _require_complete_observations(constraints)
     if pts.shape[0] != constraints.n_points:
         raise ValueError('points do not match the resolved constraint set')
     if constraints.dim != pts.shape[1]:

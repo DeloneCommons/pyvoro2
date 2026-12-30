@@ -9,7 +9,6 @@ from typing import Literal, Sequence
 
 import numpy as np
 
-from ..._internal.inputs import coerce_point_array
 from ..._internal.validation import (
     require_bool,
     require_bool_mask,
@@ -54,6 +53,7 @@ from ._numerics import (
     _stable_sum_scalar,
 )
 from .constraints import (
+    _separator_points,
     _canonical_space,
     _SpaceInput,
     _external_id_label,
@@ -1410,14 +1410,9 @@ def solve_self_consistent_power_weights(
         name='return_tessellation_diagnostics',
     )
 
-    raw_points = np.asarray(points, dtype=object)
-    if raw_points.ndim != 2 or raw_points.shape[1] <= 0:
-        raise ValueError('points must have shape (n, d) with d >= 1')
-    pts = coerce_point_array(
-        raw_points,
-        name='points',
-        dim=int(raw_points.shape[1]),
-    )
+    if active0 is not None:
+        active0 = require_bool_mask(active0, name='active0')
+    pts = _separator_points(points)
     if pts.shape[1] in (2, 3):
         _require_realization_domain(int(pts.shape[1]), domain)
 
@@ -1430,6 +1425,7 @@ def solve_self_consistent_power_weights(
     )
     model = _scalar_model(model, source_unit)
     if isinstance(constraints, SeparatorObservations):
+        require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
         resolved = constraints
         if resolved.n_points != pts.shape[0]:
@@ -1461,11 +1457,11 @@ def solve_self_consistent_power_weights(
     if active0 is None:
         active = np.ones(m, dtype=bool)
     else:
-        active = require_bool_mask(
-            active0,
-            name='active0',
-            length=m,
-        ).copy()
+        if active0.shape != (m,):
+            raise ValueError(
+                f'active0 must have shape ({m},) and contain Boolean values'
+            )
+        active = active0.copy()
     _bind_full_source(resolved, pts, domain)
 
     warnings_list = list(resolved.warnings)

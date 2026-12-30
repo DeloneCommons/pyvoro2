@@ -17,6 +17,7 @@ from ..._internal.validation import (
     require_optional_string,
     require_string,
     require_string_tuple,
+    require_unmasked,
 )
 from ._availability import (
     _DiagnosticInit,
@@ -64,6 +65,19 @@ def _readonly_array(
     arr = np.array(value, dtype=dtype, copy=True)
     arr.setflags(write=False)
     return arr
+
+
+def _restore_fields(owner, state):
+    """Re-enter validation for plain frozen slots, honoring older defaults."""
+    owner.__init__(**{f.name: v for f, v in zip(fields(owner), state)})
+
+
+def _own_float_arrays(owner):
+    """Copy the named columns of bounds and predictions, including infinities."""
+    for f in fields(owner):
+        value = getattr(owner, f.name)
+        require_unmasked(value, name=f.name)
+        object.__setattr__(owner, f.name, _readonly_array(value, dtype=np.float64))
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,26 +173,7 @@ class PowerFitBounds:
     difference_upper: np.ndarray | None
 
     def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            'measurement_lower',
-            _readonly_array(self.measurement_lower, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'measurement_upper',
-            _readonly_array(self.measurement_upper, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'difference_lower',
-            _readonly_array(self.difference_lower, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'difference_upper',
-            _readonly_array(self.difference_upper, dtype=np.float64),
-        )
+        _own_float_arrays(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,26 +184,7 @@ class PowerFitPredictions:
     measurement: np.ndarray
 
     def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            'difference',
-            _readonly_array(self.difference, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'fraction',
-            _readonly_array(self.fraction, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'position',
-            _readonly_array(self.position, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'measurement',
-            _readonly_array(self.measurement, dtype=np.float64),
-        )
+        _own_float_arrays(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -933,5 +909,7 @@ def _separator_fit_result_setstate(
 
 # Python 3.10's frozen/slotted dataclass decorator replaces state hooks declared
 # in the class body. Install these after decoration on every supported version.
+PowerFitBounds.__setstate__ = _restore_fields
+PowerFitPredictions.__setstate__ = _restore_fields
 SeparatorFitResult.__getstate__ = _separator_fit_result_getstate
 SeparatorFitResult.__setstate__ = _separator_fit_result_setstate

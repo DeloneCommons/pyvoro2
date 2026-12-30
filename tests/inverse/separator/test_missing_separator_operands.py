@@ -1,0 +1,252 @@
+"""Missing rows, site values and operator operands must fail before use."""
+import copy
+from dataclasses import fields, replace
+import pickle
+
+import numpy as np
+import pytest
+
+from pyvoro2 import planar
+from pyvoro2.inverse import separator as sep
+from pyvoro2.inverse.separator import realize
+
+
+P = np.array([[.25, .5], [.75, .5]])
+BOX = planar.Box(((0., 1.),) * 2)
+ROWS = [(0, 1, .5)]
+WIDE = [2**53 + 1, 2**80 + 3]
+
+
+def observations():
+    return sep.resolve_separator_observations(P, ROWS, domain=BOX)
+
+
+def unbound():
+    obs = observations()
+    values = {f.name: getattr(obs, f.name) for f in fields(obs)}
+    return sep.SeparatorObservations(**values)
+
+
+def problem():
+    return sep.build_power_fit_problem(
+        observations(), model=sep.FitModel(feasible=sep.Interval(.25, .75)),
+    )
+
+
+def missing(value):
+    array = np.ma.array(value, mask=False, copy=True)
+    array.mask.flat[-1] = True
+    return array
+
+
+def complete(value):
+    return np.asarray(value), np.ma.array(value), np.ma.array(value, mask=False)
+
+
+@pytest.mark.parametrize('operation,field', [
+    (fn, name)
+    for fn, names in [
+        (sep.fit_weights_from_separators, ('points', 'ids', 'confidence')),
+        (sep.solve_self_consistent_power_weights,
+         ('points', 'ids', 'confidence', 'active0', 'contact_tol')),
+        (sep.match_realized_pairs, ('points', 'weights', 'radii', 'contact_tol')),
+    ]
+    for name in names
+])
+@pytest.mark.parametrize('choice', [0, 1])
+def test_rejection_precedes_first_source_binding(operation, field, choice, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail('a missing operand reached Forward')
+
+    obs = unbound()
+    points = P + [0., choice / 16]
+    args = dict(points=points, constraints=obs, domain=BOX)
+    if operation is sep.match_realized_pairs and field != 'radii':
+        args['weights'] = [0., 0.]
+    data = dict(points=points, weights=[0., choice / 8], radii=[0., choice / 8],
+                ids=[11, 22+choice], confidence=[float(choice)],
+                contact_tol=choice / 32, active0=[bool(choice)])
+    bad = missing(data[field])
+    args[field] = bad
+    monkeypatch.setattr(realize, 'compute2d', forbidden)
+    with pytest.raises(ValueError, match=field):
+        operation(**args)
+    assert bad.mask.flat[-1]
+    np.testing.assert_array_equal(bad.data, data[field])
+    fit = sep.fit_weights_from_separators(P + [0., .125], obs, domain=BOX)
+    assert fit.is_optimal and fit.predicted.tolist() == [.5]
+
+
+@pytest.mark.parametrize('operation', [
+    sep.resolve_separator_observations, sep.fit_weights_from_separators,
+    sep.solve_self_consistent_power_weights,
+])
+@pytest.mark.parametrize('x', [.25, .375])
+def test_raw_separator_inputs_and_ignored_complete_ids(operation, x):
+    points = [[x, .5], [.75, .5]]
+    args = dict(points=points, constraints=ROWS, domain=BOX, ids=WIDE)
+    for name in ('points', 'ids'):
+        with pytest.raises(ValueError, match=name + '.*masked'):
+            operation(**{**args, name: missing(args[name])})
+    with pytest.raises(ValueError, match='shift'):
+        operation(points, [(0, 1, .5, (0, np.ma.masked))], domain=BOX)
+    with pytest.raises(ValueError, match='value'):
+        operation(points, [(0, 1, np.ma.masked)], domain=BOX)
+    for ids, data in zip(complete(WIDE), complete(points)):
+        obs = sep.resolve_separator_observations(
+            data, [(*WIDE, .5)], domain=BOX, ids=ids, index_mode='id',
+        )
+        assert obs.ids.tolist() == WIDE
+        assert obs.distance.tolist() == [.75-x]
+        if operation is not sep.resolve_separator_observations:
+            result = operation(data, obs, domain=BOX, ids=np.ma.array([-3]))
+            fit = getattr(result, 'fit', result)
+            assert fit.predicted.tolist() == [.5]
+
+
+@pytest.mark.parametrize('shift', [0, 1])
+def test_matching_backing_values_do_not_authenticate_observations(shift):
+    cell = planar.RectangularCell(BOX.bounds)
+    obs = sep.resolve_separator_observations(
+        P, [(0, 1, .25, (shift, 0))], ids=WIDE, domain=cell, confidence=[0.],
+    )
+    obs = replace(obs, input_index=np.array([2**53+1]))
+    for field in fields(obs):
+        value = getattr(obs, field.name)
+        if not isinstance(value, np.ndarray):
+            continue
+        with pytest.raises(ValueError, match=field.name + '.*masked'):
+            replace(obs, **{field.name: missing(value)})
+        for data in complete(value):
+            new = replace(obs, **{field.name: data})
+            assert new.to_records(use_ids=True) == obs.to_records(use_ids=True)
+            assert not getattr(new, field.name).flags.writeable
+
+    # A missing entry cannot disappear during a later selection or identity check.
+    object.__setattr__(obs, 'target', missing(obs.target))
+    for fn in (lambda: obs.subset([False]), lambda: copy.copy(obs),
+               lambda: sep.FitModel().bind(obs), lambda: obs.to_records()):
+        with pytest.raises(ValueError, match='target.*masked'):
+            fn()
+
+
+@pytest.mark.parametrize('w', [0., .0625])
+def test_candidates_and_external_result_share_the_weight_guard(w):
+    p = problem()
+    operations = (
+        p.predict, p.predict_difference, p.predict_fraction, p.predict_position,
+        p.predict_measurement, p.edge_diagnostics, p.objective_breakdown,
+        p.evaluate_objective, p.canonicalize_gauge,
+        lambda weights: sep.build_power_fit_result(p, weights),
+    )
+    for operation in operations:
+        with pytest.raises(ValueError, match='weights.*masked'):
+            operation(missing([0., w]))
+    for weights in complete([0., w]):
+        target = .5 - 2*w
+        assert p.predict_measurement(weights).tolist() == [target]
+        assert p.evaluate_objective(weights) == 2*w*w
+        fit = sep.build_power_fit_result(p, weights)
+        assert fit.predicted.tolist() == [target]
+        np.testing.assert_array_equal(weights, [0., w])
+
+
+@pytest.mark.parametrize('c', [.25, .75])
+@pytest.mark.parametrize('backend', ['dense', 'sparse'])
+def test_standalone_graph_detaches_complete_masks_before_products(c, backend):
+    if backend == 'sparse':
+        pytest.importorskip('scipy.sparse')
+    p = problem()
+    op = p.quadratic_operator
+    g = op.observation_graph
+    assert g.rho is p.edge_weight and g.alpha is p.alpha
+    with pytest.raises(ValueError, match='rho.*masked'):
+        replace(g, rho=missing([c]), _confidence=None)
+    for rho in complete([c]):
+        graph = replace(g, rho=rho, _confidence=None)
+        standalone = replace(op, observation_graph=graph)
+        if isinstance(rho, np.ma.MaskedArray):
+            rho.mask = True
+        matrix = getattr(standalone, 'observation_laplacian_' + backend)()
+        for v in complete([1., 0.]):
+            np.testing.assert_array_equal(matrix @ v, [c, -c])
+            for apply in (standalone.observation_laplacian_matvec,
+                          standalone.regularized_normal_matvec):
+                np.testing.assert_array_equal(apply(v), [c, -c])
+                with pytest.raises(ValueError, match='vector.*masked'):
+                    apply(missing(v))
+
+
+@pytest.mark.parametrize('kind', ['problem', 'bounds', 'graph', 'operator'])
+def test_direct_replacement_and_field_state_cannot_lose_masks(kind):
+    p = problem()
+    op = p.quadratic_operator
+    owner = dict(problem=p, bounds=p.bounds, graph=op.observation_graph,
+                 operator=op)[kind]
+    values = [getattr(owner, f.name) for f in fields(owner)]
+    for index, field in enumerate(fields(owner)):
+        if not isinstance(values[index], np.ndarray):
+            continue
+        bad = missing(values[index])
+        with pytest.raises(ValueError, match=field.name + '.*masked'):
+            replace(owner, **{field.name: bad})
+        state = values.copy()
+        state[index] = bad
+        with pytest.raises(ValueError, match=field.name + '.*masked'):
+            object.__new__(type(owner)).__setstate__(state)
+
+    for restored in (copy.copy(owner), copy.deepcopy(owner),
+                     pickle.loads(pickle.dumps(owner))):
+        for field in fields(owner):
+            if isinstance(getattr(owner, field.name), np.ndarray):
+                np.testing.assert_array_equal(getattr(restored, field.name),
+                                              getattr(owner, field.name))
+    if kind == 'graph':
+        legacy = object.__new__(type(owner))
+        legacy.__setstate__(values[:-1])
+        np.testing.assert_array_equal(legacy.incidence_dense(), [[1.], [-1.]])
+
+
+def test_restoration_does_not_apply_source_finiteness_to_derived_overflow():
+    points = [(0., 0.), (2.**-530, 0.)]
+    p = sep.build_power_fit_problem(sep.resolve_separator_observations(points, ROWS))
+    for restored in (copy.copy(p), copy.deepcopy(p), pickle.loads(pickle.dumps(p))):
+        assert np.isposinf(restored.alpha[0])
+        graph = restored.observation_graph
+        assert graph.alpha is restored.alpha
+
+
+def test_recovery_checks_before_comparing_and_restoring_hard_rows():
+    p = problem()
+    object.__setattr__(p, 'alpha', missing(p.alpha))
+    with pytest.raises(ValueError, match='alpha.*masked'):
+        sep.build_power_fit_result(p, [0., 0.])
+
+    p = problem()
+    object.__setattr__(p.bounds, 'measurement_lower', missing([.25]))
+    with pytest.raises(ValueError, match='measurement_lower.*masked'):
+        copy.copy(p)
+
+    obs = observations()
+    state = obs.__getstate__()
+    for name in ('i', 'shifts', 'input_index', 'target_position', 'explicit_shift'):
+        values = state.copy()
+        idx = next(i for i, f in enumerate(fields(obs)) if f.name == name)
+        values[idx] = missing(values[idx])
+        with pytest.raises(ValueError, match=name + '.*masked'):
+            object.__new__(type(obs)).__setstate__(values)
+    legacy = object.__new__(type(obs))
+    legacy.__setstate__(state[:-1])
+    assert legacy.to_records() == obs.to_records()
+
+
+@pytest.mark.parametrize('name', ['reference', 'applicable', 'value'])
+def test_model_recovery_checks_operands_before_row_selection(name):
+    model = sep.FitModel(
+        feasible=sep.FixedValue([.5], applicable=[False]),
+        regularization=sep.L2Regularization(0., [0., .125]),
+    ).bind(observations())
+    part = model.regularization if name == 'reference' else model.feasible
+    object.__setattr__(part, name, missing(getattr(part, name)))
+    with pytest.raises(ValueError, match=name + '.*masked'):
+        model._select([False])

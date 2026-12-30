@@ -19,8 +19,11 @@ from typing import Any, TYPE_CHECKING
 import numpy as np
 
 from ..._internal.inputs import coerce_point_array
+from ..._internal.validation import require_unmasked
 from ...domains import Box as Box3D, OrthorhombicCell, PeriodicCell
+from ...domains import _check_domain as _check_domain3d
 from ...planar.domains import Box as Box2D, RectangularCell
+from ...planar.domains import _check_domain as _check_domain2d
 
 if TYPE_CHECKING:  # pragma: no cover - imports used only by static tooling
     from .constraints import DomainAny, SeparatorObservations
@@ -336,6 +339,10 @@ def _canonical_domain(
 ) -> _CanonicalDomain:
     if domain is None:
         return _CanonicalDomain(kind='none')
+    if dimension == 2:
+        _check_domain2d(domain)
+    elif dimension == 3:
+        _check_domain3d(domain)
     if dimension == 2 and isinstance(domain, Box2D):
         return _CanonicalDomain(
             kind='planar_box',
@@ -416,13 +423,12 @@ def _build_source_identity(
     observations: SeparatorObservations,
 ) -> _SourceIdentity:
     dimension = int(observations.dim)
-    raw = np.asarray(points, dtype=object)
-    if raw.ndim != 2 or raw.shape != (observations.n_points, dimension):
+    array = coerce_point_array(points, name='points', dim=dimension)
+    if array.shape != (observations.n_points, dimension):
         raise ValueError(
             'source points must have shape '
             f'({observations.n_points}, {dimension})'
         )
-    array = coerce_point_array(raw, name='points', dim=dimension)
     point_values = tuple(
         tuple(_canonical_float(value) for value in row) for row in array
     )
@@ -744,9 +750,16 @@ def _require_observation_association(
         )
 
 
+def _require_complete_observations(observations: SeparatorObservations) -> None:
+    """Check stored operands before indexing, including rows about to be dropped."""
+    for name in ('n_points', 'measurement', *_OBSERVATION_ARRAY_FIELDS):
+        require_unmasked(getattr(observations, name), name=name)
+
+
 def _require_intact_observations(observations: SeparatorObservations) -> None:
     """Recheck the original row identities before flattening bound data."""
 
+    _require_complete_observations(observations)
     if _build_observation_identity(observations) != _observation_identity(observations):
         raise ValueError('separator row data no longer match their source identity')
     source = _source_identity(observations)

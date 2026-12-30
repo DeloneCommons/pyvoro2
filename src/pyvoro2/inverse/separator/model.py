@@ -412,6 +412,7 @@ class FitModel(_ObservationBoundResult):
             raise ValueError(
                 'FitModel.regularization must be an L2Regularization instance'
             )
+        self._check_parameters()
         reg = self.regularization
         if reg.reference is not None:
             # Own an immutable snapshot, even if the caller unlocks the
@@ -423,6 +424,15 @@ class FitModel(_ObservationBoundResult):
                 object.__setattr__(self, 'regularization', reg)
         if _observations is not None:
             self._resolve(_observations)
+
+    def _check_parameters(self) -> None:
+        # A recovered term can bypass its constructor. Check full parameters
+        # before selecting rows or interpreting a scalar applicability flag.
+        terms = (self.mismatch, self.feasible, *self.penalties, self.regularization)
+        for term in terms:
+            if term is not None:
+                for f in fields(term):
+                    require_unmasked(getattr(term, f.name), name=f.name)
 
     def bind(self, obs: SeparatorObservations) -> FitModel:
         """Resolve inherited units and bind row parameters to this exact source.
@@ -438,6 +448,7 @@ class FitModel(_ObservationBoundResult):
         if owner is not None:
             _require_intact_observations(owner)
             if owner is obs:
+                self._check_parameters()
                 return self
             _require_observation_association(owner, obs, context='FitModel')
         # Reconstruction calls _resolve, which checks the supplied rows and
@@ -494,6 +505,7 @@ class FitModel(_ObservationBoundResult):
         """Select in local row order. Select again from the owner for re-entry."""
         obs = _originating_observations(self, context='FitModel')
         _require_intact_observations(obs)
+        self._check_parameters()
         mask = _boolean_vector(mask, name='mask', length=obs.n_constraints)
         selected = obs.subset(mask)
 
@@ -526,6 +538,7 @@ def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
         return FitModel()
     if not isinstance(model, FitModel):
         raise ValueError('model must be a FitModel')
+    model._check_parameters()
     if model._observations is None and model._has_vectors():
         raise ValueError('observation vectors require explicit FitModel.bind(obs)')
     if not model._scalar_source_terms(measurement):

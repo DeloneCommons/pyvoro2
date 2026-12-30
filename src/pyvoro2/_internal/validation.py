@@ -337,6 +337,12 @@ def require_unmasked(
                 pending.extend(value)
 
 
+def unmasked_view(values: Any, *, name: str) -> Any:
+    """Detach a checked mask without copying ordinary array storage."""
+    require_unmasked(values, name=name)
+    return np.asarray(values) if isinstance(values, np.ma.MaskedArray) else values
+
+
 def _as_original_array(values: Any, *, name: str) -> np.ndarray:
     # Temporal ndarrays can turn into Python integers on object conversion.
     require_unmasked(values, name=name, reject_temporal=True)
@@ -416,14 +422,14 @@ def require_index_array(
     values: Sequence[object] | np.ndarray,
     *,
     name: str,
-    shape: tuple[int, ...],
+    shape: tuple[int, ...] | None = None,
     minimum: int | None = None,
     maximum: int | None = None,
 ) -> np.ndarray:
-    """Return an owned C-contiguous exact-integer array with a fixed shape."""
+    """Return an owned C-contiguous exact-integer array, optionally checking shape."""
 
     arr = _as_original_array(values, name=name)
-    if arr.shape != shape:
+    if shape is not None and arr.shape != shape:
         raise ValueError(f'{name} must have shape {shape}')
     values_exact = [
         require_index(
@@ -440,7 +446,7 @@ def require_index_array(
             dtype=np.int64,
             copy=True,
             order='C',
-        ).reshape(shape)
+        ).reshape(arr.shape)
         return np.array(reshaped, dtype=np.int64, copy=True, order='C')
     except (OverflowError, TypeError, ValueError):
         raise ValueError(

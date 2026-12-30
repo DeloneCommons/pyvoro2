@@ -21,6 +21,8 @@ from ..._internal.validation import (
     require_optional_string,
     require_string,
     require_string_tuple,
+    require_unmasked,
+    unmasked_view,
 )
 from ..._internal.weight_transforms import (
     validate_weight_representation_options,
@@ -58,7 +60,10 @@ from ._numerics import (
 )
 from ._quadratic import _gauge_mean
 from .constraints import SeparatorObservations
-from ._identity import _bind_originating_observations, _originating_observations
+from ._identity import (
+    _bind_originating_observations, _originating_observations,
+    _require_complete_observations,
+)
 from .model import (
     _scalar_model,
     ExponentialBoundaryPenalty,
@@ -317,6 +322,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         derived positive-confidence mask is newly allocated.
         """
 
+        _require_complete_observations(self.constraints)
         informative_mask = _readonly_array(
             self.constraints.confidence > 0.0,
             dtype=bool,
@@ -495,8 +501,10 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
     problem_fields = fields(problem)
     if len(state) not in (len(problem_fields), len(problem_fields) + 1):
         raise ValueError('invalid SeparatorFitProblem reconstruction state')
+    # Legacy field-only states can contain derived infinities. Check masks
+    # before rebuilding hard rows, without treating those columns as sources.
     for field, value in zip(problem_fields, state):
-        object.__setattr__(problem, field.name, value)
+        object.__setattr__(problem, field.name, unmasked_view(value, name=field.name))
     _scalar_model(problem.model, problem.measurement).bind(problem.constraints)
     object.__setattr__(problem, '_hard_rows', _restore_hard_rows(problem))
     warnings = state[-1] if len(state) > len(problem_fields) else ()
@@ -510,6 +518,8 @@ SeparatorFitProblem.__setstate__ = _problem_setstate
 
 def _restore_hard_rows(problem: SeparatorFitProblem) -> _HardRows | None:
     """Rebuild private state from the current public scalar operands."""
+    for field in fields(problem.bounds):
+        require_unmasked(getattr(problem.bounds, field.name), name=field.name)
     lower = problem.bounds.measurement_lower
     upper = problem.bounds.measurement_upper
     m = problem.constraints.n_constraints
@@ -738,6 +748,7 @@ def _validated_weight_vector(
     problem: SeparatorFitProblem,
     weights: np.ndarray,
 ) -> np.ndarray:
+    _require_complete_observations(problem.constraints)
     return coerce_finite_vector(
         weights,
         name='weights',
@@ -816,6 +827,9 @@ def _predict_all(
 def _require_working_geometry(problem: SeparatorFitProblem) -> None:
     """Reject stale model rows before certifying or describing a candidate."""
 
+    # A recovered field can match its witness in storage and still be missing.
+    for field in fields(problem):
+        require_unmasked(getattr(problem, field.name), name=field.name)
     # Compare against the operational coefficients, including legitimate
     # derived infinities. Descriptive slopes have their own rounding rule.
     canonical = _measurement_geometry(problem.constraints)

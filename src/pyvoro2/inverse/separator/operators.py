@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import math
 import sys
 
 import numpy as np
 
 from ..._internal.inputs import coerce_finite_vector
-from ..._internal.validation import require_string
+from ..._internal.validation import require_string, unmasked_view
 from ._numerics import (
     _can_multiply,
     _can_subtract,
     _direct_product,
     _stable_scaled_difference_scalar,
 )
-from .types import ConnectivityDiagnostics, ConstraintGraphDiagnostics, PowerFitBounds
+from .types import (
+    _restore_fields, ConnectivityDiagnostics, ConstraintGraphDiagnostics,
+    PowerFitBounds,
+)
 
 
 def _scipy_sparse():
@@ -34,6 +37,16 @@ def _scipy_sparse():
 
 def _vector(value: np.ndarray, n_sites: int, *, name: str) -> np.ndarray:
     return coerce_finite_vector(value, name=name, n=n_sites)
+
+
+def _check_view_operands(view) -> None:
+    # Validate once, before either index/buffer access or arithmetic. Detach
+    # mutable masks so both implementations keep using the same coefficients.
+    for f in fields(view):
+        value = getattr(view, f.name)
+        checked = unmasked_view(value, name=f.name)
+        if checked is not value:
+            object.__setattr__(view, f.name, checked)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +80,9 @@ class SeparatorObservationGraphView:
     _confidence: np.ndarray | None = field(
         default=None, kw_only=True, repr=False, compare=False,
     )
+
+    def __post_init__(self) -> None:
+        _check_view_operands(self)
 
     @property
     def n_observations(self) -> int:
@@ -493,6 +509,9 @@ class SeparatorQuadraticOperatorView:
     bounds: PowerFitBounds
     has_hard_constraints: bool
 
+    def __post_init__(self) -> None:
+        _check_view_operands(self)
+
     @property
     def represents_full_quadratic_objective(self) -> bool:
         """Whether this view represents every smooth objective term."""
@@ -609,6 +628,11 @@ class SeparatorQuadraticOperatorView:
         return _sparse_matrix(
             self.observation_graph, format, self.regularization_strength,
         )
+
+
+# Python 3.10 installs default state hooks during dataclass decoration.
+SeparatorObservationGraphView.__setstate__ = _restore_fields
+SeparatorQuadraticOperatorView.__setstate__ = _restore_fields
 
 
 __all__ = [
