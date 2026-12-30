@@ -66,6 +66,7 @@ from .constraints import (
 from ._identity import _bind_fitting_source, _bind_originating_observations
 from .model import FitModel, HuberLoss, SquaredLoss, _scalar_model
 from .problem import (
+    _assemble_power_fit_problem,
     _compute_edge_diagnostics,
     _connected_components,
     _FitGaugeError,
@@ -75,7 +76,6 @@ from .problem import (
     _requires_admm,
     _soft_objective_is_finite,
     SeparatorFitProblem,
-    build_power_fit_problem,
     build_power_fit_result,
 )
 from .types import (
@@ -405,7 +405,6 @@ def fit_weights_from_separators(
     _bind_fitting_source(resolved, pts, domain)
 
     return _fit_power_weights_resolved(
-        resolved,
         model=model,
         r_min=r_min_value,
         weight_shift=weight_shift_value,
@@ -439,7 +438,6 @@ def _check_solver_compatibility(
 
 
 def _fit_power_weights_resolved(
-    constraints: SeparatorObservations,
     *,
     model: FitModel,
     r_min: float,
@@ -481,10 +479,6 @@ def _fit_power_weights_resolved(
         admm_rel_tol,
         name='admm_rel_tol',
     )
-    n = int(constraints.n_points)
-    m = int(constraints.n_constraints)
-    warnings_list = list(constraints.warnings)
-
     r_min, weight_shift = validate_weight_representation_options(
         r_min,
         weight_shift,
@@ -492,7 +486,11 @@ def _fit_power_weights_resolved(
     if linear_backend == 'sparse':
         _require_scipy_sparse()
 
-    problem = build_power_fit_problem(constraints, model=model)
+    problem = _assemble_power_fit_problem(model)
+    constraints = problem.constraints
+    n = int(constraints.n_points)
+    m = int(constraints.n_constraints)
+    warnings_list = list(constraints.warnings)
     nonquadratic = _check_solver_compatibility(problem, solver)
     hard = problem._hard_rows
     accepted_hard_bounds = None if hard is None else hard.projection

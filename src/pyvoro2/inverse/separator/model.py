@@ -434,15 +434,14 @@ class FitModel(_ObservationBoundResult):
         """
         if not isinstance(obs, SeparatorObservations):
             raise ValueError('FitModel.bind requires SeparatorObservations')
-        if self._observations is None:
-            return replace(self, _observations=obs)
-        _require_intact_observations(obs)
-        if self._observations is obs:
-            return self
-        _require_intact_observations(self._observations)
-        _require_observation_association(self._observations, obs, context='FitModel')
-        # Equivalent sources may carry different warnings. Selection follows
-        # the supplied observations, including their first source binding.
+        owner = self._observations
+        if owner is not None:
+            _require_intact_observations(owner)
+            if owner is obs:
+                return self
+            _require_observation_association(owner, obs, context='FitModel')
+        # Reconstruction calls _resolve, which checks the supplied rows and
+        # retains their own warnings and any subsequent first source binding.
         return replace(self, _observations=obs)
 
     def _resolve(self, obs: SeparatorObservations) -> None:

@@ -70,6 +70,7 @@ from .realize import (
     match_realized_pairs,
 )
 from .problem import (
+    _assemble_power_fit_problem,
     _build_active_set_connectivity_diagnostics,
     _fit_weights_to_radii,
     _FitRadiusConversionError,
@@ -1470,7 +1471,7 @@ def solve_self_consistent_power_weights(
         ).copy()
 
     warnings_list = list(resolved.warnings)
-    full_problem = build_power_fit_problem(resolved, model=model)
+    full_problem = _assemble_power_fit_problem(model)
     # Any candidate can enter, even at the final refit. Check the method
     # here, leaving feasibility to each selected subset.
     _check_solver_compatibility(full_problem, fit_solver, name='fit_solver')

@@ -158,6 +158,11 @@ from the original specification. Repeated pairs and periodic images keep
 their separate rows. No model term changes the source targets, confidence
 or residuals at fixed weights.
 
+Each bind, problem build or fixed fit checks the observations afresh.
+If the model belongs to a distinct but equivalent observation set, both
+sets are checked. The fit uses the supplied observations, including their
+warnings and any first source binding.
+
 The provisional constructors accept these keyword-only options.
 
 | Constructor | Scalar or exact `(m,)` parameters | Unit |

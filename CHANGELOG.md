@@ -41,6 +41,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Avoid rebuilding the same separator observation identity during binding
+  and problem assembly in one fit (#224). Each new call still checks the
+  source and ordered rows of every distinct observation set.
+
 - Separator hard conditions now use each applicable row's own endpoints
   and working unit for projection, contradiction checks and final validation
   (#224). An empty fixed fit has no hard bounds. The active-set solver

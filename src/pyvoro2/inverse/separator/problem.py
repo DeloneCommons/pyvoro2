@@ -557,7 +557,16 @@ def build_power_fit_problem(
     # Keep an implicitly bound scalar specification reusable on another
     # source. An explicitly bound model retains its original association.
     specification = _scalar_model(model, constraints.measurement)
-    model = specification.bind(constraints)
+    return _assemble_power_fit_problem(
+        specification.bind(constraints), specification=specification,
+    )
+
+
+def _assemble_power_fit_problem(
+    model: FitModel, *, specification: FitModel | None = None,
+) -> SeparatorFitProblem:
+    """Assemble from the scalar model bound in this call and its exact rows."""
+    constraints = _originating_observations(model, context='FitModel')
     geom = _measurement_geometry(constraints)
     reg_ref = _regularization_reference(model.regularization, constraints.n_points)
     coupling, hard = _prepare_rows(model)
@@ -581,7 +590,7 @@ def build_power_fit_problem(
     try:
         problem = SeparatorFitProblem(
             constraints=constraints,
-            model=specification,
+            model=model if specification is None else specification,
             alpha=alpha,
             beta=beta,
             z_obs=quadratic_rows.z_obs,
