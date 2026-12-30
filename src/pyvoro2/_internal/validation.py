@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from numbers import Real
 import operator
 import sys
@@ -152,7 +152,7 @@ def require_string_tuple(values: Sequence[object], *, name: str) -> tuple[str, .
 
     if type(values) is tuple and all(type(item) is str for item in values):
         return values
-    require_unmasked(values, name=name)
+    values = require_unmasked(values, name=name)
     try:
         items = tuple(values)
     except TypeError:
@@ -171,7 +171,7 @@ def require_bool_tuple(
 ) -> tuple[bool, ...]:
     """Return a fixed-length tuple of exact Python/NumPy Booleans."""
 
-    require_unmasked(values, name=name)
+    values = require_unmasked(values, name=name)
     try:
         items = tuple(values)
     except TypeError:
@@ -196,7 +196,7 @@ def require_bool_mask(
 ) -> np.ndarray:
     """Return an owned read-only one-dimensional exact-Boolean mask."""
 
-    require_unmasked(values, name=name)
+    values = require_unmasked(values, name=name)
     try:
         arr = np.asarray(values)
     except (TypeError, ValueError):
@@ -306,50 +306,102 @@ def _mask_any(mask) -> bool:
     return bool(mask.any())
 
 
-def require_unmasked(
-    values: object, *, name: str, reject_temporal: bool = False,
-) -> None:
-    """Check original array operands before NumPy can discard missing entries.
+def _indexed_rows(value: object) -> bool:
+    # NumPy also accepts the sequence protocol without ABC registration.
+    # Leave mappings, scalars and providers of their own arrays alone.
+    cls = type(value)
+    return (
+        hasattr(cls, '__len__') and hasattr(cls, '__getitem__')
+        and not isinstance(value, (str, bytes, Mapping, np.generic))
+        and not any(hasattr(cls, attr) for attr in (
+            '__array__', '__array_interface__', '__array_struct__',
+        ))
+    )
 
-    Only sequences and object storage can hide further arrays. Keep the visit
-    set local to this call, since even a read-only array can have a mutable
-    mask. Never expand nomask to the shape of the data.
+
+def require_unmasked(
+    values: Any, *, name: str, reject_temporal: bool = False,
+) -> Any:
+    """Check original operands and return the values to use for conversion.
+
+    Indexable producers may change on a second read or reuse a row buffer.
+    Keep the visit table local to this call, since even a read-only array can
+    have a mutable mask. Never expand nomask to the shape of the data.
     """
     if type(values) is np.ndarray and not values.dtype.hasobject:
         if reject_temporal and values.dtype.kind in 'mM':
             raise ValueError(f'{name} must contain only real numeric values')
-        return
+        return values
     if values is None or type(values) in (str, bytes, int, float, bool):
-        return
-    pending = [values]
-    seen = set()
-    while pending:
-        value = pending.pop()
-        if value is None or type(value) in (str, bytes, int, float, bool):
-            continue
-        if isinstance(value, np.ndarray):
-            masked = isinstance(value, np.ma.MaskedArray)
-            if masked or value.dtype.hasobject:
-                if id(value) in seen:
-                    continue
-                seen.add(id(value))
-            if masked and value.size:
-                mask = np.ma.getmask(value)
-                if mask is not np.ma.nomask and _mask_any(mask):
-                    raise ValueError(f'{name} must not contain masked values')
-            if reject_temporal and value.dtype.kind in 'mM':
-                raise ValueError(f'{name} must contain only real numeric values')
-            if value.dtype.kind == 'O':
-                pending.extend(np.asarray(value).flat)
-        elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            if id(value) not in seen:
-                seen.add(id(value))
-                pending.extend(value)
+        return values
+    return _checked_operand(values, name, reject_temporal, {})
+
+
+def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
+    """Freeze mutable rows only while reading an indexable producer."""
+    if value is None or type(value) in (str, bytes, int, float, bool):
+        return value
+    if isinstance(value, memoryview):
+        # Python cannot iterate all buffer formats or multidimensional views.
+        value = np.asarray(value)
+    if id(value) in seen:
+        return seen[id(value)]
+    if isinstance(value, (np.ndarray, np.void)):
+        if isinstance(value, np.ma.MaskedArray) and value.size:
+            mask = np.ma.getmask(value)
+            if mask is not np.ma.nomask and _mask_any(mask):
+                raise ValueError(f'{name} must not contain masked values')
+            seen[id(value)] = value
+        if reject_temporal and value.dtype.kind in 'mM':
+            raise ValueError(f'{name} must contain only real numeric values')
+        if value.dtype.hasobject:
+            # Retain temporary field views too, so their ids cannot be reused.
+            seen[id(value)] = value
+            array = np.asarray(value)
+            if array.dtype.names is None:
+                for item in array.flat:
+                    _checked_operand(item, name, reject_temporal, seen)
+            else:
+                for field in array.dtype.names:
+                    if array.dtype[field].hasobject:
+                        _checked_operand(array[field], name, reject_temporal, seen)
+        if freeze:
+            # The next row may reuse this very array with different contents.
+            seen.pop(id(value), None)
+            if isinstance(value, np.ma.MaskedArray):
+                value = np.asarray(value)
+            return value.copy()
+        return value
+
+    plain = type(value) in (list, tuple)
+    if not plain and not _indexed_rows(value):
+        return value
+    seen[id(value)] = value
+    rows = value if isinstance(value, Iterable) else (
+        value[k] for k in range(len(value))
+    )
+    changed = freeze or not plain
+    items = []
+    for item in rows:
+        checked = _checked_operand(
+            item, name, reject_temporal, seen, freeze=freeze or not plain,
+        )
+        if checked is not item:
+            changed = True
+        items.append(checked)
+    if not changed:
+        return value
+    result = tuple(items) if type(value) is tuple else items
+    if freeze:
+        del seen[id(value)]
+    else:
+        seen[id(value)] = result
+    return result
 
 
 def unmasked_view(values: Any, *, name: str) -> Any:
     """Detach a checked mask without copying ordinary array storage."""
-    require_unmasked(values, name=name)
+    values = require_unmasked(values, name=name)
     return np.asarray(values) if isinstance(values, np.ma.MaskedArray) else values
 
 
@@ -363,7 +415,7 @@ def unmasked_sequence(values: Any, *, name: str) -> Any:
 
 def _as_original_array(values: Any, *, name: str) -> np.ndarray:
     # Temporal ndarrays can turn into Python integers on object conversion.
-    require_unmasked(values, name=name, reject_temporal=True)
+    values = require_unmasked(values, name=name, reject_temporal=True)
     try:
         # Object conversion preserves the element categories of mixed Python
         # sequences. A normal NumPy coercion could otherwise turn ``[False,

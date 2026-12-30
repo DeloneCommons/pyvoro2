@@ -78,7 +78,7 @@ def _boolean_vector(value, *, name: str, length: int | None = None) -> np.ndarra
     # Preserve mixed Python categories and accept an empty sequence without
     # inferring a float dtype. Typed arrays still have to declare Booleans.
     if not isinstance(value, np.ndarray):
-        require_unmasked(value, name=name)
+        value = require_unmasked(value, name=name)
         value = np.asarray(value, dtype=object)
     return require_bool_mask(value, name=name, length=length)
 

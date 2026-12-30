@@ -29,6 +29,72 @@ def missing(data, index):
     return array
 
 
+class Rows:
+    """NumPy accepts integer indexing without Sequence registration."""
+
+    def __init__(self, *rows):
+        self.rows = rows
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, index):
+        return self.rows[index]
+
+
+@pytest.mark.parametrize('x,owner', [(.375, 11), (.625, 22)])
+def test_indexable_queries_checked_before_native_dispatch(case, monkeypatch, x, owner):
+    api, box, _, points = case
+    d = points.shape[1]
+    query = [x] + [.5] * (d-1)
+    for row in complete(query):
+        queries = Rows(row)
+        out = api.locate(points, queries, domain=box, ids=[11, 22])
+        assert out['owner_id'].tolist() == [owner]
+
+    def dispatch():
+        pytest.fail('must reject missing coordinates before loading the native core')
+
+    monkeypatch.setattr(api.api, '_require_core2d' if d == 2 else '_require_core',
+                        dispatch)
+    row.mask[0] = True
+    for bad in (queries, [Rows(missing(x, ()), *query[1:])]):
+        with pytest.raises(ValueError, match='queries.*masked'):
+            api.locate(points, bad, domain=box, ids=[11, 22])
+    assert row.mask[0] and row.data[0] == x
+
+
+@pytest.mark.parametrize('storage', [list, np.ma.array])
+def test_indexable_rows_are_frozen_as_the_producer_advances(case, storage):
+    api, box, _, points = case
+
+    class Reused(Rows):
+        def __getitem__(self, index):
+            x = super().__getitem__(index)
+            assert index not in seen
+            seen.add(index)
+            buffer[0] = x
+            return buffer
+
+    seen = set()
+    buffer = storage(points[0].copy())
+    out = api.locate(points, Reused(.375, .625), domain=box, ids=[11, 22])
+    assert out['owner_id'].tolist() == [11, 22]
+    seen.clear()
+    with pytest.raises(ValueError, match='queries.*masked'):
+        api.locate(points, Reused(.375, np.ma.masked), domain=box, ids=[11, 22])
+
+
+@pytest.mark.parametrize('dtype', ['i8', '>i8'])
+def test_forward_id_buffers_match_arrays(case, dtype):
+    api, box, _, points = case
+    ids = np.array([11, 22], dtype=dtype)
+    expected = api.compute(points, domain=box, ids=ids)
+    actual = api.compute(points, domain=box, ids=ids.data)
+    assert actual.ids.tolist() == expected.ids.tolist() == [11, 22]
+    np.testing.assert_array_equal(actual.cell_measures, expected.cell_measures)
+
+
 @pytest.mark.parametrize('x,w,owner', [(.375, 0., 11), (.625, .125, 22)])
 def test_two_sites_have_known_owners_and_measures(case, x, w, owner):
     api, box, _, points = case

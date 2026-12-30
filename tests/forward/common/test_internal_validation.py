@@ -391,6 +391,68 @@ def test_validation_handles_cycles_repeated_rows_and_structured_masks():
         require_unmasked(complete, name='records')
 
 
+def test_structured_object_fields_include_nested_subarrays_and_cycles():
+    from pyvoro2._internal.validation import require_unmasked
+
+    records = np.empty(2, dtype=[('x', 'f8'), ('nested', [('data', object, 2)])])
+    data = records['nested']['data']
+    data[1, 0] = records[1]
+    data[1, 1] = np.ma.array(0, mask=False)
+    for array in (records, records[1], records.data):
+        require_unmasked(array, name='samples')
+    data[1, 1].mask = True
+    for array in (records[1:], [records[1]], records.data,
+                  np.ma.array(records, mask=False)):
+        with pytest.raises(ValueError, match='samples.*masked'):
+            require_unmasked(array, name='samples')
+
+
+def test_array_conversion_uses_checked_items_without_promotion_or_rereading():
+    from collections.abc import Sequence
+    from pyvoro2._internal.inputs import coerce_external_id_array, coerce_point_array
+
+    class Once(Sequence):
+        def __init__(self, *items):
+            self.items = items
+            self.seen = set()
+
+        def __len__(self):
+            return len(self.items)
+
+        def __getitem__(self, index):
+            assert index not in self.seen
+            self.seen.add(index)
+            return self.items[index]
+
+    ids = coerce_external_id_array(Once(2**53 + 7, 11))
+    assert ids.tolist() == [2**53 + 7, 11]
+    assert require_bool_mask(Once(False, True), name='keep').tolist() == [False, True]
+    for row in (Once(False, 1.), np.array([1, 2], dtype='timedelta64[ns]')):
+        with pytest.raises(ValueError, match='points.*real numeric'):
+            coerce_point_array(Once(row), dim=2, name='points')
+    with pytest.raises(ValueError, match='points.*shape'):
+        coerce_point_array(Once(1., 2.), dim=2, name='points')
+
+
+def test_row_protocol_does_not_inspect_mappings_or_array_provider_metadata():
+    from pyvoro2._internal.inputs import coerce_point_array
+    from pyvoro2._internal.validation import require_unmasked
+
+    class ArrayProvider:
+        def __array__(self, dtype=None, copy=None):
+            return np.array([[.25, .5]], dtype=dtype)
+
+        def __len__(self):
+            pytest.fail('the array protocol supplies the coordinates')
+
+        def __getitem__(self, key):
+            pytest.fail('must not inspect unrelated data')
+
+    require_unmasked({'metadata': np.ma.masked}, name='record')
+    points = coerce_point_array(ArrayProvider(), name='points', dim=2)
+    np.testing.assert_array_equal(points, [[.25, .5]])
+
+
 def test_mask_work_is_local_to_one_call_and_skips_plain_storage(monkeypatch):
     from pyvoro2._internal.validation import require_unmasked
 

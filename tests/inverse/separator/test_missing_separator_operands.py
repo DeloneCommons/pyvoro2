@@ -43,6 +43,64 @@ def complete(value):
     return np.asarray(value), np.ma.array(value), np.ma.array(value, mask=False)
 
 
+class IndexedPoints:
+    def __init__(self, first):
+        self.first = first
+
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, index):
+        return (self.first, P[1])[index]
+
+
+@pytest.mark.parametrize('x', [.25, .375])
+def test_indexed_points_cannot_hide_a_different_distance(x):
+    for row in complete([x, .5]):
+        data = IndexedPoints(row)
+        obs = sep.resolve_separator_observations(data, ROWS, domain=BOX)
+        assert obs.distance.tolist() == [.75-x]
+    row.mask[0] = True
+    with pytest.raises(ValueError, match='points.*masked'):
+        sep.resolve_separator_observations(data, ROWS, domain=BOX)
+
+
+@pytest.mark.parametrize('operation', [
+    sep.fit_weights_from_separators, sep.solve_self_consistent_power_weights,
+    sep.match_realized_pairs,
+])
+def test_missing_indexed_point_leaves_observations_unbound(operation):
+    obs = unbound()
+    data = IndexedPoints(np.ma.array(P[0], mask=[True, False]))
+    opts = {'weights': [0., 0.]} if operation is sep.match_realized_pairs else {}
+    with pytest.raises(ValueError, match='points.*masked'):
+        operation(data, constraints=obs, domain=BOX, **opts)
+    fit = sep.fit_weights_from_separators(P + [0., .125], obs, domain=BOX)
+    assert fit.is_optimal and fit.predicted.tolist() == [.5]
+
+
+def test_complete_buffers_preserve_rows_and_exact_object_ids():
+    ids = [2**53 + 7, 2**80 + 17]
+    obs = sep.resolve_separator_observations(P, ROWS, domain=BOX, ids=ids)
+    replay = sep.resolve_separator_observations(
+        P.data, ROWS, domain=BOX, ids=obs.ids.data,
+    )
+    expected = obs.to_records(use_ids=True)
+    assert replay.to_records(use_ids=True) == expected
+    assert replace(obs, shifts=obs.shifts.data).to_records(use_ids=True) == expected
+    pair = sep.UnaccountedRealizedPair(0, 1, ((0, 0),))
+    record = pair.to_record(ids=obs.ids.data)
+    assert record == pair.to_record(ids=obs.ids)
+    assert [record['site_i'], record['site_j']] == ids
+
+    bad = obs.ids.copy()
+    bad[1] = missing(ids[1])
+    with pytest.raises(ValueError, match='ids.*masked'):
+        pair.to_record(ids=bad.data)
+    with pytest.raises(ValueError, match='ids.*masked'):
+        sep.resolve_separator_observations(P, ROWS, domain=BOX, ids=bad.data)
+
+
 @pytest.mark.parametrize('operation,field', [
     (fn, name)
     for fn, names in [

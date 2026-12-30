@@ -78,7 +78,7 @@ def _own_float_arrays(owner):
     """Copy the named columns of bounds and predictions, including infinities."""
     for f in fields(owner):
         value = getattr(owner, f.name)
-        require_unmasked(value, name=f.name)
+        value = require_unmasked(value, name=f.name)
         object.__setattr__(owner, f.name, _readonly_array(value, dtype=np.float64))
 
 

@@ -78,7 +78,7 @@ def _validated_ids_array(
 ) -> np.ndarray:
     """Return validated non-negative unique integer external IDs."""
 
-    require_unmasked(ids, name='ids')
+    ids = require_unmasked(ids, name='ids')
     try:
         ids_arr = np.asarray(ids, dtype=object)
     except (TypeError, ValueError) as exc:
