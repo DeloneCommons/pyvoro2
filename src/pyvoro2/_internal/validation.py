@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from numbers import Real
 import operator
 import sys
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -317,15 +318,38 @@ def _check_array(value, name: str, reject_temporal: bool) -> None:
 
 def _indexed_rows(value: object) -> bool:
     # NumPy also accepts the sequence protocol without ABC registration.
-    # Leave mappings, scalars and providers of their own arrays alone.
     cls = type(value)
     return (
         hasattr(cls, '__len__') and hasattr(cls, '__getitem__')
         and not isinstance(value, (str, bytes, Mapping, np.generic))
-        and not any(hasattr(cls, attr) for attr in (
-            '__array__', '__array_interface__', '__array_struct__',
-        ))
     )
+
+
+def _array_export(value):
+    """Resolve an indexable object's array protocols before reading any rows."""
+    try:
+        buffer = memoryview(value)
+    except TypeError:
+        pass
+    else:
+        return np.asarray(buffer)
+
+    for key in ('__array_struct__', '__array_interface__', '__array__'):
+        try:
+            export = getattr(value, key)
+        except AttributeError:
+            continue
+        if key == '__array__':
+            # Request original scalar categories, then check what the method
+            # returned before a cast can erase a mask or a temporal dtype.
+            array = export(np.dtype(object))
+            if not isinstance(array, np.ndarray):
+                raise TypeError('__array__ must return an ndarray')
+            return array
+        # Give NumPy the captured export, keeping its owner alive. Looking up
+        # the descriptor again could select different coordinates.
+        return np.asarray(SimpleNamespace(owner=value, **{key: export}))
+    return None
 
 
 def require_unmasked(
@@ -376,17 +400,29 @@ def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
         return value
     if id(value) in seen:
         return seen[id(value)]
-    if isinstance(value, (np.ndarray, np.void, memoryview)):
-        # Keep the original view as the visit key. Each conversion creates a
-        # new array, and distinct slices can share the same exporter.
-        is_view = isinstance(value, memoryview)
-        result = np.asarray(value) if is_view else value
+    plain = type(value) in (list, tuple)
+    if isinstance(value, (np.ndarray, np.void)):
+        result = value
+    elif isinstance(value, memoryview):
+        result = np.asarray(value)
+    elif plain:
+        result = None
+    elif _indexed_rows(value):
+        try:
+            result = _array_export(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'{name} has an invalid array export') from exc
+    else:
+        return value
+
+    if result is not None:
+        # Key visits by the original object, including distinct buffer slices.
         _check_array(result, name, reject_temporal)
-        if isinstance(value, np.ma.MaskedArray):
-            seen[id(value)] = value
+        if result is not value or isinstance(result, np.ma.MaskedArray):
+            seen[id(value)] = result
         if freeze:
-            if isinstance(value, np.ma.MaskedArray):
-                result = np.asarray(value)
+            if isinstance(result, np.ma.MaskedArray):
+                result = np.asarray(result)
             result = result.copy()
         if result.dtype.hasobject:
             # A shallow array copy still aliases mutable object coordinates.
@@ -398,14 +434,11 @@ def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
                     )
                     if freeze and checked is not item:
                         field.flat[k] = checked
-        if freeze or is_view:
+        if freeze or isinstance(value, memoryview):
             # The next row may reuse this buffer with different contents.
             seen.pop(id(value), None)
         return result
 
-    plain = type(value) in (list, tuple)
-    if not plain and not _indexed_rows(value):
-        return value
     items = []
     # A cycle back to a producer must point at the snapshot. Otherwise NumPy
     # can call the producer again while discovering the array shape.

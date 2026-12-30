@@ -1,5 +1,6 @@
 """Both native backends must see only complete scientific operands."""
 
+from collections.abc import Sequence
 from fractions import Fraction
 
 import numpy as np
@@ -42,13 +43,26 @@ class Rows:
         return self.rows[index]
 
 
+class OptionalRows(Rows):
+    @property
+    def __array_interface__(self):
+        return self.rows.__array_interface__
+
+
+class SequenceRows(OptionalRows, Sequence):
+    pass
+
+
+@pytest.mark.parametrize('rows', [Rows, OptionalRows, SequenceRows])
 @pytest.mark.parametrize('x,owner', [(.375, 11), (.625, 22)])
-def test_indexable_queries_checked_before_native_dispatch(case, monkeypatch, x, owner):
+def test_indexable_queries_checked_before_native_dispatch(
+    case, monkeypatch, rows, x, owner,
+):
     api, box, _, points = case
     d = points.shape[1]
     query = [x] + [.5] * (d-1)
     for row in complete(query):
-        queries = Rows(row)
+        queries = rows(row)
         out = api.locate(points, queries, domain=box, ids=[11, 22])
         assert out['owner_id'].tolist() == [owner]
 
@@ -58,17 +72,18 @@ def test_indexable_queries_checked_before_native_dispatch(case, monkeypatch, x, 
     monkeypatch.setattr(api.api, '_require_core2d' if d == 2 else '_require_core',
                         dispatch)
     row.mask[0] = True
-    for bad in (queries, [Rows(missing(x, ()), *query[1:])]):
+    for bad in (queries, [rows(missing(x, ()), *query[1:])]):
         with pytest.raises(ValueError, match='queries.*masked'):
             api.locate(points, bad, domain=box, ids=[11, 22])
     assert row.mask[0] and row.data[0] == x
 
 
+@pytest.mark.parametrize('rows', [Rows, OptionalRows])
 @pytest.mark.parametrize('storage', [list, np.ma.array])
-def test_indexable_rows_are_frozen_as_the_producer_advances(case, storage):
+def test_indexable_rows_are_frozen_as_the_producer_advances(case, rows, storage):
     api, box, _, points = case
 
-    class Reused(Rows):
+    class Reused(rows):
         def __getitem__(self, index):
             x = super().__getitem__(index)
             assert index not in seen
@@ -83,6 +98,45 @@ def test_indexable_rows_are_frozen_as_the_producer_advances(case, storage):
     seen.clear()
     with pytest.raises(ValueError, match='queries.*masked'):
         api.locate(points, Reused(.375, np.ma.masked), domain=box, ids=[11, 22])
+
+
+@pytest.mark.parametrize('protocol', [
+    '__array_struct__', '__array_interface__', '__array__',
+])
+def test_instance_array_export_takes_priority_over_indexing(case, protocol):
+    api, box, _, points = case
+    tail = [.5] * (points.shape[1] - 1)
+
+    class Query(Rows):
+        def __getitem__(self, k):
+            pytest.fail('indexing would read unrelated metadata')
+
+    query = Query([.625, *tail])
+    coords = np.array([[.375, *tail]])
+    setattr(query, protocol, getattr(coords, protocol))
+    out = api.locate(points, query, domain=box, ids=[11, 22])
+    assert out['owner_id'].tolist() == [11]
+
+
+def test_query_export_is_resolved_once_per_call(case):
+    api, box, _, points = case
+
+    class Query(Rows):
+        reads = 0
+
+        @property
+        def __array_interface__(self):
+            self.reads += 1
+            return self.rows[self.reads - 1].__array_interface__
+
+        def __len__(self):
+            pytest.fail('a working array export takes priority over rows')
+
+    query = Query(*(np.array([[x, *points[0, 1:]]]) for x in (.375, .625)))
+    for count, owner in enumerate((11, 22), 1):
+        out = api.locate(points, query, domain=box, ids=[11, 22])
+        assert out['owner_id'].tolist() == [owner]
+        assert query.reads == count
 
 
 @pytest.mark.parametrize('dtype', ['i8', '>i8'])

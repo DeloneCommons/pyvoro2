@@ -545,6 +545,69 @@ def test_row_protocol_does_not_inspect_mappings_or_array_provider_metadata():
     np.testing.assert_array_equal(points, [[.25, .5]])
 
 
+def test_array_export_priority_and_provider_errors():
+    from array import array
+    from pyvoro2._internal.validation import require_unmasked
+
+    class Buffer(array):
+        @property
+        def __array_struct__(self):
+            pytest.fail('the buffer takes precedence')
+
+    class Provider:
+        def __init__(self):
+            self.values = np.array([2**53 + 7, 22], dtype=object)
+            self.__array_struct__ = self.values.__array_struct__
+
+        @property
+        def __array_interface__(self):
+            raise RuntimeError('export failed')
+
+        def __array__(self, dtype=None, copy=None):
+            pytest.fail('a failed export must not select a lower-priority source')
+
+        def __len__(self):
+            pytest.fail('unexpected row access')
+
+        def __getitem__(self, k):
+            pytest.fail('unexpected row access')
+
+    assert require_unmasked(Buffer('q', [11, 22]), name='ids').tolist() == [11, 22]
+    source = Provider()
+    checked = require_unmasked(source, name='ids')
+    assert checked.tolist() == [2**53 + 7, 22]
+    source.values[1] = np.ma.masked
+    with pytest.raises(ValueError, match='ids.*masked'):
+        require_unmasked(source, name='ids')
+    del source.__array_struct__
+    with pytest.raises(RuntimeError, match='export failed'):
+        require_unmasked(source, name='ids')
+
+
+def test_array_method_preserves_original_categories_and_visible_masks():
+    from pyvoro2._internal.inputs import coerce_point_array
+
+    class Source:
+        def __array__(self, dtype=None, copy=None):
+            if isinstance(data, np.ndarray):
+                return data
+            return np.array(data, dtype=dtype)
+
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, index):
+            pytest.fail('unexpected row access')
+
+    for data, reason in (
+        ([[False, .5]], 'real numeric'),
+        (np.array([[1, 2]], dtype='timedelta64[ns]'), 'real numeric'),
+        (np.ma.array([[.25, .5]], mask=[[True, False]]), 'masked'),
+    ):
+        with pytest.raises(ValueError, match=f'points.*{reason}'):
+            coerce_point_array(Source(), dim=2, name='points')
+
+
 def test_mask_work_is_local_to_one_call_and_skips_plain_storage(monkeypatch):
     from pyvoro2._internal.validation import require_unmasked
 

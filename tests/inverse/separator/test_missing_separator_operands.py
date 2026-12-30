@@ -1,5 +1,6 @@
 """Missing rows, site values and operator operands must fail before use."""
 import copy
+from collections.abc import Sequence
 from dataclasses import fields, replace
 import pickle
 
@@ -54,10 +55,17 @@ class IndexedPoints:
         return (self.first, P[1])[index]
 
 
+class SequencePoints(IndexedPoints, Sequence):
+    @property
+    def __array_interface__(self):
+        raise AttributeError('only row storage is available')
+
+
+@pytest.mark.parametrize('rows', [IndexedPoints, SequencePoints])
 @pytest.mark.parametrize('x', [.25, .375])
-def test_indexed_points_cannot_hide_a_different_distance(x):
+def test_indexed_points_cannot_hide_a_different_distance(rows, x):
     for row in complete([x, .5]):
-        data = IndexedPoints(row)
+        data = rows(row)
         obs = sep.resolve_separator_observations(data, ROWS, domain=BOX)
         assert obs.distance.tolist() == [.75-x]
     row.mask[0] = True
@@ -65,13 +73,15 @@ def test_indexed_points_cannot_hide_a_different_distance(x):
         sep.resolve_separator_observations(data, ROWS, domain=BOX)
 
 
+@pytest.mark.parametrize('rows', [IndexedPoints, SequencePoints])
+@pytest.mark.parametrize('x', [.25, .375])
 @pytest.mark.parametrize('operation', [
     sep.fit_weights_from_separators, sep.solve_self_consistent_power_weights,
     sep.match_realized_pairs,
 ])
-def test_missing_indexed_point_leaves_observations_unbound(operation):
+def test_missing_indexed_point_leaves_observations_unbound(operation, rows, x):
     obs = unbound()
-    data = IndexedPoints(np.ma.array(P[0], mask=[True, False]))
+    data = rows(np.ma.array([x, .5], mask=[True, False]))
     opts = {'weights': [0., 0.]} if operation is sep.match_realized_pairs else {}
     with pytest.raises(ValueError, match='points.*masked'):
         operation(data, constraints=obs, domain=BOX, **opts)
@@ -102,8 +112,6 @@ def test_complete_buffers_preserve_rows_and_exact_object_ids():
 
 
 def test_row_unit_vector_is_consumed_only_once():
-    from collections.abc import Sequence
-
     class Spaces(Sequence):
         def __len__(self):
             return 2
