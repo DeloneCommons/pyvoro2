@@ -83,6 +83,7 @@ from .solver import (
     ConnectivityDiagnostics,
     SeparatorFitResult,
     _apply_connectivity_policy,
+    _check_solver_compatibility,
     fit_weights_from_separators,
 )
 from ...diagnostics import TessellationDiagnostics as TessellationDiagnostics3D
@@ -1467,6 +1468,9 @@ def solve_self_consistent_power_weights(
 
     warnings_list = list(resolved.warnings)
     full_problem = build_power_fit_problem(resolved, model=model)
+    # Any candidate can enter, even at the final refit. Check the method
+    # here, leaving feasibility to each selected subset.
+    _check_solver_compatibility(full_problem, fit_solver, name='fit_solver')
     add_streak = np.zeros(m, dtype=np.int64)
     drop_streak = np.zeros(m, dtype=np.int64)
     toggle_count = np.zeros(m, dtype=np.int64)

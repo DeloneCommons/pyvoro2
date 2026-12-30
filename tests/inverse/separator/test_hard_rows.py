@@ -2,8 +2,10 @@
 
 from dataclasses import replace
 from fractions import Fraction as Q
+import json
 import math
 import sys
+from unittest.mock import Mock
 import warnings
 
 import numpy as np
@@ -13,6 +15,7 @@ import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
 from pyvoro2.inverse.separator import problem, solver
 from pyvoro2.inverse.separator._identity import _row_ids
+from pyvoro2.planar import Box as Box2D
 
 
 POINTS = np.array([[.5, 1., 1.], [8.5, 1., 1.]])
@@ -309,6 +312,33 @@ def test_equality_uses_two_stored_operands_and_two_tolerances(
     assert problem._hard_precheck(hard) == (True, None, ())
 
 
+def test_position_row_can_pass_beyond_the_first_projection_failure():
+    d = 2.**-40
+    bound = -4.813038028951343e-13
+    obs = sep.resolve_separator_observations(
+        [(0., 0.), (d, 0.)], [(0, 1, 0.)], measurement='position', confidence=[0.],
+    )
+    built = sep.build_power_fit_problem(
+        obs, model=sep.FitModel(feasible=sep.FixedValue(bound)),
+    )
+    assert built.hard_feasible and built.hard_conflict is None
+    _check_projection(built._hard_rows, [(bound, bound)])
+    y = 5.186961971048729e-13
+    assert built._hard_rows.projection[1][0] == y
+    # The first outward neighbor fails. The tolerance then jumps while
+    # the rounded gap stays constant, admitting two more positions.
+    for passes in (True, False, True, True, False):
+        weights = [2 * d * (y - d / 2), 0.]
+        assert built.predict_measurement(weights)[0] == y
+        admitted, gap, tolerance = _admission(bound, y, bound)
+        assert admitted is passes
+        status = built.objective_breakdown(weights)
+        assert status.hard_constraints_satisfied is passes
+        assert status.hard_max_violation == gap
+        assert status.hard_max_tolerance == tolerance
+        y = math.nextafter(y, math.inf)
+
+
 def test_common_shift_requires_new_affine_check_even_at_equal_difference():
     obs = sep.resolve_separator_observations(
         [(0., 0.), (1., 0.)], [(0, 1, .5), (1, 0, .5)], confidence=[0., 0.],
@@ -390,6 +420,118 @@ def test_empty_hard_set_has_no_bounds_and_preserves_direct_fit():
     assert fit.is_optimal and fit.objective == plain.objective
     np.testing.assert_array_equal(fit.weights, [2., 4.])
     assert fit.to_report(obs) == plain.to_report(obs)
+
+
+def _collinear(n, dim=2):
+    points = [(float(i),) + (0.,) * (dim - 1) for i in range(n)]
+    box = Box2D if dim == 2 else pv.Box
+    return points, box(((-1., 3.),) + ((-1., 1.),) * (dim - 1))
+
+
+@pytest.mark.parametrize('n, dim', [(2, 2), (3, 2), (2, 3)])
+@pytest.mark.parametrize('resolved', [False, True])
+@pytest.mark.parametrize('kwargs', [
+    pytest.param({}, id='default'),
+    pytest.param({'fit_solver': 'direct'}, id='direct'),
+    pytest.param({'fit_solver': 'direct', 'options': sep.ActiveSetOptions(max_iter=1)},
+                 id='short-budget'),
+])
+def test_active_direct_rejects_hard_candidates_before_work(
+    monkeypatch, n, dim, resolved, kwargs,
+):
+    from pyvoro2.inverse.separator import active
+
+    points, box = _collinear(n, dim)
+    rows = [(0, n - 1, .5)]
+    if resolved:
+        rows = sep.resolve_separator_observations(points, rows, domain=box)
+    model = sep.FitModel(feasible=sep.Interval(.25, .75))
+    build = Mock(wraps=active.build_power_fit_problem)
+    fit = Mock(wraps=active.fit_weights_from_separators)
+    realize = Mock(wraps=active.match_realized_pairs)
+    monkeypatch.setattr(active, 'build_power_fit_problem', build)
+    monkeypatch.setattr(active, 'fit_weights_from_separators', fit)
+    monkeypatch.setattr(active, 'match_realized_pairs', realize)
+    with pytest.raises(ValueError, match="solver='direct'.*solver='admm'"):
+        sep.solve_self_consistent_power_weights(
+            points, rows, domain=box, model=model, active0=[False], **kwargs,
+        )
+    build.assert_called_once()
+    fit.assert_not_called()
+    realize.assert_not_called()
+
+
+@pytest.fixture(params=['dense', 'sparse'])
+def backend(request):
+    if request.param == 'sparse':
+        pytest.importorskip('scipy.sparse.linalg')
+    return request.param
+
+
+def test_direct_interval_without_any_candidates_is_no_work(backend):
+    points, box = _collinear(2)
+    model = sep.FitModel(feasible=sep.Interval(.25, .75))
+    fixed = sep.fit_weights_from_separators(
+        points, [], domain=box, model=model, solver='direct', linear_backend=backend,
+    )
+    result = sep.solve_self_consistent_power_weights(
+        points, [], domain=box, model=model, fit_solver='direct',
+        fit_linear_backend=backend,
+    )
+    assert result.termination == 'self_consistent' and not result.active_mask.size
+    for fit in (fixed, result.fit):
+        assert fit.is_optimal
+        assert (fit.solver, fit.linear_backend, fit.n_iter) == ('none', None, 0)
+
+
+@pytest.mark.parametrize('n, dim, short', [
+    (2, 2, False), (3, 2, False), (2, 2, True), (2, 3, False),
+])
+def test_active_admm_can_start_without_selected_hard_rows(backend, n, dim, short):
+    points, box = _collinear(n, dim)
+    obs = sep.resolve_separator_observations(points, [(0, n - 1, .5)], domain=box)
+    result = sep.solve_self_consistent_power_weights(
+        points, obs, domain=box, model=sep.FitModel(feasible=sep.Interval(.25, .75)),
+        active0=[False], fit_solver='admm', fit_linear_backend=backend,
+        options=sep.ActiveSetOptions(max_iter=1) if short else None,
+        return_history=True,
+    )
+    assert result.termination == ('max_outer_iter' if short else 'self_consistent')
+    assert result.active_mask.tolist() == [n == 2]
+    assert result.history[0].n_active_fit == 0
+    assert len(result.history) == (2 if n == 2 and not short else 1)
+    assert result.fit.is_optimal
+    if n == 2:
+        # With one outer step only the mandatory refit sees the added row.
+        assert result.fit.solver == 'admm' and result.fit.n_iter > 0
+        assert result.fit.objective.hard_constraints_satisfied
+    else:
+        assert result.fit.solver == 'none' and result.fit.n_iter == 0
+    report = result.to_report()
+    assert report['schema']['version'] == 4
+    expected_ids = list(_row_ids(obs)) if n == 2 else []
+    assert report['fit']['observation_set']['row_ids'] == expected_ids
+    assert json.loads(sep.dumps_report_json(report)) == report
+
+
+def test_full_hard_conflict_does_not_veto_active_subset(backend):
+    points, box = _collinear(3)
+    rows = [(0, 1, .5), (1, 2, .5), (0, 2, .5)]
+    obs = sep.resolve_separator_observations(points, rows, domain=box)
+    model = sep.FitModel(feasible=sep.FixedValue(.75))
+    full = sep.build_power_fit_problem(obs, model=model)
+    assert not full.hard_feasible and full.hard_conflict is not None
+    mask = [True, True, False]
+    result = sep.solve_self_consistent_power_weights(
+        points, rows, domain=box, model=model, active0=mask, fit_solver='admm',
+        fit_linear_backend=backend,
+    )
+    assert result.termination == 'self_consistent'
+    assert result.active_mask.tolist() == mask
+    assert result.fit.is_optimal and result.fit.conflict is None
+    assert result.fit.objective.hard_constraints_satisfied
+    assert result.fit.predicted.shape == (2,)
+    assert all(_admission(.75, y, .75)[0] for y in result.fit.predicted)
 
 
 def test_disabled_rows_never_enter_hard_arithmetic(monkeypatch):

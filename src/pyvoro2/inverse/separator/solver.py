@@ -417,6 +417,25 @@ def fit_weights_from_separators(
     )
 
 
+def _check_solver_compatibility(
+    problem: SeparatorFitProblem,
+    solver: Literal['direct', 'admm'],
+    *,
+    name: str = 'solver',
+) -> bool:
+    """Validate the requested method and return whether the problem requires ADMM."""
+    requires_admm = _requires_admm(
+        problem.model, has_hard_constraints=problem._hard_rows is not None,
+    )
+    if solver == 'direct' and requires_admm:
+        raise ValueError(
+            f"{name}='direct' cannot be used with hard constraints, "
+            "non-quadratic mismatch, or active scalar penalties; select "
+            f"{name}='admm'"
+        )
+    return requires_admm
+
+
 def _fit_power_weights_resolved(
     constraints: SeparatorObservations,
     *,
@@ -472,6 +491,7 @@ def _fit_power_weights_resolved(
         _require_scipy_sparse()
 
     problem = build_power_fit_problem(constraints, model=model)
+    nonquadratic = _check_solver_compatibility(problem, solver)
     hard = problem._hard_rows
     accepted_hard_bounds = None if hard is None else hard.projection
     lam = float(problem.regularization_strength)
@@ -480,14 +500,6 @@ def _fit_power_weights_resolved(
         if problem.model.regularization.reference is None
         else problem.regularization_reference
     )
-
-    nonquadratic = _requires_admm(model, has_hard_constraints=hard is not None)
-    if solver == 'direct' and nonquadratic:
-        raise ValueError(
-            "solver='direct' cannot be used with hard constraints, "
-            "non-quadratic mismatch, or active scalar penalties; select "
-            "solver='admm'"
-        )
 
     connectivity = None if connectivity_check == 'none' else problem.connectivity
     if connectivity is not None:
