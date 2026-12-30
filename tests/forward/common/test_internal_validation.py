@@ -492,6 +492,51 @@ def test_structured_object_fields_include_nested_subarrays_and_cycles():
             require_unmasked(array, name='samples')
 
 
+def test_numeric_masked_record_stays_scalar_but_structured_arrays_keep_their_rank():
+    from pyvoro2._internal.validation import require_unmasked, unmasked_view
+
+    data = np.zeros(1, dtype=[('xy', float, 2), ('id', 'i8')])
+    data[0] = ((.25, .75), 2**53 + 7)
+    records = np.ma.array(data, mask=False)
+    record = records[0]
+    checked = require_unmasked(record, name='samples')
+    assert isinstance(checked, np.void)
+    assert checked[0].tolist() == [.25, .75] and checked[1] == 2**53 + 7
+    for array in (records, records.reshape(())):
+        assert require_unmasked(array, name='samples') is array
+        view = unmasked_view(array, name='samples')
+        assert isinstance(view, np.ndarray) and view.shape == array.shape
+    records.mask['xy'][0, 1] = True
+    with pytest.raises(ValueError, match='samples.*masked'):
+        require_unmasked(record, name='samples')
+
+
+def test_masked_record_back_reference_uses_the_original_visit_key(monkeypatch):
+    from pyvoro2._internal.validation import require_unmasked
+
+    data = np.empty(1, dtype=[('x', object), ('link', object)])
+    data['x'][0] = np.ma.masked
+    record = np.ma.array(data, mask=False)[0]
+    data['link'][0] = record
+    asarray = np.asarray
+    visits = 0
+
+    def bounded(value, *args, **kwargs):
+        nonlocal visits
+        if value is record:
+            visits += 1
+            assert visits <= 4, 'repeated conversion of a cyclic record'
+        return asarray(value, *args, **kwargs)
+
+    monkeypatch.setattr(np, 'asarray', bounded)
+    try:
+        with pytest.raises(ValueError, match='samples.*masked'):
+            require_unmasked(record, name='samples')
+        assert data['link'][0] is record
+    finally:
+        data['link'][0] = None
+
+
 def test_original_value_walk_handles_a_deep_cycle_without_recursion():
     from pyvoro2._internal.validation import require_unmasked
 

@@ -255,6 +255,54 @@ def test_plot_retains_each_vertex_export(form, provider, dtype):
         plt.close(fig)
 
 
+def axes_state(ax):
+    return (list(ax.lines), list(ax.texts), ax.get_xlim(), ax.get_ylim(),
+            ax.get_xlabel(), ax.get_ylabel(), ax.get_aspect(), ax.dataLim.bounds)
+
+
+@pytest.mark.parametrize('names', [('a', 'b'), ('b', 'a')])
+@pytest.mark.parametrize('case', ['range', 'unchanged', 'nested', 'outer'])
+def test_plot_preserves_masked_scalar_record_fields(names, case):
+    plt = pytest.importorskip('matplotlib.pyplot')
+    x = np.ma.array(.25, mask=case == 'nested')
+    first = (x, .5)
+    last = range(2)
+    if case == 'unchanged':
+        last = (0., 1.)
+    elif case == 'outer':
+        last = Pair(0., 1.)
+
+    data = np.empty(1, dtype=[(name, object) for name in names])
+    data['a'][0], data['b'][0] = first, last
+    records = np.ma.array(data, mask=False)
+    records.mask['a'][0] = case == 'outer'
+    record = records[0]
+    mask = record.mask.copy()
+    indices = [names.index('a'), names.index('b')]
+    cell = dict(vertices=record, edges=[dict(vertices=indices)])
+    fig, ax = plt.subplots()
+    try:
+        ax.plot([4, 8], [2, 1])
+        ax.text(4, 2, 'keep')
+        ax.set(xlabel='x', ylabel='y', aspect=.75)
+        if case in ('nested', 'outer'):
+            before = axes_state(ax)
+            with pytest.raises(ValueError, match=r'cell\.vertices.*masked'):
+                planar.plot_tessellation([cell], ax=ax)
+            assert axes_state(ax) == before
+            if case == 'outer':
+                assert last.reads == []
+        else:
+            planar.plot_tessellation([cell], ax=ax)
+            assert ax.lines[-1].get_xdata().tolist() == [.25, 0.]
+            assert ax.lines[-1].get_ydata().tolist() == [.5, 1.]
+        assert cell['vertices'] is record and record.mask == mask
+        assert data['a'][0] is first and data['b'][0] is last
+        assert first[0] is x and x.mask == (case == 'nested') and x.data == .25
+    finally:
+        plt.close(fig)
+
+
 @pytest.mark.parametrize('field', ['vertices', 'bounds'])
 @pytest.mark.parametrize('form', ['record', 'array'])
 @pytest.mark.parametrize('missing', [False, True])
@@ -274,16 +322,11 @@ def test_plot_uses_checked_object_pairs_without_editing_them(field, form, missin
         ax.text(4, 2, 'keep')
         ax.set(xlabel='x', ylabel='y', aspect=.75)
 
-        def state():
-            return (list(ax.lines), list(ax.texts), ax.get_xlim(), ax.get_ylim(),
-                    ax.get_xlabel(), ax.get_ylabel(), ax.get_aspect(),
-                    ax.dataLim.bounds)
-
         if missing:
-            before = state()
+            before = axes_state(ax)
             with pytest.raises(ValueError, match=field):
                 planar.plot_tessellation(ax=ax, **options)
-            assert state() == before
+            assert axes_state(ax) == before
         else:
             planar.plot_tessellation(ax=ax, **options)
             assert first.reads == last.reads == [0, 1]

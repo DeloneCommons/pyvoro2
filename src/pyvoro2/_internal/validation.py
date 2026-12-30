@@ -307,13 +307,19 @@ def _mask_any(mask) -> bool:
     return bool(mask.any())
 
 
-def _check_array(value, name: str, reject_temporal: bool) -> None:
+def _checked_array(value, name: str, reject_temporal: bool) -> np.ndarray | np.void:
+    """Check the original mask before exposing a scalar record's fields."""
     if isinstance(value, np.ma.MaskedArray) and value.size:
         mask = np.ma.getmask(value)
         if mask is not np.ma.nomask and _mask_any(mask):
             raise ValueError(f'{name} must not contain masked values')
+        if isinstance(value, np.ma.mvoid):
+            # Extract the scalar from the 0-D view so indexing and copying
+            # still operate on a record.
+            value = np.asarray(value)[()]
     if reject_temporal and value.dtype.kind in 'mM':
         raise ValueError(f'{name} must contain only real numeric values')
+    return value
 
 
 def _indexed_rows(value: object) -> bool:
@@ -359,12 +365,11 @@ def require_unmasked(
 
     Indexable producers may reuse a row, and distinct array providers may
     overwrite the same buffer. Capture each nested export before the next.
-    Keep the visit table local to this call, since even a read-only array can
-    have a mutable mask. Never expand nomask to the shape of the data.
+    Keep visits local to this call, since even a read-only array can have
+    a mutable mask. Never expand nomask to the shape of the data.
     """
     if isinstance(values, np.ndarray) and not values.dtype.hasobject:
-        _check_array(values, name, reject_temporal)
-        return values
+        return _checked_array(values, name, reject_temporal)
     if values is None or type(values) in (str, bytes, int, float, bool):
         return values
     # Finish each child before requesting its next sibling. An explicit stack
@@ -424,7 +429,7 @@ def _checked_operand(value, name, reject_temporal, active, seen, *, freeze=False
 
     if result is not None:
         # Key visits by the original object, including distinct buffer slices.
-        _check_array(result, name, reject_temporal)
+        result = _checked_array(result, name, reject_temporal)
         snapshot = freeze or nested_export
         if snapshot:
             if isinstance(result, np.ma.MaskedArray):
