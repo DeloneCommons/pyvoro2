@@ -440,6 +440,18 @@ def test_nested_buffer_slices_are_distinct_on_each_call(object_buffer):
         require_unmasked(first, name='ids')
 
 
+def test_unchanged_buffer_cycle_keeps_its_borrowed_view(object_buffer):
+    from pyvoro2._internal.validation import require_unmasked
+
+    data, view = object_buffer
+    data[0] = view
+    checked = require_unmasked(view, name='ids')
+    assert checked[0] is view and np.shares_memory(checked, data)
+    data[1] = np.ma.masked
+    with pytest.raises(ValueError, match='ids.*masked'):
+        require_unmasked(view, name='ids')
+
+
 def test_reused_buffer_back_reference_points_to_each_snapshot(object_buffer):
     from pyvoro2._internal.validation import require_unmasked
 

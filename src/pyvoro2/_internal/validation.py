@@ -427,13 +427,28 @@ def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
         if result.dtype.hasobject:
             # A shallow array copy still aliases mutable object coordinates.
             seen[id(value)] = result
-            for field in _object_fields(result):
+            detached = None
+            for index, field in enumerate(_object_fields(result)):
                 for k, item in enumerate(field.flat):
                     checked = yield _checked_operand(
                         item, name, reject_temporal, seen, freeze=freeze,
                     )
-                    if freeze and checked is not item:
-                        field.flat[k] = checked
+                    if checked is item:
+                        continue
+                    # A borrowed NumPy view still describes the original
+                    # buffer, including any back-reference. A copy can hold
+                    # checked rows that the buffer itself does not contain.
+                    if (not freeze and isinstance(item, memoryview)
+                            and not checked.flags.owndata):
+                        continue
+                    # Keep checked rows for the consumer without writing into
+                    # caller-owned slots. Frozen rows already own their copy.
+                    if not freeze and detached is None:
+                        result = result.copy()
+                        seen[id(value)] = result
+                        detached = tuple(_object_fields(result))
+                    target = field if freeze else detached[index]
+                    target.flat[k] = checked
         if freeze or isinstance(value, memoryview):
             # The next row may reuse this buffer with different contents.
             seen.pop(id(value), None)
