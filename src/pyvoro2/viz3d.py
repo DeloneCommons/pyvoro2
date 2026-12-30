@@ -31,13 +31,13 @@ Notes
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Sequence, Literal
 
 import numpy as np
 
 from ._internal.validation import (
-    require_string_choice, require_unmasked, unmasked_sequence, unmasked_view,
+    iter_unmasked, require_string_choice, require_unmasked, unmasked_view,
 )
 from .domains import Box, OrthorhombicCell, PeriodicCell, _check_domain
 from .normalize import NormalizedTopology, NormalizedVertices
@@ -194,6 +194,18 @@ def add_axes(
     return view
 
 
+def _coordinates(values, name):
+    """Keep coordinates independent of later cell, face or label yields."""
+    return np.array(unmasked_view(values, name=name), dtype=float, copy=True)
+
+
+def _checked_labels(labels):
+    if labels is None:
+        return None
+    return tuple(None if label is None else str(label)
+                 for label in iter_unmasked(labels, name='labels'))
+
+
 def add_sites(
     view: Any,
     points: np.ndarray,
@@ -208,8 +220,8 @@ def add_sites(
     """Add generator sites as spheres, optionally with text labels."""
 
     _require_py3dmol()
-    pts = np.asarray(unmasked_view(points, name='points'), dtype=float)
-    labels = unmasked_sequence(labels, name='labels')
+    pts = _coordinates(points, 'points')
+    labels = _checked_labels(labels)
     if pts.ndim != 2 or pts.shape[1] != 3:
         raise ValueError('points must have shape (n, 3)')
     if labels is not None and len(labels) != len(pts):
@@ -250,8 +262,8 @@ def add_vertices(
     """Add vertex markers as small spheres, optionally with labels."""
 
     _require_py3dmol()
-    v = np.asarray(unmasked_view(vertices, name='vertices'), dtype=float)
-    labels = unmasked_sequence(labels, name='labels')
+    v = _coordinates(vertices, 'vertices')
+    labels = _checked_labels(labels)
     if v.ndim != 2 or v.shape[1] != 3:
         raise ValueError('vertices must have shape (m, 3)')
     if labels is not None and len(labels) != len(v):
@@ -351,78 +363,74 @@ def add_cell_wireframe(
     return add_tessellation_wireframe(view, [cell], color=color, line_width=line_width)
 
 
-def _checked_cells(cells, cell_ids, *, sites=False, wrapping=False, markers=False):
-    """Validate the fields used for selection, wrapping, lines and markers.
+@dataclass(slots=True)
+class _DrawCell:
+    """Only the values used by the drawing layers, detached from the producer."""
 
-    The site layer draws all sites, even when only some wireframes are
-    requested. Keep the original dictionaries intact when saving iterators.
-    """
+    selected: bool
+    site: np.ndarray | None = None
+    site_label: str = ''
+    vertices: np.ndarray | None = None
+    vertex_ids: tuple[Any, ...] | None = None
+    edges: set[tuple[int, int]] = field(default_factory=set)
+
+
+def _scalar_id(value):
+    # Extract a reusable scalar buffer without routing wide IDs through float.
+    return value.item() if isinstance(value, np.ndarray) and value.ndim == 0 else value
+
+
+def _wireframe_edges(faces):
+    edges = set()
+    for face in iter_unmasked(faces, name='cell.faces'):
+        indices = face.get('vertices')
+        if indices is None:
+            continue
+        idx = tuple(int(i) for i in iter_unmasked(indices, name='face.vertices'))
+        for k, a in enumerate(idx):
+            b = idx[(k + 1) % len(idx)]
+            if a != b:
+                edges.add((a, b) if a < b else (b, a))
+    return edges
+
+
+def _checked_cells(
+    cells, cell_ids, *, sites=False, wrapping=False, markers=False,
+) -> list[_DrawCell]:
+    """Snapshot each cell and its face indices before advancing either stream."""
+    if cell_ids is not None:
+        cell_ids = {_scalar_id(i) for i in iter_unmasked(cell_ids, name='cell_ids')}
+
     result = []
-    for cell in unmasked_sequence(cells, name='cells'):
-        cid = cell.get('id')
-        if cell_ids is not None or sites:
-            require_unmasked(cid, name='cell.id')
-        selected = cell_ids is None or cid in cell_ids
-        if sites or wrapping:
-            require_unmasked(cell.get('site'), name='cell.site')
-        if sites and 'id' not in cell:
-            require_unmasked(cell.get('query_index'), name='cell.query_index')
-        if selected or wrapping:
-            require_unmasked(cell.get('vertices'), name='cell.vertices')
-        if selected:
-            if markers:
-                require_unmasked(cell.get('vertex_global_id'),
-                                 name='cell.vertex_global_id')
-            faces = cell.get('faces')
-            if faces is not None:
-                faces = unmasked_sequence(faces, name='cell.faces')
-                for face in faces:
-                    require_unmasked(face.get('vertices'), name='face.vertices')
-                if faces is not cell['faces']:
-                    cell = dict(cell, faces=faces)
-        result.append(cell)
+    for index, cell in enumerate(iter_unmasked(cells, name='cells')):
+        site = cell.get('site') if sites or wrapping else None
+        cid = None
+        if cell_ids is not None or (sites and site is not None):
+            cid = _scalar_id(require_unmasked(cell.get('id'), name='cell.id'))
+        draw = _DrawCell(selected=cell_ids is None or cid in cell_ids)
+        # The site layer includes unselected cells. Wrapping translates their
+        # vertices only when there is a site to determine the translation.
+        if site is not None:
+            draw.site = _coordinates(site, 'cell.site')
+            if sites:
+                label = cid if 'id' in cell else require_unmasked(
+                    cell.get('query_index', index), name='cell.query_index',
+                )
+                draw.site_label = f'p{label}'
+        if draw.selected or (wrapping and site is not None):
+            vertices = cell.get('vertices')
+            if vertices is not None:
+                draw.vertices = _coordinates(vertices, 'cell.vertices')
+        if draw.selected:
+            if markers and (ids := cell.get('vertex_global_id')) is not None:
+                draw.vertex_ids = tuple(
+                    _scalar_id(i)
+                    for i in iter_unmasked(ids, name='cell.vertex_global_id')
+                )
+            if (faces := cell.get('faces')) is not None:
+                draw.edges = _wireframe_edges(faces)
+        result.append(draw)
     return result
-
-
-def _draw_cell_wireframe(view, cell, color, line_width):
-    verts = cell.get('vertices')
-    faces = cell.get('faces')
-    if verts is None or faces is None:
-        return view
-    # Be robust to both list and numpy inputs.
-    if len(faces) == 0:
-        return view
-    v = np.asarray(verts, dtype=float)
-    if v.ndim != 2 or v.shape[1] != 3 or v.size == 0:
-        return view
-
-    edges: set[tuple[int, int]] = set()
-    for f in faces:
-        idx = f.get('vertices')
-        if idx is None or len(idx) == 0:
-            continue
-        m = len(idx)
-        for k in range(m):
-            a = int(idx[k])
-            b = int(idx[(k + 1) % m])
-            if a == b:
-                continue
-            if a > b:
-                a, b = b, a
-            edges.add((a, b))
-
-    for a, b in edges:
-        if a < 0 or b < 0 or a >= len(v) or b >= len(v):
-            continue
-        view.addLine(
-            {
-                'start': _xyz(v[a]),
-                'end': _xyz(v[b]),
-                'color': color,
-                'lineWidth': float(line_width),
-            }
-        )
-    return view
 
 
 def add_tessellation_wireframe(
@@ -436,30 +444,27 @@ def add_tessellation_wireframe(
     """Add wireframes for multiple cells."""
 
     _require_py3dmol()
-    cell_ids = unmasked_sequence(cell_ids, name='cell_ids')
     checked = _checked_cells(cells, cell_ids)
-    return _draw_wireframes(view, checked, cell_ids, color, line_width)
+    return _draw_wireframes(view, checked, color, line_width)
 
 
-def _draw_wireframes(view, cells, cell_ids, color, line_width):
+def _draw_wireframes(view, cells, color, line_width):
     for cell in cells:
-        if cell_ids is None or cell.get('id') in cell_ids:
-            _draw_cell_wireframe(view, cell, color, line_width)
+        v = cell.vertices
+        if v is None or v.ndim != 2 or v.shape[1] != 3:
+            continue
+        for a, b in cell.edges:
+            if a < 0 or b < 0 or a >= len(v) or b >= len(v):
+                continue
+            view.addLine(
+                {
+                    'start': _xyz(v[a]),
+                    'end': _xyz(v[b]),
+                    'color': color,
+                    'lineWidth': float(line_width),
+                }
+            )
     return view
-
-
-def _shift_cell_geometry(cell: dict[str, Any], delta: np.ndarray) -> dict[str, Any]:
-    """Return a shallow copy of `cell` with site/vertices shifted by `-delta`."""
-
-    out = dict(cell)
-    if out.get('site') is not None:
-        s = np.asarray(out['site'], dtype=float)
-        out['site'] = (s - delta).tolist()
-    if out.get('vertices') is not None:
-        v = np.asarray(out['vertices'], dtype=float)
-        if v.ndim == 2 and v.shape[1] == 3:
-            out['vertices'] = (v - delta).tolist()
-    return out
 
 
 def _dedup_vertices(vertices: np.ndarray, *, tol: float) -> np.ndarray:
@@ -492,10 +497,9 @@ def _dedup_vertices(vertices: np.ndarray, *, tol: float) -> np.ndarray:
 
 
 def _collect_vertex_markers_from_cells(
-    cells: Sequence[dict[str, Any]],
+    cells: Sequence[_DrawCell],
     *,
     tol: float,
-    cell_ids: set[int] | None = None,
 ) -> tuple[np.ndarray, list[str] | None]:
     """Collect vertex marker positions and optional labels.
 
@@ -518,16 +522,9 @@ def _collect_vertex_markers_from_cells(
     seen: set[tuple[int, int, int, int]] = set()
 
     for c in cells:
-        cid = c.get('id')
-        if cell_ids is not None and cid not in cell_ids:
+        v, gids = c.vertices, c.vertex_ids
+        if v is None or gids is None:
             continue
-
-        vv = c.get('vertices')
-        gids = c.get('vertex_global_id')
-        if vv is None or gids is None:
-            continue
-
-        v = np.asarray(vv, dtype=float)
         if v.ndim != 2 or v.shape[1] != 3 or v.size == 0:
             continue
         if len(gids) != len(v):
@@ -613,7 +610,6 @@ def view_tessellation(
     )
     py3Dmol = _require_py3dmol()
     st = style or VizStyle()
-    cell_ids = unmasked_sequence(cell_ids, name='cell_ids')
     for key, value in (
         ('axes_length', axes_length), ('wrap_cells', wrap_cells),
         ('show_domain', show_domain), ('show_axes', show_axes),
@@ -625,34 +621,32 @@ def view_tessellation(
 
     # Unpack normalized inputs if provided
     global_vertices: np.ndarray | None = None
-    cell_list: Sequence[dict[str, Any]]
+    cell_list: Iterable[dict[str, Any]]
     if isinstance(cells, TessellationResult):
         if cells.dimension != 3 or not cells.has_boundaries:
             raise ValueError('plotting requires a 3D result with return_geometry=True')
         cell_list = cells.to_cells()
     elif isinstance(cells, (NormalizedVertices, NormalizedTopology)):
-        require_unmasked(cells.global_vertices, name='global_vertices')
-        global_vertices = np.asarray(cells.global_vertices, dtype=float)
+        global_vertices = np.asarray(
+            unmasked_view(cells.global_vertices, name='global_vertices'), dtype=float,
+        )
         cell_list = cells.cells
     else:
         cell_list = cells
 
     _check_domain(domain)
     wrapping = wrap_cells and domain is not None and is_periodic_domain(domain)
-    cell_list = _checked_cells(
+    draw_cells = _checked_cells(
         cell_list, cell_ids, sites=show_sites, wrapping=wrapping,
         markers=show_vertices and global_vertices is not None,
     )
 
     # Optionally shift each cell so its site is wrapped into the primary domain
-    draw_cells = cell_list
     if wrapping:
         # This is purely a visualization convenience:
         # translate each cell by an integer lattice vector so that its *site*
         # lies in the primary domain.
         if not isinstance(domain, Box):
-            shifted: list[dict[str, Any]] = []
-
             # For PeriodicCell we intentionally wrap into the *geometric*
             # parallelepiped spanned by the user-provided vectors.
             # Precompute the inverse once (important for interactive use).
@@ -662,13 +656,11 @@ def view_tessellation(
                 A = np.column_stack([a, b, c])
                 Ainv = np.linalg.inv(A)
 
-            for cc in cell_list:
-                site = cc.get('site')
-                if site is None:
-                    shifted.append(cc)
+            for cc in draw_cells:
+                if cc.site is None:
                     continue
 
-                s = np.asarray(site, dtype=float).reshape((3,))
+                s = cc.site.reshape((3,))
 
                 if isinstance(domain, PeriodicCell):
                     # Wrap into origin + u*a + v*b + w*c with u,v,w in [0,1).
@@ -687,7 +679,6 @@ def view_tessellation(
                                 sh[k] += 1
 
                     delta = sh[0] * a + sh[1] * b + sh[2] * c
-                    shifted.append(_shift_cell_geometry(cc, delta))
 
                 else:
                     # OrthorhombicCell wrapping uses the same definition as
@@ -698,9 +689,11 @@ def view_tessellation(
                     )
                     sh = shifts[0].astype(np.int64)
                     delta = sh[0] * a + sh[1] * b + sh[2] * c
-                    shifted.append(_shift_cell_geometry(cc, delta))
 
-            draw_cells = shifted
+                cc.site = cc.site - delta
+                v = cc.vertices
+                if v is not None and v.ndim == 2 and v.shape[1] == 3:
+                    cc.vertices = v - delta
 
     v = py3Dmol.view(width=width, height=height)
     v.setBackgroundColor(st.background)
@@ -737,13 +730,10 @@ def view_tessellation(
     if show_sites:
         pts = []
         lbls: list[str] = []
-        for idx, c in enumerate(draw_cells):
-            site = c.get('site')
-            if site is None:
-                continue
-            pts.append(site)
-            lab = c.get('id', c.get('query_index', idx))
-            lbls.append(f'p{lab}')
+        for c in draw_cells:
+            if c.site is not None:
+                pts.append(c.site)
+                lbls.append(c.site_label)
         if pts:
             pts_arr = np.asarray(pts, dtype=float)
             if show_site_labels and len(lbls) <= int(max_site_labels):
@@ -769,7 +759,7 @@ def view_tessellation(
                 )
 
     # Cell wireframes
-    _draw_wireframes(v, draw_cells, cell_ids, st.edge_color, st.edge_line_width)
+    _draw_wireframes(v, draw_cells, st.edge_color, st.edge_line_width)
 
     # Vertex markers (optional)
     if show_vertices:
@@ -783,9 +773,7 @@ def view_tessellation(
             tol = 1e-8 * (
                 float(domain_length_scale(domain)) if domain is not None else 1.0
             )
-            vtx, vlabels = _collect_vertex_markers_from_cells(
-                draw_cells, tol=tol, cell_ids=cell_ids
-            )
+            vtx, vlabels = _collect_vertex_markers_from_cells(draw_cells, tol=tol)
             if vtx.size:
                 # Decide whether to show labels.
                 if show_vertex_labels == 'off':
@@ -840,13 +828,9 @@ def view_tessellation(
             # Fall back to deduplicating local vertices (no global ids).
             all_v = []
             for c in draw_cells:
-                cid = c.get('id')
-                if cell_ids is not None and cid not in cell_ids:
+                arr = c.vertices
+                if not c.selected or arr is None:
                     continue
-                vv = c.get('vertices')
-                if vv is None:
-                    continue
-                arr = np.asarray(vv, dtype=float)
                 if arr.ndim == 2 and arr.shape[1] == 3 and arr.size:
                     all_v.append(arr)
             if all_v:

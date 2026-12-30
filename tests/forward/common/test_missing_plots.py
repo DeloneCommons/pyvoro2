@@ -247,3 +247,190 @@ def test_one_shot_planar_records_checked_before_drawing(field):
         assert not ax.lines and ax.get_aspect() == 'auto'
     finally:
         plt.close(fig)
+
+
+def reused(values, index, replacement, missing_at=None):
+    """Reuse one buffer. Assignment on the next yield also clears the mask."""
+    buffer = np.ma.array(values, mask=False)
+    buffer.mask[index] = missing_at == 0
+    yield buffer
+    buffer[index] = replacement
+    if missing_at == 1:
+        buffer.mask[index] = True
+    yield buffer
+
+
+@pytest.mark.parametrize('missing_at', [None, 0, 1])
+@pytest.mark.parametrize('field', ['site', 'vertices'])
+def test_planar_plot_snapshots_each_site_label_and_edge(field, missing_at):
+    plt = pytest.importorskip('matplotlib.pyplot')
+    fig, ax = plt.subplots()
+    try:
+        ax.plot([.125], [.5])
+        ax.text(.125, .5, 'keep')
+        ax.set(xlabel='x', ylabel='y', aspect=.75)
+
+        def state():
+            return (list(ax.lines), list(ax.texts), ax.get_xlim(), ax.get_ylim(),
+                    ax.get_xlabel(), ax.get_ylabel(), ax.get_aspect(),
+                    ax.get_adjustable(), ax.dataLim.bounds)
+
+        before = state()
+        if field == 'site':
+            sites = reused([.25, .5], 0, .75, missing_at)
+            labels = reused(11, (), 22)
+            cells = (dict(site=p, id=i) for p, i in zip(sites, labels))
+        else:
+            indices = reused([0, 1], 0, 2, missing_at)
+            edges = (dict(vertices=pair) for pair in indices)
+            cells = [dict(vertices=[[0., 0.], [1., 0.], [2., 0.]], edges=edges)]
+        options = dict(ax=ax, show_sites=True, annotate_ids=True)
+        if missing_at is not None:
+            with pytest.raises(ValueError, match=field):
+                planar.plot_tessellation(cells, **options)
+            assert state() == before
+            return
+        planar.plot_tessellation(cells, **options)
+        expected = [[.25], [.75]] if field == 'site' else [[0., 1.], [2., 1.]]
+        assert [line.get_xdata().tolist() for line in ax.lines] == [[.125], *expected]
+        if field == 'site':
+            assert [text.get_text() for text in ax.texts] == ['keep', '11', '22']
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize('x', [.25, .75])
+def test_structured_object_points_cannot_emit_a_hidden_coordinate(view, x):
+    points = np.empty((2, 3), dtype=[('coord', object)])
+    points['coord'].fill(.25)
+    points['coord'][1, 0] = x
+    for data in complete(points):
+        viz3d.add_sites(view, data)
+        assert view.commands[-1][1][0]['center']['x'] == x
+    view.addSphere({'radius': .1})
+    before = view.commands.copy()
+    points['coord'][1, 0] = missing(x)
+    with pytest.raises(ValueError, match='points.*masked'):
+        viz3d.add_sites(view, points, labels=['one', 'two'])
+    assert view.commands == before
+
+
+@pytest.mark.parametrize('missing_at', [None, 0, 1])
+@pytest.mark.parametrize('fn', [viz3d.add_sites, viz3d.add_vertices])
+def test_streamed_labels_are_saved_before_advancing(view, fn, missing_at):
+    labels = reused('one', (), 'two', missing_at)
+    points = np.eye(3)[:2]
+    if missing_at is not None:
+        with pytest.raises(ValueError, match='labels'):
+            fn(view, points, labels=labels)
+        assert not view.commands
+        return
+    fn(view, points, labels=labels)
+    assert [a[0] for k, a in view.commands if k == 'addLabel'] == ['one', 'two']
+
+
+@pytest.mark.parametrize('missing_at', [None, 0, 1])
+@pytest.mark.parametrize('layer', ['wireframe', 'view'])
+def test_spatial_cells_freeze_geometry_selection_and_markers(view, layer, missing_at):
+    high = layer == 'view'
+    offset = float(high)
+    points = [[1., 0., offset], [0., 1., offset], [0., 0., offset + .25]]
+    vertices = reused(points, (2, 2), offset + .75, missing_at)
+    sites = reused([0., 0., offset + .25], 2, offset + .75)
+    wide = 2**53 + 1
+    markers = reused([1, 2, wide], 2, wide + 2)
+
+    def cells():
+        for cid, v, p, ids in zip((11, 22), vertices, sites, markers):
+            yield dict(triangle(.25, cid), site=p, vertices=v, vertex_global_id=ids)
+
+    def draw():
+        selection = reused(11, (), 22)
+        if high:
+            viz3d.view_tessellation(
+                NormalizedVertices(np.eye(3), cells()), cell_ids=selection,
+                domain=OrthorhombicCell(((0., 1.),)*3), wrap_cells=True,
+                show_vertices=True, show_axes=False, show_domain=False,
+            )
+        else:
+            viz3d.add_tessellation_wireframe(view, cells(), cell_ids=selection)
+
+    view.addSphere({'radius': .1})
+    before = view.commands.copy()
+    if missing_at is not None:
+        with pytest.raises(ValueError, match='vertices'):
+            draw()
+        assert view.commands == before
+        return
+    draw()
+    heights = [args[0][key]['z'] for name, args in view.commands if name == 'addLine'
+               for key in ('start', 'end')]
+    assert (heights.count(.25), heights.count(.75)) == (2, 2)
+    if high:
+        labels = [(a[0], a[1]['position']['z'])
+                  for k, a in view.commands if k == 'addLabel']
+        assert labels[:2] == [('p11', .25), ('p22', .75)]
+        assert (f'v{wide}', .25) in labels and (f'v{wide + 2}', .75) in labels
+
+
+@pytest.mark.parametrize('missing_at', [None, 0, 1])
+@pytest.mark.parametrize('field', ['id', 'query_index', 'vertex_global_id'])
+def test_streamed_marker_ids_and_site_labels(view, field, missing_at):
+    def cells():
+        if field == 'vertex_global_id':
+            values = reused([1, 2, 11], 2, 22, missing_at)
+        else:
+            values = reused(11, (), 22, missing_at)
+        for value, z in zip(values, [.25, .75]):
+            cell = triangle(z)
+            del cell['id']
+            cell[field] = value
+            yield cell
+
+    data = NormalizedVertices(np.eye(3), cells())
+    if missing_at is not None:
+        with pytest.raises(ValueError, match=field):
+            viz3d.view_tessellation(data, show_vertices=True)
+        assert not view.commands
+        return
+    viz3d.view_tessellation(data, show_vertices=True, show_axes=False)
+    prefix = 'v' if field == 'vertex_global_id' else 'p'
+    labels = [args[0] for name, args in view.commands if name == 'addLabel']
+    assert [s for s in labels if s in (prefix+'11', prefix+'22')] == [
+        prefix+'11', prefix+'22',
+    ]
+
+
+@pytest.mark.parametrize('missing_at', [None, 0, 1])
+def test_wireframe_snapshots_each_face_before_the_next_yield(view, missing_at):
+    indices = reused([0, 1, 2], 0, 3, missing_at)
+    cell = dict(vertices=[[0., 0., 0.], *np.eye(3)],
+                faces=Once(dict(vertices=ids) for ids in indices))
+    view.addSphere({'radius': .1})
+    before = view.commands.copy()
+    if missing_at is not None:
+        with pytest.raises(ValueError, match='vertices'):
+            viz3d.add_cell_wireframe(view, cell)
+        assert view.commands == before
+        return
+    viz3d.add_cell_wireframe(view, cell)
+    assert [k for k, _ in view.commands] == ['addSphere'] + ['addLine']*5
+
+
+@pytest.mark.parametrize('site', [{}, {'site': None}, {'site': [.25]*3}])
+@pytest.mark.parametrize('wrap', [False, True])
+def test_unselected_vertices_only_matter_for_wrapping_a_site(view, site, wrap):
+    good = triangle(.25, 11)
+    bad = dict(id=22, vertices=missing(np.eye(3)), **site)
+    options = dict(domain=OrthorhombicCell(((0., 1.),)*3), wrap_cells=wrap,
+                   show_domain=False, show_axes=False, show_sites=False)
+    with pytest.raises(ValueError, match='vertices'):
+        viz3d.view_tessellation([good, bad], cell_ids={22}, **options)
+    assert not view.commands
+    if wrap and site.get('site') is not None:
+        with pytest.raises(ValueError, match='vertices'):
+            viz3d.view_tessellation([good, bad], cell_ids={11}, **options)
+        assert not view.commands
+    else:
+        viz3d.view_tessellation([good, bad], cell_ids={11}, **options)
+        assert [k for k, _ in view.commands].count('addLine') == 3
