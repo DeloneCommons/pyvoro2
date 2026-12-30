@@ -57,6 +57,7 @@ from ._quadratic import (
 )
 from .constraints import (
     _canonical_space,
+    _require_unmasked,
     _SpaceInput,
     DomainAny,
     SeparatorObservations,
@@ -380,6 +381,7 @@ def fit_weights_from_separators(
     )
     model = _scalar_model(model, source_unit)
     if isinstance(constraints, SeparatorObservations):
+        _require_unmasked(confidence, name='confidence')
         resolved = constraints
         if resolved.n_points != pts.shape[0]:
             raise ValueError('resolved constraints do not match the number of points')

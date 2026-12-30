@@ -207,6 +207,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Reject missing entries in masked separator confidence, selection masks,
+  model parameters and L2 references before NumPy can use the underlying
+  values (#224). Arrays without missing entries remain valid.
+
 - Preserve finite separator Laplacian and L2-regularized matrix-vector
   products when individual coefficients, contrasts or intermediate sums
   exceed binary64 range or round to zero (#218). Dense NumPy and sparse

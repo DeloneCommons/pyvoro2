@@ -54,6 +54,7 @@ from ._numerics import (
 )
 from .constraints import (
     _canonical_space,
+    _require_unmasked,
     _SpaceInput,
     _external_id_label,
     _validated_ids_array,
@@ -1332,6 +1333,7 @@ def solve_self_consistent_power_weights(
 ) -> SelfConsistentPowerFitResult:
     """Iteratively refine an active pair set against realized power-diagram
     boundaries."""
+    _require_unmasked(active0, name='active0')
     measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
@@ -1428,6 +1430,7 @@ def solve_self_consistent_power_weights(
     )
     model = _scalar_model(model, source_unit)
     if isinstance(constraints, SeparatorObservations):
+        _require_unmasked(confidence, name='confidence')
         resolved = constraints
         if resolved.n_points != pts.shape[0]:
             raise ValueError('resolved constraints do not match the number of points')

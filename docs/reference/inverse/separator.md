@@ -30,6 +30,11 @@ Caller mutation after construction cannot change them. Resolved arrays and
 their observation views also reject `setflags(write=True)`. The original
 buffers remain independent and keep their write permissions.
 
+Masked NumPy entries are missing values. Confidence, `active0`, subset
+masks, model parameters (including hard units and `applicable`) and the
+site reference reject them, even on disabled rows. Arrays with no masked
+entries follow the same rules as ordinary arrays.
+
 The public direct `SeparatorObservations` constructor accepts only dimensions
 two or three and requires exact point counts; aligned row shapes; in-range
 integer endpoints with `i != j`; dimension-aligned integer shifts; unique
