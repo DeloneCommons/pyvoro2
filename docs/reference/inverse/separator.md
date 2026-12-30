@@ -182,8 +182,37 @@ alone never requires explicit binding.
 measurement, with `applicable=True`. Scalar Huber and boundary penalties
 retain their original interfaces. Vector values, omitted hard conditions
 and different term units are staged for squared loss and soft intervals.
-Only binding supports them. There is no mixed solver or model snapshot in
-report v4.
+Binding is the public entry point for these specifications. There is no
+mixed solver or model snapshot in report v4.
+
+### Hard conditions on selected rows
+
+The scalar solver shares its hard-row preparation with the internal
+mixed-unit checks. After validation, only applicable rows enter hard
+arithmetic. Each row uses both endpoints in the same unit. For
+`z = w[i] - w[j]` the working map is `beta + alpha * z`, evaluated
+with the affine safeguards on the two weights.
+
+| Unit | Working slope | Offset |
+|---|---|---|
+| Fraction | `0.5 / distance2` | `0.5` |
+| Position | `0.5 / distance` | `distance / 2` |
+
+Both distances are stored operands. Multiplying a rounded fraction by
+`distance` can change whether a position equality passes. Recheck each
+row against its original endpoints and its own tolerance on the outgoing
+weights, even after a common shift.
+
+Projection uses finite binary64 endpoints that pass the rounded row test.
+The next value outward from each endpoint fails. Rounding can admit another
+value farther out. The C2 contradiction precheck independently encloses
+the rounded test using the original bounds. It combines the necessary
+difference bounds in one graph. An empty hard selection contributes no
+bounds or edges.
+
+A witness names the selected fit's local row index. Its observation
+record gives the original `row_id` and `input_index`. Missing directions
+can limit the proof, and a missing proof leaves feasibility undecided.
 
 ## Layered result access
 
@@ -422,8 +451,19 @@ penalties.
 backend switch. `SeparatorFitResult` and `solver_termination` report `solver`
 and `linear_backend` separately. If no component solver or internal matrix
 backend runs, a successful degenerate fit reports `solver='none'`,
-`linear_backend=None`, and `n_iter=0`. The experimental active-set outer
-solver forwards the same choices through its `fit_*` keyword parameters.
+`linear_backend=None`, and `n_iter=0`.
+
+The experimental active-set solver forwards the `fit_*` options to every
+inner fit, including the mandatory final refit. It checks `fit_solver`
+against all candidates before the first fit. A temporarily empty active
+mask can admit a hard row later, so any applicable hard row requires
+`fit_solver='admm'`. Feasibility is checked on each selected subset.
+A contradiction among all candidates can disappear when a row is inactive.
+
+An empty candidate set or an empty standalone fixed fit has no hard rows.
+With an otherwise quadratic model, `direct` remains valid even when the
+model specifies a scalar interval.
+
 For a structured ADMM numerical failure after completed iterations, `n_iter`
 retains that completed count, including failure of final quadratic
 certification. For squared loss with optional L2, no hard bounds and no

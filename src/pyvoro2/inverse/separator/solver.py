@@ -19,7 +19,6 @@ from ..._internal.weight_transforms import validate_weight_representation_option
 
 from ._objective import (
     _active_scalar_penalties,
-    _hard_accepted_measurement_bounds,
     _hard_row_status,
     _l2_value,
     _mismatch_values_from_affine,
@@ -71,6 +70,7 @@ from .problem import (
     _FitGaugeError,
     _FitRadiusConversionError,
     _InvalidFitSuccessError,
+    _project_hard_bounds,
     _requires_admm,
     _soft_objective_is_finite,
     SeparatorFitProblem,
@@ -417,6 +417,25 @@ def fit_weights_from_separators(
     )
 
 
+def _check_solver_compatibility(
+    problem: SeparatorFitProblem,
+    solver: Literal['direct', 'admm'],
+    *,
+    name: str = 'solver',
+) -> bool:
+    """Validate the requested method and return whether the problem requires ADMM."""
+    requires_admm = _requires_admm(
+        problem.model, has_hard_constraints=problem._hard_rows is not None,
+    )
+    if solver == 'direct' and requires_admm:
+        raise ValueError(
+            f"{name}='direct' cannot be used with hard constraints, "
+            "non-quadratic mismatch, or active scalar penalties; select "
+            f"{name}='admm'"
+        )
+    return requires_admm
+
+
 def _fit_power_weights_resolved(
     constraints: SeparatorObservations,
     *,
@@ -472,29 +491,15 @@ def _fit_power_weights_resolved(
         _require_scipy_sparse()
 
     problem = build_power_fit_problem(constraints, model=model)
-    accepted_hard_bounds = None
-    if (
-        problem.bounds.measurement_lower is not None
-        and problem.bounds.measurement_upper is not None
-    ):
-        accepted_hard_bounds = _hard_accepted_measurement_bounds(
-            problem.bounds.measurement_lower,
-            problem.bounds.measurement_upper,
-        )
+    nonquadratic = _check_solver_compatibility(problem, solver)
+    hard = problem._hard_rows
+    accepted_hard_bounds = None if hard is None else hard.projection
     lam = float(problem.regularization_strength)
     reference = (
         None
         if problem.model.regularization.reference is None
         else problem.regularization_reference
     )
-
-    nonquadratic = _requires_admm(model)
-    if solver == 'direct' and nonquadratic:
-        raise ValueError(
-            "solver='direct' cannot be used with hard constraints, "
-            "non-quadratic mismatch, or active scalar penalties; select "
-            "solver='admm'"
-        )
 
     connectivity = None if connectivity_check == 'none' else problem.connectivity
     if connectivity is not None:
@@ -1052,10 +1057,7 @@ def _solve_component_admm(
         best_huber_objective = huber_objective(w)
 
     y = _stable_affine_difference(beta, alpha, w[I], w[J])
-    if prox_lower is not None:
-        y = np.maximum(y, prox_lower)
-    if prox_upper is not None:
-        y = np.minimum(y, prox_upper)
+    y = _project_hard_bounds(y, prox_lower, prox_upper)
     u = np.zeros(m_c, dtype=np.float64)
     converged = False
     iteration = 0
@@ -1184,7 +1186,9 @@ def _solve_component_admm(
                 w = _shift_to_required_mean(w, required_mean)
 
         # Pure squared fits have their own final certificate and recovery.
-        if converged and required_mean is not None and _requires_admm(model):
+        if converged and required_mean is not None and _requires_admm(
+            model, has_hard_constraints=hard_lower is not None,
+        ):
             if terminal_iterate:
                 # The dual test uses unchanged auxiliary state. Re-evaluate
                 # the full affine residual, including cancellation against y.
@@ -1289,10 +1293,7 @@ def _prox_measurement_objective(
         model.mismatch,
         rho,
     )
-    if y_lo is not None:
-        y = np.maximum(y, y_lo)
-    if y_hi is not None:
-        y = np.minimum(y, y_hi)
+    y = _project_hard_bounds(y, y_lo, y_hi)
     active_penalties = _active_scalar_penalties(model.penalties)
     if not active_penalties:
         return y
