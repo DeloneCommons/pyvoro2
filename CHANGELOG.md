@@ -41,6 +41,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Avoid rebuilding the same separator observation identity during binding
+  and problem assembly in one fit (#224). Each new call still checks the
+  source and ordered rows of every distinct observation set.
+
 - Separator hard conditions now use each applicable row's own endpoints
   and working unit for projection, contradiction checks and final validation
   (#224). An empty fixed fit has no hard bounds. The active-set solver
@@ -206,6 +210,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   candidates without committed implementation or release targets.
 
 ### Fixed
+
+- Reject missing entries in masked separator confidence, selection masks,
+  model parameters and L2 references before NumPy can use the underlying
+  values (#224). Arrays without missing entries remain valid.
 
 - Preserve finite separator Laplacian and L2-regularized matrix-vector
   products when individual coefficients, contrasts or intermediate sums

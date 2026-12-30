@@ -54,6 +54,7 @@ from ._numerics import (
 )
 from .constraints import (
     _canonical_space,
+    _require_unmasked,
     _SpaceInput,
     _external_id_label,
     _validated_ids_array,
@@ -69,6 +70,7 @@ from .realize import (
     match_realized_pairs,
 )
 from .problem import (
+    _assemble_power_fit_problem,
     _build_active_set_connectivity_diagnostics,
     _fit_weights_to_radii,
     _FitRadiusConversionError,
@@ -1332,6 +1334,7 @@ def solve_self_consistent_power_weights(
 ) -> SelfConsistentPowerFitResult:
     """Iteratively refine an active pair set against realized power-diagram
     boundaries."""
+    _require_unmasked(active0, name='active0')
     measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
@@ -1428,6 +1431,7 @@ def solve_self_consistent_power_weights(
     )
     model = _scalar_model(model, source_unit)
     if isinstance(constraints, SeparatorObservations):
+        _require_unmasked(confidence, name='confidence')
         resolved = constraints
         if resolved.n_points != pts.shape[0]:
             raise ValueError('resolved constraints do not match the number of points')
@@ -1467,7 +1471,7 @@ def solve_self_consistent_power_weights(
         ).copy()
 
     warnings_list = list(resolved.warnings)
-    full_problem = build_power_fit_problem(resolved, model=model)
+    full_problem = _assemble_power_fit_problem(model)
     # Any candidate can enter, even at the final refit. Check the method
     # here, leaving feasibility to each selected subset.
     _check_solver_compatibility(full_problem, fit_solver, name='fit_solver')

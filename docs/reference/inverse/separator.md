@@ -30,6 +30,11 @@ Caller mutation after construction cannot change them. Resolved arrays and
 their observation views also reject `setflags(write=True)`. The original
 buffers remain independent and keep their write permissions.
 
+Masked NumPy entries are missing values. Confidence, `active0`, subset
+masks, model parameters (including hard units and `applicable`) and the
+site reference reject them, even on disabled rows. Arrays with no masked
+entries follow the same rules as ordinary arrays.
+
 The public direct `SeparatorObservations` constructor accepts only dimensions
 two or three and requires exact point counts; aligned row shapes; in-range
 integer endpoints with `i != j`; dimension-aligned integer shifts; unique
@@ -152,6 +157,11 @@ the association. A different source or row order requires a new binding
 from the original specification. Repeated pairs and periodic images keep
 their separate rows. No model term changes the source targets, confidence
 or residuals at fixed weights.
+
+Each bind, problem build or fixed fit checks the observations afresh.
+If the model belongs to a distinct but equivalent observation set, both
+sets are checked. The fit uses the supplied observations, including their
+warnings and any first source binding.
 
 The provisional constructors accept these keyword-only options.
 

@@ -446,10 +446,10 @@ def test_active_direct_rejects_hard_candidates_before_work(
     if resolved:
         rows = sep.resolve_separator_observations(points, rows, domain=box)
     model = sep.FitModel(feasible=sep.Interval(.25, .75))
-    build = Mock(wraps=active.build_power_fit_problem)
+    build = Mock(wraps=active._assemble_power_fit_problem)
     fit = Mock(wraps=active.fit_weights_from_separators)
     realize = Mock(wraps=active.match_realized_pairs)
-    monkeypatch.setattr(active, 'build_power_fit_problem', build)
+    monkeypatch.setattr(active, '_assemble_power_fit_problem', build)
     monkeypatch.setattr(active, 'fit_weights_from_separators', fit)
     monkeypatch.setattr(active, 'match_realized_pairs', realize)
     with pytest.raises(ValueError, match="solver='direct'.*solver='admm'"):

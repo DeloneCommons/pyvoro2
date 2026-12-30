@@ -4,13 +4,14 @@ import copy
 from dataclasses import fields, replace
 import json
 import pickle
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
-from pyvoro2.inverse.separator import problem, solver
+from pyvoro2.inverse.separator import _identity, problem, solver
 from pyvoro2.inverse.separator._identity import _observation_identity, _row_ids
 
 
@@ -27,6 +28,132 @@ def _observations(rows=ROWS, **kwargs):
 
 def _pickle(obj):
     return pickle.loads(pickle.dumps(obj))
+
+
+def _count_identities():
+    return patch.object(
+        _identity, '_build_observation_identity',
+        wraps=_identity._build_observation_identity,
+    )
+
+
+@pytest.mark.parametrize('operation', ['bind', 'build', 'fit'])
+@pytest.mark.parametrize('binding', ['unbound', 'same', 'distinct'])
+def test_validate_once_per_owner_per_call(operation, binding):
+    obs = _observations([ROWS[0], ROWS[0], ROWS[1]])
+    other = replace(obs, warnings=('model owner',))
+    model = sep.FitModel()
+    if binding != 'unbound':
+        model = model.bind(other if binding == 'distinct' else obs)
+    for _ in range(2):
+        # Count only the public operation, excluding setup and reporting.
+        with _count_identities() as builds:
+            if operation == 'bind':
+                result = model.bind(obs)
+            elif operation == 'build':
+                result = sep.build_power_fit_problem(obs, model=model)
+            else:
+                result = sep.fit_weights_from_separators(POINTS, obs, model=model)
+        checked = [call.args[0] for call in builds.call_args_list]
+        assert sum(item is obs for item in checked) == 1
+        assert sum(item is other for item in checked) == int(binding == 'distinct')
+        assert len(checked) == (2 if binding == 'distinct' else 1)
+
+    if operation == 'bind':
+        assert result._observations is obs
+    elif operation == 'build':
+        assert result.constraints is obs and result.model is model
+    else:
+        assert result.is_optimal and result.solver == 'direct'
+        assert 'model owner' not in result.warnings
+        report = result.to_report(other)
+        assert report['observation_set']['row_ids'] == list(_row_ids(obs))
+        assert report['schema']['version'] == 4
+
+
+@pytest.mark.parametrize('victim', ['same', 'supplied', 'owner'])
+@pytest.mark.parametrize('corruption', ['rows', 'source'])
+def test_next_call_rechecks_either_owner(victim, corruption):
+    obs = _observations()
+    owner = obs if victim == 'same' else replace(obs)
+    model = sep.FitModel().bind(owner)
+    fit = sep.fit_weights_from_separators(POINTS, obs, model=model)
+    operations = (
+        lambda: model.bind(obs),
+        lambda: sep.build_power_fit_problem(obs, model=model),
+        lambda: sep.fit_weights_from_separators(POINTS, obs, model=model),
+        lambda: fit.to_report(owner),
+    )
+    for call in operations:
+        call()
+    damaged = owner if victim == 'owner' else obs
+    if corruption == 'rows':
+        object.__setattr__(damaged, 'input_index', damaged.input_index[::-1])
+    else:
+        source = _identity._source_identity(damaged)
+        forged = replace(source, fingerprint='x')
+        object.__setattr__(damaged, '_source_identity', forged)
+    for call in operations:
+        with pytest.raises(ValueError, match='identity|source'):
+            call()
+
+
+def test_equivalent_binding_follows_first_source_of_supplied_observations():
+    resolved = _observations()
+    data = {field.name: getattr(resolved, field.name) for field in fields(resolved)}
+    original = sep.SeparatorObservations(**data)
+    supplied = replace(original, warnings=('supplied warning',))
+    model = sep.FitModel().bind(original)
+    fit = sep.fit_weights_from_separators(POINTS, supplied, domain=BOX, model=model)
+    assert 'supplied warning' in fit.warnings
+    assert fit.to_report(supplied)['source']['binding'] == 'bound'
+    assert _identity._source_identity(original) is None
+    with pytest.raises(ValueError, match='source binding'):
+        model.bind(supplied)
+    with pytest.raises(ValueError, match='source binding'):
+        fit.to_report(original)
+    sep.fit_weights_from_separators(POINTS, original, domain=BOX, model=model)
+    assert model.bind(supplied)._observations is supplied
+
+
+def test_bound_fit_rejects_another_source_and_row_order_of_equal_length():
+    obs = _observations()
+    model = sep.FitModel().bind(obs)
+    translated = POINTS + [0., .25, 0.]
+    other = sep.resolve_separator_observations(translated, ROWS, domain=BOX)
+    assert _row_ids(obs) == _row_ids(other)
+    for points, supplied in ((translated, other), (POINTS, _observations(ROWS[::-1]))):
+        with pytest.raises(ValueError, match='origin'):
+            sep.build_power_fit_problem(supplied, model=model)
+        with pytest.raises(ValueError, match='origin'):
+            sep.fit_weights_from_separators(points, supplied, model=model)
+
+
+def test_active_preflight_checks_existing_owner_once_per_call():
+    obs = _observations()
+    model = sep.FitModel(feasible=sep.Interval(.1, .9)).bind(obs)
+    with _count_identities() as builds:
+        with pytest.raises(ValueError, match="fit_solver='admm'"):
+            sep.solve_self_consistent_power_weights(
+                POINTS, obs, model=model, domain=BOX, active0=[False, False],
+            )
+    builds.assert_called_once_with(obs)
+
+
+def test_selection_rechecks_existing_owner_and_creates_a_new_subset():
+    owner = _observations()
+    model = sep.FitModel(feasible=sep.FixedValue([.1, .2])).bind(owner)
+    with _count_identities() as builds:
+        subset, selected = model._select([False, True])
+    checked = [call.args[0] for call in builds.call_args_list]
+    assert sum(item is owner for item in checked) == 1
+    # Construction of the new observation set has its own identity.
+    assert any(item is subset for item in checked)
+    assert selected._observations is subset
+    assert _row_ids(subset) == _row_ids(owner)[1:]
+    object.__setattr__(subset, 'input_index', np.array([4]))
+    with pytest.raises(ValueError, match='identity'):
+        selected._select([True])
 
 
 @pytest.mark.parametrize('short, canonical', [('f', 'fraction'), ('p', 'position')])
@@ -348,7 +475,7 @@ def test_no_partial_solve_or_export(spec, vectors, monkeypatch):
     monkeypatch.setattr(solver, 'resolve_separator_observations', unexpected)
     monkeypatch.setattr(solver, '_fit_power_weights_resolved', unexpected)
     monkeypatch.setattr(active, 'resolve_separator_observations', unexpected)
-    monkeypatch.setattr(active, 'build_power_fit_problem', unexpected)
+    monkeypatch.setattr(active, '_assemble_power_fit_problem', unexpected)
     monkeypatch.setattr(problem, '_measurement_geometry', unexpected)
     for model in (spec, spec.bind(obs)):
         message = 'bind' if model is spec and vectors else 'scalar'

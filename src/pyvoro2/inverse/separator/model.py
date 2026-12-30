@@ -32,7 +32,9 @@ from ._identity import (
     _require_intact_observations,
     _require_observation_association,
 )
-from .constraints import SeparatorObservations, _canonical_space, _SpaceInput
+from .constraints import (
+    SeparatorObservations, _canonical_space, _require_unmasked, _SpaceInput,
+)
 
 
 _Values = float | Sequence[float] | np.ndarray
@@ -49,6 +51,7 @@ def _is_sequence(value: object) -> bool:
 def _numeric_parameter(value: _Values, name: str) -> float | np.ndarray:
     if not _is_sequence(value):
         return require_finite_real(value, name=name)
+    _require_unmasked(value, name=name)
     # An empty typed array still declares its element category.
     if isinstance(value, np.ndarray) and value.dtype.kind not in 'iufO':
         raise ValueError(f'{name} must contain only real numeric values')
@@ -58,6 +61,7 @@ def _numeric_parameter(value: _Values, name: str) -> float | np.ndarray:
 def _space(value, name: str, *, rowwise: bool = False):
     if value is None:
         return None
+    _require_unmasked(value, name=name)
     if rowwise and _is_sequence(value):
         if isinstance(value, np.ndarray) and (
             value.ndim != 1 or value.dtype.kind not in 'UOT'
@@ -70,6 +74,7 @@ def _space(value, name: str, *, rowwise: bool = False):
 
 
 def _boolean_vector(value, *, name: str, length: int | None = None) -> np.ndarray:
+    _require_unmasked(value, name=name)
     # Preserve mixed Python categories and accept an empty sequence without
     # inferring a float dtype. Typed arrays still have to declare Booleans.
     if not isinstance(value, np.ndarray):
@@ -347,6 +352,7 @@ class L2Regularization:
         object.__setattr__(self, 'strength', strength)
         ref = self.reference
         if ref is not None:
+            _require_unmasked(ref, name='L2Regularization.reference')
             arr = coerce_finite_1d_array(
                 ref,
                 name='L2Regularization.reference',
@@ -428,15 +434,14 @@ class FitModel(_ObservationBoundResult):
         """
         if not isinstance(obs, SeparatorObservations):
             raise ValueError('FitModel.bind requires SeparatorObservations')
-        if self._observations is None:
-            return replace(self, _observations=obs)
-        _require_intact_observations(obs)
-        if self._observations is obs:
-            return self
-        _require_intact_observations(self._observations)
-        _require_observation_association(self._observations, obs, context='FitModel')
-        # Equivalent sources may carry different warnings. Selection follows
-        # the supplied observations, including their first source binding.
+        owner = self._observations
+        if owner is not None:
+            _require_intact_observations(owner)
+            if owner is obs:
+                return self
+            _require_observation_association(owner, obs, context='FitModel')
+        # Reconstruction calls _resolve, which checks the supplied rows and
+        # retains their own warnings and any subsequent first source binding.
         return replace(self, _observations=obs)
 
     def _resolve(self, obs: SeparatorObservations) -> None:
