@@ -374,21 +374,21 @@ def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
     """Freeze mutable rows only while reading an indexable producer."""
     if value is None or type(value) in (str, bytes, int, float, bool):
         return value
-    if isinstance(value, memoryview):
-        # Python cannot iterate all buffer formats or multidimensional views.
-        value = np.asarray(value)
     if id(value) in seen:
         return seen[id(value)]
-    if isinstance(value, (np.ndarray, np.void)):
-        _check_array(value, name, reject_temporal)
+    if isinstance(value, (np.ndarray, np.void, memoryview)):
+        # Keep the original view as the visit key. Each conversion creates a
+        # new array, and distinct slices can share the same exporter.
+        is_view = isinstance(value, memoryview)
+        result = np.asarray(value) if is_view else value
+        _check_array(result, name, reject_temporal)
         if isinstance(value, np.ma.MaskedArray):
             seen[id(value)] = value
-        result = value
         if freeze:
             if isinstance(value, np.ma.MaskedArray):
                 result = np.asarray(value)
             result = result.copy()
-        if value.dtype.hasobject:
+        if result.dtype.hasobject:
             # A shallow array copy still aliases mutable object coordinates.
             seen[id(value)] = result
             for field in _object_fields(result):
@@ -398,8 +398,8 @@ def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
                     )
                     if freeze and checked is not item:
                         field.flat[k] = checked
-        if freeze:
-            # The next row may reuse this very array with different contents.
+        if freeze or is_view:
+            # The next row may reuse this buffer with different contents.
             seen.pop(id(value), None)
         return result
 

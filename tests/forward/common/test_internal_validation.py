@@ -391,6 +391,79 @@ def test_validation_handles_cycles_repeated_rows_and_structured_masks():
         require_unmasked(complete, name='records')
 
 
+@pytest.fixture
+def object_buffer(monkeypatch):
+    """Bound the reproducer even if a back-reference starts a new visit."""
+    data = np.array([11, 22], dtype=object)
+    asarray = np.asarray
+    visits = 0
+
+    def bounded(value, *args, **kwargs):
+        nonlocal visits
+        if value is data or isinstance(value, memoryview):
+            visits += 1
+            if visits > 8:
+                pytest.fail('repeated conversion of a cyclic object buffer')
+        return asarray(value, *args, **kwargs)
+
+    monkeypatch.setattr(np, 'asarray', bounded)
+    with memoryview(data) as view:
+        try:
+            yield data, view
+        finally:
+            data[0] = None  # Break the object array cycle.
+
+
+@pytest.mark.parametrize('through_view', [False, True])
+@pytest.mark.parametrize('missing', [False, True])
+def test_cyclic_ids_still_check_the_next_slot(object_buffer, through_view, missing):
+    from pyvoro2 import planar
+
+    ids, view = object_buffer
+    ids[0] = view if through_view else ids
+    if missing:
+        ids[1] = np.ma.masked
+    box = planar.Box(((0., 1.),) * 2)
+    with pytest.raises(ValueError, match='ids.*masked' if missing else 'ids.*integer'):
+        planar.compute([[.25, .5], [.75, .5]], domain=box, ids=ids)
+
+
+def test_nested_buffer_slices_are_distinct_on_each_call(object_buffer):
+    from pyvoro2._internal.validation import require_unmasked
+
+    data, view = object_buffer
+    first = view[:1]
+    data[0] = view[1:]
+    require_unmasked(first, name='ids')
+    data[1] = np.ma.array(22, mask=True)
+    with pytest.raises(ValueError, match='ids.*masked'):
+        require_unmasked(first, name='ids')
+
+
+def test_reused_buffer_back_reference_points_to_each_snapshot(object_buffer):
+    from pyvoro2._internal.validation import require_unmasked
+
+    data, view = object_buffer
+    data[0] = view
+
+    class Rows:
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, k):
+            data[1] = (11, 22)[k]
+            return view
+
+    rows = require_unmasked(Rows(), name='ids')
+    try:
+        assert [row[1] for row in rows] == [11, 22]
+        assert all(row[0] is row for row in rows)
+        assert data[0] is view
+    finally:
+        for row in rows:
+            row[0] = None
+
+
 def test_structured_object_fields_include_nested_subarrays_and_cycles():
     from pyvoro2._internal.validation import require_unmasked
 
