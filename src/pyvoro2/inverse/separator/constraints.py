@@ -25,6 +25,7 @@ from ..._internal.validation import (
     require_nonnegative_index,
     require_string_choice,
     require_string_tuple,
+    require_unmasked,
 )
 from ..._internal.periodic_images import MinimumImageBatch, fixed_shift_displacements
 from ..._internal.spatial.domain_geometry import geometry3d
@@ -55,32 +56,6 @@ DomainAny = Domain2D | Domain3D
 _SpaceInput = Literal['fraction', 'position', 'f', 'p']
 
 
-def _has_masked_entries(value: object) -> bool:
-    if not isinstance(value, np.ma.MaskedArray):
-        return False
-    mask = np.ma.getmask(value)
-    if mask.dtype.names:
-        # A structured mask cannot be reduced directly with any().
-        mask = np.ma.flatten_mask(mask)
-    return bool(mask.any())
-
-
-def _require_unmasked(values: object, *, name: str) -> None:
-    """Reject missing entries before NumPy can expose their backing values."""
-    # A sequence can also contain individual masked scalars. In particular,
-    # coercing a list of zero-dimensional Boolean arrays can lose their masks.
-    if isinstance(values, np.ndarray):
-        check_items = values.ndim == 1 and values.dtype.kind == 'O'
-    else:
-        check_items = isinstance(values, Sequence) and not isinstance(
-            values, (str, bytes)
-        )
-    if _has_masked_entries(values) or (
-        check_items and any(_has_masked_entries(item) for item in values)
-    ):
-        raise ValueError(f'{name} must not contain masked values')
-
-
 def _canonical_space(
     value: object, *, name: str = 'measurement',
 ) -> Literal['fraction', 'position']:
@@ -101,6 +76,7 @@ def _validated_ids_array(
 ) -> np.ndarray:
     """Return validated non-negative unique integer external IDs."""
 
+    require_unmasked(ids, name='ids')
     try:
         ids_arr = np.asarray(ids, dtype=object)
     except (TypeError, ValueError) as exc:
@@ -196,7 +172,6 @@ class SeparatorObservations(_ObservationIdentityStorage):
     _source_binding_init: InitVar[_SourceIdentity | None] = _SourceBindingInit()
 
     def __post_init__(self, _source_binding_init: _SourceIdentity | None) -> None:
-        _require_unmasked(self.confidence, name='SeparatorObservations.confidence')
         measurement = _canonical_space(self.measurement)
         warnings = require_string_tuple(self.warnings, name='warnings')
         object.__setattr__(self, 'measurement', measurement)
@@ -439,7 +414,6 @@ class SeparatorObservations(_ObservationIdentityStorage):
     def subset(self, mask: np.ndarray) -> SeparatorObservations:
         """Return a subset with row order preserved."""
 
-        _require_unmasked(mask, name='mask')
         mask = require_bool_mask(
             mask,
             name='mask',
@@ -588,7 +562,6 @@ def resolve_separator_observations(
     if confidence is None:
         omega = np.ones(m, dtype=np.float64)
     else:
-        _require_unmasked(confidence, name='confidence')
         omega = coerce_finite_vector(confidence, name='confidence', n=m)
         if np.any(omega < 0):
             raise ValueError('confidence must be non-negative')

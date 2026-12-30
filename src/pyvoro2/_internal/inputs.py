@@ -23,6 +23,7 @@ from .validation import (
     require_positive_finite_real,
     require_positive_index,
     require_string_choice,
+    require_unmasked,
 )
 
 
@@ -108,6 +109,7 @@ def coerce_external_id_array(
 ) -> np.ndarray:
     """Return exact, non-negative, unique signed-int64 external IDs."""
 
+    require_unmasked(ids, name=name)
     try:
         ids_arr = np.asarray(ids, dtype=object)
     except (TypeError, ValueError):
@@ -200,6 +202,7 @@ def coerce_native_block_parameters(
     if blocks is None:
         return None, block_size_value
 
+    require_unmasked(blocks, name='blocks')
     try:
         items = tuple(blocks)
     except TypeError:

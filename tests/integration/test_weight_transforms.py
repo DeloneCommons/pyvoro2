@@ -377,3 +377,29 @@ print(json.dumps(attempted))
 
     assert package_attempts == []
     assert transform_attempts == package_attempts
+
+
+@pytest.mark.parametrize('transform,field', [
+    (pv.weights_to_radii, 'weights'),
+    (pv.radii_to_weights, 'radii'),
+])
+@pytest.mark.parametrize('hidden', [.25, 1.])
+def test_transforms_never_use_missing_storage(transform, field, hidden):
+    data = np.array([0., hidden])
+    missing = np.ma.array([0., 0., hidden], mask=[False, False, True])[::2]
+    for values in (missing, [0., np.ma.masked],
+                   [0., np.ma.array(hidden, mask=True)],
+                   np.array([0., np.ma.masked], dtype=object)):
+        with pytest.raises(ValueError, match=field + '.*masked'):
+            transform(values)
+    np.testing.assert_array_equal(missing.data, data)
+    assert missing.mask.tolist() == [False, True]
+    for values in (data, np.ma.array(data), np.ma.array(data, mask=False)):
+        if field == 'weights':
+            radii, shift = transform(values)
+            np.testing.assert_array_equal(radii, [0., hidden ** .5])
+            assert shift == 0.
+        else:
+            np.testing.assert_array_equal(transform(values), [0., hidden ** 2])
+    empty = transform(np.ma.array([], mask=True))
+    assert (empty[0] if field == 'weights' else empty).size == 0

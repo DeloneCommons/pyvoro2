@@ -151,6 +151,7 @@ def require_string_tuple(values: Sequence[object], *, name: str) -> tuple[str, .
 
     if type(values) is tuple and all(type(item) is str for item in values):
         return values
+    require_unmasked(values, name=name)
     try:
         items = tuple(values)
     except TypeError:
@@ -169,6 +170,7 @@ def require_bool_tuple(
 ) -> tuple[bool, ...]:
     """Return a fixed-length tuple of exact Python/NumPy Booleans."""
 
+    require_unmasked(values, name=name)
     try:
         items = tuple(values)
     except TypeError:
@@ -193,6 +195,7 @@ def require_bool_mask(
 ) -> np.ndarray:
     """Return an owned read-only one-dimensional exact-Boolean mask."""
 
+    require_unmasked(values, name=name)
     try:
         arr = np.asarray(values)
     except (TypeError, ValueError):
@@ -295,20 +298,48 @@ def require_real_in_interval(
     return result
 
 
-def _as_original_array(values: Any, *, name: str) -> np.ndarray:
-    # Temporal ndarrays can turn into Python integers on object conversion,
-    # including arrays nested in sequences. Check their dtype before that loss.
+def _mask_any(mask) -> bool:
+    # Structured masks (including subarray fields) cannot be reduced directly.
+    if mask.dtype.names is not None:
+        return any(_mask_any(mask[field]) for field in mask.dtype.names)
+    return bool(mask.any())
+
+
+def require_unmasked(
+    values: object, *, name: str, reject_temporal: bool = False,
+) -> None:
+    """Check original array operands before NumPy can discard missing entries.
+
+    Only sequences and object storage can hide further arrays. Keep the visit
+    set local to this call, since even a read-only array can have a mutable
+    mask. Never expand nomask to the shape of the data.
+    """
     pending = [values]
     seen = set()
     while pending:
         value = pending.pop()
         if isinstance(value, np.ndarray):
-            if value.dtype.kind in 'mM':
+            if isinstance(value, np.ma.MaskedArray) or value.dtype.hasobject:
+                if id(value) in seen:
+                    continue
+                seen.add(id(value))
+            if isinstance(value, np.ma.MaskedArray) and value.size:
+                mask = np.ma.getmask(value)
+                if mask is not np.ma.nomask and _mask_any(mask):
+                    raise ValueError(f'{name} must not contain masked values')
+            if reject_temporal and value.dtype.kind in 'mM':
                 raise ValueError(f'{name} must contain only real numeric values')
+            if value.dtype.kind == 'O':
+                pending.extend(np.asarray(value).flat)
         elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
             if id(value) not in seen:
                 seen.add(id(value))
                 pending.extend(value)
+
+
+def _as_original_array(values: Any, *, name: str) -> np.ndarray:
+    # Temporal ndarrays can turn into Python integers on object conversion.
+    require_unmasked(values, name=name, reject_temporal=True)
     try:
         # Object conversion preserves the element categories of mixed Python
         # sequences. A normal NumPy coercion could otherwise turn ``[False,

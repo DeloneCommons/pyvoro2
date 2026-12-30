@@ -341,3 +341,81 @@ def test_owned_readonly_array_detaches_from_caller_storage() -> None:
     assert owned.tolist() == [1.0, 2.0]
     assert owned.flags.owndata
     assert not owned.flags.writeable
+
+
+@pytest.mark.parametrize('hidden', [0, 1])
+def test_original_masks_survive_until_validation(hidden):
+    from pyvoro2._internal import inputs
+    from pyvoro2._internal.validation import _as_original_array
+
+    missing = np.ma.array(hidden, mask=True)
+    row = np.ma.array([hidden, 2, 3, 4], mask=[True, False, False, False])[::2]
+    for data in ([row, row], np.ma.array([row.data], mask=[row.mask])):
+        with pytest.raises(ValueError, match='points.*masked'):
+            inputs.coerce_point_array(data, dim=2, name='points')
+    for rank in range(4):
+        objects = np.empty((1,) * rank, dtype=object)
+        objects.flat[0] = missing
+        with pytest.raises(ValueError, match='samples.*masked'):
+            _as_original_array(objects, name='samples')
+    with pytest.raises(ValueError, match='radius.*masked'):
+        inputs.coerce_nonnegative_scalar_or_vector(
+            missing, name='radius', n=0, length_name='m',
+        )
+    with pytest.raises(ValueError, match='ids.*masked'):
+        inputs.coerce_external_id_array(row)
+    for mask in ([True, np.ma.array(bool(hidden), mask=True)],
+                 np.ma.array([True, bool(hidden)], mask=[False, True])):
+        with pytest.raises(ValueError, match='keep.*masked'):
+            require_bool_mask(mask, name='keep')
+
+
+def test_validation_handles_cycles_repeated_rows_and_structured_masks():
+    from pyvoro2._internal.validation import require_unmasked
+
+    cycle = np.empty(2, dtype=object)
+    nested = [cycle]
+    cycle[0] = nested
+    cycle[1] = None
+    require_unmasked([nested, nested], name='samples')
+    cycle[1] = np.ma.masked
+    with pytest.raises(ValueError, match='samples.*masked'):
+        require_unmasked(nested, name='samples')
+
+    records = np.ma.zeros(4, dtype=[('x', 'f8'), ('y', [('z', 'i4', 2)])])
+    records.mask['y']['z'][1, 0] = True
+    for data in (records[1::2], records[1]):
+        with pytest.raises(ValueError, match='records.*masked'):
+            require_unmasked(data, name='records')
+    for complete in (records[::2], records[:0], np.ma.array([], mask=True)):
+        require_unmasked(complete, name='records')
+
+
+def test_mask_work_is_local_to_one_call_and_skips_plain_storage(monkeypatch):
+    from pyvoro2._internal.validation import require_unmasked
+
+    def unexpected(*args):
+        pytest.fail('must not expand nomask or visit numeric array entries')
+
+    class Numeric(np.ndarray):
+        __iter__ = unexpected
+        flat = property(unexpected)
+
+    getmask = np.ma.getmask
+    masks = []
+
+    def counted(array):
+        masks.append(array)
+        return getmask(array)
+
+    monkeypatch.setattr(np.ma, 'getmaskarray', unexpected)
+    monkeypatch.setattr(np.ma, 'getmask', counted)
+    require_unmasked(np.zeros(128).view(Numeric), name='values')
+    assert not masks
+    require_unmasked(np.ma.array([0, 1]), name='values')
+    row = np.ma.array([0, 1], mask=False)
+    require_unmasked([row, row], name='values')
+    assert sum(item is row for item in masks) == 1
+    row.mask[0] = True
+    with pytest.raises(ValueError, match='values.*masked'):
+        require_unmasked(row, name='values')

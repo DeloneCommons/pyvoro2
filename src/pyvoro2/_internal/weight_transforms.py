@@ -7,6 +7,17 @@ from numbers import Real
 import numpy as np
 
 
+def _check_mask(value: object, name: str) -> None:
+    if isinstance(value, np.ma.MaskedArray) and value.size:
+        mask = np.ma.getmask(value)
+        if mask is np.ma.nomask:
+            return
+        if mask.dtype.names:
+            mask = np.ma.flatten_mask(mask)
+        if mask.any():
+            raise ValueError(f'{name} must not contain masked values')
+
+
 def _finite_1d_real_array(values: np.ndarray, *, name: str) -> np.ndarray:
     """Validate without importing the surrounding package.
 
@@ -15,6 +26,14 @@ def _finite_1d_real_array(values: np.ndarray, *, name: str) -> np.ndarray:
     architectural boundary.
     """
 
+    _check_mask(values, name)
+    # A flat sequence or object vector may itself contain masked scalars.
+    if isinstance(values, (tuple, list)):
+        for item in values:
+            _check_mask(item, name)
+    elif isinstance(values, np.ndarray) and values.dtype.kind == 'O':
+        for item in np.asarray(values).flat:
+            _check_mask(item, name)
     try:
         original = np.asarray(values, dtype=object)
     except (TypeError, ValueError):
