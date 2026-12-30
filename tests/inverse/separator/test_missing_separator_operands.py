@@ -250,3 +250,109 @@ def test_model_recovery_checks_operands_before_row_selection(name):
     object.__setattr__(part, name, missing(getattr(part, name)))
     with pytest.raises(ValueError, match=name + '.*masked'):
         model._select([False])
+
+
+def test_recovered_options_are_checked_before_the_first_active_fit():
+    for field in fields(sep.ActiveSetOptions):
+        obs = unbound()
+        options = sep.ActiveSetOptions(max_iter=1)
+        object.__setattr__(options, field.name, missing(getattr(options, field.name)))
+        with pytest.raises(ValueError, match=field.name):
+            sep.solve_self_consistent_power_weights(P, obs, domain=BOX, options=options)
+        translated = sep.fit_weights_from_separators(P + [0., .125], obs, domain=BOX)
+        assert translated.is_optimal
+
+
+@pytest.mark.parametrize('which,field', [
+    ('problem', 'regularization_strength'),
+    ('problem', 'offset_identifying_constraint_mask'),
+    ('bounds', 'measurement_lower'), ('bounds', 'difference_upper'),
+    ('feasible', 'upper'), ('feasible', 'applicable'),
+])
+def test_recovered_problem_operands_are_checked_before_use(which, field):
+    p = problem()
+    owner = dict(problem=p, bounds=p.bounds, feasible=p.model.feasible)[which]
+    object.__setattr__(owner, field, missing(getattr(owner, field)))
+    for operation in (lambda: p.objective_breakdown([0., 0.]),
+                      lambda: sep.build_power_fit_result(p, [0., 0.]),
+                      lambda: p.quadratic_operator):
+        with pytest.raises(ValueError, match=field):
+            operation()
+    if which == 'problem':
+        with pytest.raises(ValueError, match=field):
+            p.canonicalize_gauge([0., 0.])
+        with pytest.raises(ValueError, match=field):
+            _ = p.suggested_anchor_indices
+
+
+@pytest.mark.parametrize('field', ['site_i', 'site_j', 'rho', 'alpha', '_confidence'])
+def test_operator_cannot_recover_a_graph_with_a_live_missing_column(field):
+    op = problem().quadratic_operator
+    graph = op.observation_graph
+    object.__setattr__(graph, field, missing(getattr(graph, field)))
+    for operation in (
+        lambda: replace(op, observation_graph=graph),
+        lambda: copy.copy(op),
+        op.observation_laplacian_dense,
+        lambda: op.observation_laplacian_matvec([1., 0.]),
+    ):
+        with pytest.raises(ValueError, match=field):
+            operation()
+
+
+@pytest.mark.parametrize('field', ['target_fraction', 'confidence'])
+def test_problem_accessors_do_not_return_missing_storage(field):
+    p = problem()
+    value = getattr(p.constraints, field)
+    object.__setattr__(p.constraints, field, missing(value))
+    with pytest.raises(ValueError, match=field):
+        _ = p.confidence if field == 'confidence' else p.measurement_target
+
+
+@pytest.mark.parametrize('name', ['n_points', 'measurement', 'confidence', 'distance'])
+def test_recovered_observation_owner_cannot_supply_a_missing_witness(name):
+    obs = observations()
+    fit = sep.fit_weights_from_separators(P, obs, domain=BOX)
+    realized = sep.match_realized_pairs(
+        P, constraints=obs, domain=BOX, weights=fit.weights,
+    )
+    object.__setattr__(obs, name, missing(getattr(obs, name)))
+    for result in (fit, realized):
+        with pytest.raises(ValueError, match=name):
+            copy.copy(result)
+        with pytest.raises(ValueError, match=name):
+            replace(result)
+
+
+@pytest.mark.parametrize('name', ['bounds', 'periodic'])
+def test_domain_recovery_rejection_leaves_the_observations_unbound(name):
+    for operation in (
+        sep.fit_weights_from_separators,
+        sep.solve_self_consistent_power_weights,
+        sep.match_realized_pairs,
+    ):
+        obs = unbound()
+        domain = planar.RectangularCell(BOX.bounds, periodic=(False, False))
+        object.__setattr__(domain, name, missing(getattr(domain, name)))
+        options = {}
+        if operation is sep.match_realized_pairs:
+            options['weights'] = [0., 0.]
+        with pytest.raises(ValueError, match=name):
+            operation(P, constraints=obs, domain=domain, **options)
+        translated = sep.fit_weights_from_separators(P + [0., .125], obs, domain=BOX)
+        assert translated.is_optimal
+
+
+@pytest.mark.parametrize('name', [
+    'constraints', 'bounds', 'connectivity', 'hard_conflict',
+])
+def test_missing_problem_records_are_not_structural_absence(name):
+    p = problem()
+    assert p.hard_conflict is None
+    with pytest.raises(ValueError, match=name):
+        replace(p, **{name: np.ma.masked})
+    state = p.__getstate__()
+    index = next(k for k, f in enumerate(fields(p)) if f.name == name)
+    state[index] = np.ma.masked
+    with pytest.raises(ValueError, match=name):
+        object.__new__(type(p)).__setstate__(state)

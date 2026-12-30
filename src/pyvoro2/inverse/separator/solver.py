@@ -377,6 +377,7 @@ def fit_weights_from_separators(
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
         resolved = constraints
+        require_unmasked(resolved.n_points, name='n_points')
         if resolved.n_points != pts.shape[0]:
             raise ValueError('resolved constraints do not match the number of points')
         if resolved.dim != pts.shape[1]:

@@ -28,6 +28,7 @@ from ..._internal.weight_transforms import (
     validate_weight_representation_options,
     weights_to_radii,
 )
+from ._availability import _check_fields
 from ._diagnostics import (
     _Diagnostics,
     _EDGE_COLUMNS,
@@ -216,6 +217,11 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
     hard_conflict: HardConstraintConflict | None
 
     def __post_init__(self) -> None:
+        for name in ('constraints', 'bounds', 'connectivity', 'hard_conflict'):
+            value = getattr(self, name)
+            if isinstance(value, np.ma.MaskedArray):
+                require_unmasked(value, name=name)
+        require_unmasked(self.constraints.n_points, name='n_points')
         m = int(self.constraints.n_constraints)
         n = int(self.constraints.n_points)
         # R1/R2 deliberately support finite source data whose scaled derived
@@ -296,21 +302,30 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
                 _, _, warnings = _hard_precheck(self._hard_rows)
                 object.__setattr__(self, '_precheck_warnings', warnings)
 
+    def _check_operands(self) -> None:
+        """Check recovered fields before candidate evaluation or projection."""
+        _require_complete_observations(self.constraints)
+        _check_fields(self)
+        _check_fields(self.bounds)
+        self.model._check_parameters()
+
     @property
     def measurement(self) -> str:
+        require_unmasked(self.constraints.measurement, name='measurement')
         return self.constraints.measurement
 
     @property
     def measurement_target(self) -> np.ndarray:
-        target = (
-            self.constraints.target_fraction
-            if self.constraints.measurement == 'fraction'
-            else self.constraints.target_position
+        name = (
+            'target_fraction' if self.measurement == 'fraction' else 'target_position'
         )
+        target = getattr(self.constraints, name)
+        require_unmasked(target, name=name)
         return np.asarray(target, dtype=np.float64)
 
     @property
     def confidence(self) -> np.ndarray:
+        require_unmasked(self.constraints.confidence, name='confidence')
         return np.asarray(self.constraints.confidence, dtype=np.float64)
 
     @property
@@ -322,7 +337,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         derived positive-confidence mask is newly allocated.
         """
 
-        _require_complete_observations(self.constraints)
+        self._check_operands()
         informative_mask = _readonly_array(
             self.constraints.confidence > 0.0,
             dtype=bool,
@@ -353,6 +368,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         equation.
         """
 
+        graph = self.observation_graph
         if not isinstance(self.model.mismatch, SquaredLoss):
             raise ValueError(
                 'quadratic_operator is available only for SquaredLoss models'
@@ -364,7 +380,6 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
                 'does not represent the full objective'
             )
 
-        graph = self.observation_graph
         rows = _quadratic_row_data(
             self.alpha,
             self.beta,
@@ -412,6 +427,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
 
     @property
     def suggested_anchor_indices(self) -> tuple[int, ...]:
+        self._check_operands()
         components = self._model_coupling_components()
         if (
             float(self.regularization_strength) > 0.0
@@ -518,8 +534,7 @@ SeparatorFitProblem.__setstate__ = _problem_setstate
 
 def _restore_hard_rows(problem: SeparatorFitProblem) -> _HardRows | None:
     """Rebuild private state from the current public scalar operands."""
-    for field in fields(problem.bounds):
-        require_unmasked(getattr(problem.bounds, field.name), name=field.name)
+    _check_fields(problem.bounds)
     lower = problem.bounds.measurement_lower
     upper = problem.bounds.measurement_upper
     m = problem.constraints.n_constraints
@@ -748,7 +763,7 @@ def _validated_weight_vector(
     problem: SeparatorFitProblem,
     weights: np.ndarray,
 ) -> np.ndarray:
-    _require_complete_observations(problem.constraints)
+    problem._check_operands()
     return coerce_finite_vector(
         weights,
         name='weights',
@@ -827,9 +842,6 @@ def _predict_all(
 def _require_working_geometry(problem: SeparatorFitProblem) -> None:
     """Reject stale model rows before certifying or describing a candidate."""
 
-    # A recovered field can match its witness in storage and still be missing.
-    for field in fields(problem):
-        require_unmasked(getattr(problem, field.name), name=field.name)
     # Compare against the operational coefficients, including legitimate
     # derived infinities. Descriptive slopes have their own rounding rule.
     canonical = _measurement_geometry(problem.constraints)

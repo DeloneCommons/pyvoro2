@@ -27,6 +27,7 @@ from ..._internal.weight_transforms import (
     weights_to_radii,
 )
 from ._availability import (
+    _check_fields,
     _DiagnosticInit,
     _DiagnosticOwner,
     _record_columns,
@@ -34,6 +35,7 @@ from ._availability import (
     _row_diagnostics,
 )
 from ._diagnostics import _Diagnostics, _FIT_COLUMNS, _immutable_array
+from .types import _restore_fields
 from ._history import (
     _Acceptance,
     _acceptance,
@@ -98,6 +100,7 @@ from ._identity import (
     _bind_full_source,
     _bind_originating_observations,
     _originating_observations,
+    _require_complete_observations,
     _require_intact_observations,
     _require_observation_association,
     _require_observation_row_data,
@@ -205,6 +208,7 @@ class ActiveSetIteration(_HistoryBound):
     _history_init: InitVar[_Step | None] = _HistoryInit()
 
     def __post_init__(self, _history_init):
+        _check_fields(self, initializing=True)
         object.__setattr__(self, '_evidence', _history_init)
         if _history_init is not None:
             _history_init.check(self)
@@ -241,6 +245,7 @@ class ActiveSetPathSummary(_HistoryBound):
     _history_init: InitVar[_Acceptance | None] = _HistoryInit()
 
     def __post_init__(self, _history_init):
+        _check_fields(self, initializing=True)
         object.__setattr__(self, '_evidence', _history_init)
 
 
@@ -267,6 +272,8 @@ class _CandidateSnapshot(_Diagnostics):
 
     def __post_init__(self):
         _Diagnostics.__post_init__(self)
+        for key, value in self.context:
+            require_unmasked(value, name=key)
         object.__setattr__(self, 'context', tuple(
             (key, _immutable_array(value) if isinstance(value, np.ndarray) else value)
             for key, value in self.context
@@ -315,12 +322,14 @@ class PairConstraintDiagnostics(_DiagnosticOwner):
         _originating_observations_init: SeparatorObservations | None,
         _diagnostics_init: _Diagnostics | None,
     ) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'status',
             require_string_tuple(self.status, name='status'),
         )
         if _originating_observations_init is not None:
+            _require_complete_observations(_originating_observations_init)
             _bind_originating_observations(
                 self,
                 _originating_observations_init,
@@ -361,6 +370,7 @@ class PairConstraintDiagnostics(_DiagnosticOwner):
     ) -> tuple[dict[str, object], ...]:
         """Return one plain-Python record per candidate pair."""
 
+        _check_fields(self)
         ids_array = None if ids is None else _validated_ids_array(ids)
         originating = _originating_observations(
             self,
@@ -460,6 +470,7 @@ class ActiveSetTerminationView:
     warnings: tuple[str, ...]
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'status',
@@ -495,6 +506,7 @@ class ActiveSetPathView(_HistoryBound):
     _history_init: InitVar[_Trace | None] = _HistoryInit()
 
     def __post_init__(self, _history_init):
+        _check_fields(self, initializing=True)
         _bind_trace(self, self.marginal_constraint_indices, self.summary, _history_init)
 
 
@@ -876,6 +888,7 @@ class SelfConsistentPowerFitResult(_HistoryBound):
     _history_init: InitVar[_Trace | None] = _HistoryInit()
 
     def __post_init__(self, _history_init) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'termination',
@@ -906,6 +919,8 @@ class SelfConsistentPowerFitResult(_HistoryBound):
             object.__setattr__(self, name, require_positive_index(
                 value, name=name, maximum=sys.maxsize,
             ))
+        if _history_init is not None and self.connectivity is not None:
+            _check_fields(self.connectivity)
         _bind_trace(self, self.marginal_constraints, self.path_summary, _history_init)
         _accepted_state_from_result(self)
 
@@ -1000,6 +1015,10 @@ class SelfConsistentPowerFitResult(_HistoryBound):
         return build_active_set_report(self, use_ids=use_ids_value)
 
 
+ActiveSetOptions.__setstate__ = _restore_fields
+ActiveSetTerminationView.__setstate__ = _restore_fields
+
+
 def _active_state_origin(
     constraints: SeparatorObservations,
     active_constraints: SeparatorObservations,
@@ -1029,6 +1048,14 @@ def _accepted_state_from_result(
 ) -> _AcceptedActiveSetState:
     """Reconstitute and validate the private accepted state for public views."""
 
+    _check_fields(result)
+    _check_fields(result.fit)
+    if result.diagnostics is not None:
+        _check_fields(result.diagnostics)
+    if result.tessellation_diagnostics is not None:
+        _check_fields(result.tessellation_diagnostics)
+        for issue in result.tessellation_diagnostics.issues:
+            _check_fields(issue)
     _require_intact_observations(result.constraints)
     _check_history(result)
     active_constraints = result.constraints.subset(result.active_mask)
@@ -1080,6 +1107,7 @@ def _normalize_fit_for_accepted_state(
 ) -> SeparatorFitResult:
     """Normalize a malformed claimed weighted fit to structured failure."""
 
+    _check_fields(fit)
     _bind_originating_observations(fit, constraints)
     n_points = constraints.n_points
     weights = fit.weights
@@ -1418,6 +1446,10 @@ def solve_self_consistent_power_weights(
 
     if options is None:
         options = ActiveSetOptions()
+    elif isinstance(options, ActiveSetOptions):
+        _check_fields(options)
+    else:
+        require_unmasked(options, name='options')
 
     source_unit = (
         constraints.measurement
@@ -1428,6 +1460,7 @@ def solve_self_consistent_power_weights(
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
         resolved = constraints
+        require_unmasked(resolved.n_points, name='n_points')
         if resolved.n_points != pts.shape[0]:
             raise ValueError('resolved constraints do not match the number of points')
         if resolved.dim != pts.shape[1]:

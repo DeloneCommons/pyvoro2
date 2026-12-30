@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from numbers import Real
 import operator
 import sys
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -314,16 +315,25 @@ def require_unmasked(
     set local to this call, since even a read-only array can have a mutable
     mask. Never expand nomask to the shape of the data.
     """
+    if type(values) is np.ndarray and not values.dtype.hasobject:
+        if reject_temporal and values.dtype.kind in 'mM':
+            raise ValueError(f'{name} must contain only real numeric values')
+        return
+    if values is None or type(values) in (str, bytes, int, float, bool):
+        return
     pending = [values]
     seen = set()
     while pending:
         value = pending.pop()
+        if value is None or type(value) in (str, bytes, int, float, bool):
+            continue
         if isinstance(value, np.ndarray):
-            if isinstance(value, np.ma.MaskedArray) or value.dtype.hasobject:
+            masked = isinstance(value, np.ma.MaskedArray)
+            if masked or value.dtype.hasobject:
                 if id(value) in seen:
                     continue
                 seen.add(id(value))
-            if isinstance(value, np.ma.MaskedArray) and value.size:
+            if masked and value.size:
                 mask = np.ma.getmask(value)
                 if mask is not np.ma.nomask and _mask_any(mask):
                     raise ValueError(f'{name} must not contain masked values')

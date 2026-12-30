@@ -8,6 +8,7 @@ from typing import Mapping
 
 import numpy as np
 
+from ..._internal.validation import require_unmasked, unmasked_view
 from ._diagnostics import (
     _Diagnostics,
     _EDGE_COLUMNS,
@@ -18,6 +19,26 @@ from ._diagnostics import (
 from ._identity import _ObservationBoundResult, _require_observation_association
 
 
+def _check_fields(owner, *, initializing=False, skip=()):
+    """Check a record's own operands, without walking into child objects.
+
+    A constructor may detach a complete mask. Rechecking an existing record
+    before a comparison or export must leave it untouched.
+    """
+    for f in fields(owner):
+        if f.name in skip:
+            continue
+        value = getattr(owner, f.name)
+        if value is None or type(value) in (str, bool, int, float):
+            continue
+        if initializing:
+            plain = unmasked_view(value, name=f.name)
+            if plain is not value:
+                object.__setattr__(owner, f.name, plain)
+        else:
+            require_unmasked(value, name=f.name)
+
+
 class _DiagnosticInit:
     """Carry the producer snapshot through dataclass replacement."""
 
@@ -26,6 +47,9 @@ class _DiagnosticInit:
 
 
 def _require_same(name, actual, expected, *, equal_nan=False):
+    require_unmasked(actual, name=name)
+    if expected is not actual:
+        require_unmasked(expected, name=name)
     if isinstance(expected, np.ndarray):
         valid = (
             isinstance(actual, np.ndarray)

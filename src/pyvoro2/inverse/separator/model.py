@@ -534,6 +534,7 @@ def _row_vectors(term) -> dict[str, np.ndarray]:
 
 def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
     """Check capabilities before resolution, solver work or v4 export."""
+    require_unmasked(measurement, name='measurement')
     if model is None:
         return FitModel()
     if not isinstance(model, FitModel):

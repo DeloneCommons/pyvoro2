@@ -19,7 +19,9 @@ from ..._internal.validation import (
     require_bool,
     require_index,
     require_nonnegative_index,
+    unmasked_view,
 )
+from ._availability import _check_fields
 from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES
 from ._report_validation import _SCHEMA, _validate_projection
 from .constraints import SeparatorObservations
@@ -73,6 +75,7 @@ def _graph_record(
 ) -> dict[str, object] | None:
     if graph is None:
         return None
+    _check_fields(graph)
     return {
         'n_points': graph.n_points,
         'n_constraints': graph.n_constraints,
@@ -94,6 +97,7 @@ def _connectivity_record(
 ) -> dict[str, object] | None:
     if diagnostics is None:
         return None
+    _check_fields(diagnostics)
     return {
         'unconstrained_points': _label_nodes(diagnostics.unconstrained_points, ids),
         'candidate_graph': _graph_record(diagnostics.candidate_graph, ids=ids),
@@ -261,6 +265,7 @@ def _objective_breakdown_record(
 ) -> dict[str, object] | None:
     if breakdown is None:
         return None
+    _check_fields(breakdown)
     return {
         'total': breakdown.total,
         'mismatch': breakdown.mismatch,
@@ -312,6 +317,7 @@ def build_fit_report(
         context='fit report',
     )
     ids = originating.ids if use_ids_value else None
+    _check_fields(result)
     state = result.state
     identification = result.identification
     termination = result.solver_termination
@@ -403,6 +409,7 @@ def build_realized_report(
         context='realized report',
     )
     ids = originating.ids if use_ids_value else None
+    _check_fields(diagnostics, skip=('cells',))
     matching = diagnostics.requested_image_matching
     geometry = diagnostics.geometry
     report = {
@@ -619,23 +626,28 @@ def build_active_set_report(
     return _checked_projection(report)
 
 
-def _jsonable_report_value(value: Any) -> Any:
+def _jsonable_report_value(value: Any, path: str = 'report') -> Any:
     """Convert nested payloads to finite JSON-native values or fail closed."""
 
     if isinstance(value, dict):
         return {
-            str(key): _jsonable_report_value(item)
+            str(key): _jsonable_report_value(item, f'{path}.{key}')
             for key, item in value.items()
         }
     if isinstance(value, (list, tuple)):
-        return [_jsonable_report_value(item) for item in value]
+        return [
+            _jsonable_report_value(item, f'{path}[{i}]')
+            for i, item in enumerate(value)
+        ]
     if isinstance(value, np.ndarray):
-        return _jsonable_report_value(value.tolist())
+        # MaskedArray.tolist() turns a missing entry into an ordinary None.
+        array = unmasked_view(value, name=path)
+        return _jsonable_report_value(array.tolist(), path)
     if isinstance(value, np.generic):
         item = value.item()
         if isinstance(item, np.generic):
             raise TypeError('separator reports require JSON-native scalars')
-        return _jsonable_report_value(item)
+        return _jsonable_report_value(item, path)
     if value is None or type(value) in (str, bool, int):
         return value
     if type(value) is float:

@@ -705,6 +705,8 @@ def _observation_mismatch(
     left_identity = _observation_identity(originating)
     right_identity = _observation_identity(supplied)
     if not _observation_identity_equal(left_identity, right_identity):
+        _require_complete_observations(originating)
+        _require_complete_observations(supplied)
         for name in ('n_points', 'measurement'):
             if getattr(originating, name) != getattr(supplied, name):
                 return name
@@ -752,7 +754,7 @@ def _require_observation_association(
 
 def _require_complete_observations(observations: SeparatorObservations) -> None:
     """Check stored operands before indexing, including rows about to be dropped."""
-    for name in ('n_points', 'measurement', *_OBSERVATION_ARRAY_FIELDS):
+    for name in ('n_points', 'measurement', 'warnings', *_OBSERVATION_ARRAY_FIELDS):
         require_unmasked(getattr(observations, name), name=name)
 
 
@@ -789,6 +791,8 @@ def _require_observation_row_data(
         ('confidence', observations.confidence, confidence),
     )
     for name, expected, actual in comparisons:
+        require_unmasked(expected, name=name)
+        require_unmasked(actual, name=name)
         actual_array = np.asarray(actual)
         if (
             actual_array.shape != expected.shape
