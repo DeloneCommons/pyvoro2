@@ -309,6 +309,23 @@ def test_incidence_checks_unpaired_tail_for_masks(periodic_topology, field):
     invalid(spatial, box, topology, field, check_incidence=True)
 
 
+@pytest.mark.parametrize('field', ['edges', 'edge_global_id'])
+def test_empty_cell_streams_still_reject_missing_entries(periodic_topology, field):
+    box, topology = periodic_topology
+    cell = topology.cells[0]
+    cell['empty'] = True
+    missing = masked(0)
+    if field == 'edges':
+        missing = iter((missing, 1))
+    cell[field] = iter([missing])
+    assert spatial.validate_normalized_topology(topology, box).ok
+    with pytest.raises(spatial.NormalizationError, match=field) as exc:
+        spatial.validate_normalized_topology(
+            topology, box, check_incidence=True, level='strict',
+        )
+    assert exc.value.diagnostics.n_edges_low_incidence is None
+
+
 def test_contact_lookup_and_iterators_preserve_occurrences(dim):
     api, box, contacts, kind, cells = records(dim)
     for cid in (11, 22):

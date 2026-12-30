@@ -15,9 +15,10 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from itertools import zip_longest
-import operator
 import sys
 from typing import Any, Literal
+
+import numpy as np
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import is_periodic_domain
@@ -31,7 +32,7 @@ from ._internal.validation import (
     require_nonnegative_index,
     require_string,
     require_string_choice,
-    require_unmasked,
+    unmasked_view,
 )
 from .normalize import NormalizedVertices, NormalizedTopology
 
@@ -127,10 +128,12 @@ def _iter_face_vertex_indices(face: dict[str, Any]) -> list[int]:
 
 
 def _incidence_edges(edges):
-    # A pair may itself be a one-shot iterator reusing a scalar buffer.
-    for pair in iter_unmasked(edges, name='cell.edges'):
-        a, b = (operator.index(require_unmasked(k, name='cell.edges')) for k in pair)
-        yield a, b
+    if isinstance(edges, (np.ma.MaskedArray, memoryview)):
+        edges = unmasked_view(edges, name='cell.edges')
+    for pair in edges:
+        # A pair may itself be a one-shot iterator reusing a scalar buffer.
+        yield tuple(k.copy() if isinstance(k, np.ndarray) else k
+                    for k in iter_unmasked(pair, name='cell.edges'))
 
 
 def _incidence_maps(cells):
@@ -139,23 +142,26 @@ def _incidence_maps(cells):
     edge_to_cells = {}
     absent = object()
     for cell in cells:
-        if cell.get('empty', False):
-            require_unmasked(cell.get('edges'), name='cell.edges')
-            require_unmasked(cell.get('edge_global_id'), name='cell.edge_global_id')
-            continue
-        cid = int(cell['id'])
-        gids, shifts = cell['vertex_global_id'], cell['vertex_shift']
-        for gid, shift in zip(gids, shifts):
-            image = (cid, tuple(-int(x) for x in shift))
-            vertex_to_cells.setdefault(int(gid), set()).add(image)
-        edges = _incidence_edges(cell['edges'])
-        ids = iter_unmasked(cell['edge_global_id'], name='cell.edge_global_id')
-        # Check both streams to exhaustion. Only aligned entries contribute.
-        for pair, eid in zip_longest(edges, ids, fillvalue=absent):
-            if pair is absent or eid is absent:
+        empty = cell.get('empty', False)
+        if not empty:
+            cid = int(cell['id'])
+            gids, shifts = cell['vertex_global_id'], cell['vertex_shift']
+            for gid, shift in zip(gids, shifts):
+                image = (cid, tuple(-int(x) for x in shift))
+                vertex_to_cells.setdefault(int(gid), set()).add(image)
+        # Check both streams to exhaustion, including supplied maps on empty
+        # cells. Only aligned entries of nonempty cells contribute incidence.
+        edges, ids = cell.get('edges'), cell.get('edge_global_id')
+        pairs = () if empty and edges is None else _incidence_edges(edges)
+        edge_ids = () if empty and ids is None else iter_unmasked(
+            ids, name='cell.edge_global_id',
+        )
+        for pair, eid in zip_longest(pairs, edge_ids, fillvalue=absent):
+            if empty or pair is absent or eid is absent:
                 continue
             # The canonical edge starts at the least (gid, image) endpoint.
-            anchor = min((int(gids[k]), _as_shift(shifts[k])) for k in pair)[1]
+            a, b = pair
+            anchor = min((int(gids[k]), _as_shift(shifts[k])) for k in (a, b))[1]
             image = (cid, tuple(-x for x in anchor))
             edge_to_cells.setdefault(int(eid), set()).add(image)
     return vertex_to_cells, edge_to_cells
