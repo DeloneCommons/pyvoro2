@@ -182,8 +182,35 @@ alone never requires explicit binding.
 measurement, with `applicable=True`. Scalar Huber and boundary penalties
 retain their original interfaces. Vector values, omitted hard conditions
 and different term units are staged for squared loss and soft intervals.
-Only binding supports them. There is no mixed solver or model snapshot in
-report v4.
+Binding is the public entry point for these specifications. There is no
+mixed solver or model snapshot in report v4.
+
+### Hard conditions on selected rows
+
+The scalar solver shares its hard-row preparation with the internal
+mixed-unit checks. After validation, only applicable rows enter hard
+arithmetic. Each row uses both endpoints in the same unit. For
+`z = w[i] - w[j]` the working map is `beta + alpha * z`, evaluated
+with the affine safeguards on the two weights.
+
+| Unit | Working slope | Offset |
+|---|---|---|
+| Fraction | `0.5 / distance2` | `0.5` |
+| Position | `0.5 / distance` | `distance / 2` |
+
+Both distances are stored operands. Multiplying a rounded fraction by
+`distance` can change whether a position equality passes. Recheck each
+row against its original endpoints and its own tolerance on the outgoing
+weights, even after a common shift.
+
+Projection uses the outermost accepted binary64 values. The contradiction
+precheck independently encloses the same predicate from the original
+endpoints. It combines the resulting necessary difference bounds in one
+graph. A witness names the selected fit's local row index. Its observation
+record gives the original `row_id` and `input_index`. Missing directions
+can limit the proof, and a missing proof leaves feasibility undecided.
+An empty hard selection contributes no bounds or edges and does not
+require ADMM.
 
 ## Layered result access
 

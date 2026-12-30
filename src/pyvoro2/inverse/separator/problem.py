@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass, fields
 from fractions import Fraction
@@ -29,6 +30,7 @@ from ._diagnostics import (
     _Diagnostics,
     _EDGE_COLUMNS,
     _EDGE_SUMMARIES,
+    _immutable_array,
 )
 from ._objective import (
     HARD_ATOL,
@@ -56,15 +58,13 @@ from ._numerics import (
 )
 from ._quadratic import _gauge_mean
 from .constraints import SeparatorObservations
-from ._identity import _bind_originating_observations
+from ._identity import _bind_originating_observations, _originating_observations
 from .model import (
     _scalar_model,
     ExponentialBoundaryPenalty,
     FitModel,
     FixedValue,
-    HardConstraint,
     HuberLoss,
-    Interval,
     L2Regularization,
     ReciprocalBoundaryPenalty,
     SoftIntervalPenalty,
@@ -133,10 +133,45 @@ class _DifferenceEdge:
     relation: Literal['<=', '>=']
 
 
-class _HardPrecheckDiagnostics:
-    """Keep proof warnings off the public schema and the reusable observations."""
+@dataclass(frozen=True, slots=True)
+class _HardRows:
+    """Compact hard coordinates in fit order, each in its own unit.
 
-    __slots__ = ('_precheck_warnings',)
+    indices[k] maps compact coordinate k to its fit-local observation.
+    The observations retain the source row IDs and input indices.
+    """
+
+    observations: SeparatorObservations
+    indices: np.ndarray
+    alpha: np.ndarray
+    beta: np.ndarray
+    bounds: PowerFitBounds
+    projection: tuple[np.ndarray, np.ndarray]
+
+    def __post_init__(self) -> None:
+        for name in ('indices', 'alpha', 'beta'):
+            object.__setattr__(self, name, _immutable_array(getattr(self, name)))
+        projection = tuple(map(_immutable_array, self.projection))
+        object.__setattr__(self, 'projection', projection)
+
+    def predict(self, weights: np.ndarray) -> np.ndarray:
+        obs = self.observations
+        w = np.asarray(weights, dtype=np.float64)
+        return _stable_affine_difference(
+            self.beta, self.alpha, w[obs.i[self.indices]], w[obs.j[self.indices]],
+        )
+
+    def status(self, weights: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return _hard_row_status(
+            self.bounds.measurement_lower, self.predict(weights),
+            self.bounds.measurement_upper,
+        )
+
+
+class _HardPrecheckDiagnostics:
+    """Keep hard-row state and proof warnings local to the problem."""
+
+    __slots__ = ('_precheck_warnings', '_hard_rows')
 
     def _add_precheck_warnings(self, warnings: list[str]) -> None:
         for warning in getattr(self, '_precheck_warnings', ()):
@@ -247,12 +282,14 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             regularization_strength,
         )
         object.__setattr__(self, 'hard_feasible', hard_feasible)
-        if not from_builder and hard_feasible and self.hard_conflict is None:
+        if not from_builder:
             # Field-only reconstruction (including dataclasses.replace) omits
-            # the inherited slot. Run the precheck on the current operands
-            # for the warning only. Keep the supplied public fields intact.
-            _, _, warnings = _hard_precheck(self.constraints, self.bounds, alpha, beta)
-            object.__setattr__(self, '_precheck_warnings', warnings)
+            # inherited slots. Rebuild them from the current operands without
+            # changing the supplied public fields.
+            object.__setattr__(self, '_hard_rows', _restore_hard_rows(self))
+            if hard_feasible and self.hard_conflict is None:
+                _, _, warnings = _hard_precheck(self._hard_rows)
+                object.__setattr__(self, '_precheck_warnings', warnings)
 
     @property
     def measurement(self) -> str:
@@ -356,7 +393,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             regularization_strength=float(self.regularization_strength),
             regularization_reference=self.regularization_reference,
             bounds=self.bounds,
-            has_hard_constraints=self.model.feasible is not None,
+            has_hard_constraints=self._hard_rows is not None,
         )
 
     def _model_coupling_components(self) -> list[list[int]]:
@@ -461,6 +498,7 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
     for field, value in zip(problem_fields, state):
         object.__setattr__(problem, field.name, value)
     _scalar_model(problem.model, problem.measurement).bind(problem.constraints)
+    object.__setattr__(problem, '_hard_rows', _restore_hard_rows(problem))
     warnings = state[-1] if len(state) > len(problem_fields) else ()
     object.__setattr__(problem, '_precheck_warnings', warnings)
 
@@ -470,26 +508,36 @@ SeparatorFitProblem.__getstate__ = _problem_getstate
 SeparatorFitProblem.__setstate__ = _problem_setstate
 
 
+def _restore_hard_rows(problem: SeparatorFitProblem) -> _HardRows | None:
+    """Rebuild private state from the current public scalar operands."""
+    lower = problem.bounds.measurement_lower
+    upper = problem.bounds.measurement_upper
+    m = problem.constraints.n_constraints
+    if not m or lower is None or upper is None:
+        return None
+    return _HardRows(
+        problem.constraints, np.arange(m),
+        problem.alpha, problem.beta, problem.bounds,
+        _hard_accepted_measurement_bounds(lower, upper),
+    )
+
+
 def _hard_precheck(
-    constraints: SeparatorObservations,
-    bounds: PowerFitBounds,
-    alpha: np.ndarray,
-    beta: np.ndarray,
+    hard: _HardRows | None,
 ) -> tuple[bool, HardConstraintConflict | None, tuple[str, ...]]:
-    lower = bounds.measurement_lower
-    upper = bounds.measurement_upper
-    if lower is None or upper is None or not constraints.n_constraints:
+    if hard is None:
         return True, None, ()
-    # Interval and FixedValue each apply one common interval to all
-    # observations, including zero-confidence rows.
-    necessary = _hard_certificate_bounds(float(lower[0]), float(upper[0]), alpha, beta)
+    # The proof encloses the rounded predicate on the original endpoints.
+    # Feeding it the projection interval would apply the tolerance twice.
+    necessary = _hard_certificate_bounds(
+        hard.bounds.measurement_lower, hard.bounds.measurement_upper,
+        hard.alpha, hard.beta,
+    )
+    obs = hard.observations
     warnings: list[str] = []
     feasible, conflict = _check_hard_feasibility(
-        int(constraints.n_points),
-        constraints.i,
-        constraints.j,
-        *necessary,
-        warnings=warnings,
+        int(obs.n_points), obs.i[hard.indices], obs.j[hard.indices], *necessary,
+        fit_indices=hard.indices, warnings=warnings,
     )
     return feasible, conflict, tuple(warnings)
 
@@ -512,29 +560,9 @@ def build_power_fit_problem(
     model = specification.bind(constraints)
     geom = _measurement_geometry(constraints)
     reg_ref = _regularization_reference(model.regularization, constraints.n_points)
-    hard_measurement = _hard_constraint_measurement_bounds(
-        model.feasible,
-        constraints.n_constraints,
-    )
-    hard_diff = (
-        None
-        if hard_measurement is None
-        else _hard_constraint_bounds(
-            hard_measurement[0],
-            hard_measurement[1],
-            geom.alpha,
-            geom.beta,
-        )
-    )
-    bounds = PowerFitBounds(
-        measurement_lower=None if hard_measurement is None else hard_measurement[0],
-        measurement_upper=None if hard_measurement is None else hard_measurement[1],
-        difference_lower=None if hard_diff is None else hard_diff[0],
-        difference_upper=None if hard_diff is None else hard_diff[1],
-    )
-    hard_feasible, conflict, precheck_warnings = _hard_precheck(
-        constraints, bounds, geom.alpha, geom.beta,
-    )
+    coupling, hard = _prepare_rows(model)
+    bounds = PowerFitBounds(None, None, None, None) if hard is None else hard.bounds
+    hard_feasible, conflict, precheck_warnings = _hard_precheck(hard)
     connectivity = _build_fit_connectivity_diagnostics(
         constraints,
         model=model,
@@ -560,15 +588,13 @@ def build_power_fit_problem(
             edge_weight=quadratic_rows.rho,
             regularization_strength=float(model.regularization.strength),
             regularization_reference=reg_ref,
-            offset_identifying_constraint_mask=_model_coupling_constraint_mask(
-                constraints,
-                model,
-            ),
+            offset_identifying_constraint_mask=coupling,
             bounds=bounds,
             connectivity=connectivity,
             hard_feasible=bool(hard_feasible),
             hard_conflict=conflict,
         )
+        object.__setattr__(problem, '_hard_rows', hard)
         object.__setattr__(problem, '_precheck_warnings', precheck_warnings)
         return problem
     finally:
@@ -710,17 +736,27 @@ def _validated_weight_vector(
     )
 
 
+def _working_coefficients(
+    distance: np.ndarray,
+    distance2: np.ndarray,
+    *,
+    position: bool | np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Use each stored operand directly, including for mixed hard rows."""
+    # Select before dividing. An unused fractional slope can overflow
+    # even when the requested position slope is finite.
+    denominator = np.where(position, distance, distance2)
+    alpha = _stable_ratio_difference(0.5, 0.0, denominator)
+    beta = 0.5 * np.where(position, distance, 1.0)
+    return alpha, beta
+
+
 def _measurement_geometry(constraints: SeparatorObservations) -> _MeasurementGeometry:
-    d = constraints.distance
-    d2 = constraints.distance2
-    if constraints.measurement == 'fraction':
-        alpha = _stable_ratio_difference(0.5, 0.0, d2)
-        beta = np.full_like(alpha, 0.5)
-        target = constraints.target_fraction
-    else:
-        alpha = _stable_ratio_difference(0.5, 0.0, d)
-        beta = 0.5 * d
-        target = constraints.target_position
+    position = constraints.measurement == 'position'
+    alpha, beta = _working_coefficients(
+        constraints.distance, constraints.distance2, position=position,
+    )
+    target = constraints.target_position if position else constraints.target_fraction
     return _MeasurementGeometry(
         alpha=np.asarray(alpha, dtype=np.float64),
         beta=np.asarray(beta, dtype=np.float64),
@@ -828,16 +864,14 @@ def _penalty_values(
 
 def _hard_constraint_status(
     problem: SeparatorFitProblem,
-    predictions: PowerFitPredictions,
+    weights: np.ndarray,
 ) -> tuple[bool, float, float]:
-    lower = problem.bounds.measurement_lower
-    upper = problem.bounds.measurement_upper
-    if lower is None or upper is None:
+    hard = problem._hard_rows
+    if hard is None:
         return True, 0.0, 0.0
-    y = np.asarray(predictions.measurement, dtype=np.float64)
-    satisfied, violation, tolerance = _hard_row_status(lower, y, upper)
-    if violation.size == 0:
-        return True, 0.0, 0.0
+    # Public problems still have one unit. Check each original bound on
+    # the actual weights, including any last gauge or reference shift.
+    satisfied, violation, tolerance = hard.status(weights)
     max_violation = float(np.max(violation))
     max_tolerance = float(np.max(tolerance))
     return bool(np.all(satisfied)), max_violation, max_tolerance
@@ -886,7 +920,7 @@ def _objective_breakdown(
         hard_satisfied,
         hard_max_violation,
         hard_max_tolerance,
-    ) = _hard_constraint_status(problem, predictions)
+    ) = _hard_constraint_status(problem, weights)
     total = _stable_sum_scalar(mismatch, penalties_total, reg)
     return PowerFitObjectiveBreakdown(
         total=float(total),
@@ -928,19 +962,6 @@ def _informative_observation_mask(
     constraints: SeparatorObservations,
 ) -> np.ndarray:
     return np.asarray(constraints.confidence > 0.0, dtype=bool)
-
-
-def _model_coupling_constraint_mask(
-    constraints: SeparatorObservations,
-    model: FitModel,
-) -> np.ndarray:
-    mask = _informative_observation_mask(constraints)
-    if (
-        model.feasible is not None
-        or _active_scalar_penalties(model.penalties)
-    ):
-        mask = np.ones(constraints.n_constraints, dtype=bool)
-    return mask
 
 
 def _component_offsets_selected_by_objective(model: FitModel) -> bool:
@@ -1250,37 +1271,62 @@ def _build_active_set_connectivity_diagnostics(
     )
 
 
-def _hard_constraint_measurement_bounds(
-    feasible: HardConstraint | None,
-    n_constraints: int,
-) -> tuple[np.ndarray, np.ndarray] | None:
+def _penalty_activity(model: FitModel) -> Iterator[np.bool_ | np.ndarray]:
+    """A positive strength couples the sites even when the current cost is zero."""
+    for penalty in model.penalties:
+        yield np.asarray(penalty.strength) > 0.0
+
+
+def _prepare_rows(model: FitModel) -> tuple[np.ndarray, _HardRows | None]:
+    """Collect model coupling and applicable hard rows after full binding."""
+    obs = _originating_observations(model, context='FitModel')
+    coupling = _informative_observation_mask(obs)
+    for enabled in _penalty_activity(model):
+        coupling |= enabled
+    feasible = model.feasible
     if feasible is None:
-        return None
-    if isinstance(feasible, Interval):
-        lower = np.full(n_constraints, float(feasible.lower), dtype=np.float64)
-        upper = np.full(n_constraints, float(feasible.upper), dtype=np.float64)
-        return lower, upper
+        return coupling, None
+
+    shape = (obs.n_constraints,)
+    indices = np.flatnonzero(np.broadcast_to(feasible.applicable, shape))
+    if not indices.size:
+        return coupling, None
+    coupling[indices] = True
+
+    def take(value):
+        return np.broadcast_to(value, shape)[indices]
+
     if isinstance(feasible, FixedValue):
-        lower = np.full(n_constraints, float(feasible.value), dtype=np.float64)
-        return lower, lower.copy()
-    raise TypeError(f'unsupported hard constraint: {type(feasible)!r}')
+        lower = upper = take(feasible.value)
+    else:
+        lower, upper = take(feasible.lower), take(feasible.upper)
 
-
-def _hard_constraint_bounds(
-    lower: np.ndarray,
-    upper: np.ndarray,
-    alpha: np.ndarray,
-    beta: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    accepted_lower, accepted_upper = _hard_accepted_measurement_bounds(
-        lower,
-        upper,
+    alpha, beta = _working_coefficients(
+        obs.distance[indices], obs.distance2[indices],
+        position=take(feasible.space) == 'position',
     )
-    z_lo = _stable_ratio_difference(accepted_lower, beta, alpha)
-    z_hi = _stable_ratio_difference(accepted_upper, beta, alpha)
-    lo = np.minimum(z_lo, z_hi)
-    hi = np.maximum(z_lo, z_hi)
-    return np.asarray(lo, dtype=np.float64), np.asarray(hi, dtype=np.float64)
+    projection = _hard_accepted_measurement_bounds(lower, upper)
+    z_lo = _stable_ratio_difference(projection[0], beta, alpha)
+    z_hi = _stable_ratio_difference(projection[1], beta, alpha)
+    bounds = PowerFitBounds(
+        measurement_lower=lower, measurement_upper=upper,
+        difference_lower=np.minimum(z_lo, z_hi),
+        difference_upper=np.maximum(z_lo, z_hi),
+    )
+    return coupling, _HardRows(obs, indices, alpha, beta, bounds, projection)
+
+
+def _project_hard_bounds(
+    values: np.ndarray,
+    lower: np.ndarray | None,
+    upper: np.ndarray | None,
+) -> np.ndarray:
+    """Clip already aligned coordinates to the accepted projection interval."""
+    if lower is not None:
+        values = np.maximum(values, lower)
+    if upper is not None:
+        values = np.minimum(values, upper)
+    return values
 
 
 def _upper_edge_bound(value: Fraction) -> float:
@@ -1298,8 +1344,8 @@ def _upper_edge_bound(value: Fraction) -> float:
 
 
 def _hard_certificate_bounds(
-    lower: float,
-    upper: float,
+    lower: float | np.ndarray,
+    upper: float | np.ndarray,
     alpha: np.ndarray,
     beta: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -1313,18 +1359,24 @@ def _hard_certificate_bounds(
     u = Fraction(1, 2**53)
     k = 1 + 8 * u
     atol, rtol = _fraction(HARD_ATOL), _fraction(HARD_RTOL)
-    lo, hi = _fraction(lower), _fraction(upper)
-    scale = max(abs(lo), abs(hi))
-    distance = k * (atol + rtol * scale) / (1 - k * rtol)
-    error = 256 * u * (scale + distance)
-    lo -= distance + error
-    hi += distance + error
-
+    lower = np.broadcast_to(lower, alpha.shape)
+    upper = np.broadcast_to(upper, alpha.shape)
     z_lo = np.full(alpha.size, -math.inf)
     z_hi = np.full(alpha.size, math.inf)
+    previous = None
     for row, (slope, offset) in enumerate(zip(alpha, beta)):
         if not (math.isfinite(slope) and slope > 0 and math.isfinite(offset)):
             continue
+        endpoints = lower[row], upper[row]
+        if endpoints != previous:
+            # Scalar specifications share one exact expansion across rows.
+            lo, hi = map(_fraction, endpoints)
+            scale = max(abs(lo), abs(hi))
+            distance = k * (atol + rtol * scale) / (1 - k * rtol)
+            error = 256 * u * (scale + distance)
+            lo -= distance + error
+            hi += distance + error
+            previous = endpoints
         a, b = _fraction(slope), _fraction(offset)
         z_hi[row] = _upper_edge_bound((hi - b) / a)
         z_lo[row] = -_upper_edge_bound((b - lo) / a)
@@ -1385,6 +1437,8 @@ def _verified_hard_conflict(
     j_idx: np.ndarray,
     z_lo: np.ndarray,
     z_hi: np.ndarray,
+    *,
+    fit_indices: np.ndarray | None = None,
 ) -> HardConstraintConflict | None:
     """Reconstruct the oriented edges and exact sum from the public terms."""
 
@@ -1397,7 +1451,7 @@ def _verified_hard_conflict(
         if not 0 <= row < len(i_idx) or edge.relation not in ('<=', '>='):
             return None
         term = HardConstraintConflictTerm(
-            constraint_index=row,
+            constraint_index=row if fit_indices is None else int(fit_indices[row]),
             site_i=int(i_idx[row]),
             site_j=int(j_idx[row]),
             relation=edge.relation,
@@ -1447,6 +1501,7 @@ def _check_hard_feasibility(
     z_lo: np.ndarray,
     z_hi: np.ndarray,
     *,
+    fit_indices: np.ndarray | None = None,
     warnings: list[str] | None = None,
 ) -> tuple[bool, HardConstraintConflict | None]:
     """Check supplied difference bounds as-is. Only a certificate rejects."""
@@ -1484,7 +1539,9 @@ def _check_hard_feasibility(
 
     for start in reversed(final_updates):
         cycle = _predecessor_cycle(start, predecessors)
-        conflict = _verified_hard_conflict(cycle, n, i_idx, j_idx, z_lo, z_hi)
+        conflict = _verified_hard_conflict(
+            cycle, n, i_idx, j_idx, z_lo, z_hi, fit_indices=fit_indices,
+        )
         if conflict is not None:
             return False, conflict
 
@@ -1496,10 +1553,10 @@ def _check_hard_feasibility(
     return True, None
 
 
-def _requires_admm(model: FitModel) -> bool:
-    if model.feasible is not None:
+def _requires_admm(model: FitModel, *, has_hard_constraints: bool) -> bool:
+    if has_hard_constraints:
         return True
-    if _active_scalar_penalties(model.penalties):
+    if any(np.any(enabled) for enabled in _penalty_activity(model)):
         return True
     return not isinstance(model.mismatch, SquaredLoss)
 

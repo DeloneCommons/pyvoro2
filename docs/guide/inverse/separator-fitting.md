@@ -324,6 +324,20 @@ applicable. They reject unsupported specifications before solving.
 See the [binding reference](../../reference/inverse/separator.md#binding-model-terms)
 for the accepted shapes.
 
+Each term has its own activation rule. Zero confidence removes the
+observation's mismatch. A zero strength removes just that penalty on
+that row. A positive strength still couples the two sites when the
+prediction is inside the preferred interval and its penalty is zero.
+An `applicable=False` entry skips only the hard condition. Binding still
+checks its parameters.
+
+For example, consider two images of the same pair with lengths 2 and 3.
+For `z = w[0] - w[1]`, the fraction on the first image is `0.5 + z/8`
+and the position on the second is `1.5 + z/6`. The respective intervals
+`[0.20, 0.30]` and `[1.05, 1.20]` allow `-2.4 <= z <= -1.8` in exact
+arithmetic. This illustrates the [internal hard-row checks](../../reference/inverse/separator.md#hard-conditions-on-selected-rows).
+Solving this mixed model is still outside the public interface.
+
 ### Objective normalization
 
 For residual

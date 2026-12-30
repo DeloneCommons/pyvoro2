@@ -41,6 +41,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Separator hard conditions now use each applicable row's own endpoints
+  and working unit for projection, contradiction checks and final validation
+  (#224). An empty observation subset has no hard bounds and can use the
+  direct solver for an otherwise quadratic model. Mixed-unit checks remain
+  internal. Public fits and problem exports retain the scalar limits above.
+
 - **Separator report migration (#217).** All fixed, realized, active and
   nested reports now use v4. Observation identities stay at v1. A numerical
   null has a local `unavailable_diagnostics` entry. Structural nulls keep
