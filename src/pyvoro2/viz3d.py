@@ -36,8 +36,10 @@ from typing import Any, Iterable, Sequence, Literal
 
 import numpy as np
 
-from ._internal.validation import require_string_choice
-from .domains import Box, OrthorhombicCell, PeriodicCell
+from ._internal.validation import (
+    require_string_choice, require_unmasked, unmasked_sequence, unmasked_view,
+)
+from .domains import Box, OrthorhombicCell, PeriodicCell, _check_domain
 from .normalize import NormalizedTopology, NormalizedVertices
 from .result import TessellationResult
 from ._internal.spatial.domain_utils import (
@@ -130,7 +132,8 @@ def add_axes(
     """Add simple Cartesian axes (x, y, z) as three lines + labels."""
 
     _require_py3dmol()
-    o = np.asarray(origin, dtype=float)
+    o = np.asarray(unmasked_view(origin, name='origin'), dtype=float)
+    require_unmasked(length, name='length')
     L = float(length)
 
     # Axis lines
@@ -205,7 +208,8 @@ def add_sites(
     """Add generator sites as spheres, optionally with text labels."""
 
     _require_py3dmol()
-    pts = np.asarray(points, dtype=float)
+    pts = np.asarray(unmasked_view(points, name='points'), dtype=float)
+    labels = unmasked_sequence(labels, name='labels')
     if pts.ndim != 2 or pts.shape[1] != 3:
         raise ValueError('points must have shape (n, 3)')
     if labels is not None and len(labels) != len(pts):
@@ -246,7 +250,8 @@ def add_vertices(
     """Add vertex markers as small spheres, optionally with labels."""
 
     _require_py3dmol()
-    v = np.asarray(vertices, dtype=float)
+    v = np.asarray(unmasked_view(vertices, name='vertices'), dtype=float)
+    labels = unmasked_sequence(labels, name='labels')
     if v.ndim != 2 or v.shape[1] != 3:
         raise ValueError('vertices must have shape (m, 3)')
     if labels is not None and len(labels) != len(v):
@@ -283,6 +288,7 @@ def add_domain_wireframe(
     """Draw the domain boundary as a wireframe."""
 
     _require_py3dmol()
+    _check_domain(domain)
 
     if isinstance(domain, (Box, OrthorhombicCell)):
         (xmin, xmax), (ymin, ymax), (zmin, zmax) = domain.bounds
@@ -342,7 +348,43 @@ def add_cell_wireframe(
 ) -> Any:
     """Add a single cell wireframe (edges of polygonal faces)."""
 
-    _require_py3dmol()
+    return add_tessellation_wireframe(view, [cell], color=color, line_width=line_width)
+
+
+def _checked_cells(cells, cell_ids, *, sites=False, wrapping=False, markers=False):
+    """Validate the fields used for selection, wrapping, lines and markers.
+
+    The site layer draws all sites, even when only some wireframes are
+    requested. Keep the original dictionaries intact when saving iterators.
+    """
+    result = []
+    for cell in unmasked_sequence(cells, name='cells'):
+        cid = cell.get('id')
+        if cell_ids is not None or sites:
+            require_unmasked(cid, name='cell.id')
+        selected = cell_ids is None or cid in cell_ids
+        if sites or wrapping:
+            require_unmasked(cell.get('site'), name='cell.site')
+        if sites and 'id' not in cell:
+            require_unmasked(cell.get('query_index'), name='cell.query_index')
+        if selected or wrapping:
+            require_unmasked(cell.get('vertices'), name='cell.vertices')
+        if selected:
+            if markers:
+                require_unmasked(cell.get('vertex_global_id'),
+                                 name='cell.vertex_global_id')
+            faces = cell.get('faces')
+            if faces is not None:
+                faces = unmasked_sequence(faces, name='cell.faces')
+                for face in faces:
+                    require_unmasked(face.get('vertices'), name='face.vertices')
+                if faces is not cell['faces']:
+                    cell = dict(cell, faces=faces)
+        result.append(cell)
+    return result
+
+
+def _draw_cell_wireframe(view, cell, color, line_width):
     verts = cell.get('vertices')
     faces = cell.get('faces')
     if verts is None or faces is None:
@@ -394,11 +436,15 @@ def add_tessellation_wireframe(
     """Add wireframes for multiple cells."""
 
     _require_py3dmol()
-    for c in cells:
-        cid = c.get('id')
-        if cell_ids is not None and cid not in cell_ids:
-            continue
-        add_cell_wireframe(view, c, color=color, line_width=line_width)
+    cell_ids = unmasked_sequence(cell_ids, name='cell_ids')
+    checked = _checked_cells(cells, cell_ids)
+    return _draw_wireframes(view, checked, cell_ids, color, line_width)
+
+
+def _draw_wireframes(view, cells, cell_ids, color, line_width):
+    for cell in cells:
+        if cell_ids is None or cell.get('id') in cell_ids:
+            _draw_cell_wireframe(view, cell, color, line_width)
     return view
 
 
@@ -567,25 +613,40 @@ def view_tessellation(
     )
     py3Dmol = _require_py3dmol()
     st = style or VizStyle()
-    v = py3Dmol.view(width=width, height=height)
-    v.setBackgroundColor(st.background)
+    cell_ids = unmasked_sequence(cell_ids, name='cell_ids')
+    for key, value in (
+        ('axes_length', axes_length), ('wrap_cells', wrap_cells),
+        ('show_domain', show_domain), ('show_axes', show_axes),
+        ('show_sites', show_sites), ('show_site_labels', show_site_labels),
+        ('show_vertices', show_vertices), ('max_site_labels', max_site_labels),
+        ('max_vertex_labels', max_vertex_labels), ('zoom', zoom),
+    ):
+        require_unmasked(value, name=key)
 
     # Unpack normalized inputs if provided
     global_vertices: np.ndarray | None = None
-    cell_list: list[dict[str, Any]]
+    cell_list: Sequence[dict[str, Any]]
     if isinstance(cells, TessellationResult):
         if cells.dimension != 3 or not cells.has_boundaries:
             raise ValueError('plotting requires a 3D result with return_geometry=True')
         cell_list = cells.to_cells()
     elif isinstance(cells, (NormalizedVertices, NormalizedTopology)):
+        require_unmasked(cells.global_vertices, name='global_vertices')
         global_vertices = np.asarray(cells.global_vertices, dtype=float)
-        cell_list = list(cells.cells)
+        cell_list = cells.cells
     else:
-        cell_list = list(cells)
+        cell_list = cells
+
+    _check_domain(domain)
+    wrapping = wrap_cells and domain is not None and is_periodic_domain(domain)
+    cell_list = _checked_cells(
+        cell_list, cell_ids, sites=show_sites, wrapping=wrapping,
+        markers=show_vertices and global_vertices is not None,
+    )
 
     # Optionally shift each cell so its site is wrapped into the primary domain
     draw_cells = cell_list
-    if wrap_cells and domain is not None and is_periodic_domain(domain):
+    if wrapping:
         # This is purely a visualization convenience:
         # translate each cell by an integer lattice vector so that its *site*
         # lies in the primary domain.
@@ -640,6 +701,9 @@ def view_tessellation(
                     shifted.append(_shift_cell_geometry(cc, delta))
 
             draw_cells = shifted
+
+    v = py3Dmol.view(width=width, height=height)
+    v.setBackgroundColor(st.background)
 
     # Domain wireframe
     if show_domain and domain is not None:
@@ -705,13 +769,7 @@ def view_tessellation(
                 )
 
     # Cell wireframes
-    add_tessellation_wireframe(
-        v,
-        draw_cells,
-        color=st.edge_color,
-        line_width=st.edge_line_width,
-        cell_ids=cell_ids,
-    )
+    _draw_wireframes(v, draw_cells, cell_ids, st.edge_color, st.edge_line_width)
 
     # Vertex markers (optional)
     if show_vertices:

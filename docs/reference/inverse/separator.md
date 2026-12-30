@@ -30,10 +30,17 @@ Caller mutation after construction cannot change them. Resolved arrays and
 their observation views also reject `setflags(write=True)`. The original
 buffers remain independent and keep their write permissions.
 
-Masked NumPy entries are missing values. Confidence, `active0`, subset
-masks, model parameters (including hard units and `applicable`) and the
-site reference reject them, even on disabled rows. Arrays with no masked
-entries follow the same rules as ordinary arrays.
+[Missing NumPy entries](../index.md#missing-numpy-entries) raise `ValueError`
+even on disabled rows or in redundant columns. This covers observations,
+confidence, `active0`, subset masks, model parameters (including hard units
+and `applicable`), site references, bounds, candidate weights, operators and
+result fields. A failed first fit or realization with missing inputs leaves
+unbound observations available for a later call.
+
+Report writers check for missing entries before converting arrays to lists
+or opening the destination file. A masked entry cannot stand in for a valid
+JSON `null`, such as an unrequested boundary measure, an absent final state
+or a diagnostic with a documented numerical range reason.
 
 The public direct `SeparatorObservations` constructor accepts only dimensions
 two or three and requires exact point counts; aligned row shapes; in-range

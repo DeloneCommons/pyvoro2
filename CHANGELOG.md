@@ -211,6 +211,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Reject missing NumPy entries before they can affect 2D or 3D geometry,
+  bind separator observations, change editable cells or plots, or become
+  JSON nulls in reports (#234). Complete masked arrays follow the same rules
+  as ordinary arrays. Cell validation retains its existing diagnostic codes.
+
 - Reject missing entries in masked separator confidence, selection masks,
   model parameters and L2 references before NumPy can use the underlying
   values (#224). Arrays without missing entries remain valid.
