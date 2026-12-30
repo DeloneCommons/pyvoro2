@@ -337,3 +337,8 @@ def validate_duplicate_options(
             maximum=sys.maxsize,
         ),
     )
+
+
+def _restore_domain(domain, state):
+    """Re-enter the public domain constructor for frozen slotted state."""
+    domain.__init__(*state)

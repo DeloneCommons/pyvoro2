@@ -7,7 +7,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ...planar.domains import Box, RectangularCell
+from ...planar.domains import Box, RectangularCell, _check_domain
 from ..inputs import (
     coerce_native_block_parameters,
     coerce_point_array,
@@ -235,4 +235,5 @@ class DomainGeometry2D:
 def geometry2d(domain: Domain2D | None) -> DomainGeometry2D:
     """Return the internal geometry adapter for a planar domain."""
 
+    _check_domain(domain)
     return DomainGeometry2D(domain)

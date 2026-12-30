@@ -18,6 +18,7 @@ from ._internal import exact_user_basis, native_remap
 from ._internal.native_periodic_frame import prepare_native_periodic_frame
 from ._internal.native_periodic_preparation import prepare_periodic_points
 from ._internal.inputs import (
+    _restore_domain,
     coerce_finite_matrix,
     coerce_finite_vector,
     coerce_point_array,
@@ -29,6 +30,7 @@ from ._internal.validation import (
     require_nonnegative_finite_real,
     require_ordered_bounds,
     require_positive_finite_real,
+    require_unmasked,
 )
 
 
@@ -119,6 +121,7 @@ class OrthorhombicCell:
         Vectors are returned in Cartesian coordinates and correspond to
         translations that map the cell onto itself.
         """
+        _check_domain(self)
         (xmin, xmax), (ymin, ymax), (zmin, zmax) = self.bounds
         a = np.array([xmax - xmin, 0.0, 0.0], dtype=np.float64)
         b = np.array([0.0, ymax - ymin, 0.0], dtype=np.float64)
@@ -175,6 +178,7 @@ class OrthorhombicCell:
         """
         pts, expose, epsilon = native_remap.validate_remap_inputs(
             points, dim=3, return_shifts=return_shifts, eps=eps)
+        _check_domain(self)
         primary, shifts = native_remap.remap_rectangular(
             pts, self.bounds, self.periodic, epsilon)
         return native_remap.materialize_remap(primary, shifts, expose)
@@ -238,6 +242,7 @@ class PeriodicCell:
         A non-finite result view raises ValueError at this operation.
         """
         pts = coerce_point_array(points, name='points', dim=3)
+        _check_domain(self)
         return exact_user_basis.cart_to_fractional(pts, self.vectors, self.origin)
 
     def fractional_to_cart(self, fractional: np.ndarray) -> np.ndarray:
@@ -248,6 +253,7 @@ class PeriodicCell:
         A non-finite result view raises ValueError at this operation.
         """
         f = coerce_point_array(fractional, name='fractional', dim=3)
+        _check_domain(self)
         return exact_user_basis.fractional_to_cart(f, self.vectors, self.origin)
 
     def wrap_fractional(
@@ -262,6 +268,7 @@ class PeriodicCell:
         """
         expose = require_bool(return_shifts, name='return_shifts')
         f = coerce_point_array(fractional, name='fractional', dim=3)
+        _check_domain(self)
         return exact_user_basis.wrap_fractional(f, expose)
 
     def wrap_cart(
@@ -279,6 +286,7 @@ class PeriodicCell:
         """
         expose = require_bool(return_shifts, name='return_shifts')
         pts = coerce_point_array(points, name='points', dim=3)
+        _check_domain(self)
         return exact_user_basis.wrap_cart(pts, self.vectors, self.origin, expose)
 
     @classmethod
@@ -334,6 +342,7 @@ class PeriodicCell:
 
     def _rotation_to_internal(self) -> np.ndarray:
         """Return the orthogonal Cartesian-to-native frame, possibly improper."""
+        _check_domain(self)
         return prepare_native_periodic_frame(self.vectors).rotation_to_internal
 
     def to_internal_params(self) -> tuple[float, float, float, float, float, float]:
@@ -342,6 +351,7 @@ class PeriodicCell:
         Native diagonal lengths are positive for either source handedness.
         The numerical frame does not certify exact source/native equivalence.
         """
+        _check_domain(self)
         return prepare_native_periodic_frame(self.vectors).params
 
     def cart_to_internal(self, points: np.ndarray) -> np.ndarray:
@@ -488,6 +498,7 @@ class PeriodicCell:
         """
         pts, expose, epsilon = native_remap.validate_remap_inputs(
             points, dim=3, return_shifts=return_shifts, eps=eps)
+        _check_domain(self)
         frame = prepare_native_periodic_frame(self.vectors)
         r = frame.rotation_to_internal
         origin = np.asarray(self.origin, dtype=float)
@@ -498,3 +509,20 @@ class PeriodicCell:
         if not np.all(np.isfinite(result)):
             raise ValueError('points_internal produce non-finite coordinates')
         return (result, shifts) if expose else result
+
+
+def _check_domain(domain):
+    """Check recovered fields before reading coordinates or periodicity."""
+    if isinstance(domain, (Box, OrthorhombicCell)):
+        require_unmasked(domain.bounds, name='domain.bounds')
+        if isinstance(domain, OrthorhombicCell):
+            require_unmasked(domain.periodic, name='domain.periodic')
+    elif isinstance(domain, PeriodicCell):
+        require_unmasked(domain.origin, name='domain.origin')
+        require_unmasked(domain.vectors, name='domain.vectors')
+
+
+# Python 3.10 installs default state hooks during dataclass decoration.
+Box.__setstate__ = _restore_domain
+OrthorhombicCell.__setstate__ = _restore_domain
+PeriodicCell.__setstate__ = _restore_domain

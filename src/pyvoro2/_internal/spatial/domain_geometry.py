@@ -7,7 +7,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ...domains import Box, OrthorhombicCell, PeriodicCell
+from ...domains import Box, OrthorhombicCell, PeriodicCell, _check_domain
 from ..native_periodic_frame import prepare_native_periodic_frame
 from ..native_periodic_preparation import prepare_periodic_points
 from .. import native_remap
@@ -435,4 +435,5 @@ class DomainGeometry3D:
 def geometry3d(domain: Domain3D | None) -> DomainGeometry3D:
     """Return the internal geometry adapter for a 3D domain."""
 
+    _check_domain(domain)
     return DomainGeometry3D(domain)
