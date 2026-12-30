@@ -405,6 +405,15 @@ def unmasked_view(values: Any, *, name: str) -> Any:
     return np.asarray(values) if isinstance(values, np.ma.MaskedArray) else values
 
 
+def iter_unmasked(values, *, name: str):
+    """Check arrays before iteration and individual yields before advancing."""
+    if isinstance(values, (np.ndarray, np.void, memoryview)):
+        yield from require_unmasked(values, name=name)
+    else:
+        for item in values:
+            yield require_unmasked(item, name=name)
+
+
 def unmasked_sequence(values: Any, *, name: str) -> Any:
     """Materialize one-shot inputs once, preserving any visible array mask."""
     if (isinstance(values, Iterable)

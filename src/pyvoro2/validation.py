@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import zip_longest
+import operator
 import sys
 from typing import Any, Literal
 
@@ -24,6 +26,7 @@ from ._internal.normalization import (
     normalized_boundary_records, normalized_count, reciprocal_boundary_records,
 )
 from ._internal.validation import (
+    iter_unmasked,
     require_bool,
     require_nonnegative_index,
     require_string,
@@ -123,6 +126,41 @@ def _iter_face_vertex_indices(face: dict[str, Any]) -> list[int]:
     return [int(x) for x in idx]
 
 
+def _incidence_edges(edges):
+    # A pair may itself be a one-shot iterator reusing a scalar buffer.
+    for pair in iter_unmasked(edges, name='cell.edges'):
+        a, b = (operator.index(require_unmasked(k, name='cell.edges')) for k in pair)
+        yield a, b
+
+
+def _incidence_maps(cells):
+    """Read the separate local edge map once, inside representation validation."""
+    vertex_to_cells = {}
+    edge_to_cells = {}
+    absent = object()
+    for cell in cells:
+        if cell.get('empty', False):
+            require_unmasked(cell.get('edges'), name='cell.edges')
+            require_unmasked(cell.get('edge_global_id'), name='cell.edge_global_id')
+            continue
+        cid = int(cell['id'])
+        gids, shifts = cell['vertex_global_id'], cell['vertex_shift']
+        for gid, shift in zip(gids, shifts):
+            image = (cid, tuple(-int(x) for x in shift))
+            vertex_to_cells.setdefault(int(gid), set()).add(image)
+        edges = _incidence_edges(cell['edges'])
+        ids = iter_unmasked(cell['edge_global_id'], name='cell.edge_global_id')
+        # Check both streams to exhaustion. Only aligned entries contribute.
+        for pair, eid in zip_longest(edges, ids, fillvalue=absent):
+            if pair is absent or eid is absent:
+                continue
+            # The canonical edge starts at the least (gid, image) endpoint.
+            anchor = min((int(gids[k]), _as_shift(shifts[k])) for k in pair)[1]
+            image = (cid, tuple(-x for x in anchor))
+            edge_to_cells.setdefault(int(eid), set()).add(image)
+    return vertex_to_cells, edge_to_cells
+
+
 def validate_normalized_topology(
     normalized: NormalizedVertices | NormalizedTopology,
     domain: Domain,
@@ -216,15 +254,14 @@ def validate_normalized_topology(
 
     issues: list[NormalizationIssue] = []
     representation_valid = True
+    incidence = None
     try:
         records = normalized_boundary_records(normalized, domain, 3)
         has_wall_faces = any(record['wall'] for record in records)
         # Face correspondence does not consume the separate edge map.
         if (check_incidence and fully_periodic and not has_wall_faces
                 and isinstance(normalized, NormalizedTopology)):
-            for cell in cells:
-                require_unmasked(cell.get('edges'), name='cell.edges')
-                require_unmasked(cell.get('edge_global_id'), name='cell.edge_global_id')
+            incidence = _incidence_maps(cells)
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         representation_valid = False
         records = []
@@ -285,27 +322,11 @@ def validate_normalized_topology(
     # ------------------------------------------------------------------
     # Check 3: incidence sanity (fully periodic domains)
     # ------------------------------------------------------------------
-    incidence_checked = (check_incidence and fully_periodic and not has_wall_faces
-                         and isinstance(normalized, NormalizedTopology)
-                         and representation_valid)
+    incidence_checked = incidence is not None
     n_vertices_low = 0 if incidence_checked else None
     n_edges_low = 0 if incidence_checked else None
-    if incidence_checked:
-        vertex_to_cells = {}
-        edge_to_cells = {}
-        for cell in cells:
-            cid = int(cell['id'])
-            if cell.get('empty', False):
-                continue
-            gids, shifts = cell['vertex_global_id'], cell['vertex_shift']
-            for gid, shift in zip(gids, shifts):
-                image = (cid, tuple(-int(x) for x in shift))
-                vertex_to_cells.setdefault(int(gid), set()).add(image)
-            for (a, b), eid in zip(cell['edges'], cell['edge_global_id']):
-                # The canonical edge starts at the least (gid, image) endpoint.
-                anchor = min((int(gids[k]), _as_shift(shifts[k])) for k in (a, b))[1]
-                image = (cid, tuple(-x for x in anchor))
-                edge_to_cells.setdefault(int(eid), set()).add(image)
+    if incidence is not None:
+        vertex_to_cells, edge_to_cells = incidence
 
         v_warn, v_err = 4, 3
         e_warn, e_err = 3, 2

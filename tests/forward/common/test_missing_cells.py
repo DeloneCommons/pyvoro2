@@ -221,6 +221,94 @@ def test_spatial_incidence_reads_a_separate_local_edge_map(field):
             topology, box, check_incidence=True) == expected
 
 
+@pytest.fixture
+def periodic_topology():
+    box = spatial.OrthorhombicCell(((0., 1.),) * 3)
+    result = spatial.compute([[.25]*3, [.75]*3], domain=box, contacts='reciprocal')
+    return box, spatial.normalize_topology(result, domain=box)
+
+
+@pytest.mark.parametrize('form', [
+    'tuple', 'record', 'structured', 'edges', 'pair', 'edge_global_id',
+])
+@pytest.mark.parametrize('hidden', [0, 1])
+def test_incidence_checks_original_endpoints_and_ids_once(
+    periodic_topology, form, hidden,
+):
+    box, topology = periodic_topology
+    cell, other = topology.cells
+    assert cell['edges'][0][0] == cell['edge_global_id'][0] == 0
+
+    def check(value, level='basic'):
+        edges = cell['edges'].copy()
+        ids = cell['edge_global_id'].copy()
+        if form == 'edge_global_id':
+            ids[0] = value
+            ids = iter(ids)
+        elif form in ('structured', 'record'):
+            array = np.array(edges, dtype=[('a', object), ('b', int)])
+            array['a'][0] = value
+            if form == 'record':
+                edges[0] = array[0]
+            else:
+                edges = array
+        else:
+            pair = (value, edges[0][1])
+            edges[0] = iter(pair) if form == 'pair' else pair
+            if form == 'edges':
+                edges = iter(edges)
+        edited = dict(cell, edges=edges, edge_global_id=ids)
+        data = replace(topology, cells=[edited, other])
+        assert spatial.validate_normalized_topology(data, box).ok
+        return spatial.validate_normalized_topology(
+            data, box, level=level, check_incidence=True,
+        )
+
+    field = 'edge_global_id' if form == 'edge_global_id' else 'edges'
+    diag = check(masked(hidden))
+    assert not diag.ok and diag.ok_incidence is None
+    assert diag.n_edges_low_incidence is diag.n_vertices_low_incidence is None
+    assert any(issue.code == 'INVALID_NORMALIZED_REPRESENTATION'
+               and field in issue.message for issue in diag.issues)
+    with pytest.raises(spatial.NormalizationError, match=field) as exc:
+        check(masked(hidden), level='strict')
+    assert exc.value.diagnostics == diag
+    expected = check(hidden)
+    assert expected.ok and expected.n_edges_low_incidence == hidden
+    for complete in (np.array(hidden), np.ma.array(hidden),
+                     np.ma.array(hidden, mask=False)):
+        assert check(complete, level='strict') == expected
+
+
+def test_incidence_snapshots_each_endpoint_before_reading_the_next(periodic_topology):
+    box, topology = periodic_topology
+    cell = topology.cells[0]
+
+    def pair(missing):
+        index = np.ma.array(0, mask=missing)
+        yield index
+        index[()] = 1
+        yield index
+
+    # (0, 1) has a different image anchor from the overwritten (1, 1).
+    cell['edges'][0] = pair(False)
+    diag = spatial.validate_normalized_topology(topology, box, check_incidence=True)
+    assert diag.n_edges_low_incidence == 0
+    cell['edges'][0] = pair(True)
+    with pytest.raises(spatial.NormalizationError, match='edges'):
+        spatial.validate_normalized_topology(
+            topology, box, check_incidence=True, level='strict',
+        )
+
+
+@pytest.mark.parametrize('field', ['edges', 'edge_global_id'])
+def test_incidence_checks_unpaired_tail_for_masks(periodic_topology, field):
+    box, topology = periodic_topology
+    values = topology.cells[0][field]
+    values.extend([values[0], np.ma.masked])
+    invalid(spatial, box, topology, field, check_incidence=True)
+
+
 def test_contact_lookup_and_iterators_preserve_occurrences(dim):
     api, box, contacts, kind, cells = records(dim)
     for cid in (11, 22):
