@@ -639,9 +639,12 @@ def test_mask_work_is_local_to_one_call_and_skips_plain_storage(monkeypatch):
 
     monkeypatch.setattr(np.ma, 'getmaskarray', unexpected)
     monkeypatch.setattr(np.ma, 'getmask', counted)
-    require_unmasked(np.zeros(128).view(Numeric), name='values')
+    plain = np.zeros(128).view(Numeric)
+    assert require_unmasked(plain, name='values') is plain
     assert not masks
-    require_unmasked(np.ma.array([0, 1]), name='values')
+    complete = np.ma.array([0, 1])
+    assert require_unmasked(complete, name='values') is complete
+    assert complete.mask is np.ma.nomask
     row = np.ma.array([0, 1], mask=False)
     require_unmasked([row, row], name='values')
     assert sum(item is row for item in masks) == 1

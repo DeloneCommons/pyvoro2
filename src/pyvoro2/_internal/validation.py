@@ -357,7 +357,8 @@ def require_unmasked(
 ) -> Any:
     """Check original operands and return the values to use for conversion.
 
-    Indexable producers may change on a second read or reuse a row buffer.
+    Indexable producers may reuse a row, and distinct array providers may
+    overwrite the same buffer. Capture each nested export before the next.
     Keep the visit table local to this call, since even a read-only array can
     have a mutable mask. Never expand nomask to the shape of the data.
     """
@@ -368,7 +369,7 @@ def require_unmasked(
         return values
     # Finish each child before requesting its next sibling. An explicit stack
     # keeps deeply nested lists and cycles in object storage off the call stack.
-    pending = [_checked_operand(values, name, reject_temporal, {})]
+    pending = [_checked_operand(values, name, reject_temporal, active={}, seen={})]
     checked = None
     while pending:
         try:
@@ -394,12 +395,16 @@ def _object_fields(array):
                            if field.dtype[k].hasobject)
 
 
-def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
-    """Freeze mutable rows only while reading an indexable producer."""
+def _checked_operand(value, name, reject_temporal, active, seen, *, freeze=False):
+    """Share active cycle keys across the walk and completed visits within a row."""
     if value is None or type(value) in (str, bytes, int, float, bool):
         return value
-    if id(value) in seen:
-        return seen[id(value)]
+    key = id(value)
+    if key in active:
+        return active[key]
+    if key in seen:
+        return seen[key]
+    nested_export = False
     plain = type(value) in (list, tuple)
     if isinstance(value, (np.ndarray, np.void)):
         result = value
@@ -412,70 +417,74 @@ def _checked_operand(value, name, reject_temporal, seen, *, freeze=False):
             result = _array_export(value)
         except (TypeError, ValueError) as exc:
             raise ValueError(f'{name} has an invalid array export') from exc
+        # Even owning storage can be shared scratch space between exports.
+        nested_export = bool(active) and result is not None
     else:
         return value
 
     if result is not None:
         # Key visits by the original object, including distinct buffer slices.
         _check_array(result, name, reject_temporal)
-        if result is not value or isinstance(result, np.ma.MaskedArray):
-            seen[id(value)] = result
-        if freeze:
+        snapshot = freeze or nested_export
+        if snapshot:
             if isinstance(result, np.ma.MaskedArray):
                 result = np.asarray(result)
             result = result.copy()
         if result.dtype.hasobject:
-            # A shallow array copy still aliases mutable object coordinates.
-            seen[id(value)] = result
+            # A shallow copy still aliases mutable coordinates. Those slots
+            # can be reused by the next export, even from a different owner.
+            active[key] = result
+            children = {} if nested_export else seen
             detached = None
             for index, field in enumerate(_object_fields(result)):
                 for k, item in enumerate(field.flat):
                     checked = yield _checked_operand(
-                        item, name, reject_temporal, seen, freeze=freeze,
+                        item, name, reject_temporal, active, children, freeze=snapshot,
                     )
                     if checked is item:
                         continue
                     # A borrowed NumPy view still describes the original
                     # buffer, including any back-reference. A copy can hold
                     # checked rows that the buffer itself does not contain.
-                    if (not freeze and isinstance(item, memoryview)
+                    if (not snapshot and isinstance(item, memoryview)
                             and not checked.flags.owndata):
                         continue
                     # Keep checked rows for the consumer without writing into
                     # caller-owned slots. Frozen rows already own their copy.
-                    if not freeze and detached is None:
+                    if not snapshot and detached is None:
                         result = result.copy()
-                        seen[id(value)] = result
+                        active[key] = result
                         detached = tuple(_object_fields(result))
-                    target = field if freeze else detached[index]
+                    target = field if snapshot else detached[index]
                     target.flat[k] = checked
-        if freeze or isinstance(value, memoryview):
-            # The next row may reuse this buffer with different contents.
-            seen.pop(id(value), None)
+            del active[key]
+        if (result is not value or result.dtype.hasobject
+                or isinstance(result, np.ma.MaskedArray)):
+            seen[key] = result
         return result
 
     items = []
     # A cycle back to a producer must point at the snapshot. Otherwise NumPy
     # can call the producer again while discovering the array shape.
-    seen[id(value)] = value if plain and not freeze else items
+    active[key] = value if plain and not freeze else items
     rows = value if isinstance(value, Iterable) else (
         value[k] for k in range(len(value))
     )
     changed = freeze or not plain
     for item in rows:
+        # A producer may reuse the entire row, including its providers.
         checked = yield _checked_operand(
-            item, name, reject_temporal, seen, freeze=freeze or not plain,
+            item, name, reject_temporal, active, seen if plain else {},
+            freeze=freeze or not plain,
         )
         if checked is not item:
             changed = True
         items.append(checked)
-    if not changed:
-        return value
-    result = tuple(items) if type(value) is tuple else items
-    if freeze:
-        del seen[id(value)]
-    else:
-        seen[id(value)] = result
+    del active[key]
+    result = value
+    if changed:
+        result = tuple(items) if type(value) is tuple else items
+    seen[key] = result
     return result
 
 

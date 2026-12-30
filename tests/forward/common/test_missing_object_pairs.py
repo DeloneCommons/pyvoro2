@@ -31,6 +31,105 @@ class Pair:
         return value
 
 
+class ExportPair(Pair):
+    """Indexing and the export agree, but another pair can reuse the storage."""
+
+    def __init__(self, xy, buffer):
+        super().__init__(*xy)
+        self.buffer = buffer
+        self.exports = 0
+
+    def export(self):
+        self.exports += 1
+        self.buffer[0], self.buffer[1] = self.xy
+        return self.buffer
+
+    def __array__(self, dtype=None, copy=None):
+        data = np.asarray(self.export(), dtype=dtype)
+        return data.copy() if copy else data
+
+
+class InterfacePair(ExportPair):
+    @property
+    def __array_interface__(self):
+        return self.export().__array_interface__
+
+
+@pytest.mark.parametrize('container', [list, tuple])
+def test_query_exports_survive_the_next_pair_and_refresh_on_a_new_call(container):
+    buffer = np.empty(2, dtype=object)
+    p, q = (ExportPair((x, .5), buffer) for x in (.375, .625))
+    queries = container((p, q))
+    box = planar.Box(((0., 1.),) * 2)
+    for count, expected in enumerate(([11, 22], [22, 11]), 1):
+        result = planar.locate(
+            [[.25, .5], [.75, .5]], queries, domain=box, ids=[11, 22],
+        )
+        assert result['owner_id'].tolist() == expected
+        assert p.exports == q.exports == count and not (p.reads or q.reads)
+        p.xy, q.xy = q.xy, p.xy
+
+
+def test_nested_export_freezes_mutable_slots_and_preserves_provider_aliases():
+    class MutablePair(ExportPair):
+        def export(self):
+            self.exports += 1
+            self.buffer[0].data[()] = self.xy[0]
+            self.buffer[1] = self.xy[1]
+            return self.buffer
+
+    buffer = np.empty(2, dtype=object)
+    buffer[0] = coordinate = np.ma.array(0., mask=False)
+    ids = 2**53 + 7, 2**80 + 17
+    p, q = (MutablePair(xy, buffer) for xy in zip((.25, .75), ids))
+    first, second, again = require_unmasked([p, q, p], name='rows')
+    assert first is again and p.exports == q.exports == 1
+    assert (first[0].item(), second[0].item()) == (.25, .75)
+    assert (first[1], second[1]) == ids
+    assert buffer[0] is coordinate and not coordinate.mask
+    coordinate.mask = True
+    with pytest.raises(ValueError, match='rows.*masked'):
+        require_unmasked([p, q], name='rows')
+
+
+@pytest.mark.parametrize('wrapped', [False, True])
+def test_export_aliases_last_for_one_row_of_an_advancing_producer(wrapped):
+    pair = ExportPair((.25, .5), np.empty(2, dtype=object))
+    row = (pair, pair)
+    if wrapped:
+        row = ExportPair(row, np.empty(2, dtype=object))
+
+    class Rows:
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, k):
+            pair.xy = ((.25, .5), (.75, .5))[k]
+            return row
+
+    first, second = require_unmasked(Rows(), name='rows')
+    assert pair.exports == 2 and not pair.reads
+    assert first[0] is first[1] and second[0] is second[1]
+    assert (first[0][0], second[0][0]) == (.25, .75)
+
+
+def test_nested_export_cycle_still_checks_the_next_slot():
+    class Once(ExportPair):
+        def export(self):
+            assert self.exports == 0, 'cyclic provider was read again'
+            return super().export()
+
+    row = []
+    pair = Once((row, np.ma.masked), np.empty(2, dtype=object))
+    row.append(pair)
+    try:
+        with pytest.raises(ValueError, match='rows.*masked'):
+            require_unmasked(row, name='rows')
+        assert pair.exports == 1 and row[0] is pair
+    finally:
+        row.clear()
+
+
 def test_checked_rows_propagate_through_nested_fields_and_readonly_views():
     ids = 2**53 + 7, 2**80 + 17
     pair = Pair(*ids)
@@ -48,28 +147,54 @@ def test_checked_rows_propagate_through_nested_fields_and_readonly_views():
         assert slots[0] is view and slots[1] is data[0] is pair
 
 
-@pytest.mark.parametrize('form', ['raw', 'nomask', 'false', 'readonly'])
-@pytest.mark.parametrize('mode', ['changing', 'once', 'missing', 'strict'])
-def test_incidence_uses_the_checked_pair(form, mode):
+@pytest.fixture
+def edge_sample():
     box = spatial.OrthorhombicCell(((0., 1.),) * 3)
     result = spatial.compute([[.25]*3, [.75]*3], domain=box, contacts='reciprocal')
     topology = spatial.normalize_topology(result, domain=box)
+    original = topology.cells[0]['edges']
+    data = np.empty(len(original), dtype=object)
+    for k, edge in enumerate(original):
+        data[k] = edge
+    return box, topology, data
+
+
+def wrap_edges(data, form):
+    if form == 'readonly':
+        return data.data.toreadonly()
+    if form == 'raw':
+        return data
+    return np.ma.array(data, mask=np.ma.nomask if form == 'nomask' else False)
+
+
+@pytest.mark.parametrize('form', ['raw', 'nomask', 'false', 'readonly'])
+@pytest.mark.parametrize('shared', [False, True])
+def test_incidence_retains_both_exported_edges(edge_sample, form, shared):
+    box, topology, data = edge_sample
+    cell = topology.cells[0]
+    buffer = np.empty(2, dtype=object)
+    data[0] = p = ExportPair(data[0], buffer)
+    data[3] = q = ExportPair(data[3], buffer if shared else np.empty_like(buffer))
+    cell['edges'] = wrap_edges(data, form)
+    diag = spatial.validate_normalized_topology(topology, box, check_incidence=True)
+    assert diag.ok and diag.n_edges_low_incidence == 0 and not diag.issues
+    assert data[0] is p and data[3] is q
+    for pair in (p, q):
+        assert (pair.exports, pair.reads) == ((0, [0, 1]) if form == 'raw' else (1, []))
+
+
+@pytest.mark.parametrize('form', ['raw', 'nomask', 'false', 'readonly'])
+@pytest.mark.parametrize('mode', ['changing', 'once', 'missing', 'strict'])
+def test_incidence_uses_the_checked_pair(edge_sample, form, mode):
+    box, topology, data = edge_sample
     cell = topology.cells[0]
     original = cell['edges']
     assert original[0][0] == 0
     missing = mode in ('missing', 'strict')
     x = np.ma.array(0, mask=True) if missing else 0
     pair = Pair(x, original[0][1], offset=1 if mode == 'changing' else None)
-    data = np.empty(len(original), dtype=object)
     data[0] = pair
-    for i, edge in enumerate(original[1:], 1):
-        data[i] = edge
-    if form == 'readonly':
-        edges = data.data.toreadonly()
-    elif form == 'raw':
-        edges = data
-    else:
-        edges = np.ma.array(data, mask=np.ma.nomask if form == 'nomask' else False)
+    edges = wrap_edges(data, form)
     cell['edges'] = edges
     assert spatial.validate_normalized_topology(topology, box).ok
     assert pair.reads == []
@@ -100,6 +225,36 @@ def test_incidence_uses_the_checked_pair(form, mode):
         assert edges.mask is np.ma.nomask
 
 
+def object_pairs(form, first, last):
+    if form == 'record':
+        values = np.empty(1, dtype=[('a', object), ('b', object)])[0]
+    else:
+        values = np.empty(2, dtype=object)
+    values[0], values[1] = first, last
+    return values
+
+
+@pytest.mark.parametrize('form', ['record', 'array'])
+@pytest.mark.parametrize('provider,dtype', [
+    (ExportPair, object), (InterfacePair, float),
+])
+def test_plot_retains_each_vertex_export(form, provider, dtype):
+    plt = pytest.importorskip('matplotlib.pyplot')
+    buffer = np.empty(2, dtype=dtype)
+    assert buffer.flags.owndata
+    first, last = (provider((x, .5), buffer) for x in (.25, .75))
+    vertices = object_pairs(form, first, last)
+    fig, ax = plt.subplots()
+    try:
+        cell = dict(vertices=vertices, edges=[dict(vertices=[0, 1])])
+        planar.plot_tessellation([cell], ax=ax)
+        assert ax.lines[0].get_xdata().tolist() == [.25, .75]
+        assert first.exports == last.exports == 1 and not (first.reads or last.reads)
+        assert vertices[0] is first and vertices[1] is last
+    finally:
+        plt.close(fig)
+
+
 @pytest.mark.parametrize('field', ['vertices', 'bounds'])
 @pytest.mark.parametrize('form', ['record', 'array'])
 @pytest.mark.parametrize('missing', [False, True])
@@ -108,11 +263,7 @@ def test_plot_uses_checked_object_pairs_without_editing_them(field, form, missin
     x0, x1 = (.25, .75) if field == 'vertices' else (.125, .25)
     y = np.ma.array(.5, mask=missing)
     first, last = Pair(x0, .5, offset=.125), Pair(x1, y, offset=.125)
-    if form == 'record':
-        values = np.empty(1, dtype=[('a', object), ('b', object)])[0]
-    else:
-        values = np.empty(2, dtype=object)
-    values[0], values[1] = first, last
+    values = object_pairs(form, first, last)
     cells = [dict(vertices=values, edges=[dict(vertices=[0, 1])])]
     options = dict(cells=cells) if field == 'vertices' else dict(
         cells=[], domain=SimpleNamespace(bounds=values),
