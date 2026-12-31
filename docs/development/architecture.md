@@ -870,6 +870,27 @@ rows and periodic parallel observations are not collapsed. Zero-confidence
 rows remain columns but have zero effective weight and do not connect the
 informative graph.
 
+Public L2 strength is scalar. For evaluation and operator inspection,
+resolve it on the full point axis. The private site term for
+[#242](https://github.com/DeloneCommons/pyvoro2/issues/242) exercises
+the same arithmetic with nonuniform strengths. Model selection retains both
+site arrays, even when the observation and point counts coincide. Exclude
+zero strengths before evaluating displacements. Add each positive diagonal
+inside the complete site sum for a product and before rounding a matrix
+entry. The right-hand side retains its separate row, incidence and reference
+rounding stages.
+
+Count free modes on the positive-confidence graph. Each component with no
+positive anchor contributes one, including an isolated site. The rounded
+matrix can lose an anchor. Gauge shifts and anchor suggestions instead use
+the full coupling graph so a hard restriction or an enabled penalty can
+keep two blocks together without proving uniqueness.
+
+Vector strengths remain outside solves, result packaging and v5. In
+particular, the smallest positive strength need not bound curvature from
+below when only some sites are anchored. Certification must use the source
+operands, independent of the rounded matrix and right-hand side.
+
 The quadratic view is conservative: it is available for `SquaredLoss` with
 optional L2 regularization and no enabled positive-strength penalties.
 Zero-strength penalties are mathematically absent and do not hide the view.

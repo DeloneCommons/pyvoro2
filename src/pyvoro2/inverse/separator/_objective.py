@@ -67,6 +67,7 @@ from ._numerics import (
     _up_multiply_nonnegative,
 )
 from .model import (
+    _site_strengths,
     ExponentialBoundaryPenalty,
     HuberLoss,
     ReciprocalBoundaryPenalty,
@@ -4950,22 +4951,16 @@ def _penalty_terms(
 def _l2_value(
     weights: np.ndarray,
     reference: np.ndarray,
-    strength: float,
+    strength: float | np.ndarray,
 ) -> float:
-    """Return ``0.5 * strength * ||weights - reference||**2`` stably."""
+    """Evaluate the site terms once, skipping disabled differences entirely."""
 
-    strength_value = float(strength)
-    if strength_value == 0.0:
+    strengths = _site_strengths(strength, len(weights))
+    enabled = strengths > 0.
+    if not np.any(enabled):
         return 0.0
-    weights_array, reference_array = np.broadcast_arrays(
-        np.asarray(weights, dtype=np.float64),
-        np.asarray(reference, dtype=np.float64),
-    )
     terms = _scaled_square_difference_value(
-        weights_array,
-        reference_array,
-        0.5,
-        strength_value,
+        weights[enabled], reference[enabled], 0.5, strengths[enabled],
     )
     if np.any(np.isinf(terms)):
         return math.inf

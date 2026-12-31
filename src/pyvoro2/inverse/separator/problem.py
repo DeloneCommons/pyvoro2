@@ -16,7 +16,6 @@ from ..._internal.inputs import coerce_finite_vector, coerce_real_vector
 from ..._internal.validation import (
     require_bool,
     require_bool_mask,
-    require_nonnegative_finite_real,
     require_nonnegative_index,
     require_optional_string,
     require_string,
@@ -66,14 +65,18 @@ from ._identity import (
 )
 from .model import (
     _ModelState,
+    _SiteL2,
+    _free_components,
     _model_parameters,
     _model_specification,
+    _require_scalar_l2,
     _row_vectors,
+    _site_fields,
+    _site_strengths,
     ExponentialBoundaryPenalty,
     FitModel,
     FixedValue,
     HuberLoss,
-    L2Regularization,
     ReciprocalBoundaryPenalty,
     ScalarPenalty,
     SoftIntervalPenalty,
@@ -181,7 +184,7 @@ class _HardRows:
 class _HardPrecheckDiagnostics:
     """Keep hard-row state and proof warnings local to the problem."""
 
-    __slots__ = ('_precheck_warnings', '_hard_rows', '_model_state')
+    __slots__ = ('_precheck_warnings', '_hard_rows', '_model_state', '_sites')
 
     @property
     def _resolved_model(self) -> FitModel:
@@ -258,22 +261,15 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             derived_vector(self.edge_weight, name='edge_weight', n=m),
             dtype=np.float64,
         )
-        regularization_reference = _readonly_array(
-            coerce_finite_vector(
-                self.regularization_reference,
-                name='regularization_reference',
-                n=n,
-            ),
-            dtype=np.float64,
+        reg = getattr(self.model, 'regularization', None)
+        sites = _site_fields(
+            reg if isinstance(reg, _SiteL2) else None,
+            self.regularization_strength, self.regularization_reference, n,
         )
         offset_mask = require_bool_mask(
             self.offset_identifying_constraint_mask,
             name='offset_identifying_constraint_mask',
             length=m,
-        )
-        regularization_strength = require_nonnegative_finite_real(
-            self.regularization_strength,
-            name='regularization_strength',
         )
         hard_feasible = require_bool(
             self.hard_feasible,
@@ -288,24 +284,20 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             'edge_weight',
             edge_weight,
         )
-        object.__setattr__(
-            self,
-            'regularization_reference',
-            regularization_reference,
-        )
+        self._set_sites(sites)
         object.__setattr__(
             self,
             'offset_identifying_constraint_mask',
             offset_mask,
         )
-        object.__setattr__(
-            self,
-            'regularization_strength',
-            regularization_strength,
-        )
         object.__setattr__(self, 'hard_feasible', hard_feasible)
         if not from_builder:
             _restore_problem(self)
+
+    def _set_sites(self, sites: _SiteL2) -> None:
+        object.__setattr__(self, '_sites', sites)
+        object.__setattr__(self, 'regularization_strength', sites.strength)
+        object.__setattr__(self, 'regularization_reference', sites.reference)
 
     def _check_operands(self) -> None:
         """Check recovered fields before candidate evaluation or projection."""
@@ -313,6 +305,11 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         _check_fields(self)
         _check_fields(self.bounds)
         self.model._check_parameters()
+        self._sites.check(self.regularization_strength, self.regularization_reference)
+
+    @property
+    def _strengths(self) -> np.ndarray:
+        return _site_strengths(self.regularization_strength, self.constraints.n_points)
 
     @property
     def measurement(self) -> str:
@@ -403,15 +400,15 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             self.constraints.j,
             rows.rhs,
         )
-        regularized_rhs = _stable_sum_products(
-            (
-                (observation_rhs,),
-                (
-                    float(self.regularization_strength),
-                    self.regularization_reference,
-                ),
-            )
-        )
+        # Keep the existing observation rounding stage. This diagnostic
+        # RHS is not the source gradient used for certification.
+        strengths = self._strengths
+        enabled = strengths > 0.
+        regularized_rhs = observation_rhs.copy()
+        regularized_rhs[enabled] = _stable_sum_products((
+            (observation_rhs[enabled],),
+            (strengths[enabled], self.regularization_reference[enabled]),
+        ))
         return SeparatorQuadraticOperatorView(
             observation_graph=graph,
             observation_rhs=_readonly_array(
@@ -422,10 +419,11 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
                 regularized_rhs,
                 dtype=np.float64,
             ),
-            regularization_strength=float(self.regularization_strength),
+            regularization_strength=self.regularization_strength,
             regularization_reference=self.regularization_reference,
             bounds=self.bounds,
             has_hard_constraints=self._hard_rows is not None,
+            _site_init=self._sites,
         )
 
     def _model_coupling_components(self) -> list[list[int]]:
@@ -436,21 +434,18 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             self.constraints.j[mask],
         )
 
+    def _free_gauge_components(self) -> list[list[int]]:
+        components = self._model_coupling_components()
+        # The standalone convention applies when the full graph is
+        # disconnected, even if precisely one block remains free.
+        if len(components) <= 1:
+            return []
+        return _free_components(components, self._strengths)
+
     @property
     def suggested_anchor_indices(self) -> tuple[int, ...]:
         self._check_operands()
-        components = self._model_coupling_components()
-        if (
-            float(self.regularization_strength) > 0.0
-            or int(self.constraints.n_points) <= 1
-            or len(components) == 1
-        ):
-            return tuple()
-        return tuple(
-            int(component[0])
-            for component in components
-            if component
-        )
+        return tuple(int(c[0]) for c in self._free_gauge_components())
 
     def predict(self, weights: np.ndarray) -> PowerFitPredictions:
         w = _validated_weight_vector(self, weights)
@@ -503,16 +498,9 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         """
 
         w = _validated_weight_vector(self, weights)
-        components = self._model_coupling_components()
-        if (
-            float(self.regularization_strength) > 0.0
-            or int(self.constraints.n_points) <= 1
-            or len(components) == 1
-        ):
-            return w.copy()
         return _apply_component_mean_gauge(
             w,
-            components,
+            self._free_gauge_components(),
             reference=(
                 None
                 if self.model.regularization.reference is None
@@ -522,26 +510,28 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
 
 
 def _problem_getstate(problem: SeparatorFitProblem) -> list[object]:
-    """Preserve precheck warnings and keep field-only state otherwise."""
-
+    """Keep the site snapshot shared on joint problem/operator recovery."""
     state = [getattr(problem, field.name) for field in fields(problem)]
-    warnings = getattr(problem, '_precheck_warnings', ())
-    if warnings:
-        state.append(warnings)
-    return state
+    return state + [problem._precheck_warnings, problem._sites]
 
 
 def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None:
     problem_fields = fields(problem)
-    if len(state) not in (len(problem_fields), len(problem_fields) + 1):
+    n = len(problem_fields)
+    if len(state) not in (n, n + 1, n + 2):
         raise ValueError('invalid SeparatorFitProblem reconstruction state')
     # Legacy field-only states can contain derived infinities. Check masks
     # before rebuilding hard rows, without treating those columns as sources.
     for item, value in zip(problem_fields, state):
         object.__setattr__(problem, item.name, unmasked_view(value, name=item.name))
     _restore_problem(problem)
-    if len(state) > len(problem_fields):
-        _require_same('precheck warnings', state[-1], problem._precheck_warnings)
+    if len(state) > n:
+        _require_same('precheck warnings', state[n], problem._precheck_warnings)
+    if len(state) == n + 2:
+        problem._set_sites(_site_fields(
+            state[-1], problem.regularization_strength,
+            problem.regularization_reference, problem.constraints.n_points,
+        ))
 
 
 # Frozen slotted dataclasses omit inherited slots from copies and pickle.
@@ -627,7 +617,10 @@ def _assemble_power_fit_problem(
     _require_complete_observations(constraints)
     model._check_parameters()
     geom = _measurement_geometry(constraints, _loss_space(constraints, model))
-    reg_ref = _regularization_reference(model.regularization, constraints.n_points)
+    reg = model.regularization
+    reg_ref = reg.reference
+    if reg_ref is None:
+        reg_ref = np.zeros(constraints.n_points)
     coupling, hard = _prepare_rows(model)
     bounds = PowerFitBounds(None, None, None, None) if hard is None else hard.bounds
     hard_feasible, conflict, precheck_warnings = _hard_precheck(hard)
@@ -649,12 +642,15 @@ def _assemble_power_fit_problem(
     try:
         problem = SeparatorFitProblem(
             constraints=constraints,
-            model=model if specification is None else specification,
+            model=(
+                model if specification is None or isinstance(reg, _SiteL2)
+                else specification
+            ),
             alpha=alpha,
             beta=beta,
             z_obs=quadratic_rows.z_obs,
             edge_weight=quadratic_rows.rho,
-            regularization_strength=float(model.regularization.strength),
+            regularization_strength=reg.strength,
             regularization_reference=reg_ref,
             offset_identifying_constraint_mask=coupling,
             bounds=bounds,
@@ -693,6 +689,7 @@ def build_power_fit_result(
     non-optimal status and ``converged=False``.
     """
 
+    _require_scalar_l2(problem.model)
     solver = require_string(solver, name='solver')
     linear_backend = require_optional_string(
         linear_backend,
@@ -1113,15 +1110,6 @@ def _soft_objective_is_finite(
     return bool(np.all(np.isfinite(np.asarray(values, dtype=np.float64))))
 
 
-def _regularization_reference(reg: L2Regularization, n: int) -> np.ndarray:
-    if reg.reference is None:
-        return np.zeros(n, dtype=np.float64)
-    w0 = np.asarray(reg.reference, dtype=float)
-    if w0.shape != (n,):
-        raise ValueError('regularization.reference must have shape (n,)')
-    return np.asarray(w0, dtype=np.float64)
-
-
 def _informative_observation_mask(
     constraints: SeparatorObservations,
 ) -> np.ndarray:
@@ -1177,7 +1165,13 @@ def _apply_component_mean_gauge(
 
 def _standalone_gauge_policy_description(model: FitModel) -> str:
     reg = model.regularization
-    if float(reg.strength) > 0.0:
+    positive = reg.strength > 0.
+    if np.any(positive) and not np.all(positive):
+        return (
+            'L2 selects an offset in anchored blocks; disconnected free '
+            'model-coupling blocks use their reference mean or zero'
+        )
+    if np.any(positive):
         if reg.reference is not None:
             return (
                 'positive L2 regularization selects weights relative to the '
@@ -1322,8 +1316,10 @@ def _build_fit_connectivity_diagnostics(
         candidate_offsets_identified_by_data=bool(effective_graph.fully_connected),
         active_offsets_identified_by_data=None,
         offsets_identified_in_objective=bool(
-            effective_graph.fully_connected
-            or _component_offsets_selected_by_objective(model)
+            effective_graph.fully_connected or not _free_components(
+                effective_graph.connected_components,
+                _site_strengths(model.regularization.strength, n),
+            )
         ),
         gauge_policy=gauge_policy,
         messages=tuple(messages),

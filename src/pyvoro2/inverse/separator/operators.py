@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, KW_ONLY, dataclass, field, fields
 import math
 import sys
 
@@ -11,6 +11,10 @@ import numpy as np
 from ..._internal.inputs import coerce_finite_vector
 from ..._internal.validation import require_string, require_unmasked
 from ._availability import _check_fields
+from ._identity import _hide_reconstruction
+from .model import (
+    _SiteL2, _free_components, _site_fields, _site_strengths,
+)
 from ._numerics import (
     _can_multiply,
     _can_subtract,
@@ -228,16 +232,18 @@ def _repair_matvec(
     factors: tuple[np.ndarray, ...],
     active: np.ndarray,
     value: np.ndarray,
-    strength: float,
+    strength: np.ndarray | None,
 ) -> None:
     """Rebuild each affected coordinate from all its original incident terms."""
 
     keys = memoryview(np.flatnonzero(sites))
     values = _scalar_view(value, np.float64)
-    if strength:
-        totals = {k: _product_units(strength, values[k]) for k in keys}
-    else:
-        totals = dict.fromkeys(keys, 0)
+    totals = dict.fromkeys(keys, 0)
+    if strength is not None:
+        diagonal = _scalar_view(strength, np.float64)
+        for k in keys:
+            if diagonal[k] > 0.:
+                totals[k] = _product_units(diagonal[k], values[k])
     nonfinite: dict[int, float] = {}
     i, j = graph.site_i, graph.site_j
     rows = np.flatnonzero(active & (sites[i] | sites[j]))
@@ -275,13 +281,13 @@ def _repair_matvec(
 
 
 def _matvec(
-    graph: SeparatorObservationGraphView, vector: np.ndarray, strength: float,
+    graph: SeparatorObservationGraphView, vector: np.ndarray,
+    strength: np.ndarray | None,
 ) -> np.ndarray:
     """Apply the signed incidence sum and optional diagonal in one pass."""
 
     graph._check_buffers()
     require_unmasked(strength, name='regularization_strength')
-    strength = float(strength)
     n = int(graph.n_sites)
     value = _vector(vector, n, name='vector')
     i, j = graph.site_i, graph.site_j
@@ -307,9 +313,9 @@ def _matvec(
     repair = np.zeros(n, dtype=bool)
     repair[i[risky]] = repair[j[risky]] = True
     diagonal = np.zeros_like(value)
-    if strength > 0.0:
-        safe = _can_multiply(value, np.broadcast_to(strength, value.shape))
-        np.multiply(value, strength, out=diagonal, where=safe)
+    if strength is not None:
+        safe = _can_multiply(value, strength)
+        np.multiply(value, strength, out=diagonal, where=safe & (strength > 0.))
         safe &= np.abs(diagonal) <= limit
         diagonal[~safe] = 0.0
         repair |= ~safe
@@ -406,7 +412,7 @@ def _pair_weights(
 
 
 def _matrix_entries(
-    graph: SeparatorObservationGraphView, strength: float | None,
+    graph: SeparatorObservationGraphView, strength: np.ndarray | None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Assemble L (strength absent) or A (including zero L2) in coordinates."""
 
@@ -414,7 +420,10 @@ def _matrix_entries(
     require_unmasked(strength, name='regularization_strength')
     n = int(graph.n_sites)
     pairs = _pair_weights(graph)
-    diagonal = [_coefficient(0.0 if strength is None else float(strength))] * n
+    diagonal = (
+        [_coefficient(0.)] * n if strength is None
+        else [_coefficient(x) for x in _scalar_view(strength, np.float64)]
+    )
     size = n + 2 * len(pairs)
     rows = memoryview(np.empty(size, dtype=np.intp))
     cols = memoryview(np.empty(size, dtype=np.intp))
@@ -471,7 +480,7 @@ def _matrix_entries(
 
 
 def _dense_matrix(
-    graph: SeparatorObservationGraphView, strength: float | None = None,
+    graph: SeparatorObservationGraphView, strength: np.ndarray | None = None,
 ) -> np.ndarray:
     rows, cols, data = _matrix_entries(graph, strength)
     n = int(graph.n_sites)
@@ -481,7 +490,8 @@ def _dense_matrix(
 
 
 def _sparse_matrix(
-    graph: SeparatorObservationGraphView, format: str, strength: float | None = None,
+    graph: SeparatorObservationGraphView, format: str,
+    strength: np.ndarray | None = None,
 ) -> object:
     format = require_string(format, name='format')
     sparse = _scipy_sparse()
@@ -490,8 +500,20 @@ def _sparse_matrix(
     return sparse.coo_matrix((data, (rows, cols)), shape=(n, n)).asformat(format)
 
 
+class _SiteOrigin:
+    __slots__ = ('_site_origin',)
+
+
+class _SiteInit:
+    """Carry the problem's site evidence through dataclass replacement."""
+
+    def __get__(self, instance, owner=None):
+        return getattr(instance, '_site_origin', None)
+
+
+@_hide_reconstruction('_site_init')
 @dataclass(frozen=True, slots=True)
-class SeparatorQuadraticOperatorView:
+class SeparatorQuadraticOperatorView(_SiteOrigin):
     """Least-squares normal operator for a quadratic separator problem.
 
     Obtain this provisional view from
@@ -516,13 +538,33 @@ class SeparatorQuadraticOperatorView:
     regularization_reference: np.ndarray
     bounds: PowerFitBounds
     has_hard_constraints: bool
+    _: KW_ONLY
+    _site_init: InitVar[_SiteL2 | None] = _SiteInit()
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, _site_init) -> None:
         _check_fields(self, initializing=True)
         if isinstance(self.observation_graph, SeparatorObservationGraphView):
             _check_fields(self.observation_graph)
         if isinstance(self.bounds, PowerFitBounds):
             _check_fields(self.bounds)
+        # Re-enter the same immutable storage on direct construction,
+        # replacement and recovery from NumPy pickle buffers.
+        sites = _site_fields(
+            _site_init, self.regularization_strength, self.regularization_reference,
+            self.observation_graph.n_sites,
+        )
+        object.__setattr__(self, 'regularization_reference', sites.reference)
+        object.__setattr__(self, 'regularization_strength', sites.strength)
+        object.__setattr__(self, '_site_origin', sites)
+
+    @property
+    def _strengths(self) -> np.ndarray:
+        self._site_origin.check(
+            self.regularization_strength, self.regularization_reference,
+        )
+        return _site_strengths(
+            self.regularization_strength, self.observation_graph.n_sites,
+        )
 
     @property
     def represents_full_quadratic_objective(self) -> bool:
@@ -546,9 +588,9 @@ class SeparatorQuadraticOperatorView:
     def regularized_normal_nullity(self) -> int:
         """Nullity after adding the configured L2 regularization."""
 
-        if float(self.regularization_strength) > 0.0:
-            return 0
-        return self.observation_nullity
+        return len(_free_components(
+            self.observation_graph.informative_components, self._strengths,
+        ))
 
     @property
     def component_alignment_policy(self) -> str:
@@ -568,10 +610,7 @@ class SeparatorQuadraticOperatorView:
     def regularization_removes_observation_nullspace(self) -> bool:
         """Whether positive L2 regularization removes Laplacian null modes."""
 
-        return bool(
-            float(self.regularization_strength) > 0.0
-            and self.observation_nullity > 0
-        )
+        return self.observation_nullity > 0 and self.regularized_normal_nullity == 0
 
     def observation_laplacian_matvec(self, vector: np.ndarray) -> np.ndarray:
         """Apply ``L_obs = B @ diag(rho) @ B.T`` without forming a matrix.
@@ -581,7 +620,7 @@ class SeparatorQuadraticOperatorView:
         Opposite infinite contributions at a site can produce NaN.
         """
 
-        return _matvec(self.observation_graph, vector, 0.0)
+        return _matvec(self.observation_graph, vector, None)
 
     def regularized_normal_matvec(self, vector: np.ndarray) -> np.ndarray:
         """Apply ``A = L_obs + regularization_strength * I``.
@@ -592,7 +631,7 @@ class SeparatorQuadraticOperatorView:
         """
 
         return _matvec(
-            self.observation_graph, vector, self.regularization_strength,
+            self.observation_graph, vector, self._strengths,
         )
 
     def observation_laplacian_dense(self) -> np.ndarray:
@@ -613,7 +652,7 @@ class SeparatorQuadraticOperatorView:
         ``regularized_normal_matvec``.
         """
 
-        return _dense_matrix(self.observation_graph, self.regularization_strength)
+        return _dense_matrix(self.observation_graph, self._strengths)
 
     def observation_laplacian_sparse(self, *, format: str = 'csr') -> object:
         """Return the observation Laplacian in the requested SciPy format.
@@ -638,13 +677,26 @@ class SeparatorQuadraticOperatorView:
         """
 
         return _sparse_matrix(
-            self.observation_graph, format, self.regularization_strength,
+            self.observation_graph, format, self._strengths,
         )
+
+
+def _operator_getstate(op):
+    return [getattr(op, f.name) for f in fields(op)] + [op._site_origin]
+
+
+def _operator_setstate(op, state):
+    # Older field-only operators are scalar and have no model evidence.
+    n = len(fields(op))
+    if len(state) not in (n, n + 1):
+        raise ValueError('invalid quadratic operator state')
+    op.__init__(*state[:n], _site_init=None if len(state) == n else state[n])
 
 
 # Python 3.10 installs default state hooks during dataclass decoration.
 SeparatorObservationGraphView.__setstate__ = _restore_fields
-SeparatorQuadraticOperatorView.__setstate__ = _restore_fields
+SeparatorQuadraticOperatorView.__getstate__ = _operator_getstate
+SeparatorQuadraticOperatorView.__setstate__ = _operator_setstate
 
 
 __all__ = [

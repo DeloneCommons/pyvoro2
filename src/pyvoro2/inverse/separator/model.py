@@ -16,6 +16,8 @@ import numpy as np
 
 from ..._internal.inputs import coerce_finite_1d_array, owned_readonly_array
 from ..._internal.validation import (
+    _as_original_array,
+    _finite_float64_array,
     require_bool,
     require_bool_mask,
     require_finite_real,
@@ -23,6 +25,7 @@ from ..._internal.validation import (
     require_positive_finite_real,
     require_unmasked,
 )
+from ._availability import _require_same
 from ._diagnostics import _immutable_array
 from ._identity import (
     _ObservationBindingInit,
@@ -365,6 +368,109 @@ class L2Regularization:
             )
 
 
+def _site_vector(value, *, name: str) -> np.ndarray:
+    """Keep original categories and signs until binary64 conversion is checked."""
+    if isinstance(value, np.ndarray) and value.dtype.kind not in 'iufO':
+        require_unmasked(value, name=name)
+        raise ValueError(f'{name} must contain only real numeric values')
+    if isinstance(value, np.ndarray) and value.dtype == np.float64:
+        require_unmasked(value, name=name)
+        vector = np.asarray(value)
+        if not np.all(np.isfinite(vector)):
+            raise ValueError(f'{name} must contain only finite values')
+    else:
+        original = _as_original_array(value, name=name)
+        vector = _finite_float64_array(original, name=name)
+        # Conversion to either signed zero can silently remove an anchor.
+        if any(x != 0 for x in original[vector == 0.]):
+            raise ValueError(f'{name} contains a nonzero value rounded to zero')
+    if vector.ndim != 1:
+        raise ValueError(f'{name} must be a site vector of shape (n,)')
+    return _immutable_array(vector)
+
+
+def _site_strength(value) -> float | np.ndarray:
+    if not _is_sequence(value):
+        return require_nonnegative_finite_real(value, name='regularization_strength')
+    vector = _site_vector(value, name='regularization_strength')
+    if np.any(vector < 0.):
+        raise ValueError('regularization_strength must be nonnegative')
+    return vector
+
+
+def _site_strengths(strength, n: int) -> np.ndarray:
+    """Resolve the site axis. A one-element vector never broadcasts."""
+    value = _site_strength(strength)
+    if isinstance(value, float):
+        return np.broadcast_to(_immutable_array([value]), (n,))
+    if value.shape != (n,):
+        raise ValueError(f'regularization_strength must have shape ({n},)')
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class _SiteL2:
+    """Immutable site parameters shared by a problem and its operator.
+
+    Also serves as the private vector input term. Keep the scalar spelling
+    for public fields and the absence of a reference on the input model.
+    """
+
+    strength: float | np.ndarray
+    reference: np.ndarray | None = None
+
+    __reduce__ = _model_reduce
+
+    def __post_init__(self):
+        object.__setattr__(self, 'strength', _site_strength(self.strength))
+        if self.reference is not None:
+            reference = _site_vector(self.reference, name='regularization_reference')
+            object.__setattr__(self, 'reference', reference)
+
+    def check(self, strength, reference) -> None:
+        _require_same('regularization_strength', strength, self.strength)
+        _require_same('regularization_reference', reference, self.reference)
+
+
+def _site_fields(origin, strength, reference, n: int) -> _SiteL2:
+    """Validate projections before sharing an existing immutable snapshot."""
+    if origin is not None and not isinstance(origin, _SiteL2):
+        raise ValueError('invalid site regularization state')
+    sites = _SiteL2(strength, reference)
+    if origin is None and not isinstance(sites.strength, float):
+        # Standalone public construction and field-only legacy operators.
+        raise ValueError('regularization_strength must be a scalar')
+    if sites.reference is None or sites.reference.shape != (n,):
+        raise ValueError('regularization_reference must have shape (n,)')
+    if isinstance(sites.strength, np.ndarray) and sites.strength.shape != (n,):
+        raise ValueError('regularization_strength must have shape (n,)')
+    if origin is not None:
+        if origin.reference is None:
+            _require_same('regularization_strength', sites.strength, origin.strength)
+            if np.any(sites.reference != 0.):
+                raise ValueError('inconsistent regularization_reference')
+        else:
+            origin.check(sites.strength, sites.reference)
+            # Even a value-preserving edit to recovered state must not
+            # install a writable array as the shared snapshot.
+            for value in (origin.strength, origin.reference):
+                if (isinstance(value, np.ndarray)
+                        and _immutable_array(value) is not value):
+                    raise ValueError('invalid site regularization storage')
+            return origin
+    return sites
+
+
+def _require_scalar_l2(model: FitModel) -> None:
+    if isinstance(model.regularization, _SiteL2):
+        raise ValueError('site strengths are for internal evaluation only')
+
+
+def _free_components(components, strengths: np.ndarray):
+    """Test anchors on the caller's graph, including singleton components."""
+    return [c for c in components if not any(strengths[i] > 0. for i in c)]
+
+
 @_hide_reconstruction('_observations')
 @dataclass(frozen=True, slots=True)
 class FitModel(_ObservationBoundResult):
@@ -409,7 +515,7 @@ class FitModel(_ObservationBoundResult):
         )
         if not all(isinstance(p, supported) for p in penalties):
             raise ValueError('FitModel.penalties must contain ScalarPenalty instances')
-        if not isinstance(self.regularization, L2Regularization):
+        if not isinstance(self.regularization, (L2Regularization, _SiteL2)):
             raise ValueError(
                 'FitModel.regularization must be an L2Regularization instance'
             )
@@ -471,6 +577,8 @@ class FitModel(_ObservationBoundResult):
                         f'{type(term).__name__}.{name} must have shape '
                         f'({obs.n_constraints},) in observation order'
                     )
+        if isinstance(self.regularization, _SiteL2):
+            _site_strengths(self.regularization.strength, obs.n_points)
         ref = self.regularization.reference
         if ref is not None and ref.shape != (obs.n_points,):
             raise ValueError('regularization.reference must have shape (n,)')
@@ -502,7 +610,8 @@ class FitModel(_ObservationBoundResult):
 
     def _scalar_source_terms(self, measurement: str) -> bool:
         return (
-            not self._has_vectors()
+            not isinstance(self.regularization, _SiteL2)
+            and not self._has_vectors()
             and (self.feasible is None or self.feasible.applicable)
             and all(
                 term.space in (None, measurement)
