@@ -43,7 +43,9 @@ def _solve(model, backend='dense', **options):
         admm_max_iter=2000, admm_rho=1., admm_abs_tol=1.e-6, admm_rel_tol=1.e-5,
         connectivity_check='warn',
     )
-    return solver._fit_power_weights_resolved(model=model, **(defaults | options))
+    return solver._fit_power_weights_resolved(
+        problem._assemble_power_fit_problem(model), **(defaults | options),
+    )
 
 
 def _images(

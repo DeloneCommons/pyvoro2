@@ -457,7 +457,7 @@ def test_representation_option_conflict_precedes_all_numerical_work(
 
     monkeypatch.setattr(
         active_module,
-        'fit_weights_from_separators',
+        '_fit_power_weights_resolved',
         fail_if_called,
     )
     with pytest.raises(ValueError, match='at most one of r_min and weight_shift'):

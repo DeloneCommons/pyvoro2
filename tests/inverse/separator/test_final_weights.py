@@ -877,7 +877,7 @@ def test_unrelated_rebuild_error_propagates_even_for_changed_alignment(monkeypat
     def fail_rebuild(*args, **kwargs):
         raise ValueError('unrelated rebuild error')
 
-    monkeypatch.setattr(active, 'build_power_fit_result', fail_rebuild)
+    monkeypatch.setattr(active, '_build_power_fit_result', fail_rebuild)
     with pytest.raises(ValueError, match='unrelated rebuild error'):
         _shifted_active_fit(1, 0.375)
 

@@ -51,6 +51,7 @@ from ._identity import (
     _require_observation_association,
     _row_ids,
 )
+from .model import FitModel, _ModelState, _model_parameters, _scalar_model
 
 
 def _plain_value(value: object) -> object:
@@ -536,9 +537,34 @@ class SeparatorSolverTerminationView:
         )
 
 
-@_hide_reconstruction('_diagnostics_init')
+class _FitOwner(_DiagnosticOwner):
+    """Keep the resolved model separate from source-space diagnostics."""
+
+    __slots__ = ('_model_state',)
+
+    def _fit_model(self) -> FitModel:
+        if self._model_state is None:
+            raise ValueError('fit result has no originating model')
+        observations = _originating_observations(self, context='fit result')
+        return self._model_state.check(observations)
+
+    def _bind_fit_model(self, model: FitModel) -> None:
+        observations = _originating_observations(self, context='fit result')
+        if self._model_state is None:
+            object.__setattr__(self, '_model_state', _ModelState(model))
+        elif self._model_state.parameters != _model_parameters(model):
+            raise ValueError('fit result belongs to a different model')
+        self._model_state.check(observations)
+
+
+class _ModelInit:
+    def __get__(self, instance, owner=None):
+        return getattr(instance, '_model_state', None)
+
+
+@_hide_reconstruction('_diagnostics_init', '_model_init')
 @dataclass(frozen=True, slots=True)
-class SeparatorFitResult(_DiagnosticOwner):
+class SeparatorFitResult(_FitOwner):
     """Result of fitting power weights from separator observations.
 
     A built-in ``hard_feasible=False`` result includes a verified ``conflict``.
@@ -576,12 +602,14 @@ class SeparatorFitResult(_DiagnosticOwner):
     ] = _ObservationBindingInit()
 
     _diagnostics_init: InitVar[_Diagnostics | None] = _DiagnosticInit()
+    _model_init: InitVar[_ModelState | None] = _ModelInit()
     _diagnostic_fields = _FIT_COLUMNS + _FIT_SUMMARIES
 
     def __post_init__(
         self,
         _originating_observations_init: SeparatorObservations | None,
         _diagnostics_init: _Diagnostics | None,
+        _model_init: _ModelState | None,
     ) -> None:
         _check_fields(self, initializing=True)
         object.__setattr__(
@@ -628,6 +656,9 @@ class SeparatorFitResult(_DiagnosticOwner):
                 _originating_observations_init,
             )
 
+        object.__setattr__(self, '_model_state', _model_init)
+        if _model_init is not None:
+            self._fit_model()
         snapshot = _diagnostics_init
         if snapshot is None and self.edge_diagnostics is not None:
             snapshot = self.edge_diagnostics._diagnostics
@@ -653,6 +684,8 @@ class SeparatorFitResult(_DiagnosticOwner):
     def _validated_diagnostics(self, observations):
         """Check duplicated columns and range evidence against the actual inputs."""
 
+        if self._model_state is not None:
+            self._fit_model()
         require_nonnegative_index(self.n_iter, name='n_iter', maximum=sys.maxsize)
         if self.conflict is not None:
             self.conflict._check_observations(observations)
@@ -858,6 +891,7 @@ class SeparatorFitResult(_DiagnosticOwner):
             self,
             context='fit result records',
         )
+        _scalar_model(self._fit_model(), originating.measurement)
         _require_observation_association(
             originating,
             constraints,
@@ -912,6 +946,7 @@ def _separator_fit_result_getstate(
     values = [getattr(result, field.name) for field in fields(result)]
     values.append(getattr(result, '_originating_observations', None))
     values.append(result._diagnostics)
+    values.append(result._model_state)
     return values
 
 
@@ -923,6 +958,7 @@ def _separator_fit_result_setstate(
 
     result_fields = fields(result)
     values = list(state)
+    model = values.pop() if len(values) == len(result_fields) + 3 else None
     snapshot = values.pop() if len(values) == len(result_fields) + 2 else None
     if len(values) == len(result_fields) + 1:
         originating = values.pop()
@@ -932,7 +968,7 @@ def _separator_fit_result_setstate(
         raise ValueError('invalid SeparatorFitResult reconstruction state')
     for field, value in zip(result_fields, values):
         object.__setattr__(result, field.name, value)
-    result.__post_init__(originating, snapshot)
+    result.__post_init__(originating, snapshot, model)
 
 
 # Python 3.10's frozen/slotted dataclass decorator replaces state hooks declared

@@ -447,16 +447,16 @@ def test_active_direct_rejects_hard_candidates_before_work(
         rows = sep.resolve_separator_observations(points, rows, domain=box)
     model = sep.FitModel(feasible=sep.Interval(.25, .75))
     build = Mock(wraps=active._assemble_power_fit_problem)
-    fit = Mock(wraps=active.fit_weights_from_separators)
+    fit = Mock(wraps=active._fit_power_weights_resolved)
     realize = Mock(wraps=active.match_realized_pairs)
     monkeypatch.setattr(active, '_assemble_power_fit_problem', build)
-    monkeypatch.setattr(active, 'fit_weights_from_separators', fit)
+    monkeypatch.setattr(active, '_fit_power_weights_resolved', fit)
     monkeypatch.setattr(active, 'match_realized_pairs', realize)
     with pytest.raises(ValueError, match="solver='direct'.*solver='admm'"):
         sep.solve_self_consistent_power_weights(
             points, rows, domain=box, model=model, active0=[False], **kwargs,
         )
-    build.assert_called_once()
+    build.assert_not_called()
     fit.assert_not_called()
     realize.assert_not_called()
 

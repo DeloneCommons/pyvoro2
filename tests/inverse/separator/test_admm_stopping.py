@@ -10,7 +10,7 @@ import pytest
 
 import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
-from pyvoro2.inverse.separator import _admm_stopping, solver
+from pyvoro2.inverse.separator import _admm_stopping, problem, solver
 
 
 H = 2.**1023
@@ -86,7 +86,8 @@ def _mixed(case, backend, budget=1, variant='both'):
         penalties=terms, regularization=sep.L2Regularization(lam, [w, -w]),
     ).bind(obs)
     return solver._fit_power_weights_resolved(
-        model=model, solver='admm', linear_backend=backend, r_min=0.,
+        problem._assemble_power_fit_problem(model), solver='admm',
+        linear_backend=backend, r_min=0.,
         weight_shift=None, connectivity_check='none', admm_rho=rho,
         admm_max_iter=budget, admm_abs_tol=1.e-6, admm_rel_tol=1.e-5,
     )

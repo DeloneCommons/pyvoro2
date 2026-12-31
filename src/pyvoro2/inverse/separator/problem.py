@@ -186,7 +186,7 @@ class _StagedFitResult(SeparatorFitResult):
 class _HardPrecheckDiagnostics:
     """Keep hard-row state and proof warnings local to the problem."""
 
-    __slots__ = ('_precheck_warnings', '_hard_rows')
+    __slots__ = ('_precheck_warnings', '_hard_rows', '_resolved_model')
 
     def _add_precheck_warnings(self, warnings: list[str]) -> None:
         for warning in getattr(self, '_precheck_warnings', ()):
@@ -238,7 +238,9 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         # derived infinities; direct construction remains finite-strict.
         from_builder = _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.get()
         if not from_builder:
-            _scalar_model(self.model, self.measurement).bind(self.constraints)
+            spec = _scalar_model(self.model, self.measurement)
+            resolved = spec.bind(self.constraints)
+            object.__setattr__(self, '_resolved_model', resolved)
         derived_vector = coerce_real_vector if from_builder else coerce_finite_vector
         alpha = _readonly_array(
             derived_vector(self.alpha, name='alpha', n=m),
@@ -540,7 +542,9 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
     # before rebuilding hard rows, without treating those columns as sources.
     for item, value in zip(problem_fields, state):
         object.__setattr__(problem, item.name, unmasked_view(value, name=item.name))
-    _scalar_model(problem.model, problem.measurement).bind(problem.constraints)
+    spec = _scalar_model(problem.model, problem.measurement)
+    resolved = spec.bind(problem.constraints)
+    object.__setattr__(problem, '_resolved_model', resolved)
     object.__setattr__(problem, '_hard_rows', _restore_hard_rows(problem))
     warnings = state[-1] if len(state) > len(problem_fields) else ()
     object.__setattr__(problem, '_precheck_warnings', warnings)
@@ -651,6 +655,7 @@ def _assemble_power_fit_problem(
             hard_conflict=conflict,
         )
         object.__setattr__(problem, '_hard_rows', hard)
+        object.__setattr__(problem, '_resolved_model', model)
         object.__setattr__(problem, '_precheck_warnings', precheck_warnings)
         return problem
     finally:
@@ -791,7 +796,9 @@ def _build_power_fit_result(
         edge_diagnostics=_edge_projection(diagnostics),
         objective_breakdown=objective_breakdown,
     )
-    return _bind_originating_observations(result, problem.constraints)
+    _bind_originating_observations(result, problem.constraints)
+    result._bind_fit_model(problem._resolved_model)
+    return result
 
 
 def _fit_weights_to_radii(

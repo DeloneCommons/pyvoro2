@@ -445,19 +445,24 @@ class FitModel(_ObservationBoundResult):
         """
         if not isinstance(obs, SeparatorObservations):
             raise ValueError('FitModel.bind requires SeparatorObservations')
+        # A recovered term can have bypassed its validating constructor.
+        # Validate before dropping any rows, including disabled entries.
+        terms = (self.mismatch, self.feasible, *self.penalties, self.regularization)
+        for term in terms:
+            if term is not None:
+                replace(term)
         owner = self._observations
         if owner is not None:
             _require_intact_observations(owner)
             if owner is obs:
-                self._check_parameters()
+                self._check_shapes(obs)
                 return self
             _require_observation_association(owner, obs, context='FitModel')
         # Reconstruction calls _resolve, which checks the supplied rows and
         # retains their own warnings and any subsequent first source binding.
         return replace(self, _observations=obs)
 
-    def _resolve(self, obs: SeparatorObservations) -> None:
-        _require_intact_observations(obs)
+    def _check_shapes(self, obs: SeparatorObservations) -> None:
         for term in (self.feasible, *self.penalties):
             for name, value in _row_vectors(term).items():
                 if value.shape != (obs.n_constraints,):
@@ -468,6 +473,10 @@ class FitModel(_ObservationBoundResult):
         ref = self.regularization.reference
         if ref is not None and ref.shape != (obs.n_points,):
             raise ValueError('regularization.reference must have shape (n,)')
+
+    def _resolve(self, obs: SeparatorObservations) -> None:
+        _require_intact_observations(obs)
+        self._check_shapes(obs)
 
         def inherit(term):
             if isinstance(term, _SPACE_TERMS) and term.space is None:
@@ -505,9 +514,15 @@ class FitModel(_ObservationBoundResult):
     ) -> tuple[SeparatorObservations, FitModel]:
         """Select in local row order. Select again from the owner for re-entry."""
         obs = _originating_observations(self, context='FitModel')
-        _require_intact_observations(obs)
-        self._check_parameters()
+        self.bind(obs)
         mask = _boolean_vector(mask, name='mask', length=obs.n_constraints)
+        return self._select_verified(mask)
+
+    def _select_verified(
+        self, mask: np.ndarray,
+    ) -> tuple[SeparatorObservations, FitModel]:
+        """Project the owner already verified at active solver entry."""
+        obs = _originating_observations(self, context='FitModel')
         selected = obs.subset(mask)
 
         def subset(term):
@@ -533,9 +548,8 @@ def _row_vectors(term) -> dict[str, np.ndarray]:
     }
 
 
-def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
-    """Check capabilities before resolution, solver work or v4 export."""
-    require_unmasked(measurement, name='measurement')
+def _model_specification(model: FitModel | None) -> FitModel:
+    """Observation vectors always need a verified owner, even for empty fits."""
     if model is None:
         return FitModel()
     if not isinstance(model, FitModel):
@@ -543,9 +557,63 @@ def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
     model._check_parameters()
     if model._observations is None and model._has_vectors():
         raise ValueError('observation vectors require explicit FitModel.bind(obs)')
+    return model
+
+
+def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
+    """Check capabilities before resolution, solver work or v4 export."""
+    require_unmasked(measurement, name='measurement')
+    model = _model_specification(model)
     if not model._scalar_source_terms(measurement):
         raise ValueError(
             'separator solves and exports currently support only scalar '
             'source-space terms with all hard conditions applicable'
         )
     return model
+
+
+def _model_parameters(model: FitModel, mask: np.ndarray | None = None) -> tuple:
+    """Exact, comparable values of ordered, resolved terms on their own axes."""
+    model._check_parameters()
+
+    def term_values(term):
+        if term is None:
+            return None
+        columns = _row_vectors(term)
+        values = []
+        for item in fields(term):
+            value = getattr(term, item.name)
+            if isinstance(value, np.ndarray):
+                if mask is not None and item.name in columns:
+                    value = value[mask]
+                value = (value.dtype.kind, tuple(value.tolist()))
+            else:
+                value = (type(value).__name__, value)
+            values.append((item.name, value))
+        return (type(term).__name__, tuple(values))
+
+    return (
+        term_values(model.mismatch), term_values(model.feasible),
+        tuple(map(term_values, model.penalties)), term_values(model.regularization),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _ModelState:
+    """The actual bound model and independent evidence for reconstruction."""
+
+    model: FitModel = field(compare=False)
+    parameters: tuple = field(init=False)
+
+    def __post_init__(self):
+        _originating_observations(self.model, context='FitModel')
+        object.__setattr__(self, 'parameters', _model_parameters(self.model))
+
+    def check(self, observations: SeparatorObservations) -> FitModel:
+        owner = _originating_observations(self.model, context='FitModel')
+        _require_observation_association(owner, observations, context='fit model')
+        if owner is not observations:
+            _require_intact_observations(owner)
+        if _model_parameters(self.model) != self.parameters:
+            raise ValueError('fit model parameters no longer match their origin')
+        return self.model

@@ -163,7 +163,9 @@ def _numerical_failure_result(
         ),
         objective_breakdown=None,
     )
-    return _bind_originating_observations(result, constraints)
+    _bind_originating_observations(result, constraints)
+    result._bind_fit_model(problem._resolved_model)
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -415,8 +417,10 @@ def fit_weights_from_separators(
     model = model.bind(resolved)
     _bind_fitting_source(resolved, pts, domain)
 
+    if linear_backend == 'sparse':
+        _require_scipy_sparse()
     return _fit_power_weights_resolved(
-        model=model,
+        _assemble_power_fit_problem(model),
         r_min=r_min_value,
         weight_shift=weight_shift_value,
         solver=solver,
@@ -430,15 +434,17 @@ def fit_weights_from_separators(
 
 
 def _check_solver_compatibility(
-    problem: SeparatorFitProblem,
+    model: FitModel,
     solver: Literal['direct', 'admm'],
     *,
     name: str = 'solver',
 ) -> bool:
-    """Validate the requested method and return whether the problem requires ADMM."""
-    requires_admm = _requires_admm(
-        problem.model, has_hard_constraints=problem._hard_rows is not None,
+    """Check capabilities without assembling or testing any hard bounds."""
+    has_hard = (
+        model.feasible is not None and model._observations.n_constraints > 0
+        and bool(np.any(model.feasible.applicable))
     )
+    requires_admm = _requires_admm(model, has_hard_constraints=has_hard)
     if solver == 'direct' and requires_admm:
         raise ValueError(
             f"{name}='direct' cannot be used with hard constraints, "
@@ -449,8 +455,8 @@ def _check_solver_compatibility(
 
 
 def _fit_power_weights_resolved(
+    problem: SeparatorFitProblem,
     *,
-    model: FitModel,
     r_min: float,
     weight_shift: float | None,
     solver: Literal['direct', 'admm'],
@@ -494,15 +500,12 @@ def _fit_power_weights_resolved(
         r_min,
         weight_shift,
     )
-    if linear_backend == 'sparse':
-        _require_scipy_sparse()
-
-    problem = _assemble_power_fit_problem(model)
+    model = problem._resolved_model
     constraints = problem.constraints
     n = int(constraints.n_points)
     m = int(constraints.n_constraints)
     warnings_list = list(constraints.warnings)
-    _check_solver_compatibility(problem, solver)
+    _check_solver_compatibility(model, solver)
     lam = float(problem.regularization_strength)
     reference = (
         None
@@ -546,7 +549,9 @@ def _fit_power_weights_resolved(
             ),
             objective_breakdown=None,
         )
-        return _bind_originating_observations(result, constraints)
+        _bind_originating_observations(result, constraints)
+        result._bind_fit_model(model)
+        return result
 
     if m == 0:
         if lam > 0.0:
