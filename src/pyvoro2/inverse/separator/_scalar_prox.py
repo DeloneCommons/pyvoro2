@@ -37,7 +37,7 @@ from ._objective import (
     _scalar_objective_difference_exact_expression,
     _scalar_objective_value,
 )
-from .model import FitModel
+from .model import FitModel, ScalarPenalty
 
 
 _FLOAT_MAX = np.finfo(np.float64).max
@@ -272,12 +272,13 @@ class _DerivativeEvaluation:
         )
 
 
-def _compile_scalar_prox_spec(model: FitModel) -> _ScalarProxSpec:
-    """Compile one model for repeated coordinate solves."""
+def _compile_scalar_prox_spec(
+    model: FitModel, *, penalties: tuple[ScalarPenalty, ...] | None = None,
+) -> _ScalarProxSpec:
+    """Compile one local scalar specification for repeated coordinate solves."""
 
-    return _ScalarProxSpec(
-        objective=_compile_scalar_objective(model.mismatch, model.penalties)
-    )
+    terms = model.penalties if penalties is None else penalties
+    return _ScalarProxSpec(objective=_compile_scalar_objective(model.mismatch, terms))
 
 
 def _physical_float(value: float | Decimal, scale_log: float | Decimal) -> float:

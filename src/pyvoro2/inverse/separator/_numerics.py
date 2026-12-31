@@ -2439,6 +2439,11 @@ def _stable_affine_residual(
     active_left = left_array[active_array]
     active_right = right_array[active_array]
     active_target = target_array[active_array]
+    # A derived slope can overflow at very small separations. Equal
+    # finite weights still have an exact zero contrast. Leave the usual
+    # evaluation order (including its rounding) intact for finite slopes.
+    active_alpha[np.isinf(active_alpha) & (active_left == active_right)
+                 & np.isfinite(active_left)] = 0.0
     left_product = _stable_product(active_alpha, active_left)
     right_product = _stable_product(
         -1.0,

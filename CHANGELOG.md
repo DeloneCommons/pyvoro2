@@ -41,6 +41,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Internal fixed fits use the chosen squared-loss unit for the objective,
+  normal operator and solvers (#224). Source diagnostics keep their original
+  unit. Each unconstrained squared-plus-L2 component requires its own final
+  objective-gap certificate. Public solve and export limits are unchanged.
+
 - Avoid rebuilding the same separator observation identity during binding
   and problem assembly in one fit (#224). Each new call still checks the
   source and ordered rows of every distinct observation set.
@@ -210,6 +215,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   candidates without committed implementation or release targets.
 
 ### Fixed
+
+- Preserve the zero contrast of equal separator weights when the fractional
+  slope overflows (#230). At these extreme separations, evaluation with
+  unequal weights can still raise `OverflowError`.
 
 - Reject missing NumPy entries before they can affect 2D or 3D geometry,
   bind separator observations, change editable cells or plots, or become
