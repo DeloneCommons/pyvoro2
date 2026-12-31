@@ -713,6 +713,21 @@ the selected terms to the full candidate model. They check the conflict
 witness and evaluate the objective and hard predicates at any reported
 weights. This requires no optimization or tessellation.
 
+For a complete v5 fit, including a row-only fit without bound points, the
+writers use the verified observations in local order. They check the source
+slope, offset, implied weight difference and edge weight even when the fit
+has no weights. With weights they also recompute both predictions, signed
+measurement and algebraic residuals, fitted differences and all residual
+summaries. Each value and its availability must agree in every copy.
+The source measurement can differ from the loss unit. Subtracting rounded
+predictions and targets can erase a small signed residual.
+
+The writers convert the reported weights to backend radii with the saved
+`weight_shift` and check every site in input order, including isolated
+sites. An active report uses the nested fit's final weights twice. The
+nested fit covers the selected rows. The parent covers all candidates,
+including inactive rows, their marginal copies and the full-set summaries.
+
 Without weights the fit must report `infeasible_hard_constraints` for a
 verified contradiction and `numerical_failure` otherwise. These correspond
 to early outer exits `infeasible_active_set` and `numerical_failure`,
@@ -724,13 +739,14 @@ can use custom statuses to inspect even a contradictory model.
 Plain JSON can establish internal consistency only. For example, reversing
 the points can contradict retained connectors. A consistent translation
 of the entire source may preserve them. Only the original source can
-authenticate which points were used. For edited dictionaries, neither
-writer recomputes the original signed diagnostics or derives radii from
-weights and shift. Edits that preserve the checked relationships can go
-undetected.
+authenticate which points were used.
 [Replay](../../guide/inverse/separator-fitting.md#replay-a-model-on-its-observations)
-requires those matching data. Isolated records retain their own sign and shift checks.
-Conflict row numbers are local indices, even in external ID mode.
+requires those matching data. Isolated records retain local type, sign
+and shift checks. They lack the weights needed to verify displacement
+direction. Standalone realization reports cannot establish which weights
+produced the geometry. History entries can describe earlier weights, which
+the writers cannot recover from the final fit. Conflict row numbers are
+local indices, even in external ID mode.
 
 For a single row, the algebraic residual, MAE and RMSE must agree in
 availability. The same holds for the measurement residual, maximum
