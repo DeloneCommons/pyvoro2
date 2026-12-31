@@ -187,6 +187,15 @@ certificate as a direct candidate. Supported numerical warm-start failure
 remains nonfatal, while missing SciPy after explicit sparse selection is not
 swallowed.
 
+For the bound fixed model in [#224](https://github.com/DeloneCommons/pyvoro2/issues/224),
+the quadratic inputs are the canonical target in the chosen loss space,
+its working slope and offset, and the original confidence. Source predictions
+and residual diagnostics retain the observation unit. After selection, apply
+the certificate separately to every squared-plus-L2 component without an
+applicable hard row or a positive-strength penalty. A restriction on a
+disjoint component leaves this obligation intact. Recovery can change only
+the component being certified. A general ADMM stop carries no such gap bound.
+
 Successful quadratic output is certified after scale reversal and public gauge
 canonicalization under the universal rule below. Floating objective underflow
 is not proof of zero. Exact-zero acceptance checks every positive-confidence
@@ -772,24 +781,24 @@ ADMM solutions may change where the earlier relative scaling was inconsistent.
 
 ### Known implementation limitation at extreme separations
 
-The defect reported in [#229](https://github.com/DeloneCommons/pyvoro2/pull/229)
-predates the matrix changes. Take points `(0, 0)` and `(2.0**-530, 0)`,
-`measurement="fraction"`, one target `0.5`, unit confidence and the default
-squared loss. The stored squared distance is \(2^{-1060}\). The working
-slope \(2^{1059}\) overflows binary64. At weights `[0, 0]` the exact
-objective is zero. The affine fallback tries to convert infinity to an
-integer ratio. Direct evaluation and trial result packaging both raise
-`OverflowError`, even with `canonicalize_gauge=False` on the trial result.
-With zero confidence or separation `2.0**-512`, both return a zero objective.
+Take points `(0, 0)` and `(2.0**-530, 0)`, a fractional target of `0.5`,
+unit confidence and squared loss. The stored squared distance is
+\(2^{-1060}\). The working slope \(2^{1059}\) overflows binary64.
+For equal finite weights the contrast is exactly zero. Evaluation, the
+breakdown and trial result construction now preserve that zero before
+any integer-ratio conversion of the slope
+([#230](https://github.com/DeloneCommons/pyvoro2/issues/230)).
+The objective is zero at the midpoint and `1/32` for a target of `0.25`.
+A successful fit still requires finite slopes on positive-confidence
+loss rows. A finite position loss uses the stored distance independently.
 
-**Deferred.** Native insertion rejects separations at or below `1e-5`
-in input units. Direct inverse observations bypass that check, so the
-defect is reachable at scales far below those used for tessellation.
-Keep this objective issue separate from matrix assembly and descriptive
-diagnostics. Recheck the example when revisiting quadratic loss in
-[step 3 of #224](https://github.com/DeloneCommons/pyvoro2/issues/224)
-or sooner if it affects practical inputs. The input policy for inverse
-observations stays unchanged.
+**Remaining limitation.** With the same midpoint data and unequal weights
+`[2.0**-1060, 0.0]`, `problem.evaluate_objective(weights)` can still raise
+`OverflowError` when the exact fallback encounters the infinite slope.
+The same applies to the breakdown and trial result construction with
+`canonicalize_gauge=False`. A disabled mismatch contributes zero.
+Inverse observations retain their existing input policy. The working
+map and the availability of descriptive diagnostics remain separate.
 
 ## Alternatives considered
 

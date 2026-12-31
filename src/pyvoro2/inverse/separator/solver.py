@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 import sys
 from typing import Literal, Sequence
 
@@ -64,19 +65,25 @@ from .constraints import (
     resolve_separator_observations,
 )
 from ._identity import _bind_fitting_source, _bind_originating_observations
-from .model import FitModel, HuberLoss, SquaredLoss, _scalar_model
+from .model import (
+    FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _row_vectors, _scalar_model,
+)
 from .problem import (
+    _align_component_mean,
     _assemble_power_fit_problem,
+    _build_power_fit_result,
     _compute_edge_diagnostics,
     _connected_components,
     _FitGaugeError,
     _FitRadiusConversionError,
+    _HardRows,
     _InvalidFitSuccessError,
+    _penalty_activity,
+    _penalty_blocks,
     _project_hard_bounds,
     _requires_admm,
     _soft_objective_is_finite,
     SeparatorFitProblem,
-    build_power_fit_result,
 )
 from .types import (
     ConnectivityDiagnostics,
@@ -128,7 +135,7 @@ def _numerical_failure_result(
     detail = error.reason if isinstance(error, _InvalidFitSuccessError) else str(error)
     problem._add_precheck_warnings(warnings_list)
     warnings_list.append(f'numerical solver failure: {detail}')
-    result = SeparatorFitResult(
+    result = problem._result_type(
         status='numerical_failure',
         status_detail=detail,
         hard_feasible=problem.hard_feasible,
@@ -160,116 +167,126 @@ def _numerical_failure_result(
     return _bind_originating_observations(result, constraints)
 
 
+@dataclass(frozen=True, slots=True)
+class _FitComponent:
+    """Site and fit indices in owner order, with component-local incidence."""
+
+    sites: np.ndarray
+    rows: np.ndarray
+    i: np.ndarray
+    j: np.ndarray
+    hard_indices: np.ndarray
+    pure: bool
+    required_mean: float | None
+
+
+def _fit_components(problem: SeparatorFitProblem) -> Iterator[_FitComponent]:
+    """Partition enabled rows once. Singletons already hold their references."""
+    obs = problem.constraints
+    nodes = problem._model_coupling_components()
+    align = problem.regularization_strength == 0.0 and len(nodes) > 1
+    owner = np.empty(obs.n_points, dtype=np.intp)
+    groups: list[list[int]] = [[] for _ in nodes]
+    for k, sites in enumerate(nodes):
+        owner[sites] = k
+    for row in np.flatnonzero(problem.offset_identifying_constraint_mask):
+        groups[owner[obs.i[row]]].append(row)
+
+    hard = problem._hard_rows
+    compact = np.full(obs.n_constraints, -1, dtype=np.intp)
+    if hard is not None:
+        compact[hard.indices] = np.arange(hard.indices.size)
+    penalties = np.zeros(obs.n_constraints, dtype=bool)
+    for enabled in _penalty_activity(problem.model):
+        penalties |= enabled
+    squared = isinstance(problem.model.mismatch, SquaredLoss)
+    for sites, group in zip(nodes, groups):
+        if not group:
+            continue
+        indices = np.asarray(sites, dtype=np.intp)
+        rows = np.asarray(group, dtype=np.intp)
+        hard_indices = compact[rows]
+        hard_indices = hard_indices[hard_indices >= 0]
+        required_mean = None
+        if align:
+            required_mean = _gauge_mean(problem.regularization_reference[indices])
+        yield _FitComponent(
+            indices, rows,
+            np.searchsorted(indices, obs.i[rows]),
+            np.searchsorted(indices, obs.j[rows]),
+            hard_indices,
+            squared and not hard_indices.size and not np.any(penalties[rows]),
+            required_mean,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _ComponentBounds:
+    """Only original finite bounds enter the hard test. Project on all coordinates."""
+
+    coordinates: np.ndarray
+    lower: np.ndarray
+    upper: np.ndarray
+    projection: tuple[np.ndarray, np.ndarray]
+
+
+def _component_bounds(
+    hard: _HardRows | None, indices: np.ndarray, coordinates: np.ndarray, size: int,
+) -> _ComponentBounds | None:
+    if hard is None or not indices.size:
+        return None
+    lower = np.full(size, -np.inf)
+    upper = np.full(size, np.inf)
+    lower[coordinates] = hard.projection[0][indices]
+    upper[coordinates] = hard.projection[1][indices]
+    return _ComponentBounds(
+        coordinates, hard.bounds.measurement_lower[indices],
+        hard.bounds.measurement_upper[indices], (lower, upper),
+    )
+
+
 def _certify_final_quadratic_weights(
     problem: SeparatorFitProblem,
     weights: np.ndarray,
+    components: list[_FitComponent],
     *,
     backend: Literal['dense', 'sparse'],
     components_already_certified: bool,
 ) -> np.ndarray:
-    """Certify the assembled candidate after public gauge canonicalization."""
+    """Apply the final gauge and C1 only to pure components, including recovery."""
+    candidate = weights.copy()
+    reference = problem.regularization_reference
+    target = problem._loss_target
+    confidence = problem.confidence
+    for component in components:
+        sites, rows = component.sites, component.rows
 
-    constraints = problem.constraints
-    candidate = problem.canonicalize_gauge(weights)
-    if (
-        components_already_certified
-        and np.array_equal(
-            candidate,
-            np.asarray(weights, dtype=np.float64),
-        )
-    ):
-        # Each component solver already certified these exact source-unit
-        # binary64 values.  Canonicalization returned the same bit pattern, so
-        # that certificate applies to the final public vector itself.
-        return candidate
-    components = problem._model_coupling_components()
-    align_component_means = (
-        problem.regularization_strength == 0.0
-        and len(components) > 1
-    )
+        def align(values: np.ndarray) -> np.ndarray:
+            if component.required_mean is None:
+                return values
+            return _align_component_mean(values, component.required_mean)
 
-    def certify_components(
-        values: np.ndarray,
-        *,
-        allow_recovery: bool,
-    ) -> np.ndarray:
-        certified = np.asarray(values, dtype=np.float64).copy()
-        for nodes in components:
-            idx_nodes = np.asarray(nodes, dtype=np.int64)
-            if idx_nodes.size <= 1:
-                if (
-                    problem.regularization_strength > 0.0
-                    and idx_nodes.size == 1
-                    and certified[idx_nodes[0]]
-                    != problem.regularization_reference[idx_nodes[0]]
-                ):
-                    raise QuadraticNumericalError(
-                        'final singleton L2 coordinate is not exactly equal '
-                        'to its reference'
-                    )
-                continue
-            node_set = set(nodes)
-            mask = (
-                problem.offset_identifying_constraint_mask
-                & np.fromiter(
-                    (
-                        (int(i) in node_set) and (int(j) in node_set)
-                        for i, j in zip(constraints.i, constraints.j)
-                    ),
-                    dtype=bool,
-                    count=constraints.n_constraints,
+        current = weights[sites]
+        final = align(current)
+        if components_already_certified and np.array_equal(final, current):
+            # The direct solver proved this exact binary64 vector.
+            continue
+        for allow_recovery in (True, False):
+            certified = certify_quadratic_component_candidate(
+                component.i, component.j, problem.alpha[rows], problem.beta[rows],
+                target[rows], confidence[rows], reference[sites],
+                problem.regularization_strength, final, backend=backend,
+                allow_recovery=allow_recovery, required_mean=component.required_mean,
+            )
+            if np.array_equal(certified, final):
+                break
+            if not allow_recovery:
+                raise QuadraticNumericalError(
+                    'quadratic recovery changed the final gauge-canonical candidate'
                 )
-            )
-            local_index = {int(node): k for k, node in enumerate(nodes)}
-            required_mean = None
-            if align_component_means:
-                reference = problem.model.regularization.reference
-                required_mean = (
-                    0.0
-                    if reference is None
-                    else _gauge_mean(problem.regularization_reference[idx_nodes])
-                )
-            ii = np.asarray(
-                [local_index[int(i)] for i in constraints.i[mask]],
-                dtype=np.int64,
-            )
-            jj = np.asarray(
-                [local_index[int(j)] for j in constraints.j[mask]],
-                dtype=np.int64,
-            )
-            certified[idx_nodes] = certify_quadratic_component_candidate(
-                ii,
-                jj,
-                problem.alpha[mask],
-                problem.beta[mask],
-                problem.measurement_target[mask],
-                constraints.confidence[mask],
-                problem.regularization_reference[idx_nodes],
-                problem.regularization_strength,
-                certified[idx_nodes],
-                backend=backend,
-                allow_recovery=allow_recovery,
-                required_mean=required_mean,
-            )
-        return certified
-
-    certified_candidate = certify_components(
-        candidate,
-        allow_recovery=True,
-    )
-    if np.array_equal(certified_candidate, candidate):
-        return candidate
-    candidate = certified_candidate
-    final_candidate = problem.canonicalize_gauge(candidate)
-    recertified = certify_components(
-        final_candidate,
-        allow_recovery=False,
-    )
-    if not np.array_equal(recertified, final_candidate):
-        raise QuadraticNumericalError(
-            'quadratic recovery changed the final gauge-canonical candidate'
-        )
-    return final_candidate
+            final = align(certified)
+        candidate[sites] = final
+    return candidate
 
 
 def fit_weights_from_separators(
@@ -486,9 +503,8 @@ def _fit_power_weights_resolved(
     n = int(constraints.n_points)
     m = int(constraints.n_constraints)
     warnings_list = list(constraints.warnings)
-    nonquadratic = _check_solver_compatibility(problem, solver)
+    _check_solver_compatibility(problem, solver)
     hard = problem._hard_rows
-    accepted_hard_bounds = None if hard is None else hard.projection
     lam = float(problem.regularization_strength)
     reference = (
         None
@@ -503,7 +519,7 @@ def _fit_power_weights_resolved(
     if problem.hard_conflict is not None:
         warnings_list.append('hard feasibility check failed before optimization')
         warnings_list.append(problem.hard_conflict.message)
-        result = SeparatorFitResult(
+        result = problem._result_type(
             status='infeasible_hard_constraints',
             status_detail=problem.hard_conflict.message,
             hard_feasible=False,
@@ -534,6 +550,15 @@ def _fit_power_weights_resolved(
         )
         return _bind_originating_observations(result, constraints)
 
+    # This one-coordinate solve can only share terms in the loss space.
+    loss_space = problem._loss_space
+    if hard is not None and np.any(hard.position != (loss_space == 'position')):
+        raise ValueError('ADMM requires hard rows in the loss space')
+    for penalty in model.penalties:
+        space = getattr(penalty, 'space', problem.measurement)
+        if space != loss_space and np.any(np.asarray(penalty.strength) > 0.0):
+            raise ValueError('ADMM requires enabled penalties in the loss space')
+
     if m == 0:
         if lam > 0.0:
             weights = problem.regularization_reference.copy()
@@ -552,7 +577,7 @@ def _fit_power_weights_resolved(
                 'empty constraint set; returning the mean-zero gauge solution'
             )
         try:
-            result = build_power_fit_result(
+            result = _build_power_fit_result(
                 problem,
                 weights,
                 solver='none',
@@ -588,12 +613,8 @@ def _fit_power_weights_resolved(
     status_detail = None
     n_iter_max = 0
     solver_ran = False
-    comps = _connected_components(
-        n,
-        constraints.i[problem.offset_identifying_constraint_mask],
-        constraints.j[problem.offset_identifying_constraint_mask],
-    )
-    align_component_means = lam == 0.0 and len(comps) > 1
+    pure_components: list[_FitComponent] = []
+    loss_target = problem._loss_target
 
     def record_admm_work(steps: int, *, exhausted: bool) -> None:
         nonlocal n_iter_max, converged_all, status_detail
@@ -604,43 +625,19 @@ def _fit_power_weights_resolved(
             warnings_list.append(status_detail)
 
     try:
-        for nodes in comps:
-            idx_nodes = np.asarray(nodes, dtype=np.int64)
-            if idx_nodes.size <= 1:
-                continue
-
-            node_set = set(nodes)
-            mask = problem.offset_identifying_constraint_mask & np.fromiter(
-                (
-                    (int(i) in node_set) and (int(j) in node_set)
-                    for i, j in zip(constraints.i, constraints.j)
-                ),
-                dtype=bool,
-                count=m,
-            )
-            local_index = {int(node): k for k, node in enumerate(nodes)}
-            ii = np.array(
-                [local_index[int(i)] for i in constraints.i[mask]],
-                dtype=np.int64,
-            )
-            jj = np.array(
-                [local_index[int(j)] for j in constraints.j[mask]],
-                dtype=np.int64,
-            )
-            alpha_c = problem.alpha[mask]
-            beta_c = problem.beta[mask]
-            target_c = problem.measurement_target[mask]
-            conf_c = constraints.confidence[mask]
+        for component in _fit_components(problem):
+            if component.pure:
+                pure_components.append(component)
+            idx_nodes, rows = component.sites, component.rows
+            ii, jj = component.i, component.j
+            alpha_c = problem.alpha[rows]
+            beta_c = problem.beta[rows]
+            target_c = loss_target[rows]
+            conf_c = constraints.confidence[rows]
             w0_c = problem.regularization_reference[idx_nodes]
-            required_mean = None
-            if align_component_means:
-                required_mean = (
-                    0.0
-                    if problem.model.regularization.reference is None
-                    else _gauge_mean(w0_c)
-                )
+            required_mean = component.required_mean
+            solver_ran = True
             if solver == 'direct':
-                solver_ran = True
                 w_c = _solve_component_direct(
                     ii,
                     jj,
@@ -654,7 +651,14 @@ def _fit_power_weights_resolved(
                     required_mean=required_mean,
                 )
             else:
-                solver_ran = True
+                hard_indices = component.hard_indices
+                hard_coords = (
+                    np.searchsorted(rows, hard.indices[hard_indices])
+                    if hard is not None else hard_indices
+                )
+                bounds = _component_bounds(hard, hard_indices, hard_coords, rows.size)
+                # Omitted data cannot set the scale of the ADMM weight system.
+                target_c = np.where(conf_c > 0.0, target_c, beta_c)
                 try:
                     w_c, iters, conv = _solve_component_admm(
                         ii,
@@ -672,27 +676,9 @@ def _fit_power_weights_resolved(
                         max_iter=admm_max_iter,
                         tol_abs=admm_abs_tol,
                         tol_rel=admm_rel_tol,
-                        y_lo=(
-                            None
-                            if problem.bounds.measurement_lower is None
-                            else problem.bounds.measurement_lower[mask]
-                        ),
-                        y_hi=(
-                            None
-                            if problem.bounds.measurement_upper is None
-                            else problem.bounds.measurement_upper[mask]
-                        ),
-                        accepted_y_lo=(
-                            None
-                            if accepted_hard_bounds is None
-                            else accepted_hard_bounds[0][mask]
-                        ),
-                        accepted_y_hi=(
-                            None
-                            if accepted_hard_bounds is None
-                            else accepted_hard_bounds[1][mask]
-                        ),
-                        row_indices=np.flatnonzero(mask),
+                        bounds=bounds,
+                        row_indices=rows,
+                        pure=component.pure,
                     )
                 except _IterativeNumericalFailure as exc:
                     record_admm_work(exc.n_iter, exhausted=exc.exhausted)
@@ -708,14 +694,15 @@ def _fit_power_weights_resolved(
 
         if not np.all(np.isfinite(weights)):
             raise _NumericalFailure('assembled weight vector is non-finite')
-        if converged_all and not nonquadratic:
+        if converged_all and pure_components:
             weights = _certify_final_quadratic_weights(
                 problem,
                 weights,
+                pure_components,
                 backend=linear_backend,
                 components_already_certified=(solver == 'direct'),
             )
-        result = build_power_fit_result(
+        result = _build_power_fit_result(
             problem,
             weights,
             solver=solver if solver_ran else 'none',
@@ -874,7 +861,7 @@ def _admm_warm_start_weights(
 ) -> np.ndarray:
     """Return an optional direct warm start or the safe reference/zero seed."""
 
-    n_c = int(np.max(np.maximum(I, J))) + 1
+    n_c = w0.size
     lam = float(lambda_regularize)
     if lam > 0.0 or _positive_confidence_connects_component(
         n_c,
@@ -950,6 +937,32 @@ def _materially_better_huber_objective(candidate: float, other: float) -> bool:
     return other - candidate > tolerance
 
 
+_ProxGroups = tuple[tuple[np.ndarray, _ScalarProxSpec], ...]
+
+
+def _compile_prox_groups(model: FitModel, rows: np.ndarray) -> _ProxGroups:
+    """Compile the ordered enabled terms once per distinct row specification."""
+    if not model.penalties:
+        return ()
+    if not any(_row_vectors(term) for term in model.penalties):
+        if not _active_scalar_penalties(model.penalties):
+            return ()
+        return ((np.arange(rows.size), _compile_scalar_prox_spec(model)),)
+    terms: list[list[ScalarPenalty]] = [[] for _ in rows]
+    for penalty in model.penalties:
+        for indices, scalar in _penalty_blocks(penalty, rows):
+            for k in indices:
+                terms[k].append(scalar)
+    groups: dict[tuple[ScalarPenalty, ...], list[int]] = {}
+    for k, sequence in enumerate(terms):
+        if sequence:
+            groups.setdefault(tuple(sequence), []).append(k)
+    return tuple(
+        (np.asarray(indices), _compile_scalar_prox_spec(model, penalties=penalties))
+        for penalties, indices in groups.items()
+    )
+
+
 def _solve_component_admm(
     I: np.ndarray,
     J: np.ndarray,
@@ -967,20 +980,15 @@ def _solve_component_admm(
     max_iter: int,
     tol_abs: float,
     tol_rel: float,
-    y_lo: np.ndarray | None,
-    y_hi: np.ndarray | None,
-    accepted_y_lo: np.ndarray | None,
-    accepted_y_hi: np.ndarray | None,
+    bounds: _ComponentBounds | None,
     row_indices: np.ndarray,
+    pure: bool,
 ) -> tuple[np.ndarray, int, bool]:
-    n_c = int(np.max(np.maximum(I, J))) + 1
+    n_c = w0.size
     m_c = I.shape[0]
     lam = float(lambda_regularize)
 
-    hard_lower = y_lo
-    hard_upper = y_hi
-    prox_lower = accepted_y_lo
-    prox_upper = accepted_y_hi
+    prox_lower, prox_upper = (None, None) if bounds is None else bounds.projection
     hints: list[np.ndarray] = []
     for bound in (prox_lower, prox_upper):
         if bound is None:
@@ -1019,8 +1027,7 @@ def _solve_component_admm(
     track_huber_candidates = (
         isinstance(model.mismatch, HuberLoss)
         and not _active_scalar_penalties(model.penalties)
-        and hard_lower is None
-        and hard_upper is None
+        and bounds is None
     )
 
     def huber_objective(weights: np.ndarray) -> float:
@@ -1039,10 +1046,10 @@ def _solve_component_admm(
             + tol_rel * max(_stable_norm(predicted), _stable_norm(auxiliary))
         )
         hard_satisfied = True
-        if hard_lower is not None and hard_upper is not None:
-            hard_satisfied = bool(
-                np.all(_hard_row_status(hard_lower, predicted, hard_upper)[0])
-            )
+        if bounds is not None:
+            hard_satisfied = bool(np.all(_hard_row_status(
+                bounds.lower, predicted[bounds.coordinates], bounds.upper,
+            )[0]))
         return r_norm, eps_pri, hard_satisfied
 
     best_huber_w = None
@@ -1057,14 +1064,12 @@ def _solve_component_admm(
     converged = False
     iteration = 0
     completed_iterations = 0
-    prox_spec = None
-    if _active_scalar_penalties(model.penalties):
-        try:
-            prox_spec = _compile_scalar_prox_spec(model)
-        except (TypeError, ValueError) as exc:
-            raise _NumericalFailure(
-                f'invalid compiled scalar proximal objective: {exc}'
-            ) from exc
+    try:
+        groups = _compile_prox_groups(model, row_indices)
+    except (TypeError, ValueError) as exc:
+        raise _NumericalFailure(
+            f'invalid compiled scalar proximal objective: {exc}'
+        ) from exc
 
     try:
         for iteration in range(1, max_iter + 1):
@@ -1103,7 +1108,7 @@ def _solve_component_admm(
                 rho=rho,
                 y_lo=prox_lower,
                 y_hi=prox_upper,
-                spec=prox_spec,
+                groups=groups,
                 row_indices=row_indices,
             )
             r = _stable_affine_residual(
@@ -1181,9 +1186,7 @@ def _solve_component_admm(
                 w = _shift_to_required_mean(w, required_mean)
 
         # Pure squared fits have their own final certificate and recovery.
-        if converged and required_mean is not None and _requires_admm(
-            model, has_hard_constraints=hard_lower is not None,
-        ):
+        if converged and required_mean is not None and not pure:
             if terminal_iterate:
                 # The dual test uses unchanged auxiliary state. Re-evaluate
                 # the full affine residual, including cancellation against y.
@@ -1279,26 +1282,32 @@ def _prox_measurement_objective(
     y_lo: np.ndarray | None,
     y_hi: np.ndarray | None,
     spec: _ScalarProxSpec | None = None,
+    groups: _ProxGroups | None = None,
     row_indices: np.ndarray | None = None,
 ) -> np.ndarray:
-    y = _prox_measurement_mismatch_only(
-        v,
-        target,
-        confidence,
-        model.mismatch,
-        rho,
-    )
+    active = confidence > 0.0
+    if np.all(active):
+        y = _prox_measurement_mismatch_only(v, target, confidence, model.mismatch, rho)
+    else:
+        y = v.copy()
+        if np.any(active):
+            y[active] = _prox_measurement_mismatch_only(
+                v[active], target[active], confidence[active], model.mismatch, rho,
+            )
     y = _project_hard_bounds(y, y_lo, y_hi)
-    active_penalties = _active_scalar_penalties(model.penalties)
-    if not active_penalties:
-        return y
-    if spec is None:
+    if groups is None:
+        if not _active_scalar_penalties(model.penalties):
+            return y
         try:
-            spec = _compile_scalar_prox_spec(model)
+            if spec is None:
+                spec = _compile_scalar_prox_spec(model)
         except (TypeError, ValueError) as exc:
             raise _NumericalFailure(
                 f'invalid compiled scalar proximal objective: {exc}'
             ) from exc
+        groups = ((np.arange(y.size), spec),)
+    if not groups:
+        return y
     original_rows = (
         np.arange(y.shape[0], dtype=np.int64)
         if row_indices is None
@@ -1307,16 +1316,30 @@ def _prox_measurement_objective(
     if original_rows.shape != y.shape:
         raise _NumericalFailure('scalar proximal row metadata shape mismatch')
 
-    batch_certified = np.zeros(y.shape, dtype=bool)
-    needs_general = np.fromiter(
-        (
-            not _penalties_inactive_at(spec, float(candidate))
-            for candidate in y
-        ),
-        dtype=bool,
-        count=y.shape[0],
-    )
-    general_indices = np.flatnonzero(needs_general)
+    for indices, compiled in groups:
+        _apply_prox_group(
+            indices, compiled, y, v, target, confidence, rho, y_lo, y_hi, original_rows,
+        )
+    return y
+
+
+def _apply_prox_group(
+    indices: np.ndarray,
+    spec: _ScalarProxSpec,
+    y: np.ndarray,
+    v: np.ndarray,
+    target: np.ndarray,
+    confidence: np.ndarray,
+    rho: float,
+    y_lo: np.ndarray | None,
+    y_hi: np.ndarray | None,
+    original_rows: np.ndarray,
+) -> None:
+    """Certify general coordinates with a shared spec and a group-local cache."""
+    general_indices = np.asarray([
+        k for k in indices if not _penalties_inactive_at(spec, float(y[k]))
+    ], dtype=np.intp)
+    batch_certified = np.zeros(general_indices.size, dtype=bool)
     general_keys = {
         (
             float(target[index]),
@@ -1353,18 +1376,13 @@ def _prox_measurement_objective(
                 continue
             local_index = int(general_indices[batch_index])
             y[local_index] = result.value
-            batch_certified[local_index] = True
+            batch_certified[batch_index] = True
 
     coordinate_cache: dict[
         tuple[float, float, float, float, float],
         float,
     ] = {}
-    for local_index in range(y.shape[0]):
-        if batch_certified[local_index]:
-            continue
-        candidate = float(y[local_index])
-        if _penalties_inactive_at(spec, candidate):
-            continue
+    for local_index in general_indices[~batch_certified]:
         lower = (
             float('-inf')
             if y_lo is None
@@ -1414,7 +1432,6 @@ def _prox_measurement_objective(
             ) from exc
         y[local_index] = result.value
         coordinate_cache[cache_key] = result.value
-    return y
 
 
 def _apply_connectivity_policy(

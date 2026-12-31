@@ -1551,10 +1551,11 @@ separator observations directly without passing the
 [generator separation check](../operations.md#coordinate-scale-and-numerical-safety).
 With `measurement="fraction"`, the working slope `alpha = 0.5 / distance2`
 can overflow even when the squared distance is positive and finite.
-For `SquaredLoss` with positive confidence, `problem.evaluate_objective(...)`,
-`problem.objective_breakdown(...)` and `build_power_fit_result(...)` can then
-raise `OverflowError` even when the exact loss is zero. If this happens,
-check `problem.alpha` for infinite entries before judging the candidate.
+For equal finite weights the contrast is exactly zero, so a fractional
+midpoint still gives zero squared loss. For unequal weights with positive
+confidence, `problem.evaluate_objective(...)`, `problem.objective_breakdown(...)`
+and `build_power_fit_result(...)` can still raise `OverflowError`. If this
+happens, check `problem.alpha` for infinite entries before judging the candidate.
 
 ## Current scope
 

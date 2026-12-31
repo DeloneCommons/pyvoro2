@@ -202,6 +202,12 @@ and different term units are staged for squared loss and soft intervals.
 Binding is the public entry point for these specifications. There is no
 mixed solver or model snapshot in report v4.
 
+Internally, a bound squared loss takes its target from the corresponding
+canonical observation column. Its working coefficients use the same maps
+as the hard conditions below. Confidence is unchanged. The observation
+graph keeps one column per fit row. Predictions, raw residuals, RMS and
+edge diagnostics in the result continue to describe the source measurement.
+
 ### Hard conditions on selected rows
 
 The scalar solver shares its hard-row preparation with the internal
@@ -483,9 +489,10 @@ model specifies a scalar interval.
 
 For a structured ADMM numerical failure after completed iterations, `n_iter`
 retains that completed count, including failure of final quadratic
-certification. For squared loss with optional L2, no hard bounds and no
-active penalties, the built-in solvers certify the continuous gap on each
-component of the returned weights. It must be at most
+certification. For squared loss with optional L2, the built-in solvers
+certify the continuous gap on each component of the returned weights
+that has no applicable hard bound or active penalty. This holds even
+beside a constrained component. The gap must be at most
 `max(1, p) * 2**-43` times that component's exact objective, with `p` equal
 to the site count at positive L2 strength and one less otherwise. At zero
 energy every active term must vanish exactly. The reported objective is

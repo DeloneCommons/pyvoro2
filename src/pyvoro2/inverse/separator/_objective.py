@@ -1828,6 +1828,8 @@ def _normalized_affine_parts(
             return None
         if normalized[0].high != 0.0 or normalized[0].low != 0.0:
             terms.append(normalized)
+    if left == right and math.isinf(alpha):
+        return _normalized_parts_sum(tuple(terms))
     for sign, operand in ((1.0, left), (-1.0, right)):
         normalized = _normalized_product_parts(
             (
@@ -4701,6 +4703,10 @@ def _exact_affine_fraction(
 ) -> Fraction:
     """Return an exact affine residual for finite binary64 operands."""
 
+    # Do not request an integer ratio for an overflowed working slope
+    # when its coefficient in this expression is exactly zero (#230).
+    if left == right:
+        return _fraction(beta) - _fraction(target)
     return (
         _fraction(beta)
         + _fraction(alpha) * _fraction(left)
@@ -4714,26 +4720,23 @@ def _penalty_value_from_affine(
     alpha: np.ndarray,
     left: np.ndarray,
     right: np.ndarray,
-    measurement: np.ndarray,
     penalty: ScalarPenalty,
 ) -> np.ndarray:
     """Evaluate a penalty without requiring a representable prediction."""
 
-    y = np.asarray(measurement, dtype=np.float64)
     strength = float(penalty.strength)
     if strength == 0.0:
-        return np.zeros_like(y)
+        return np.zeros_like(left, dtype=np.float64)
     compiled = _compile_scalar_objective(
         SquaredLoss(),
         (penalty,),
     ).penalties[0]
-    beta_array, alpha_array, left_array, right_array, y_array = (
+    beta_array, alpha_array, left_array, right_array = (
         np.broadcast_arrays(
             np.asarray(beta, dtype=np.float64),
             np.asarray(alpha, dtype=np.float64),
             np.asarray(left, dtype=np.float64),
             np.asarray(right, dtype=np.float64),
-            y,
         )
     )
 
@@ -4777,10 +4780,10 @@ def _penalty_value_from_affine(
         )
 
     return np.fromiter(
-        (row_value(index) for index in range(y_array.size)),
+        (row_value(index) for index in range(left_array.size)),
         dtype=np.float64,
-        count=y_array.size,
-    ).reshape(y_array.shape)
+        count=left_array.size,
+    ).reshape(left_array.shape)
 
 
 def _penalty_first_derivative(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextvars import ContextVar
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from fractions import Fraction
 import math
 import sys
@@ -38,7 +38,6 @@ from ._diagnostics import (
 from ._objective import (
     HARD_ATOL,
     HARD_RTOL,
-    _active_scalar_penalties,
     _hard_accepted_measurement_bounds,
     _hard_row_status,
     _l2_value,
@@ -66,6 +65,7 @@ from ._identity import (
     _require_complete_observations,
 )
 from .model import (
+    _row_vectors,
     _scalar_model,
     ExponentialBoundaryPenalty,
     FitModel,
@@ -73,6 +73,7 @@ from .model import (
     HuberLoss,
     L2Regularization,
     ReciprocalBoundaryPenalty,
+    ScalarPenalty,
     SoftIntervalPenalty,
     SquaredLoss,
 )
@@ -126,8 +127,6 @@ class _MeasurementGeometry:
     alpha: np.ndarray
     beta: np.ndarray
     target: np.ndarray
-    target_fraction: np.ndarray
-    target_position: np.ndarray
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,13 +148,14 @@ class _HardRows:
 
     observations: SeparatorObservations
     indices: np.ndarray
+    position: np.ndarray
     alpha: np.ndarray
     beta: np.ndarray
     bounds: PowerFitBounds
     projection: tuple[np.ndarray, np.ndarray]
 
     def __post_init__(self) -> None:
-        for name in ('indices', 'alpha', 'beta'):
+        for name in ('indices', 'position', 'alpha', 'beta'):
             object.__setattr__(self, name, _immutable_array(getattr(self, name)))
         projection = tuple(map(_immutable_array, self.projection))
         object.__setattr__(self, 'projection', projection)
@@ -172,6 +172,15 @@ class _HardRows:
             self.bounds.measurement_lower, self.predict(weights),
             self.bounds.measurement_upper,
         )
+
+
+class _StagedFitResult(SeparatorFitResult):
+    """Keep internal fixed fits out of the scalar v4 export path, even on copy."""
+
+    __slots__ = ()
+
+    def to_records(self, constraints, *, use_ids=False):
+        raise ValueError('v4 separator exports require scalar source-space terms')
 
 
 class _HardPrecheckDiagnostics:
@@ -316,12 +325,22 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
 
     @property
     def measurement_target(self) -> np.ndarray:
-        name = (
-            'target_fraction' if self.measurement == 'fraction' else 'target_position'
-        )
-        target = getattr(self.constraints, name)
-        require_unmasked(target, name=name)
-        return np.asarray(target, dtype=np.float64)
+        return _target_column(self.constraints, self.measurement)
+
+    @property
+    def _loss_space(self) -> str:
+        return _loss_space(self.constraints, self.model)
+
+    @property
+    def _loss_target(self) -> np.ndarray:
+        """The working alpha, beta, z_obs and edge_weight belong to this target."""
+        return _target_column(self.constraints, self._loss_space)
+
+    @property
+    def _result_type(self) -> type[SeparatorFitResult]:
+        if self.model._scalar_source_terms(self.measurement):
+            return SeparatorFitResult
+        return _StagedFitResult
 
     @property
     def confidence(self) -> np.ndarray:
@@ -373,17 +392,18 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             raise ValueError(
                 'quadratic_operator is available only for SquaredLoss models'
             )
-        if _active_scalar_penalties(self.model.penalties):
+        if any(np.any(enabled) for enabled in _penalty_activity(self.model)):
             raise ValueError(
                 'quadratic_operator is unavailable when positive-strength '
                 'scalar penalties are present because one fixed normal system '
                 'does not represent the full objective'
             )
 
+        _require_working_geometry(self)
         rows = _quadratic_row_data(
             self.alpha,
             self.beta,
-            self.measurement_target,
+            self._loss_target,
             self.confidence,
         )
         observation_rhs = _stable_incidence_accumulate(
@@ -468,8 +488,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
     ) -> PowerFitObjectiveBreakdown:
         w = _validated_weight_vector(self, weights)
         _require_working_geometry(self)
-        predictions = _predict_all(self, w)
-        return _objective_breakdown(self, predictions, w)
+        return _objective_breakdown(self, w)
 
     def evaluate_objective(self, weights: np.ndarray) -> float:
         parts = self.objective_breakdown(weights)
@@ -542,6 +561,7 @@ def _restore_hard_rows(problem: SeparatorFitProblem) -> _HardRows | None:
         return None
     return _HardRows(
         problem.constraints, np.arange(m),
+        np.full(m, problem.measurement == 'position'),
         problem.alpha, problem.beta, problem.bounds,
         _hard_accepted_measurement_bounds(lower, upper),
     )
@@ -590,9 +610,11 @@ def build_power_fit_problem(
 def _assemble_power_fit_problem(
     model: FitModel, *, specification: FitModel | None = None,
 ) -> SeparatorFitProblem:
-    """Assemble from the scalar model bound in this call and its exact rows."""
+    """Use the verified owner and its local rows, without rebinding the source."""
     constraints = _originating_observations(model, context='FitModel')
-    geom = _measurement_geometry(constraints)
+    _require_complete_observations(constraints)
+    model._check_parameters()
+    geom = _measurement_geometry(constraints, _loss_space(constraints, model))
     reg_ref = _regularization_reference(model.regularization, constraints.n_points)
     coupling, hard = _prepare_rows(model)
     bounds = PowerFitBounds(None, None, None, None) if hard is None else hard.bounds
@@ -658,6 +680,31 @@ def build_power_fit_result(
     non-optimal status and ``converged=False``.
     """
 
+    _scalar_model(problem.model, problem.measurement)
+    return _build_power_fit_result(
+        problem, weights, solver=solver, linear_backend=linear_backend,
+        status=status, status_detail=status_detail, converged=converged,
+        n_iter=n_iter, warnings=warnings, canonicalize_gauge=canonicalize_gauge,
+        r_min=r_min, weight_shift=weight_shift,
+    )
+
+
+def _build_power_fit_result(
+    problem: SeparatorFitProblem,
+    weights: np.ndarray,
+    *,
+    solver: str = 'external',
+    linear_backend: str | None = None,
+    status: str = 'optimal',
+    status_detail: str | None = None,
+    converged: bool = True,
+    n_iter: int = 0,
+    warnings: tuple[str, ...] = (),
+    canonicalize_gauge: bool = True,
+    r_min: float = 0.0,
+    weight_shift: float | None = None,
+) -> SeparatorFitResult:
+    """Check the actual outgoing candidate before computing source diagnostics."""
     solver = require_string(solver, name='solver')
     linear_backend = require_optional_string(
         linear_backend,
@@ -687,11 +734,13 @@ def build_power_fit_result(
     _require_working_geometry(problem)
     if canonicalize_gauge_value:
         w = problem.canonicalize_gauge(w)
-    # Keep operational predictions and model checks independent of descriptive
-    # range markers, including when a rounded hard-row prediction equals max.
-    predictions = _predict_all(problem, w)
-    objective_breakdown = _objective_breakdown(problem, predictions, w)
-    if status == 'optimal' or converged_value:
+    success = status == 'optimal' or converged_value
+    # Equal weights suffice to evaluate a trial at an overflowed slope
+    # (#230). They do not make that working loss row usable for a solve.
+    if success and np.any((problem.confidence > 0.0) & ~np.isfinite(problem.alpha)):
+        raise _InvalidFitSuccessError('an active loss slope is non-finite')
+    objective_breakdown = _objective_breakdown(problem, w)
+    if success:
         if not problem.hard_feasible:
             raise _InvalidFitSuccessError(
                 'the hard feasibility precheck found contradictory constraints'
@@ -716,7 +765,7 @@ def build_power_fit_result(
         weight_shift=weight_shift_value,
     )
     diagnostics = _Diagnostics(problem.constraints, w)
-    result = SeparatorFitResult(
+    result = problem._result_type(
         status=status,
         status_detail=status_detail,
         hard_feasible=bool(problem.hard_feasible),
@@ -786,19 +835,28 @@ def _working_coefficients(
     return alpha, beta
 
 
-def _measurement_geometry(constraints: SeparatorObservations) -> _MeasurementGeometry:
-    position = constraints.measurement == 'position'
+def _loss_space(obs: SeparatorObservations, model: FitModel) -> str:
+    # A reusable scalar specification can still have an inherited space.
+    mismatch = model.mismatch
+    if isinstance(mismatch, SquaredLoss) and mismatch.space is not None:
+        return mismatch.space
+    return obs.measurement
+
+
+def _target_column(obs: SeparatorObservations, space: str) -> np.ndarray:
+    name = 'target_' + space
+    target = getattr(obs, name)
+    require_unmasked(target, name=name)
+    return np.asarray(target, dtype=np.float64)
+
+
+def _measurement_geometry(
+    constraints: SeparatorObservations, space: str,
+) -> _MeasurementGeometry:
     alpha, beta = _working_coefficients(
-        constraints.distance, constraints.distance2, position=position,
+        constraints.distance, constraints.distance2, position=space == 'position',
     )
-    target = constraints.target_position if position else constraints.target_fraction
-    return _MeasurementGeometry(
-        alpha=np.asarray(alpha, dtype=np.float64),
-        beta=np.asarray(beta, dtype=np.float64),
-        target=np.asarray(target, dtype=np.float64),
-        target_fraction=np.asarray(constraints.target_fraction, dtype=np.float64),
-        target_position=np.asarray(constraints.target_position, dtype=np.float64),
-    )
+    return _MeasurementGeometry(alpha, beta, _target_column(constraints, space))
 
 
 def _predict_all(
@@ -844,7 +902,7 @@ def _require_working_geometry(problem: SeparatorFitProblem) -> None:
 
     # Compare against the operational coefficients, including legitimate
     # derived infinities. Descriptive slopes have their own rounding rule.
-    canonical = _measurement_geometry(problem.constraints)
+    canonical = _measurement_geometry(problem.constraints, problem._loss_space)
     for name in ('alpha', 'beta'):
         if not np.array_equal(getattr(problem, name), getattr(canonical, name)):
             raise ValueError(f'non-canonical separator coefficient {name}')
@@ -912,13 +970,52 @@ def _hard_constraint_status(
     return bool(np.all(satisfied)), max_violation, max_tolerance
 
 
+def _penalty_blocks(
+    penalty: ScalarPenalty, rows: np.ndarray,
+) -> Iterator[tuple[np.ndarray, ScalarPenalty]]:
+    """Group enabled local rows of one term by their exact scalar parameters."""
+    vectors = _row_vectors(penalty)
+    if not vectors:
+        if penalty.strength > 0.0 and rows.size:
+            yield np.arange(rows.size), penalty
+        return
+
+    groups: dict[tuple[float, ...], list[int]] = {}
+    for local, row in enumerate(rows):
+        strength = (penalty.strength if 'strength' not in vectors
+                    else penalty.strength[row])
+        if strength > 0.0:
+            key = tuple(float(column[row]) for column in vectors.values())
+            groups.setdefault(key, []).append(local)
+    for key, local_rows in groups.items():
+        yield np.asarray(local_rows), replace(penalty, **dict(zip(vectors, key)))
+
+
+def _penalty_total(
+    problem: SeparatorFitProblem, penalty: ScalarPenalty,
+    left: np.ndarray, right: np.ndarray,
+) -> float:
+    obs = problem.constraints
+    space = getattr(penalty, 'space', None) or obs.measurement
+    values = np.zeros(obs.n_constraints)
+    for rows, term in _penalty_blocks(penalty, np.arange(obs.n_constraints)):
+        if space == problem._loss_space:
+            alpha, beta = problem.alpha[rows], problem.beta[rows]
+        else:
+            alpha, beta = _working_coefficients(
+                obs.distance[rows], obs.distance2[rows], position=space == 'position',
+            )
+        values[rows] = _penalty_value_from_affine(
+            beta, alpha, left[rows], right[rows], term,
+        )
+    return _stable_sum_scalar(*values.tolist())
+
+
 def _objective_breakdown(
     problem: SeparatorFitProblem,
-    predictions: PowerFitPredictions,
     weights: np.ndarray,
 ) -> PowerFitObjectiveBreakdown:
-    confidence = np.asarray(problem.constraints.confidence, dtype=np.float64)
-    measurement = np.asarray(predictions.measurement, dtype=np.float64)
+    confidence = problem.confidence
     left = weights[problem.constraints.i]
     right = weights[problem.constraints.j]
     mismatch_values = _mismatch_values_from_affine(
@@ -926,7 +1023,7 @@ def _objective_breakdown(
         problem.alpha,
         left,
         right,
-        problem.measurement_target,
+        problem._loss_target,
         confidence,
         problem.model.mismatch,
     )
@@ -934,16 +1031,7 @@ def _objective_breakdown(
     penalty_terms_list: list[tuple[str, float]] = []
     penalties_total = 0.0
     for penalty in problem.model.penalties:
-        value = _stable_sum_scalar(
-            *_penalty_value_from_affine(
-                problem.beta,
-                problem.alpha,
-                left,
-                right,
-                measurement,
-                penalty,
-            ).tolist()
-        )
+        value = _penalty_total(problem, penalty, left, right)
         penalty_terms_list.append((type(penalty).__name__, value))
         penalties_total = _stable_sum_scalar(penalties_total, value)
     reg = _l2_value(
@@ -1010,6 +1098,22 @@ def _component_offsets_selected_by_objective(model: FitModel) -> bool:
     return float(model.regularization.strength) > 0.0
 
 
+def _align_component_mean(values: np.ndarray, target_mean: float) -> np.ndarray:
+    """Apply one uniform shift to the actual binary64 weights."""
+    current_mean = _gauge_mean(values)
+    # Keep the usual two roundings. Either the shift or its addition
+    # can overflow even when the complete expression is finite.
+    with np.errstate(over='ignore'):
+        shifted = values + (target_mean - current_mean)
+    for k in np.flatnonzero(~np.isfinite(shifted)):
+        shifted[k] = _stable_sum_scalar(values[k], target_mean, -current_mean)
+        if not math.isfinite(shifted[k]):
+            raise _FitGaugeError(
+                'component gauge produced a weight outside the finite float64 range'
+            )
+    return shifted
+
+
 def _apply_component_mean_gauge(
     weights: np.ndarray,
     comps: list[list[int]],
@@ -1026,19 +1130,7 @@ def _apply_component_mean_gauge(
             target_mean = 0.0
         else:
             target_mean = _gauge_mean(ref[idx])
-        values = aligned[idx]
-        current_mean = _gauge_mean(values)
-        # Keep the usual two roundings. Either the shift or its addition
-        # can overflow even when the complete expression is finite.
-        with np.errstate(over='ignore'):
-            shifted = values + (target_mean - current_mean)
-        for k in np.flatnonzero(~np.isfinite(shifted)):
-            shifted[k] = _stable_sum_scalar(values[k], target_mean, -current_mean)
-            if not math.isfinite(shifted[k]):
-                raise _FitGaugeError(
-                    'component gauge produced a weight outside the finite float64 range'
-                )
-        aligned[idx] = shifted
+        aligned[idx] = _align_component_mean(aligned[idx], target_mean)
     return aligned
 
 
@@ -1336,9 +1428,9 @@ def _prepare_rows(model: FitModel) -> tuple[np.ndarray, _HardRows | None]:
     else:
         lower, upper = take(feasible.lower), take(feasible.upper)
 
+    position = take(feasible.space) == 'position'
     alpha, beta = _working_coefficients(
-        obs.distance[indices], obs.distance2[indices],
-        position=take(feasible.space) == 'position',
+        obs.distance[indices], obs.distance2[indices], position=position,
     )
     projection = _hard_accepted_measurement_bounds(lower, upper)
     z_lo = _stable_ratio_difference(projection[0], beta, alpha)
@@ -1348,7 +1440,9 @@ def _prepare_rows(model: FitModel) -> tuple[np.ndarray, _HardRows | None]:
         difference_lower=np.minimum(z_lo, z_hi),
         difference_upper=np.maximum(z_lo, z_hi),
     )
-    return coupling, _HardRows(obs, indices, alpha, beta, bounds, projection)
+    return coupling, _HardRows(
+        obs, indices, position, alpha, beta, bounds, projection,
+    )
 
 
 def _project_hard_bounds(
