@@ -374,7 +374,7 @@ def _run_workflows(
         )
     if report.get('schema') != {
         'name': 'pyvoro2.inverse.separator.report',
-        'version': 4,
+        'version': 5,
     }:
         raise InstalledPackageCheckError(
             'the installed fit report has the wrong schema identity'
@@ -382,6 +382,15 @@ def _run_workflows(
     if report.get('kind') != 'power_weight_fit':
         raise InstalledPackageCheckError(
             'the installed fit report has the wrong retained kind'
+        )
+    model = report.get('model', {})
+    if (
+        model.get('row_ids') != report['observation_set']['row_ids']
+        or model.get('mismatch', {}).get('space') != observations.measurement
+        or model.get('sites', {}).get('index') != list(range(len(points2)))
+    ):
+        raise InstalledPackageCheckError(
+            'the installed fit report did not preserve its row and site axes'
         )
 
     if require_scipy:
@@ -403,7 +412,7 @@ def _run_workflows(
     print('periodic workflow: planar unit-cell coverage with image shifts')
     print('weight/radius transforms: public routes round-trip finite values')
     print('inverse workflow: optimal direct+dense fit with finite values')
-    print('report workflow: schema 4 power_weight_fit strict JSON round trip')
+    print('report workflow: schema 5 power_weight_fit with model and strict JSON')
     if require_scipy:
         print('sparse inverse workflow: optimal direct+SciPy fit')
 
