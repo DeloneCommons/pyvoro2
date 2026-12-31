@@ -698,16 +698,20 @@ their reasons when extracted. Parents omit child paths. A missing boundary
 measure or a value dependent on absent weights is a structural null without
 a range reason. See [the v5 example](../../guide/inverse/separator-fitting.md#migrating-a-reader-to-v5).
 
-Bound results validate their scientific fields before projection. A plain
-dictionary can establish internal consistency only. Both writers reconstruct
-row identities, validate terms and broadcasts, and compare the nested
-model to the candidate projection. They check the hard precheck and
-re-evaluate each objective contribution and the per-unit diagnostics
-at the reported weights. This requires no optimization or tessellation. A consistent rewrite of the entire payload cannot be authenticated
-from JSON alone. [Replay](../../guide/inverse/separator-fitting.md#replay-a-model-on-its-observations)
-requires the matching source data. Both JSON writers
-check repeated fields, identifiers, local paths and finite numeric types
-before output. Isolated records retain their own sign and shift checks.
+Bound results validate their scientific fields before projection. Both
+writers check types, local paths and repeated values in the plain payload.
+For models they reconstruct the ordered row identities, verify connectors
+against bound points and domain, validate scalar broadcasts and compare
+the selected terms to the full candidate model. They check the conflict
+witness and evaluate the objective and hard predicates at any reported
+weights. This requires no optimization or tessellation.
+
+Plain JSON can establish internal consistency only. For example, reversing
+the points can contradict retained connectors. A consistent translation
+of the entire source may preserve them. Only the original source can
+authenticate which points were used.
+[Replay](../../guide/inverse/separator-fitting.md#replay-a-model-on-its-observations)
+requires those matching data. Isolated records retain their own sign and shift checks.
 Conflict row numbers are local indices, even in external ID mode.
 
 For a single row, the algebraic residual, MAE and RMSE must agree in

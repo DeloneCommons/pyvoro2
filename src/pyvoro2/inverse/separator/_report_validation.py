@@ -306,6 +306,8 @@ def _fit_state(report):
         _number(report['weight_shift'], 'weight_shift')
         for name in ('total', 'mismatch', 'regularization', 'penalties_total'):
             _number(objective[name], name)
+        _length(objective['penalty_terms'], len(report['model']['penalties']),
+                'penalty_terms')
         for term in objective['penalty_terms']:
             _number(term['value'], 'penalty_terms')
     else:
@@ -406,10 +408,14 @@ def _conflict(report, problem):
 def _fit(report, measurement, model):
     local = _Local()
     present = _fit_state(report)
-    _require(report['summary']['measurement'] == measurement, 'measurement')
-    for name in ('is_optimal', 'is_infeasible', 'hard_feasible', 'converged'):
-        _require(type(report['summary'][name]) is bool, name)
     summary = report['summary']
+    _require(summary['measurement'] == measurement, 'measurement')
+    for name in ('status', 'solver'):
+        _require(type(summary[name]) is str, name)
+    for name in ('linear_backend', 'status_detail'):
+        _require(summary[name] is None or type(summary[name]) is str, name)
+    for name in ('is_optimal', 'is_infeasible', 'hard_feasible', 'converged'):
+        _require(type(summary[name]) is bool, name)
     _require(summary['is_optimal'] == (summary['status'] == 'optimal'), 'is_optimal')
     _require(summary['is_infeasible'] == (
         summary['status'] == 'infeasible_hard_constraints'
@@ -510,6 +516,7 @@ def _step(row, *, n_candidates=None):
 def _history(report):
     summary = report['summary']
     history = report['history']
+    _require(history is None or type(history) is list, 'history')
     _check_path(report['path_summary'], history, summary['n_outer_iter'],
                 summary['termination'], summary['cycle_length'])
     if history is None:
@@ -530,9 +537,17 @@ def _active(report, measurement, model):
     _same(report, fit, ('source', 'producer', 'use_ids'))
     _loss_map(report, local)
     summary = report['summary']
+    _require(summary['termination'] in (
+        'self_consistent', 'cycle_detected', 'max_outer_iter',
+        'infeasible_active_set', 'numerical_failure',
+    ), 'termination')
     _require(summary['converged'] is (summary['termination'] == 'self_consistent'),
              'converged')
     constraints = report['constraints']
+    marginal = summary['marginal_constraint_indices']
+    _require(marginal == sorted(set(marginal)) and all(
+        0 <= k < len(constraints) for k in marginal
+    ), 'marginal_constraint_indices')
     present = fit['weights'] is not None
     availability = report['availability']
     for name in ('weights', 'records', 'realization'):
@@ -644,6 +659,13 @@ def _report(report, kind):
     _require(report['schema'] == _SCHEMA and report['kind'] == kind, 'schema')
     _require(type(report['schema']['version']) is int, 'schema version')
     _require(type(report['use_ids']) is bool, 'use_ids')
+    _require(type(report['summary']) is dict, 'summary')
+    producer = report['producer']
+    _require(producer['name'] == 'pyvoro2' and type(producer['version']) is str,
+             'producer')
+    _require(type(report['warnings']) is list and all(
+        type(warning) is str for warning in report['warnings']
+    ), 'warnings')
     _source(report['source'])
     _site_bounds(report)
     for name in (

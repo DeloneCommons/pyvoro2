@@ -237,9 +237,11 @@ contribute to a finite aggregate under [ADR 0007](0007-separator-objective-contr
 
 Validate against the ordered source and evaluated weights before projecting
 a bound result. Once flattened, the writers can check finite JSON, local
-absence reasons, types, row order, model projections, hard diagnostics
-and repeated values. A dictionary cannot
-prove how a numerical result was obtained.
+absence reasons, types, row order and model projections. Verify the
+reported connectors against bound points and domain, even on a failed
+fit. Check the hard precheck and evaluate each objective contribution
+and hard diagnostic at any reported weights. A dictionary cannot prove
+which of two internally consistent sources produced a result.
 
 The writers reject contradictions supported by the payload. A one-row
 weighted norm and weighted RMSE agree, including availability. An available

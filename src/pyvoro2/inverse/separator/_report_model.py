@@ -13,6 +13,9 @@ import math
 import numpy as np
 
 from ._identity import (
+    _CanonicalDomain,
+    _bind_full_source,
+    _domain_object,
     _fingerprint_payload,
     _observation_identity,
     _originating_observations,
@@ -55,8 +58,9 @@ def _term_record(term, measurement, size):
     return record
 
 
-def _snapshot(model, source_fingerprint):
+def _snapshot(model):
     obs = _originating_observations(model, context='report model')
+    source = _source_identity(obs)
     n, m = obs.n_points, obs.n_constraints
     loss = _measurement_geometry(obs, _loss_space(obs, model))
     reg = model.regularization
@@ -67,7 +71,7 @@ def _snapshot(model, source_fingerprint):
         beta=loss.beta.tolist(),
     )
     return {
-        'source_fingerprint': source_fingerprint,
+        'source_fingerprint': None if source is None else source.fingerprint,
         'observation_fingerprint': _observation_identity(obs).fingerprint,
         'measurement': obs.measurement,
         'row_ids': list(_observation_identity(obs).row_ids),
@@ -99,9 +103,7 @@ def _snapshot(model, source_fingerprint):
 
 
 def _model_record(model: FitModel) -> dict:
-    obs = _originating_observations(model, context='report model')
-    source = _source_identity(obs)
-    snapshot = _snapshot(model, None if source is None else source.fingerprint)
+    snapshot = _snapshot(model)
     return {
         'model': snapshot,
         'model_fingerprint': _fingerprint_payload({'model': snapshot}),
@@ -146,6 +148,14 @@ def _read_rows(report):
     identity = _observation_identity(obs)
     if identity.fingerprint != report['observation_set']['fingerprint']:
         raise ValueError('inconsistent model observation identity')
+    if source['binding'] == 'bound':
+        # A valid source fingerprint alone does not establish that its points
+        # and domain actually produce these ordered, oriented connectors.
+        points = np.asarray(source['points'], dtype=np.float64).reshape(n, d)
+        domain = _domain_object(_CanonicalDomain(**source['domain']))
+        _bind_full_source(obs, points, domain)
+        if _source_identity(obs).fingerprint != source['fingerprint']:
+            raise ValueError('inconsistent model geometry source')
     labels = obs.pair_labels(use_ids=report['use_ids'])
     for k, row in enumerate(rows):
         if (
@@ -176,7 +186,7 @@ def _verified_model(report) -> FitModel:
             regularization['scalar_strength'], regularization['reference'],
         ),
     ).bind(obs)
-    expected = _snapshot(model, report['source']['fingerprint'])
+    expected = _snapshot(model)
     # In Python 1 == True. Compare the typed encoding as well as the contents.
     if data != expected or not (
         _fingerprint_payload({'model': data}) == report['model_fingerprint']

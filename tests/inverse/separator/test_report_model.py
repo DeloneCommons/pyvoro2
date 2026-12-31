@@ -535,3 +535,41 @@ def test_failed_subset_keeps_local_range_evidence_in_both_model_owners(tmp_path)
     nested['model']['feasible']['value'][0] = False
     _refresh(nested)
     _reject(nested, tmp_path)
+
+
+def test_report_rechecks_connectors_with_a_different_valid_source(tmp_path):
+    result = _disabled_pair(conflict=True)
+    alternate = sep.resolve_separator_observations(
+        POINTS[::-1], ROWS, domain=BOX, ids=IDS,
+    )
+    other = sep.fit_weights_from_separators(POINTS[::-1], alternate)
+    source = other.to_report(alternate)['source']
+    report = result.to_report(use_ids=True)
+    # This source and both edited model references have valid fingerprints.
+    # Reversing the sites changes the actual directed connectors.
+    for owner in (report, report['fit']):
+        owner['source'] = source
+        owner['model']['source_fingerprint'] = source['fingerprint']
+        _refresh(owner)
+    _reject(report['fit'], tmp_path)
+    _reject(report, tmp_path)
+
+
+def test_empty_collections_and_metadata_keep_their_types(tmp_path):
+    obs = _observations()
+    fit = sep.fit_weights_from_separators(POINTS, obs)
+    report = fit.to_report(obs)
+    for name in ('solver', 'linear_backend', 'status', 'status_detail'):
+        _reject(dict(report, summary=dict(report['summary'], **{name: False})),
+                tmp_path)
+    _reject(dict(report, producer={}), tmp_path)
+    _reject(dict(report, warnings=''), tmp_path)
+    for bad in ({}, ''):
+        objective = dict(report['objective_breakdown'], penalty_terms=bad)
+        _reject(dict(report, objective_breakdown=objective), tmp_path)
+
+    active = _disabled_pair(conflict=True).to_report()
+    _reject(dict(active, history={}), tmp_path)
+    for name, value in (('termination', 0), ('marginal_constraint_indices', [2])):
+        _reject(dict(active, summary=dict(active['summary'], **{name: value})),
+                tmp_path)
