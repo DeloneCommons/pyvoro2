@@ -599,6 +599,36 @@ The direct ADMM warm start is optional acceleration. Its supported
 linear-algebra failure falls back to the existing reference or zero
 initialization; unrelated exceptions are not swallowed.
 
+### Internal fixed-observation ADMM ([#224](https://github.com/DeloneCommons/pyvoro2/issues/224))
+
+After selection, each enabled pair of local observation and unit has one
+coordinate. A row can therefore have zero, one or two coordinates. With
+\(g=Gw+\beta\), the scaled dual \(u\) and the existing scalar \(\rho\), the
+weight step solves
+
+\[
+(\rho G^\mathsf{T}G+\lambda I)w
+=\rho G^\mathsf{T}(y-\beta-u)+\lambda w_0 .
+\]
+
+The optional seed uses only positive-confidence data and site L2. The
+weight step includes every coordinate. At \(v=g+u\), combine the local
+mismatch (zero weight when absent), all enabled same-unit penalties in
+order and \(\rho(y-v)^2/2\). Project onto the accepted hard interval when
+present, then update \(u\gets u+g-y\).
+
+For each nonempty unit block \(S\), require
+
+\[
+\|g_S-y_S\|_2\le\sqrt{m_S}\,\mathrm{atol}
+ +\mathrm{rtol}\max(\|g_S\|_2,\|y_S\|_2).
+\]
+
+Sum \(\rho G_S^\mathsf{T}(y_S-y_S^{\rm prev})\) across blocks in site
+space before centering and taking the dual norm. Use the same reduction
+of \(\rho G_S^\mathsf{T}u_S\) for the dual tolerance. Each hard predicate
+remains independent. A general ADMM stop gives no quadratic gap guarantee.
+
 ### Final weight checks (development clarification for [#192](https://github.com/DeloneCommons/pyvoro2/issues/192))
 
 ADMM requires both primal/dual convergence and the hard-row predicate on

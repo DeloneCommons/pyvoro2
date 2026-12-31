@@ -41,6 +41,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
+- Internal fixed-observation ADMM fits share one coordinate per enabled
+  row and unit (#224). Fraction and position residuals pass separate primal
+  tests. Hard conditions retain their own units through the final weight
+  check. Public fixed and active solves and v4 exports remain scalar.
+
 - Internal fixed fits use the chosen squared-loss unit for the objective,
   normal operator and solvers (#224). Source diagnostics keep their original
   unit. Each unconstrained squared-plus-L2 component requires its own final

@@ -66,7 +66,7 @@ from .constraints import (
 )
 from ._identity import _bind_fitting_source, _bind_originating_observations
 from .model import (
-    FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _row_vectors, _scalar_model,
+    FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _scalar_model,
 )
 from .problem import (
     _align_component_mean,
@@ -83,6 +83,7 @@ from .problem import (
     _project_hard_bounds,
     _requires_admm,
     _soft_objective_is_finite,
+    _working_coefficients,
     SeparatorFitProblem,
 )
 from .types import (
@@ -504,7 +505,6 @@ def _fit_power_weights_resolved(
     m = int(constraints.n_constraints)
     warnings_list = list(constraints.warnings)
     _check_solver_compatibility(problem, solver)
-    hard = problem._hard_rows
     lam = float(problem.regularization_strength)
     reference = (
         None
@@ -549,15 +549,6 @@ def _fit_power_weights_resolved(
             objective_breakdown=None,
         )
         return _bind_originating_observations(result, constraints)
-
-    # This one-coordinate solve can only share terms in the loss space.
-    loss_space = problem._loss_space
-    if hard is not None and np.any(hard.position != (loss_space == 'position')):
-        raise ValueError('ADMM requires hard rows in the loss space')
-    for penalty in model.penalties:
-        space = getattr(penalty, 'space', problem.measurement)
-        if space != loss_space and np.any(np.asarray(penalty.strength) > 0.0):
-            raise ValueError('ADMM requires enabled penalties in the loss space')
 
     if m == 0:
         if lam > 0.0:
@@ -629,55 +620,28 @@ def _fit_power_weights_resolved(
             if component.pure:
                 pure_components.append(component)
             idx_nodes, rows = component.sites, component.rows
-            ii, jj = component.i, component.j
-            alpha_c = problem.alpha[rows]
-            beta_c = problem.beta[rows]
-            target_c = loss_target[rows]
-            conf_c = constraints.confidence[rows]
             w0_c = problem.regularization_reference[idx_nodes]
-            required_mean = component.required_mean
             solver_ran = True
             if solver == 'direct':
                 w_c = _solve_component_direct(
-                    ii,
-                    jj,
-                    alpha_c,
-                    beta_c,
-                    target_c,
-                    conf_c,
-                    w0_c,
-                    lam,
+                    component.i, component.j, problem.alpha[rows], problem.beta[rows],
+                    loss_target[rows], constraints.confidence[rows], w0_c, lam,
                     backend=linear_backend,
-                    required_mean=required_mean,
+                    required_mean=component.required_mean,
                 )
             else:
-                hard_indices = component.hard_indices
-                hard_coords = (
-                    np.searchsorted(rows, hard.indices[hard_indices])
-                    if hard is not None else hard_indices
-                )
-                bounds = _component_bounds(hard, hard_indices, hard_coords, rows.size)
-                # Omitted data cannot set the scale of the ADMM weight system.
-                target_c = np.where(conf_c > 0.0, target_c, beta_c)
+                coordinates = _admm_coordinates(problem, component)
                 try:
                     w_c, iters, conv = _solve_component_admm(
-                        ii,
-                        jj,
-                        alpha_c,
-                        beta_c,
-                        target_c,
-                        conf_c,
-                        w0_c,
+                        coordinates, w0_c,
                         model=model,
                         lambda_regularize=lam,
                         backend=linear_backend,
-                        required_mean=required_mean,
+                        required_mean=component.required_mean,
                         rho=admm_rho,
                         max_iter=admm_max_iter,
                         tol_abs=admm_abs_tol,
                         tol_rel=admm_rel_tol,
-                        bounds=bounds,
-                        row_indices=rows,
                         pure=component.pure,
                     )
                 except _IterativeNumericalFailure as exc:
@@ -834,19 +798,6 @@ def _solve_component_sparse(
     )
 
 
-def _positive_confidence_connects_component(
-    n_c: int,
-    I: np.ndarray,
-    J: np.ndarray,
-    confidence: np.ndarray,
-) -> bool:
-    mask = np.asarray(confidence, dtype=np.float64) > 0.0
-    if not np.any(mask):
-        return False
-    comps = _connected_components(n_c, I[mask], J[mask])
-    return len(comps) == 1
-
-
 def _admm_warm_start_weights(
     I: np.ndarray,
     J: np.ndarray,
@@ -863,22 +814,14 @@ def _admm_warm_start_weights(
 
     n_c = w0.size
     lam = float(lambda_regularize)
-    if lam > 0.0 or _positive_confidence_connects_component(
-        n_c,
-        I,
-        J,
-        confidence,
+    data = confidence > 0.0
+    if np.any(data) and (
+        lam > 0.0 or len(_connected_components(n_c, I[data], J[data])) == 1
     ):
         try:
             return _solve_component_direct(
-                I,
-                J,
-                alpha,
-                beta,
-                target,
-                confidence,
-                w0,
-                lam,
+                I[data], J[data], alpha[data], beta[data],
+                target[data], confidence[data], w0, lam,
                 backend=backend,
             )
         except (
@@ -938,23 +881,45 @@ def _materially_better_huber_objective(candidate: float, other: float) -> bool:
 
 
 _ProxGroups = tuple[tuple[np.ndarray, _ScalarProxSpec], ...]
+_PenaltyBlock = tuple[np.ndarray, int, ScalarPenalty]
 
 
-def _compile_prox_groups(model: FitModel, rows: np.ndarray) -> _ProxGroups:
-    """Compile the ordered enabled terms once per distinct row specification."""
-    if not model.penalties:
+@dataclass(frozen=True, slots=True)
+class _AdmmCoordinates:
+    """One coordinate for each enabled (fit row, unit) in this component."""
+
+    fit_rows: np.ndarray
+    local_rows: np.ndarray
+    position: np.ndarray
+    i: np.ndarray
+    j: np.ndarray
+    alpha: np.ndarray
+    beta: np.ndarray
+    target: np.ndarray
+    confidence: np.ndarray
+    bounds: _ComponentBounds | None
+    groups: _ProxGroups
+    unit_blocks: tuple[slice | np.ndarray, ...]
+
+
+def _compile_prox_groups(
+    model: FitModel, blocks: list[_PenaltyBlock], lookup: np.ndarray, size: int,
+) -> _ProxGroups:
+    """Group only identical ordered lists of enabled scalar terms."""
+    if not blocks:
         return ()
-    if not any(_row_vectors(term) for term in model.penalties):
-        if not _active_scalar_penalties(model.penalties):
-            return ()
-        return ((np.arange(rows.size), _compile_scalar_prox_spec(model)),)
-    terms: list[list[ScalarPenalty]] = [[] for _ in rows]
-    for penalty in model.penalties:
-        for indices, scalar in _penalty_blocks(penalty, rows):
-            for k in indices:
-                terms[k].append(scalar)
+    # Common scalar case, including a second unit used only by hard rows.
+    unit = blocks[0][1]
+    if all(u == unit and indices.size == len(lookup) for indices, u, _ in blocks):
+        terms = tuple(term for _, _, term in blocks)
+        return ((lookup[:, unit], _compile_scalar_prox_spec(model, penalties=terms)),)
+
+    sequences: list[list[ScalarPenalty]] = [[] for _ in range(size)]
+    for indices, unit, term in blocks:
+        for k in lookup[indices, unit]:
+            sequences[k].append(term)
     groups: dict[tuple[ScalarPenalty, ...], list[int]] = {}
-    for k, sequence in enumerate(terms):
+    for k, sequence in enumerate(sequences):
         if sequence:
             groups.setdefault(tuple(sequence), []).append(k)
     return tuple(
@@ -963,13 +928,121 @@ def _compile_prox_groups(model: FitModel, rows: np.ndarray) -> _ProxGroups:
     )
 
 
+def _admm_coordinates(
+    problem: SeparatorFitProblem, component: _FitComponent,
+) -> _AdmmCoordinates:
+    """Join data, applicable hard rows and enabled penalties by local row and unit."""
+    obs, model = problem.constraints, problem.model
+    rows = component.rows
+    # Columns 0 and 1 are fraction and position. Omit a contribution before
+    # arithmetic, even if a different term needs this row in the same unit.
+    loss_unit = int(problem._loss_space == 'position')
+    enabled = np.zeros((rows.size, 2), dtype=bool)
+    enabled[:, loss_unit] = obs.confidence[rows] > 0.0
+    hard, compact = problem._hard_rows, component.hard_indices
+    if hard is not None and compact.size:
+        hard_rows = np.searchsorted(rows, hard.indices[compact])
+        hard_units = hard.position[compact].astype(np.intp)
+        enabled[hard_rows, hard_units] = True
+    blocks: list[_PenaltyBlock] = []
+    for penalty in model.penalties:
+        space = getattr(penalty, 'space', None) or obs.measurement
+        unit = int(space == 'position')
+        for indices, term in _penalty_blocks(penalty, rows):
+            enabled[indices, unit] = True
+            blocks.append((indices, unit, term))
+
+    local, units = np.nonzero(enabled)
+    size = local.size
+    fit_rows = rows[local]
+    position = units == 1
+    lookup = np.full(enabled.shape, -1, dtype=np.intp)
+    lookup[local, units] = np.arange(size)
+    bounds = None
+    if hard is not None and compact.size:
+        bounds = _component_bounds(hard, compact, lookup[hard_rows, hard_units], size)
+    try:
+        groups = _compile_prox_groups(model, blocks, lookup, size)
+    except (TypeError, ValueError) as exc:
+        raise _NumericalFailure(
+            f'invalid compiled scalar proximal objective: {exc}'
+        ) from exc
+
+    in_loss = units == loss_unit
+    alpha, beta = problem.alpha[fit_rows], problem.beta[fit_rows]
+    if not np.all(in_loss):
+        other = fit_rows[~in_loss]
+        alpha[~in_loss], beta[~in_loss] = _working_coefficients(
+            obs.distance[other], obs.distance2[other], position=position[~in_loss],
+        )
+    confidence = np.where(in_loss, obs.confidence[fit_rows], 0.0)
+    data = confidence > 0.0
+    target = np.zeros(size)
+    target[data] = problem._loss_target[fit_rows[data]]
+    unit_blocks = (
+        (np.flatnonzero(~position), np.flatnonzero(position))
+        if np.any(position) and not np.all(position) else (slice(None),)
+    )
+    return _AdmmCoordinates(
+        fit_rows, local, position, component.i[local], component.j[local],
+        alpha, beta, target, confidence, bounds, groups, unit_blocks,
+    )
+
+
+def _admm_weight_system(
+    coordinates: _AdmmCoordinates, reference: np.ndarray, lam: float, rho: float,
+    backend: Literal['dense', 'sparse'],
+) -> QuadraticWeightSystem:
+    """Factor rho G.T G + lambda I once, including hard-only and soft-only rows."""
+    c = coordinates
+    # A missing mismatch gives no data-based scale hint. The accepted
+    # endpoints are separate hints for the corresponding hard coordinates.
+    hint = np.where(c.confidence > 0.0, c.target, c.beta)
+    hints = () if c.bounds is None else tuple(
+        np.where(np.isfinite(bound), bound, hint) for bound in c.bounds.projection
+    )
+    return QuadraticWeightSystem.build(
+        c.i, c.j, c.alpha, c.beta, hint, np.full(c.alpha.shape, rho),
+        reference, lam, backend=backend, rhs_hints=hints,
+    )
+
+
+def _primal_converged(
+    blocks: tuple[slice | np.ndarray, ...],
+    predicted: np.ndarray, auxiliary: np.ndarray, residual: np.ndarray,
+    tol_abs: float, tol_rel: float,
+) -> bool:
+    """Require the affine residual test in each nonempty measurement unit."""
+    for block in blocks:
+        norm = _stable_norm(residual[block])
+        tolerance = np.sqrt(residual[block].size) * tol_abs + tol_rel * max(
+            _stable_norm(predicted[block]), _stable_norm(auxiliary[block]),
+        )
+        if not (np.isfinite(norm) and norm <= tolerance):
+            return False
+    return True
+
+
+def _dual_norms(
+    coordinates: _AdmmCoordinates, n_sites: int, rho: float,
+    y: np.ndarray, previous: np.ndarray, u: np.ndarray,
+) -> tuple[float, float]:
+    """Combine the two units at each site before centering and taking norms."""
+    def centered_norm(values: np.ndarray) -> float:
+        sites = _stable_incidence_accumulate(
+            n_sites, coordinates.i, coordinates.j, values,
+        )
+        mean = _stable_sum_scalar(*sites.tolist()) / n_sites
+        return _stable_norm(_stable_scaled_difference(sites, mean, 1.0))
+
+    return (
+        centered_norm(_stable_scaled_difference(y, previous, rho, coordinates.alpha)),
+        centered_norm(_stable_product(rho, coordinates.alpha, u)),
+    )
+
+
 def _solve_component_admm(
-    I: np.ndarray,
-    J: np.ndarray,
-    alpha: np.ndarray,
-    beta: np.ndarray,
-    target: np.ndarray,
-    confidence: np.ndarray,
+    coordinates: _AdmmCoordinates,
     w0: np.ndarray,
     *,
     model: FitModel,
@@ -980,35 +1053,16 @@ def _solve_component_admm(
     max_iter: int,
     tol_abs: float,
     tol_rel: float,
-    bounds: _ComponentBounds | None,
-    row_indices: np.ndarray,
     pure: bool,
 ) -> tuple[np.ndarray, int, bool]:
-    n_c = w0.size
-    m_c = I.shape[0]
+    I, J = coordinates.i, coordinates.j
+    alpha, beta = coordinates.alpha, coordinates.beta
+    target, confidence = coordinates.target, coordinates.confidence
+    bounds = coordinates.bounds
+    n_c, m_c = w0.size, I.size
     lam = float(lambda_regularize)
-
     prox_lower, prox_upper = (None, None) if bounds is None else bounds.projection
-    hints: list[np.ndarray] = []
-    for bound in (prox_lower, prox_upper):
-        if bound is None:
-            continue
-        bound_array = np.asarray(bound, dtype=np.float64)
-        hints.append(
-            np.where(np.isfinite(bound_array), bound_array, target)
-        )
-    weight_system = QuadraticWeightSystem.build(
-        I,
-        J,
-        alpha,
-        beta,
-        target,
-        np.full(alpha.shape, rho, dtype=np.float64),
-        w0,
-        lam,
-        backend=backend,
-        rhs_hints=tuple(hints),
-    )
+    weight_system = _admm_weight_system(coordinates, w0, lam, rho, backend)
 
     w = _admm_warm_start_weights(
         I,
@@ -1039,18 +1093,16 @@ def _solve_component_admm(
         predicted: np.ndarray,
         auxiliary: np.ndarray,
         residual: np.ndarray,
-    ) -> tuple[float, float, bool]:
-        r_norm = _stable_norm(residual)
-        eps_pri = (
-            np.sqrt(m_c) * tol_abs
-            + tol_rel * max(_stable_norm(predicted), _stable_norm(auxiliary))
+    ) -> tuple[bool, bool]:
+        primal = _primal_converged(
+            coordinates.unit_blocks, predicted, auxiliary, residual, tol_abs, tol_rel,
         )
         hard_satisfied = True
         if bounds is not None:
             hard_satisfied = bool(np.all(_hard_row_status(
                 bounds.lower, predicted[bounds.coordinates], bounds.upper,
             )[0]))
-        return r_norm, eps_pri, hard_satisfied
+        return primal, hard_satisfied
 
     best_huber_w = None
     best_huber_objective = float('inf')
@@ -1064,12 +1116,6 @@ def _solve_component_admm(
     converged = False
     iteration = 0
     completed_iterations = 0
-    try:
-        groups = _compile_prox_groups(model, row_indices)
-    except (TypeError, ValueError) as exc:
-        raise _NumericalFailure(
-            f'invalid compiled scalar proximal objective: {exc}'
-        ) from exc
 
     try:
         for iteration in range(1, max_iter + 1):
@@ -1108,8 +1154,7 @@ def _solve_component_admm(
                 rho=rho,
                 y_lo=prox_lower,
                 y_hi=prox_upper,
-                groups=groups,
-                row_indices=row_indices,
+                coordinates=coordinates,
             )
             r = _stable_affine_residual(
                 beta,
@@ -1127,43 +1172,10 @@ def _solve_component_admm(
             ):
                 raise _NumericalFailure('ADMM iterates became non-finite')
 
-            scaled_dy = _stable_scaled_difference(
-                y,
-                y_prev,
-                rho,
-                alpha,
-            )
-            s_vec = _stable_incidence_accumulate(n_c, I, J, scaled_dy)
-            s_mean = _stable_sum_scalar(*s_vec.tolist()) / n_c
-            s_vec = _stable_scaled_difference(
-                s_vec,
-                s_mean,
-                1.0,
-            )
-            s_norm = _stable_norm(s_vec)
-
-            scaled_dual = _stable_product(rho, alpha, u)
-            dual_vec = _stable_incidence_accumulate(
-                n_c,
-                I,
-                J,
-                scaled_dual,
-            )
-            dual_mean = _stable_sum_scalar(*dual_vec.tolist()) / n_c
-            dual_vec = _stable_scaled_difference(
-                dual_vec,
-                dual_mean,
-                1.0,
-            )
-            dual_norm = _stable_norm(dual_vec)
+            s_norm, dual_norm = _dual_norms(coordinates, n_c, rho, y, y_prev, u)
             eps_dual = np.sqrt(n_c) * tol_abs + tol_rel * dual_norm
-
-            r_norm, eps_pri, hard_satisfied = primal_checks(predicted_y, y, r)
-            if (
-                r_norm <= eps_pri
-                and s_norm <= eps_dual
-                and hard_satisfied
-            ):
+            primal, hard_satisfied = primal_checks(predicted_y, y, r)
+            if primal and s_norm <= eps_dual and hard_satisfied:
                 completed_iterations = iteration
                 converged = True
                 break
@@ -1186,22 +1198,18 @@ def _solve_component_admm(
                 w = _shift_to_required_mean(w, required_mean)
 
         # Pure squared fits have their own final certificate and recovery.
-        if converged and required_mean is not None and not pure:
+        if converged and lam == 0.0 and not pure:
             if terminal_iterate:
                 # The dual test uses unchanged auxiliary state. Re-evaluate
                 # the full affine residual, including cancellation against y.
                 predicted_y = _stable_affine_difference(beta, alpha, w[I], w[J])
                 r = _stable_affine_residual(beta, alpha, w[I], w[J], y)
-                r_norm, eps_pri, hard_satisfied = primal_checks(predicted_y, y, r)
+                primal, hard_satisfied = primal_checks(predicted_y, y, r)
                 if not hard_satisfied:
                     raise _NumericalFailure(
                         'the proposed weights violate hard measurement bounds'
                     )
-                if not (
-                    np.all(np.isfinite(predicted_y))
-                    and np.isfinite(r_norm)
-                    and r_norm <= eps_pri
-                ):
+                if not np.all(np.isfinite(predicted_y)) or not primal:
                     raise _NumericalFailure(
                         'component gauge invalidated ADMM primal convergence'
                     )
@@ -1282,7 +1290,7 @@ def _prox_measurement_objective(
     y_lo: np.ndarray | None,
     y_hi: np.ndarray | None,
     spec: _ScalarProxSpec | None = None,
-    groups: _ProxGroups | None = None,
+    coordinates: _AdmmCoordinates | None = None,
     row_indices: np.ndarray | None = None,
 ) -> np.ndarray:
     active = confidence > 0.0
@@ -1295,7 +1303,10 @@ def _prox_measurement_objective(
                 v[active], target[active], confidence[active], model.mismatch, rho,
             )
     y = _project_hard_bounds(y, y_lo, y_hi)
-    if groups is None:
+    if coordinates is not None:
+        groups = coordinates.groups
+        row_indices = coordinates.fit_rows
+    else:
         if not _active_scalar_penalties(model.penalties):
             return y
         try:
@@ -1318,7 +1329,8 @@ def _prox_measurement_objective(
 
     for indices, compiled in groups:
         _apply_prox_group(
-            indices, compiled, y, v, target, confidence, rho, y_lo, y_hi, original_rows,
+            indices, compiled, y, v, target, confidence, rho, y_lo, y_hi,
+            original_rows, coordinates,
         )
     return y
 
@@ -1334,6 +1346,7 @@ def _apply_prox_group(
     y_lo: np.ndarray | None,
     y_hi: np.ndarray | None,
     original_rows: np.ndarray,
+    coordinates: _AdmmCoordinates | None,
 ) -> None:
     """Certify general coordinates with a shared spec and a group-local cache."""
     general_indices = np.asarray([
@@ -1416,10 +1429,17 @@ def _apply_prox_group(
             )
         except _ScalarProxError as exc:
             failure = exc.failure
+            location = f'component-local row {local_index}'
+            if coordinates is not None and len(coordinates.unit_blocks) > 1:
+                space = 'position' if coordinates.position[local_index] else 'fraction'
+                location = (
+                    f'component-local row {coordinates.local_rows[local_index]}, '
+                    f'{space} coordinate {local_index}'
+                )
             raise _NumericalFailure(
                 'scalar proximal failure for observation row '
                 f'{int(original_rows[local_index])} '
-                f'(component-local row {local_index}): '
+                f'({location}): '
                 f'reason={failure.reason}; scalar_iterations='
                 f'{failure.scalar_iterations}; expansions='
                 f'{failure.expansion_count}; last_candidate='

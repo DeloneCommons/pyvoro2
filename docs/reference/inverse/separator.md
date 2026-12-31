@@ -199,14 +199,22 @@ alone never requires explicit binding.
 measurement, with `applicable=True`. Scalar Huber and boundary penalties
 retain their original interfaces. Vector values, omitted hard conditions
 and different term units are staged for squared loss and soft intervals.
-Binding is the public entry point for these specifications. There is no
-mixed solver or model snapshot in report v4.
+Binding is the public entry point for these specifications. Mixed fitting
+remains internal. Report v4 covers only the supported scalar calls.
 
 Internally, a bound squared loss takes its target from the corresponding
 canonical observation column. Its working coefficients use the same maps
 as the hard conditions below. Confidence is unchanged. The observation
 graph keeps one column per fit row. Predictions, raw residuals, RMS and
 edge diagnostics in the result continue to describe the source measurement.
+
+The internal fixed ADMM solver shares one auxiliary value across enabled
+terms on the same row in the same unit. For two images measured in fractions,
+a position loss and hard bounds in fractions on the first image and in
+positions on the second give three coordinates. Each site still has a single
+L2 term. The solver checks primal convergence separately in each unit,
+combines dual contributions at the sites and rechecks every hard condition
+on the returned weights.
 
 ### Hard conditions on selected rows
 
