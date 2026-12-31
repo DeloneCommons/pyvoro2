@@ -13,9 +13,7 @@ import math
 import numpy as np
 
 from ._identity import (
-    _CanonicalDomain,
     _bind_full_source,
-    _domain_object,
     _fingerprint_payload,
     _observation_identity,
     _originating_observations,
@@ -119,7 +117,7 @@ def _read_term(record, choices):
     return cls(**args)
 
 
-def _read_rows(report):
+def _read_rows(report, domain):
     """Recover the v1 identity from canonical connectors and caller indices."""
     source = report['source']
     rows = report['constraints']
@@ -152,7 +150,6 @@ def _read_rows(report):
         # A valid source fingerprint alone does not establish that its points
         # and domain actually produce these ordered, oriented connectors.
         points = np.asarray(source['points'], dtype=np.float64).reshape(n, d)
-        domain = _domain_object(_CanonicalDomain(**source['domain']))
         _bind_full_source(obs, points, domain)
         if _source_identity(obs).fingerprint != source['fingerprint']:
             raise ValueError('inconsistent model geometry source')
@@ -170,10 +167,10 @@ def _read_rows(report):
     return obs
 
 
-def _verified_model(report) -> FitModel:
+def _verified_model(report, domain) -> FitModel:
     """Check all columns, resolved units, domains and scalar expansions."""
     data = report['model']
-    obs = _read_rows(report)
+    obs = _read_rows(report, domain)
     regularization = data['sites']['regularization']
     hard = data['feasible']
     model = FitModel(

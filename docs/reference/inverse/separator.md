@@ -644,13 +644,17 @@ Fit, realized-pair, and active-set reports retain the kinds
 }
 ```
 
-Only a standalone fit may use the unbound source shown above. Realized
-and active reports require a bound source, even after a failed fit.
 A bound source has the same keys with `binding="bound"`, its exact source
-fingerprint, caller-order point rows, exact domain record, and IDs. Bound
-`{"kind": "none"}` is distinct from unbound `domain=null`. Report provenance
-comes from the result or diagnostic's authoritative origin, never from an
-arbitrary same-length supplied object.
+fingerprint, caller-order point rows, exact domain record, and IDs.
+Report provenance comes from the source retained by the result or diagnostic.
+Only a standalone fixed fit may have an unbound source (`domain=null`)
+or bind points without a domain (`{"kind": "none"}`).
+
+Active and realized reports require a bound source with a valid box or
+cell matching the dimension of the points. This includes an extracted
+realization and an active failure without weights. The nested fit shares
+the active source. Both writers check the domain kind and its exact
+fields even when the source fingerprint matches.
 
 Version 5 applies to ordinary, empty, failed and nested reports.
 `use_ids` records the label mode. A geometry-only report has no model.

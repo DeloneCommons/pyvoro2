@@ -18,9 +18,14 @@ from ._history import _check_path
 from ._report_model import _verified_model
 from .model import _model_parameters
 from .problem import _assemble_power_fit_problem
+from .realize import _require_realization_domain
 from ._identity import (
+    _CanonicalDomain,
     _IDENTITY_VERSION,
     _SOURCE_TYPE,
+    _canonical_domain,
+    _canonical_json_value,
+    _domain_object,
     _fingerprint_payload,
     _set_fingerprint,
 )
@@ -658,6 +663,7 @@ def _numeric_metadata(value, field):
 
 
 def _source(source, kind):
+    """Verify provenance and return the domain used for connector checks."""
     dimension, count = source['dimension'], source['n_points']
     _require(type(dimension) is int and dimension in (2, 3), 'dimension')
     _require(type(count) is int and count >= 0, 'n_points')
@@ -665,7 +671,7 @@ def _source(source, kind):
         _require(kind == _FIT, 'geometry source binding')
         for name in ('points', 'ids', 'domain', 'fingerprint'):
             _require(source[name] is None, name)
-        return
+        return None
     _require(source['binding'] == 'bound', 'binding')
     _length(source['points'], count, 'points')
     for point in source['points']:
@@ -676,13 +682,22 @@ def _source(source, kind):
         _length(source['ids'], count, 'ids')
         _require(all(type(v) is int and v >= 0 for v in source['ids']), 'ids')
         _require(len(set(source['ids'])) == count, 'ids')
-    _numeric_metadata(source['domain'], 'domain')
+    # Realizations have no model to reconstruct. Check the domain here even
+    # when no fit rows or weights are available.
+    record = source['domain']
+    domain = _domain_object(_CanonicalDomain(**record))
+    if kind in (_ACTIVE, _REALIZED):
+        _require_realization_domain(dimension, domain)
+    canonical = _canonical_domain(domain, dimension=dimension).payload()
+    _require(_canonical_json_value(record) == _canonical_json_value(canonical),
+             'source domain')
     expected = _fingerprint_payload({
         'type': _SOURCE_TYPE, 'version': _IDENTITY_VERSION,
         'dimension': dimension, 'n_points': count, 'points': source['points'],
         'ids': source['ids'], 'domain': source['domain'],
     })
     _require(source['fingerprint'] == expected, 'source fingerprint')
+    return domain
 
 
 def _report(report, kind):
@@ -696,7 +711,7 @@ def _report(report, kind):
     _require(type(report['warnings']) is list and all(
         type(warning) is str for warning in report['warnings']
     ), 'warnings')
-    _source(report['source'], kind)
+    domain = _source(report['source'], kind)
     _site_bounds(report)
     for name in (
         'connectivity', 'conflict', 'path_summary', 'tessellation_diagnostics',
@@ -719,7 +734,7 @@ def _report(report, kind):
     for row in report['constraints']:
         _labels(row, report['source']['dimension'])
         _observation(row, measurement)
-    model = _verified_model(report)
+    model = _verified_model(report, domain)
     _require(report['model']['measurement'] == measurement, 'model measurement')
     if kind == _FIT:
         _fit(report, measurement, model)

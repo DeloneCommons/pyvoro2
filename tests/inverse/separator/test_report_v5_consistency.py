@@ -3,6 +3,8 @@
 import json
 import warnings
 from dataclasses import fields, replace
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -10,12 +12,13 @@ import pytest
 import pyvoro2 as pv
 import pyvoro2.planar
 from pyvoro2.inverse import separator as sep
-from pyvoro2.inverse.separator._identity import _fingerprint_payload
+from pyvoro2.inverse.separator._identity import _fingerprint_payload, _source_identity
 
 
 POINTS = np.array([[.5, 1., 1.], [8.5, 1., 1.]])
 CELL = pv.OrthorhombicCell(((0., 5.), (0., 2.), (0., 2.)), periodic=(True,) * 3)
 ROWS = [(0, 1, .25, (-2, 0, 0)), (0, 1, .25, (-1, 0, 0))]
+BOUNDS = ((-1., 3.), (-1., 1.), (-1., 1.))
 
 
 @pytest.fixture(autouse=True, params=[{}, {'all': 'raise'}], ids=['default', 'strict'])
@@ -38,8 +41,10 @@ def _reject(report, tmp_path):
     json.dumps(report, allow_nan=False)
     path = tmp_path / 'existing.json'
     path.write_bytes(b'prior report')
-    with pytest.raises(ValueError):
-        sep.write_report_json(report, path)
+    with patch.object(Path, 'open', autospec=True, side_effect=Path.open) as opened:
+        with pytest.raises(ValueError):
+            sep.write_report_json(report, path)
+        opened.assert_not_called()
     assert path.read_bytes() == b'prior report'
     with pytest.raises(ValueError):
         sep.dumps_report_json(report)
@@ -118,6 +123,106 @@ def test_standalone_fit_distinguishes_unbound_and_bound_without_domain(tmp_path)
         assert report['source']['binding'] == binding
         assert report['source']['domain'] == domain
         _roundtrip(report, tmp_path)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+@pytest.mark.parametrize('failure', [False, True])
+def test_geometry_reports_reject_a_genuine_fit_source_without_domain(
+    dim, failure, tmp_path,
+):
+    points = [[0.] * dim, [2.] + [0.] * (dim - 1)]
+    box = pv.planar.Box(BOUNDS[:2]) if dim == 2 else pv.Box(BOUNDS)
+    rows = [(0, 1, .5)] * (2 if failure else 1)
+    obs = sep.resolve_separator_observations(points, rows)
+    if failure:
+        boxed = sep.resolve_separator_observations(points, rows, domain=box)
+        model = sep.FitModel(feasible=sep.FixedValue([.5, .25]))
+        fixed = sep.fit_weights_from_separators(
+            points, obs, model=model.bind(obs), solver='admm',
+        ).to_report(obs)
+        active = sep.solve_self_consistent_power_weights(
+            points, boxed, domain=box, model=model.bind(boxed), fit_solver='admm',
+        ).to_report()
+        assert active['summary']['termination'] == 'infeasible_active_set'
+        assert active['fit']['weights'] is active['realized'] is None
+        assert active['fit']['conflict'] == fixed['conflict']
+        assert fixed['conflict']['constraint_indices'] == [0, 1]
+    else:
+        fixed = sep.fit_weights_from_separators(points, obs).to_report(obs)
+        active = sep.solve_self_consistent_power_weights(
+            points, rows, domain=box,
+        ).to_report()
+    assert fixed['source']['binding'] == 'bound'
+    assert fixed['source']['domain'] == {'kind': 'none'}
+    assert fixed['observation_set'] == active['observation_set']
+    _roundtrip(fixed, tmp_path)
+    _roundtrip(active, tmp_path)
+
+    # All three replacement fields come from the same genuine fixed report.
+    replacement = {k: fixed[k] for k in ('source', 'model', 'model_fingerprint')}
+    nested = dict(active['fit'], **replacement)
+    _roundtrip(nested, tmp_path)
+    _reject(dict(active, fit=nested), tmp_path)
+    mixed = dict(active, fit=nested, **replacement)
+    if not failure:
+        _roundtrip(active['realized'], tmp_path)
+        mixed['realized'] = dict(active['realized'], source=fixed['source'])
+        _reject(mixed['realized'], tmp_path)
+    _reject(mixed, tmp_path)
+
+
+@pytest.mark.parametrize('domain', [
+    {'kind': 'unknown'},
+    {'kind': 'planar_box', 'bounds': BOUNDS[:2]},
+    {'kind': 'spatial_box'},
+    {'kind': 'spatial_box', 'bounds': BOUNDS[:2]},
+    {'kind': 'spatial_box', 'bounds': ((1., 1.),) + BOUNDS[1:]},
+    {'kind': 'spatial_box', 'bounds': ((-1, 3),) + BOUNDS[1:]},
+    {'kind': 'spatial_box', 'bounds': BOUNDS, 'periodic': [True] * 3},
+    {'kind': 'spatial_box', 'bounds': BOUNDS, 'extra': 1},
+    {'kind': 'spatial_orthorhombic_cell', 'bounds': BOUNDS},
+    {'kind': 'spatial_orthorhombic_cell', 'bounds': BOUNDS, 'periodic': [1] * 3},
+    {'kind': 'spatial_periodic_cell', 'vectors': np.eye(3).tolist()},
+    {'kind': 'spatial_periodic_cell', 'vectors': [[1.] * 3] * 3, 'origin': [0.] * 3},
+], ids=[
+    'unknown', 'wrong-dimension', 'missing-bounds', 'short-bounds', 'flat-axis',
+    'integer-bounds', 'flags-on-box', 'extra-key', 'missing-flags', 'integer-flags',
+    'missing-origin', 'singular-cell',
+])
+def test_extracted_realization_requires_a_canonical_domain(domain, tmp_path):
+    box = pv.Box(BOUNDS)
+    points = [[0., 0., 0.], [2., 0., 0.]]
+    obs = sep.resolve_separator_observations(points, [(0, 1, .5)], domain=box)
+    realized = sep.solve_self_consistent_power_weights(
+        points, obs, domain=box,
+    ).to_report()['realized']
+    _roundtrip(realized, tmp_path)
+    payload = dict(_source_identity(obs).payload(), domain=domain)
+    source = dict(realized['source'], domain=domain,
+                  fingerprint=_fingerprint_payload(payload))
+    _reject(dict(realized, source=source), tmp_path)
+
+
+@pytest.mark.parametrize('dim,cell', [
+    (2, pv.planar.RectangularCell(CELL.bounds[:2], periodic=(True, False))),
+    (3, pv.OrthorhombicCell(CELL.bounds, periodic=(True, False, True))),
+    (3, pv.PeriodicCell(((5., 0., 0.), (.25, 2., 0.), (0., 0., 2.)),
+                        origin=(0., .125, 0.))),
+])
+def test_periodic_reports_preserve_domain_on_selection(dim, cell, tmp_path):
+    points = POINTS[:, :dim]
+    rows = [(i, j, f, shift[:dim]) for i, j, f, shift in ROWS]
+    obs = sep.resolve_separator_observations(points, rows, domain=cell, ids=[55, 11])
+    for mask in ([False, False], [True, False]):
+        active = sep.solve_self_consistent_power_weights(
+            points, obs, domain=cell, active0=mask,
+            options=sep.ActiveSetOptions(max_iter=1, add_after=2, drop_after=2),
+        ).to_report(use_ids=True)
+        assert active['active_mask'] == mask
+        assert active['fit']['source'] == active['source']
+        assert active['realized']['source'] == active['source']
+        _roundtrip(active, tmp_path)
+        _roundtrip(active['realized'], tmp_path)
 
 
 def _with_status(fit, status, converged=False):
