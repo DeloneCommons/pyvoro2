@@ -1239,6 +1239,9 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
 
     fit_report = fit.to_report(constraints)
     assert set(fit_report) == {
+        'use_ids',
+        'model',
+        'model_fingerprint',
         'schema',
         'producer',
         'source',
@@ -1277,6 +1280,7 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
 
     realized_report = realized.to_report(constraints)
     assert set(realized_report) == {
+        'use_ids',
         'schema',
         'producer',
         'source',
@@ -1300,6 +1304,10 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
 
     active_report = active.to_report()
     assert set(active_report) == {
+        'use_ids',
+        'model',
+        'model_fingerprint',
+        'active_mask',
         'schema',
         'producer',
         'source',
@@ -1346,7 +1354,7 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
     ):
         assert report['schema'] == {
             'name': 'pyvoro2.inverse.separator.report',
-            'version': 4,
+            'version': 5,
         }
         assert report['producer'] == {
             'name': 'pyvoro2',

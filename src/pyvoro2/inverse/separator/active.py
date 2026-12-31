@@ -63,7 +63,7 @@ from .constraints import (
     SeparatorObservations,
     resolve_separator_observations,
 )
-from .model import FitModel, _model_parameters, _model_specification, _scalar_model
+from .model import FitModel, _model_parameters, _model_specification
 from ._quadratic import _require_scipy_sparse
 from .realize import (
     _bind_realization,
@@ -80,7 +80,7 @@ from .problem import (
     _InvalidFitSuccessError,
     _compute_edge_diagnostics,
     _standalone_gauge_policy_description,
-    _build_power_fit_result,
+    build_power_fit_result,
     SeparatorFitProblem,
 )
 from .solver import (
@@ -1016,8 +1016,7 @@ class SelfConsistentPowerFitResult(_HistoryBound):
         """Return candidate records, or ``None`` without final weights."""
 
         use_ids_value = require_bool(use_ids, name='use_ids')
-        state = _accepted_state_from_result(self)
-        _scalar_model(state.origin.candidate_model, self.constraints.measurement)
+        _accepted_state_from_result(self)
         if self.diagnostics is None:
             return None
         ids = self.constraints.ids if use_ids_value else None
@@ -1384,60 +1383,12 @@ def solve_self_consistent_power_weights(
     connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
     unaccounted_pair_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
 ) -> SelfConsistentPowerFitResult:
-    """Iteratively refine an active pair set against realized power-diagram
-    boundaries."""
-    source_unit = (
-        constraints.measurement if isinstance(constraints, SeparatorObservations)
-        else _canonical_space(measurement)
-    )
-    return _solve_active(
-        points, constraints, measurement=measurement, domain=domain, ids=ids,
-        index_mode=index_mode, image=image, image_search=image_search,
-        confidence=confidence, model=_scalar_model(model, source_unit), active0=active0,
-        options=options, r_min=r_min, weight_shift=weight_shift,
-        fit_solver=fit_solver, fit_linear_backend=fit_linear_backend,
-        fit_admm_max_iter=fit_admm_max_iter, fit_admm_rho=fit_admm_rho,
-        fit_admm_abs_tol=fit_admm_abs_tol, fit_admm_rel_tol=fit_admm_rel_tol,
-        return_history=return_history, return_cells=return_cells,
-        return_boundary_measure=return_boundary_measure,
-        return_tessellation_diagnostics=return_tessellation_diagnostics,
-        tessellation_check=tessellation_check, contact_tol=contact_tol,
-        connectivity_check=connectivity_check,
-        unaccounted_pair_check=unaccounted_pair_check,
-    )
+    """Iteratively refine an active pair set against realized power boundaries.
 
-
-def _solve_active(
-    points: np.ndarray,
-    constraints: SeparatorObservations | list[tuple] | tuple[tuple, ...],
-    *,
-    measurement: _SpaceInput = 'fraction',
-    domain: Box2D | RectangularCell | Box3D | OrthorhombicCell | PeriodicCell,
-    ids: Sequence[int | np.integer] | np.ndarray | None = None,
-    index_mode: Literal['index', 'id'] = 'index',
-    image: Literal['nearest', 'given_only'] = 'nearest',
-    image_search: int = 1,
-    confidence: list[float] | tuple[float, ...] | np.ndarray | None = None,
-    model: FitModel | None = None,
-    active0: np.ndarray | None = None,
-    options: ActiveSetOptions | None = None,
-    r_min: float = 0.0,
-    weight_shift: float | None = None,
-    fit_solver: Literal['direct', 'admm'] = 'direct',
-    fit_linear_backend: Literal['dense', 'sparse'] = 'dense',
-    fit_admm_max_iter: int = 2000,
-    fit_admm_rho: float = 1.0,
-    fit_admm_abs_tol: float = 1e-6,
-    fit_admm_rel_tol: float = 1e-5,
-    return_history: bool = False,
-    return_cells: bool = False,
-    return_boundary_measure: bool = False,
-    return_tessellation_diagnostics: bool = False,
-    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'diagnose',
-    contact_tol: float | None = None,
-    connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
-    unaccounted_pair_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
-) -> SelfConsistentPowerFitResult:
+    Bind observation vectors to the full candidate set. Each fit selects
+    rows from it using the current local mask. The result retains this
+    full model and the nested fit retains its own selected terms.
+    """
     measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
@@ -2026,7 +1977,7 @@ def _rebuild_fit_with_weights(
     r_min: float,
     weight_shift: float | None,
 ) -> SeparatorFitResult:
-    return _build_power_fit_result(
+    return build_power_fit_result(
         problem,
         weights,
         solver=fit.solver,

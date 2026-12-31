@@ -63,7 +63,7 @@ def _assert_late_failure(fit, obs, backend, *, method='admm', steps=1):
     assert fit.edge_diagnostics.z_fit is fit.edge_diagnostics.residual is None
     assert any('connected components' in warning for warning in fit.warnings)
     report = fit.to_report(obs)
-    assert report['schema']['version'] == 4
+    assert report['schema']['version'] == 5
     assert report['summary']['n_iter'] == steps
     assert report['constraints'] == json.loads(json.dumps(obs.to_records()))
     assert report['warnings'] == list(fit.warnings)
@@ -329,7 +329,7 @@ def test_external_gauge_recovers_finite_weights_across_overflow(a, isolated):
     assert fit.predicted[0] == .5 and fit.residuals[0] == fit.objective.total == 0.
     assert np.all(np.isfinite(fit.radii))
     report = fit.to_report(obs)
-    assert report['schema']['version'] == 4
+    assert report['schema']['version'] == 5
     json.dumps(report, allow_nan=False)
 
 
@@ -473,7 +473,7 @@ def test_unrelated_result_error_propagates_after_solve(monkeypatch):
     def fail(*args, **kwargs):
         raise ValueError('unrelated result error')
 
-    monkeypatch.setattr(solver, '_build_power_fit_result', fail)
+    monkeypatch.setattr(solver, 'build_power_fit_result', fail)
     with pytest.raises(ValueError, match='unrelated result error'):
         sep.fit_weights_from_separators(POINTS, [(0, 1, .5)])
 
@@ -877,7 +877,7 @@ def test_unrelated_rebuild_error_propagates_even_for_changed_alignment(monkeypat
     def fail_rebuild(*args, **kwargs):
         raise ValueError('unrelated rebuild error')
 
-    monkeypatch.setattr(active, '_build_power_fit_result', fail_rebuild)
+    monkeypatch.setattr(active, 'build_power_fit_result', fail_rebuild)
     with pytest.raises(ValueError, match='unrelated rebuild error'):
         _shifted_active_fit(1, 0.375)
 

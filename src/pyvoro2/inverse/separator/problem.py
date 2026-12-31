@@ -67,7 +67,6 @@ from ._identity import (
 from .model import (
     _model_specification,
     _row_vectors,
-    _scalar_model,
     ExponentialBoundaryPenalty,
     FitModel,
     FixedValue,
@@ -177,15 +176,6 @@ class _HardRows:
         )
 
 
-class _StagedFitResult(SeparatorFitResult):
-    """Keep internal fixed fits out of the scalar v4 export path, even on copy."""
-
-    __slots__ = ()
-
-    def to_records(self, constraints, *, use_ids=False):
-        raise ValueError('v4 separator exports require scalar source-space terms')
-
-
 class _HardPrecheckDiagnostics:
     """Keep hard-row state and proof warnings local to the problem."""
 
@@ -200,6 +190,11 @@ class _HardPrecheckDiagnostics:
 @dataclass(frozen=True, slots=True)
 class SeparatorFitProblem(_HardPrecheckDiagnostics):
     """Resolved fixed-observation separator fit problem.
+
+    The affine coefficients ``alpha``, ``beta``, translated targets ``z_obs``
+    and quadratic weights ``edge_weight`` use ``loss_space`` and ``loss_target``.
+    ``measurement``, ``measurement_target`` and ``edge_diagnostics`` refer to
+    the original observations. Each applicable hard row uses its own unit.
 
     ``offset_identifying_constraint_mask`` is the historical public name for
     the row mask used to decompose the numerical problem.  It includes rows
@@ -331,12 +326,6 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
     def loss_target(self) -> np.ndarray:
         """The working alpha, beta, z_obs and edge_weight belong to this target."""
         return _target_column(self.constraints, self.loss_space)
-
-    @property
-    def _result_type(self) -> type[SeparatorFitResult]:
-        if self.model._scalar_source_terms(self.measurement):
-            return SeparatorFitResult
-        return _StagedFitResult
 
     @property
     def confidence(self) -> np.ndarray:
@@ -618,7 +607,7 @@ def build_power_fit_problem(
 
     # Keep an implicitly bound scalar specification reusable on another
     # source. An explicitly bound model retains its original association.
-    specification = _scalar_model(model, constraints.measurement)
+    specification = _model_specification(model)
     return _assemble_power_fit_problem(
         specification.bind(constraints), specification=specification,
     )
@@ -698,31 +687,6 @@ def build_power_fit_result(
     non-optimal status and ``converged=False``.
     """
 
-    _scalar_model(problem.model, problem.measurement)
-    return _build_power_fit_result(
-        problem, weights, solver=solver, linear_backend=linear_backend,
-        status=status, status_detail=status_detail, converged=converged,
-        n_iter=n_iter, warnings=warnings, canonicalize_gauge=canonicalize_gauge,
-        r_min=r_min, weight_shift=weight_shift,
-    )
-
-
-def _build_power_fit_result(
-    problem: SeparatorFitProblem,
-    weights: np.ndarray,
-    *,
-    solver: str = 'external',
-    linear_backend: str | None = None,
-    status: str = 'optimal',
-    status_detail: str | None = None,
-    converged: bool = True,
-    n_iter: int = 0,
-    warnings: tuple[str, ...] = (),
-    canonicalize_gauge: bool = True,
-    r_min: float = 0.0,
-    weight_shift: float | None = None,
-) -> SeparatorFitResult:
-    """Check the actual outgoing candidate before computing source diagnostics."""
     solver = require_string(solver, name='solver')
     linear_backend = require_optional_string(
         linear_backend,
@@ -783,7 +747,7 @@ def _build_power_fit_result(
         weight_shift=weight_shift_value,
     )
     diagnostics = _Diagnostics(problem.constraints, w)
-    result = problem._result_type(
+    result = SeparatorFitResult(
         status=status,
         status_detail=status_detail,
         hard_feasible=bool(problem.hard_feasible),

@@ -115,13 +115,16 @@ def _check_rejection(points, problem, indices, component, backend='dense'):
     assert json.loads(sep.dumps_report_json(report)) == json.loads(
         json.dumps(report, allow_nan=False)
     )
-    assert report['schema']['version'] == 4
+    assert report['schema']['version'] == 5
     record = report['conflict']
     assert record['constraint_indices'] == list(indices)
     assert report['summary']['conflicting_constraint_indices'] == list(indices)
     assert record['component_nodes'] == [obs.ids[i] for i in component]
     assert record['cycle_nodes'] == [obs.ids[i] for i in fit.conflict.cycle_nodes]
-    assert record['terms'] == list(fit.conflict.to_records(ids=obs.ids))
+    for term, base in zip(record['terms'], fit.conflict.to_records(ids=obs.ids)):
+        k = term['constraint_index']
+        assert term == dict(base, row_id=report['observation_set']['row_ids'][k],
+                            space=obs.measurement)
     exported = Fraction()
     for term in record['terms']:
         row = term['constraint_index']

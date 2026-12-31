@@ -1,4 +1,4 @@
-"""One strict v4 envelope and local range reasons for every report family."""
+"""One strict v5 envelope and local range reasons for every report family."""
 
 import copy
 import json
@@ -14,7 +14,7 @@ from pyvoro2.planar import Box
 
 M = sys.float_info.max
 REASON = 'out_of_binary64_range'
-SCHEMA = {'name': 'pyvoro2.inverse.separator.report', 'version': 4}
+SCHEMA = {'name': 'pyvoro2.inverse.separator.report', 'version': 5}
 BOX = Box(((-3., 4.), (-1., 1.)))
 
 
@@ -46,7 +46,7 @@ def _roundtrip(report, tmp_path):
     assert json.loads(output.read_text(encoding='utf-8')) == report
 
 
-def test_v4_is_unconditional_and_row_identity_is_unchanged(tmp_path):
+def test_v5_is_unconditional_and_row_identity_is_unchanged(tmp_path):
     fit, obs = _fit(.5)
     points = [(0., 0.), (1., 0.)]
     active = s.solve_self_consistent_power_weights(
@@ -65,7 +65,7 @@ def test_v4_is_unconditional_and_row_identity_is_unchanged(tmp_path):
     assert active_report['diagnostics'][0]['boundary_measure'] is None
 
 
-def test_fixed_v4_rows_can_be_used_independently(tmp_path):
+def test_fixed_v5_rows_can_be_used_independently(tmp_path):
     fit, obs = _fit()
     report = fit.to_report(obs)
     _roundtrip(report, tmp_path)

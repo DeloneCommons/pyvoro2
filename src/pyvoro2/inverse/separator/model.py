@@ -440,8 +440,9 @@ class FitModel(_ObservationBoundResult):
 
         Use the complete candidate set. Observation vectors require explicit
         binding even for one row. A regularization reference follows sites.
-        Binding validates vector and mixed-unit specifications. Public
-        solves and problem exports still require scalar source-space terms.
+        Squared loss, hard intervals or equalities, and ordered soft
+        intervals may use different units. Huber loss and boundary penalties
+        retain their scalar source-space contract.
         """
         if not isinstance(obs, SeparatorObservations):
             raise ValueError('FitModel.bind requires SeparatorObservations')
@@ -557,18 +558,6 @@ def _model_specification(model: FitModel | None) -> FitModel:
     model._check_parameters()
     if model._observations is None and model._has_vectors():
         raise ValueError('observation vectors require explicit FitModel.bind(obs)')
-    return model
-
-
-def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
-    """Check capabilities before resolution, solver work or v4 export."""
-    require_unmasked(measurement, name='measurement')
-    model = _model_specification(model)
-    if not model._scalar_source_terms(measurement):
-        raise ValueError(
-            'separator solves and exports currently support only scalar '
-            'source-space terms with all hard conditions applicable'
-        )
     return model
 
 

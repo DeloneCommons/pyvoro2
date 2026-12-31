@@ -7,11 +7,17 @@ No computation on a flattened report can establish the original range proof.
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 
+import numpy as np
+
 from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES, _REASON
 from ._history import _check_path
+from ._report_model import _verified_model
+from .model import _model_parameters
+from .problem import _hard_constraint_status, _hard_precheck, _prepare_rows
 from ._identity import (
     _IDENTITY_VERSION,
     _SOURCE_TYPE,
@@ -20,7 +26,7 @@ from ._identity import (
 )
 
 
-_SCHEMA = {'name': 'pyvoro2.inverse.separator.report', 'version': 4}
+_SCHEMA = {'name': 'pyvoro2.inverse.separator.report', 'version': 5}
 _FIT = 'power_weight_fit'
 _REALIZED = 'realized_pair_diagnostics'
 _ACTIVE = 'self_consistent_power_fit'
@@ -175,10 +181,14 @@ def _site_bounds(report):
         for name in ('empty_ids', 'missing_ids'):
             _require(all(type(k) is int and 0 <= k < source['n_points']
                          for k in geometry[name]), name)
-    # Unbound reports omit the ID table, even when records use external IDs.
-    if source['binding'] == 'bound' and any(k >= source['n_points'] for k in sites):
+    if not report['use_ids']:
+        _require(all(k < source['n_points'] for k in sites), 'site label')
+    elif source['binding'] == 'bound':
         _require(source['ids'] is not None and set(sites) <= set(source['ids']),
                  'site label')
+    elif report['kind'] != _REALIZED:
+        ids = report['model']['sites']['ids']
+        _require(ids is not None and set(sites) <= set(ids), 'site label')
 
 
 def _row(row, *, present, fit, measurement):
@@ -294,8 +304,7 @@ def _fit_state(report):
     objective = report['objective_breakdown']
     if present:
         _number(report['weight_shift'], 'weight_shift')
-        for name in ('total', 'mismatch', 'regularization', 'penalties_total',
-                     'hard_max_violation', 'hard_max_tolerance'):
+        for name in ('total', 'mismatch', 'regularization', 'penalties_total'):
             _number(objective[name], name)
         for term in objective['penalty_terms']:
             _number(term['value'], 'penalty_terms')
@@ -303,6 +312,52 @@ def _fit_state(report):
         _require(report['weight_shift'] is objective is None, 'absent fit')
         _require(not report['summary']['converged'], 'converged')
     return present
+
+
+def _loss_map(report, local):
+    for k, alpha in enumerate(report['model']['mismatch']['alpha']):
+        local.diagnostic(alpha, f'/model/mismatch/alpha/{k}')
+
+
+def _objective(report, local, hard):
+    """Check hard diagnostics on the outgoing weights, in working units."""
+    data = report['objective_breakdown']
+    expected = [term['kind'] for term in report['model']['penalties']]
+    _require([term['name'] for term in data['penalty_terms']] == expected,
+             'penalty_terms')
+    groups, worst = _hard_constraint_status(hard, np.asarray(report['weights']))
+    passed = all(group.satisfied for group in groups)
+    _require(data['hard_constraints_satisfied'] is passed, 'hard_constraints_satisfied')
+
+    def check(value, actual, path):
+        if actual is None:
+            _require(value is None, path)
+        else:
+            local.summary(value, '/objective_breakdown/' + path)
+            _require(value == (None if math.isinf(actual) else actual), path)
+
+    for name in ('max_violation', 'max_tolerance'):
+        key = 'hard_' + name
+        expected = getattr(groups[0], name) if len(groups) == 1 else (
+            None if groups else 0.
+        )
+        check(data[key], expected, key)
+    _length(data['hard_by_space'], len(groups), 'hard_by_space')
+    for k, group in enumerate(groups):
+        saved = data['hard_by_space'][k]
+        _require(saved['space'] == group.space, 'hard space')
+        _require(saved['satisfied'] is group.satisfied, 'hard status')
+        for name in ('max_violation', 'max_tolerance'):
+            check(saved[name], getattr(group, name), f'hard_by_space/{k}/{name}')
+    row = data['hard_worst_row']
+    if worst is None:
+        _require(row is None, 'hard_worst_row')
+    else:
+        _require(type(row['constraint_index']) is int, 'hard_worst_row')
+        for name in ('constraint_index', 'row_id', 'space'):
+            _require(row[name] == getattr(worst, name), 'hard_worst_row')
+        for name in ('violation', 'tolerance'):
+            check(row[name], getattr(worst, name), 'hard_worst_row/' + name)
 
 
 def _term(term):
@@ -314,27 +369,39 @@ def _term(term):
     _require(_REASONS not in term, _REASONS)
 
 
-def _conflict(report):
+def _conflict(report, hard):
     indices = report['summary']['conflicting_constraint_indices']
     conflict = report['conflict']
     if conflict is None:
         _require(indices == [], 'conflicting_constraint_indices')
         return
+    _require(not report['summary']['hard_feasible'], 'hard_feasible')
+    _, witness, _ = _hard_precheck(hard)
+    _require(witness is not None, 'hard conflict')
+    data = report['model']
+    ids = data['sites']['ids'] if report['use_ids'] else None
+    terms = witness.to_records(ids=ids)
+    _length(conflict['terms'], len(terms), 'conflict terms')
+    for name in ('component_nodes', 'cycle_nodes'):
+        expected = [k if ids is None else ids[k] for k in getattr(witness, name)]
+        _require(conflict[name] == expected, name)
     local = conflict['constraint_indices']
     _require(all(type(i) is int for i in local) and indices == local,
              'constraint_indices')
     rows = report['constraints']
     referenced = set()
-    for term in conflict['terms']:
+    for term, expected in zip(conflict['terms'], terms):
         _term(term)
+        _same(term, expected, expected)
         index = term['constraint_index']
         _require(index < len(rows), 'constraint_index')
-        _same(term, rows[index], ('site_i', 'site_j'))
+        _same(term, rows[index], ('site_i', 'site_j', 'row_id'))
+        _require(term['space'] == data['feasible']['space'][index], 'hard space')
         referenced.add(index)
     _require(local == sorted(referenced), 'constraint_indices')
 
 
-def _fit(report, measurement):
+def _fit(report, measurement, model):
     local = _Local()
     present = _fit_state(report)
     _require(report['summary']['measurement'] == measurement, 'measurement')
@@ -342,7 +409,11 @@ def _fit(report, measurement):
         _require(type(report['summary'][name]) is bool, name)
     rows = report['fit_records']
     _ordered_rows(report, rows)
-    _conflict(report)
+    _loss_map(report, local)
+    _, hard = _prepare_rows(model)
+    _conflict(report, hard)
+    if present:
+        _objective(report, local, hard)
     _length(report['used_shifts'], len(rows), 'used_shifts')
     for k, (row, obs) in enumerate(zip(rows, report['constraints'])):
         _row(row, present=present, fit=True, measurement=measurement)
@@ -444,11 +515,12 @@ def _history(report):
         _require(history[-1]['n_active'] == summary['n_active_final'], 'n_active_final')
 
 
-def _active(report, measurement):
+def _active(report, measurement, model):
     local = _Local()
     fit = report['fit']
-    _report(fit, _FIT)
-    _same(report, fit, ('source', 'producer'))
+    nested = _report(fit, _FIT)
+    _same(report, fit, ('source', 'producer', 'use_ids'))
+    _loss_map(report, local)
     summary = report['summary']
     _require(summary['converged'] is (summary['termination'] == 'self_consistent'),
              'converged')
@@ -461,8 +533,14 @@ def _active(report, measurement):
         None if present else fit['summary']['status']
     ), 'availability')
     ids = fit['observation_set']['row_ids']
+    mask = report['active_mask']
+    _length(mask, len(constraints), 'active_mask')
+    _require(all(type(b) is bool for b in mask), 'active_mask')
+    projected = _model_parameters(model, np.asarray(mask, dtype=bool))
+    _require(projected == _model_parameters(nested), 'selected model')
     selected = set(ids)
-    subset = [row for row in constraints if row['row_id'] in selected]
+    subset = [row for row, keep in zip(constraints, mask) if keep]
+    _require([row['row_id'] for row in subset] == ids, 'active_mask')
     _require(len(subset) == len(ids) == summary['n_active_final'], 'active rows')
     for k, obs in enumerate(subset):
         expected = dict(obs, constraint_index=k)
@@ -474,7 +552,7 @@ def _active(report, measurement):
                 _require(summary[name + '_all'] == fit['summary'][name], name)
         realized = report['realized']
         _report(realized, _REALIZED)
-        _same(report, realized, ('source', 'producer', 'observation_set',
+        _same(report, realized, ('source', 'producer', 'use_ids', 'observation_set',
                                  'tessellation_diagnostics'))
         _require(summary['n_realized_final'] == realized['summary']['n_realized'],
                  'n_realized_final')
@@ -509,7 +587,7 @@ def _numeric_metadata(value, field):
     if isinstance(value, dict):
         for key, child in value.items():
             if key in ('issues', 'message', 'messages', 'gauge_policy', 'relation',
-                       'kind'):
+                       'kind', 'space', 'row_id'):
                 continue
             if child is None and key in (
                 'active_graph', 'active_effective_graph',
@@ -557,6 +635,7 @@ def _source(source):
 def _report(report, kind):
     _require(report['schema'] == _SCHEMA and report['kind'] == kind, 'schema')
     _require(type(report['schema']['version']) is int, 'schema version')
+    _require(type(report['use_ids']) is bool, 'use_ids')
     _source(report['source'])
     _site_bounds(report)
     for name in (
@@ -573,18 +652,22 @@ def _report(report, kind):
     measurement = report['observation_set']['measurement']
     _require(measurement in ('fraction', 'position'), 'measurement')
     if kind == _REALIZED:
+        _require('model' not in report and 'model_fingerprint' not in report, 'model')
         _realized(report)
         return
     _ordered_rows(report, report['constraints'])
     for row in report['constraints']:
         _labels(row, report['source']['dimension'])
         _observation(row, measurement)
+    model = _verified_model(report)
+    _require(report['model']['measurement'] == measurement, 'model measurement')
     if kind == _FIT:
-        _fit(report, measurement)
+        _fit(report, measurement, model)
     elif kind == _ACTIVE:
-        _active(report, measurement)
+        _active(report, measurement, model)
     else:
         raise ValueError('unknown separator report kind')
+    return model
 
 
 # Only these report children own separate sets of numerical nulls.
@@ -651,5 +734,5 @@ def _validate_projection(value):
 
     try:
         _projection(value)
-    except (KeyError, IndexError, TypeError, StopIteration) as error:
+    except (KeyError, IndexError, TypeError, StopIteration, OverflowError) as error:
         raise ValueError('invalid separator report structure') from error

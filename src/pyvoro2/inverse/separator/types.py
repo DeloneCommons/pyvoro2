@@ -52,7 +52,7 @@ from ._identity import (
     _require_observation_association,
     _row_ids,
 )
-from .model import FitModel, _ModelState, _model_parameters, _scalar_model
+from .model import FitModel, _ModelState, _model_parameters
 
 
 def _plain_value(value: object) -> object:
@@ -1010,7 +1010,7 @@ class SeparatorFitResult(_FitOwner):
             self,
             context='fit result records',
         )
-        _scalar_model(self._fit_model(), originating.measurement)
+        self._fit_model()
         _require_observation_association(
             originating,
             constraints,

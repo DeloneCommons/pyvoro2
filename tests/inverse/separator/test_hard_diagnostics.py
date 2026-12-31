@@ -12,7 +12,6 @@ import pytest
 
 import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
-from pyvoro2.inverse.separator import problem as kernel
 
 
 @pytest.fixture(autouse=True, params=[{}, {'all': 'raise'}], ids=['default', 'strict'])
@@ -43,7 +42,7 @@ def _images(applicable=(True, True), *, reverse=False):
         applicable=rows(*applicable),
     )
     model = sep.FitModel(sep.SquaredLoss(space='p'), term).bind(obs)
-    return kernel._assemble_power_fit_problem(model)
+    return sep.build_power_fit_problem(obs, model=model)
 
 
 def _restored(problem):
@@ -118,11 +117,16 @@ def test_worst_row_uses_its_own_tolerance(reverse):
     assert worst.constraint_index == index and worst.row_id == row['row_id']
     assert worst.space == 'fraction' and worst.violation == .125
     assert worst.tolerance == t0
-    trial = kernel._build_power_fit_result(
+    trial = sep.build_power_fit_result(
         p, np.zeros(2), status='trial', converged=False,
     )
     assert trial.objective == info
     assert trial.model is p.model
+    report = trial.to_report(p.constraints, use_ids=True)
+    assert report['objective_breakdown']['hard_worst_row'] == {
+        'constraint_index': index, 'row_id': row['row_id'], 'space': 'fraction',
+        'violation': .125, 'tolerance': t0,
+    }
 
 
 @pytest.mark.parametrize('value', [.5, .25])
@@ -133,7 +137,7 @@ def test_first_applicable_row_wins_exact_ties(value):
     model = sep.FitModel(feasible=sep.FixedValue(
         [40., value, value], space=['p', 'p', 'f'], applicable=[False, True, True],
     )).bind(obs)
-    p = kernel._assemble_power_fit_problem(model)
+    p = sep.build_power_fit_problem(obs, model=model)
     info = p.objective_breakdown([0., 0.])
     assert info.hard_worst_row.constraint_index == 1
     assert info.hard_worst_row.space == 'position'
@@ -149,7 +153,7 @@ def test_extreme_ratios_do_not_use_overflowing_products_or_rounded_quotients():
         [(0., 0.), (1., 0.)], [(0, 1, .5)] * 2, confidence=[0., 0.],
     )
     model = sep.FitModel(feasible=sep.FixedValue([a, b], space=['f', 'p'])).bind(obs)
-    p = kernel._assemble_power_fit_problem(model)
+    p = sep.build_power_fit_problem(obs, model=model)
     info = p.objective_breakdown([2.**1017, 0.])
     x, y = info.hard_by_space
     assert math.isinf(x.max_violation * y.max_tolerance)

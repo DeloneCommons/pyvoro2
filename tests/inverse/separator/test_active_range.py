@@ -21,7 +21,7 @@ M = sys.float_info.max
 LIMIT = Q.from_float(M)
 REASON = 'out_of_binary64_range'
 BOX = Box(((-3., 4.), (-1., 1.)))
-SCHEMA = {'name': 'pyvoro2.inverse.separator.report', 'version': 4}
+SCHEMA = {'name': 'pyvoro2.inverse.separator.report', 'version': 5}
 
 
 @pytest.fixture(params=[{}, {'all': 'raise'}], ids=['default', 'strict'])

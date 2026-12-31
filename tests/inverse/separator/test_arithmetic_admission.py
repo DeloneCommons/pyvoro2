@@ -50,7 +50,7 @@ def test_edge_subtraction_keeps_the_unique_l2_solution(policy):
         assert np.isfinite(result.radii).all()
         assert result.edge_diagnostics.residual[0] == math.inf
         report = result.to_report(obs)
-        assert report['schema']['version'] == 4
+        assert report['schema']['version'] == 5
         assert report['edge_diagnostics']['residual'][0] is None
         assert report['unavailable_diagnostics'] == {
             '/edge_diagnostics/residual/0': 'out_of_binary64_range',

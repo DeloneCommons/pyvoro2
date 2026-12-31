@@ -1504,8 +1504,8 @@ The preferred names have these final lifecycle assignments:
 
 ### Advanced separator API
 
-After the v0.8 issue-#28 removal,
-`pyvoro2.inverse.separator.__all__` contains exactly the following 53 names:
+With the per-unit and worst-row diagnostics in I1-A,
+`pyvoro2.inverse.separator.__all__` contains exactly the following 55 names:
 
 ```text
 SeparatorObservations
@@ -1534,6 +1534,8 @@ ConstraintGraphDiagnostics
 ConnectivityDiagnostics
 ConnectivityDiagnosticsError
 HardConstraintConflictTerm
+HardConstraintSummary
+HardConstraintWorstRow
 HardConstraintConflict
 PowerFitBounds
 PowerFitPredictions

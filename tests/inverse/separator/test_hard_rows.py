@@ -1,4 +1,4 @@
-"""Independent hard-row oracles for the staged binding path in #224."""
+"""Independent hard-row oracles for the public model path in #224."""
 
 from dataclasses import replace
 from fractions import Fraction as Q
@@ -166,10 +166,10 @@ def test_two_image_intersection_and_separate_unit_controls():
             test = _admission(lower, prediction[k], upper)
             assert tuple(v[k] for v in result) == test
     assert obs.to_records() == original
-    with pytest.raises(ValueError, match='scalar'):
-        sep.fit_weights_from_separators(POINTS, obs, model=model, solver='admm')
-    with pytest.raises(ValueError, match='scalar'):
-        sep.build_power_fit_problem(obs, model=model)
+    fit = sep.fit_weights_from_separators(POINTS, obs, model=model, solver='admm')
+    built = sep.build_power_fit_problem(obs, model=model)
+    assert fit.is_optimal and built.bounds.spaces == ('fraction', 'position')
+    assert built.objective_breakdown(fit.weights) == fit.objective
 
 
 def _check_conflict(hard, endpoints):
@@ -419,7 +419,14 @@ def test_empty_hard_set_has_no_bounds_and_preserves_direct_fit():
     )
     assert fit.is_optimal and fit.objective == plain.objective
     np.testing.assert_array_equal(fit.weights, [2., 4.])
-    assert fit.to_report(obs) == plain.to_report(obs)
+    constrained, unconstrained = fit.to_report(obs), plain.to_report(obs)
+    term = constrained.pop('model')['feasible']
+    assert term['kind'] == 'FixedValue' and term['value'] == []
+    assert term['broadcast']['value'] == .1
+    assert unconstrained.pop('model')['feasible'] is None
+    fingerprint = constrained.pop('model_fingerprint')
+    assert fingerprint != unconstrained.pop('model_fingerprint')
+    assert constrained == unconstrained
 
 
 def _collinear(n, dim=2):
@@ -508,7 +515,7 @@ def test_active_admm_can_start_without_selected_hard_rows(backend, n, dim, short
     else:
         assert result.fit.solver == 'none' and result.fit.n_iter == 0
     report = result.to_report()
-    assert report['schema']['version'] == 4
+    assert report['schema']['version'] == 5
     expected_ids = list(_row_ids(obs)) if n == 2 else []
     assert report['fit']['observation_set']['row_ids'] == expected_ids
     assert json.loads(sep.dumps_report_json(report)) == report

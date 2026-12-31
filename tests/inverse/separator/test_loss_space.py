@@ -13,8 +13,8 @@ import pytest
 
 import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
-from pyvoro2.inverse.separator import problem, solver
-from pyvoro2.inverse.separator._identity import _row_ids
+from pyvoro2.inverse.separator import solver
+from pyvoro2.inverse.separator._identity import _row_ids, _source_identity
 
 
 POINTS = np.array([[.5, 1., 1.], [8.5, 1., 1.]])
@@ -47,19 +47,24 @@ def _images(source='f', **kwargs):
     )
 
 
+def _build(model):
+    return sep.build_power_fit_problem(model._observations, model=model)
+
+
 def _solve(model, method='admm', backend='dense', **options):
     defaults = dict(
         r_min=0., weight_shift=None, solver=method, linear_backend=backend,
         admm_max_iter=2000, admm_rho=1., admm_abs_tol=1.e-6, admm_rel_tol=1.e-5,
         connectivity_check='diagnose',
     )
-    return solver._fit_power_weights_resolved(
-        problem._assemble_power_fit_problem(model), **(defaults | options),
+    obs = model._observations
+    return sep.fit_weights_from_separators(
+        _source_identity(obs).points, obs, model=model, **(defaults | options),
     )
 
 
 def _trial(built, weights):
-    return problem._build_power_fit_result(
+    return sep.build_power_fit_result(
         built, weights, status='trial', converged=False, canonicalize_gauge=False,
     )
 
@@ -108,7 +113,7 @@ def test_finite_position_loss_does_not_use_overflowed_fractional_slope(backend):
     d = 2.**-530
     obs = sep.resolve_separator_observations([(0., 0.), (d, 0.)], [(0, 1, .5)])
     model = sep.FitModel(sep.SquaredLoss(space='p')).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     assert built.alpha[0] == .5 / d
     weights = [d*d, 0.]
     assert built.evaluate_objective(weights) == d*d / 8
@@ -135,7 +140,7 @@ def test_two_images_quadratic_system_and_final_c1(
 ):
     obs = _images(source, confidence=[1., 1.])
     model = sep.FitModel(sep.SquaredLoss(space=loss)).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     a = (Q(1, 4), Q(1, 6)) if loss == 'p' else (Q(1, 8), Q(1, 18))
     b = (Q(1), Q(3, 2)) if loss == 'p' else (Q(1, 2),) * 2
     t = tuple(v / 2 for v in b)
@@ -192,7 +197,7 @@ def test_source_diagnostics_are_independent_of_loss_at_fixed_weights(source):
     assert source_problem.predict_measurement(weights).shape == (2,)
     for space, expected in [('f', Q(25, 2592)), ('p', Q(25, 288))]:
         model = sep.FitModel(sep.SquaredLoss(space=space)).bind(obs)
-        built = problem._assemble_power_fit_problem(model)
+        built = _build(model)
         assert built.constraints is obs
         fit = _trial(built, weights)
         assert fit.objective.mismatch == pytest.approx(float(expected), abs=1.e-16)
@@ -229,22 +234,24 @@ def test_odd_denominator_precludes_zero_c1_even_if_prediction_rounds(backend, me
     assert Q(float(control.weights[0])) - Q(float(control.weights[1])) == -2
 
 
-def test_private_loss_cannot_be_published_as_a_scalar_v4_fit():
+def test_changed_loss_survives_copy_selection_and_empty_fits():
     obs = _images()
     model = sep.FitModel(sep.SquaredLoss(space='p')).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     copies = replace(built), copy.copy(built), pickle.loads(pickle.dumps(built))
     for restored in copies:
         assert restored.loss_space == 'position'
-        with pytest.raises(ValueError, match='scalar'):
-            sep.build_power_fit_result(restored, [0., 0.])
+        fit = sep.build_power_fit_result(restored, [0., 0.])
+        assert fit.to_report(obs)['model']['mismatch']['target'] == [.5, .75]
     for chosen in (model, model._select([False, True])[1], model._select([False]*2)[1]):
         fit = _solve(chosen)
+        rows = chosen._observations
         for result in (fit, replace(fit), pickle.loads(pickle.dumps(fit))):
-            with pytest.raises(ValueError, match='scalar'):
-                result.to_records(chosen._observations)
-            with pytest.raises(ValueError, match='scalar'):
-                sep.build_fit_report(result, chosen._observations)
+            assert result.to_records(rows) == fit.to_records(rows)
+            saved = sep.build_fit_report(result, rows)['model']
+            assert saved['mismatch']['space'] == 'position'
+            assert saved['target'] == rows.target_fraction.tolist()
+            assert saved['mismatch']['target'] == rows.target_position.tolist()
 
 
 @pytest.mark.parametrize('loss', ['p', 'f'])
@@ -253,7 +260,7 @@ def test_both_loss_coefficients_checked_in_their_own_unit(loss):
     model = sep.FitModel(sep.SquaredLoss(space=loss)).bind(obs)
     source = sep.build_power_fit_problem(obs)
     for name in ('alpha', 'beta'):
-        built = problem._assemble_power_fit_problem(model)
+        built = _build(model)
         object.__setattr__(built, name, getattr(source, name))
         for operation in (built.objective_breakdown, built.edge_diagnostics,
                           lambda w: _trial(built, w)):
@@ -300,7 +307,7 @@ def test_last_enabled_restriction_removed_and_restored(kind, backend):
     ).bind(obs)
     for enabled in (True, False, True):
         selected, model = owner._select([True, enabled])
-        built = problem._assemble_power_fit_problem(model)
+        built = _build(model)
         assert built.offset_identifying_constraint_mask.all()
         assert _row_ids(selected) == _row_ids(obs)[:1 + int(enabled)]
         fit = _solve(model, backend=backend)
@@ -378,7 +385,7 @@ def test_changed_loss_keeps_source_factors_even_when_curvature_is_lost(
         [(0., 0.), (d, 0.)], [(0, 1, t)], measurement='p', confidence=[c],
     )
     model = sep.FitModel(sep.SquaredLoss(space='f')).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     op = built.quadratic_operator
     assert built.edge_weight[0] == (math.inf if d == .5 else 0.)
     assert op.observation_graph.informative_components == ((0, 1),)
@@ -406,7 +413,7 @@ def test_loss_rhs_and_affine_value_do_not_require_representable_contrasts():
         [(0., 0.), (d, 0.)], [(0, 1, 3*d)], measurement='p',
     )
     model = sep.FitModel(sep.SquaredLoss(space='f')).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     assert math.isinf(built.z_obs[0]) and built.edge_weight[0] == 0.
     q = 2.5 * 2.**-1023
     np.testing.assert_array_equal(built.quadratic_operator.observation_rhs, [q, -q])
@@ -429,7 +436,7 @@ def test_once_rounded_entries_and_site_reference_have_separate_axes(backend):
     model = sep.FitModel(
         sep.SquaredLoss(space='p'), regularization=sep.L2Regularization(u, [4., -8.]),
     ).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     np.testing.assert_array_equal(built.edge_weight, 0.)
     op = built.quadratic_operator
     for name in ('observation_laplacian', 'regularized_normal_matrix'):
@@ -457,7 +464,7 @@ def test_changed_loss_keeps_weak_reference_even_when_matrix_loses_rank(backend):
         sep.SquaredLoss(space='p'),
         regularization=sep.L2Regularization(2.**-60, [1., 3.]),
     ).bind(obs)
-    op = problem._assemble_power_fit_problem(model).quadratic_operator
+    op = _build(model).quadratic_operator
     matrix = getattr(op, 'regularized_normal_matrix_' + backend)()
     if backend == 'sparse':
         matrix = matrix.toarray()
@@ -476,7 +483,7 @@ def test_exact_matvec_cancellation_uses_both_original_loss_slopes():
         confidence=c, measurement='p',
     )
     model = sep.FitModel(sep.SquaredLoss(space='f')).bind(obs)
-    op = problem._assemble_power_fit_problem(model).quadratic_operator
+    op = _build(model).quadratic_operator
     v = [0.23478916507397152, -0.052288531993703646, -0.20661448812522343]
     exact = sum(Q(c[k//2]) * 4 * (Q(v[1]) - Q(v[k])) for k in (0, 2))
     assert float(exact) == 0.002834850266057279
@@ -491,7 +498,7 @@ def test_diagonal_geometry_never_converts_rounded_predictions_or_squares_distanc
     z = -2.**81
     assert obs.distance[0]**2 != obs.distance2[0]
     for model, expected in ((owner, 0.), (position, 2.**-27)):
-        built = problem._assemble_power_fit_problem(model)
+        built = _build(model)
         assert built.predict_fraction([z, 0.])[0] == 0.
         assert built.predict_position([z, 0.])[0] == 2.**-13
         assert built.evaluate_objective([z, 0.]) == expected
@@ -505,7 +512,7 @@ def test_shifted_regularized_reference_and_unequal_confidences(monkeypatch, back
         sep.SquaredLoss(space='p'),
         regularization=sep.L2Regularization(.125, [1., 5.]),
     ).bind(obs)
-    op = problem._assemble_power_fit_problem(owner).quadratic_operator
+    op = _build(owner).quadratic_operator
     np.testing.assert_array_equal(op.observation_rhs, [-.625, .625])
     np.testing.assert_array_equal(op.regularized_normal_rhs, [-.5, 1.25])
     # At the reference mean, the L2 contribution is lambda*(z+4)^2/4.
