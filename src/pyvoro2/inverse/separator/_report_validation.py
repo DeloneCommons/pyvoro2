@@ -535,6 +535,9 @@ def _active(report, measurement, model):
     fit = report['fit']
     nested = _report(fit, _FIT)
     _same(report, fit, ('source', 'producer', 'use_ids'))
+    # A subset has its own fingerprint and may have no rows to compare.
+    _require(fit['observation_set']['measurement'] == measurement,
+             'selected measurement')
     _loss_map(report, local)
     summary = report['summary']
     _require(summary['termination'] in (
@@ -628,11 +631,12 @@ def _numeric_metadata(value, field):
         _require(type(value) in (float, int, bool), field)
 
 
-def _source(source):
+def _source(source, kind):
     dimension, count = source['dimension'], source['n_points']
     _require(type(dimension) is int and dimension in (2, 3), 'dimension')
     _require(type(count) is int and count >= 0, 'n_points')
     if source['binding'] == 'unbound':
+        _require(kind == _FIT, 'geometry source binding')
         for name in ('points', 'ids', 'domain', 'fingerprint'):
             _require(source[name] is None, name)
         return
@@ -666,7 +670,7 @@ def _report(report, kind):
     _require(type(report['warnings']) is list and all(
         type(warning) is str for warning in report['warnings']
     ), 'warnings')
-    _source(report['source'])
+    _source(report['source'], kind)
     _site_bounds(report)
     for name in (
         'connectivity', 'conflict', 'path_summary', 'tessellation_diagnostics',

@@ -644,8 +644,9 @@ Fit, realized-pair, and active-set reports retain the kinds
 }
 ```
 
-The source block shown is the exact unbound shape. A bound source has the same
-keys with `binding="bound"`, its exact source
+Only a standalone fit may use the unbound source shown above. Realized
+and active reports require a bound source, even after a failed fit.
+A bound source has the same keys with `binding="bound"`, its exact source
 fingerprint, caller-order point rows, exact domain record, and IDs. Bound
 `{"kind": "none"}` is distinct from unbound `domain=null`. Report provenance
 comes from the result or diagnostic's authoritative origin, never from an
@@ -657,7 +658,9 @@ Fixed and active reports have `model` and `model_fingerprint`. The latter
 is a consistency check on the canonical snapshot, separate from v1 row
 identity. An active report adds the full Boolean `active_mask`. Its
 nested fit reports the projection of all terms onto that selection,
-including when final weights or history are absent.
+including when final weights or history are absent. It keeps the candidate
+measurement even for an empty selection. Its observation fingerprint
+describes the selected rows.
 
 | Model field | Meaning |
 |---|---|
