@@ -16,6 +16,7 @@ from ._identity import (
     _source_identity,
     _vector_id,
 )
+from .model import _ModelState
 
 
 def _summary_reasons(diagnostics):
@@ -31,6 +32,7 @@ class _Step:
 
     observations: object
     source: object
+    model_id: str
     fitted_mask: bytes
     next_mask: bytes
     evaluated_weights: bytes
@@ -53,7 +55,7 @@ def _mask_id(mask):
 
 
 def _evaluated_step(
-    cls, observations, weights, active, new_active, realized, **values,
+    cls, observations, weights, active, new_active, realized, model_id, **values,
 ):
     """Measure once at the vector sent to realization, after any fallback."""
 
@@ -67,7 +69,7 @@ def _evaluated_step(
         max_residual_all=diagnostics.values['max_residual'],
     )
     step = _Step(
-        _observation_identity(observations), _source_identity(observations),
+        _observation_identity(observations), _source_identity(observations), model_id,
         _mask_id(active), _mask_id(new_active),
         _vector_id(weights), _mask_id(realized),
         tuple(values.items()), tuple(_summary_reasons(diagnostics).items()),
@@ -77,6 +79,7 @@ def _evaluated_step(
 
 @dataclass(frozen=True, slots=True)
 class _Trace:
+    candidate: _ModelState | None
     active_mask: bytes
     marginal: tuple[int, ...]
     sequence: bytes | None
@@ -102,8 +105,10 @@ def _acceptance(state, trace=None):
     origin = state.origin
     observations = origin.candidate_observations
     if trace is None:
-        trace = _trace(origin.active_mask, state.marginal_constraints,
-                       state.history, state.path_summary)
+        trace = _trace(
+            origin.active_mask, state.marginal_constraints, state.history,
+            state.path_summary, _ModelState(origin.candidate_model),
+        )
     fit = state.fit
     objective = fit.objective_breakdown
     if objective is not None:
@@ -119,7 +124,8 @@ def _acceptance(state, trace=None):
         trace, _observation_identity(observations).fingerprint,
         _source_identity(observations).fingerprint,
         (state.n_outer_iter, state.termination, state.converged, state.cycle_length),
-        (fit.status, fit.n_iter, fit.solver, fit.linear_backend, fit.converged,
+        (fit._model_state.parameters, fit.status, fit.n_iter, fit.solver,
+         fit.linear_backend, fit.converged,
          fit.hard_feasible, None if objective is None else astuple(objective),
          fit.conflicting_constraint_indices, _vector_id(fit.weights),
          _vector_id(fit.radii), fit.weight_shift),
@@ -146,7 +152,9 @@ class _HistoryBound:
         return _restore, (type(self), values, self._evidence)
 
 
-def _trace(mask, marginal, history, summary):
+def _trace(mask, marginal, history, summary, candidate=None):
+    if candidate is None and summary is not None and summary._evidence is not None:
+        candidate = summary._evidence.trace.candidate
     sequence = None
     if history is not None:
         # Hash fixed-length step components in evaluation order. The
@@ -154,12 +162,17 @@ def _trace(mask, marginal, history, summary):
         # construction from public fields must match the original sequence.
         chain = sha256()
         previous = None
+        model_id = None if candidate is None else _fingerprint_payload(
+            {'model': candidate.parameters},
+        )
         for iteration, row in enumerate(history, start=1):
             _check_fields(row)
             step = row._evidence
             if not isinstance(step, _Step) or row.iteration != iteration:
                 raise ValueError('missing or misplaced active history step')
             step.check(row)
+            if model_id is not None and step.model_id != model_id:
+                raise ValueError('active history belongs to a different model')
             if previous is not None and previous != step.fitted_mask:
                 raise ValueError('inconsistent active history fit mask')
             previous = step.next_mask
@@ -176,7 +189,7 @@ def _trace(mask, marginal, history, summary):
     path = None if summary is None else tuple(
         getattr(summary, f.name) for f in fields(summary)
     )
-    return _Trace(_mask_id(mask), tuple(marginal), sequence, path)
+    return _Trace(candidate, _mask_id(mask), tuple(marginal), sequence, path)
 
 
 def _bind_trace(owner, marginal, summary, evidence):

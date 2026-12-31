@@ -63,7 +63,8 @@ from .constraints import (
     SeparatorObservations,
     resolve_separator_observations,
 )
-from .model import FitModel, _scalar_model
+from .model import FitModel, _model_parameters, _model_specification, _scalar_model
+from ._quadratic import _require_scipy_sparse
 from .realize import (
     _bind_realization,
     _boundary_value,
@@ -79,8 +80,7 @@ from .problem import (
     _InvalidFitSuccessError,
     _compute_edge_diagnostics,
     _standalone_gauge_policy_description,
-    build_power_fit_problem,
-    build_power_fit_result,
+    _build_power_fit_result,
     SeparatorFitProblem,
 )
 from .solver import (
@@ -88,7 +88,7 @@ from .solver import (
     SeparatorFitResult,
     _apply_connectivity_policy,
     _check_solver_compatibility,
-    fit_weights_from_separators,
+    _fit_power_weights_resolved,
 )
 from ...diagnostics import TessellationDiagnostics as TessellationDiagnostics3D
 from ...domains import Box as Box3D, OrthorhombicCell, PeriodicCell
@@ -96,6 +96,7 @@ from ...planar.diagnostics import TessellationDiagnostics as TessellationDiagnos
 from ...planar.domains import Box as Box2D, RectangularCell
 from ._identity import (
     _ObservationBindingInit,
+    _fingerprint_payload,
     _hide_reconstruction,
     _bind_full_source,
     _bind_originating_observations,
@@ -515,6 +516,7 @@ class _ActiveStateOrigin:
     """R6 observation identity plus private active-state generation data."""
 
     candidate_observations: SeparatorObservations
+    candidate_model: FitModel
     active_observations: SeparatorObservations
     active_mask: np.ndarray
     candidate_row_ids: tuple[str, ...]
@@ -548,6 +550,11 @@ class _ActiveStateOrigin:
             ),
         )
 
+        _require_observation_association(
+            self.candidate_observations,
+            _originating_observations(self.candidate_model, context='candidate model'),
+            context='accepted active-state model',
+        )
         expected_active = self.candidate_observations.subset(active_mask)
         _require_observation_association(
             expected_active,
@@ -637,6 +644,10 @@ class _AcceptedActiveSetState:
                 'mask'
             )
         self.fit.observation_view(self.origin.active_observations)
+        if _model_parameters(self.fit._fit_model()) != _model_parameters(
+            self.origin.candidate_model, self.origin.active_mask,
+        ):
+            raise ValueError('fit model does not match the accepted selection')
 
         if self.accepted_weights is None:
             self._require_unavailable_mode()
@@ -1000,7 +1011,8 @@ class SelfConsistentPowerFitResult(_HistoryBound):
         """Return candidate records, or ``None`` without final weights."""
 
         use_ids_value = require_bool(use_ids, name='use_ids')
-        _accepted_state_from_result(self)
+        state = _accepted_state_from_result(self)
+        _scalar_model(state.origin.candidate_model, self.constraints.measurement)
         if self.diagnostics is None:
             return None
         ids = self.constraints.ids if use_ids_value else None
@@ -1024,12 +1036,14 @@ def _active_state_origin(
     active_constraints: SeparatorObservations,
     active_mask: np.ndarray,
     *,
+    candidate_model: FitModel,
     accepted_outer_iteration: int,
     generation: _ActiveStateGeneration,
 ) -> _ActiveStateOrigin:
     candidate_row_ids = _row_ids(constraints)
     return _ActiveStateOrigin(
         candidate_observations=constraints,
+        candidate_model=candidate_model,
         active_observations=active_constraints,
         active_mask=active_mask,
         candidate_row_ids=candidate_row_ids,
@@ -1058,7 +1072,11 @@ def _accepted_state_from_result(
             _check_fields(issue)
     _require_intact_observations(result.constraints)
     _check_history(result)
-    active_constraints = result.constraints.subset(result.active_mask)
+    candidate = result._evidence.candidate
+    if candidate is None:
+        raise ValueError('active state does not match the accepted path')
+    model = candidate.check(result.constraints)
+    active_constraints = _originating_observations(result.fit, context='active fit')
     generation: _ActiveStateGeneration = (
         'outer_failure'
         if result.termination in ('infeasible_active_set', 'numerical_failure')
@@ -1068,6 +1086,7 @@ def _accepted_state_from_result(
         result.constraints,
         active_constraints,
         result.active_mask,
+        candidate_model=model,
         accepted_outer_iteration=result.n_outer_iter,
         generation=generation,
     )
@@ -1183,7 +1202,6 @@ def _assemble_accepted_active_set_state(
     active_constraints: SeparatorObservations,
     active_mask: np.ndarray,
     fit: SeparatorFitResult,
-    full_problem: SeparatorFitProblem,
     toggle_count: np.ndarray,
     realized_toggle_count: np.ndarray,
     first_realized_iter: np.ndarray,
@@ -1217,6 +1235,7 @@ def _assemble_accepted_active_set_state(
         constraints,
         active_constraints,
         active_mask,
+        candidate_model=model,
         accepted_outer_iteration=accepted_outer_iteration,
         generation=generation,
     )
@@ -1274,7 +1293,7 @@ def _assemble_accepted_active_set_state(
             status=status,
         )
         snapshot = _CandidateSnapshot(
-            full_problem.constraints, accepted_weights, tuple(context.items()),
+            constraints, accepted_weights, tuple(context.items()),
         )
         rms_residual_all = snapshot.values['rms_residual']
         max_residual_all = snapshot.values['max_residual']
@@ -1362,6 +1381,58 @@ def solve_self_consistent_power_weights(
 ) -> SelfConsistentPowerFitResult:
     """Iteratively refine an active pair set against realized power-diagram
     boundaries."""
+    source_unit = (
+        constraints.measurement if isinstance(constraints, SeparatorObservations)
+        else _canonical_space(measurement)
+    )
+    return _solve_active(
+        points, constraints, measurement=measurement, domain=domain, ids=ids,
+        index_mode=index_mode, image=image, image_search=image_search,
+        confidence=confidence, model=_scalar_model(model, source_unit), active0=active0,
+        options=options, r_min=r_min, weight_shift=weight_shift,
+        fit_solver=fit_solver, fit_linear_backend=fit_linear_backend,
+        fit_admm_max_iter=fit_admm_max_iter, fit_admm_rho=fit_admm_rho,
+        fit_admm_abs_tol=fit_admm_abs_tol, fit_admm_rel_tol=fit_admm_rel_tol,
+        return_history=return_history, return_cells=return_cells,
+        return_boundary_measure=return_boundary_measure,
+        return_tessellation_diagnostics=return_tessellation_diagnostics,
+        tessellation_check=tessellation_check, contact_tol=contact_tol,
+        connectivity_check=connectivity_check,
+        unaccounted_pair_check=unaccounted_pair_check,
+    )
+
+
+def _solve_active(
+    points: np.ndarray,
+    constraints: SeparatorObservations | list[tuple] | tuple[tuple, ...],
+    *,
+    measurement: _SpaceInput = 'fraction',
+    domain: Box2D | RectangularCell | Box3D | OrthorhombicCell | PeriodicCell,
+    ids: Sequence[int | np.integer] | np.ndarray | None = None,
+    index_mode: Literal['index', 'id'] = 'index',
+    image: Literal['nearest', 'given_only'] = 'nearest',
+    image_search: int = 1,
+    confidence: list[float] | tuple[float, ...] | np.ndarray | None = None,
+    model: FitModel | None = None,
+    active0: np.ndarray | None = None,
+    options: ActiveSetOptions | None = None,
+    r_min: float = 0.0,
+    weight_shift: float | None = None,
+    fit_solver: Literal['direct', 'admm'] = 'direct',
+    fit_linear_backend: Literal['dense', 'sparse'] = 'dense',
+    fit_admm_max_iter: int = 2000,
+    fit_admm_rho: float = 1.0,
+    fit_admm_abs_tol: float = 1e-6,
+    fit_admm_rel_tol: float = 1e-5,
+    return_history: bool = False,
+    return_cells: bool = False,
+    return_boundary_measure: bool = False,
+    return_tessellation_diagnostics: bool = False,
+    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'diagnose',
+    contact_tol: float | None = None,
+    connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
+    unaccounted_pair_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
+) -> SelfConsistentPowerFitResult:
     measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
@@ -1451,11 +1522,7 @@ def solve_self_consistent_power_weights(
     else:
         require_unmasked(options, name='options')
 
-    source_unit = (
-        constraints.measurement
-        if isinstance(constraints, SeparatorObservations) else measurement
-    )
-    model = _scalar_model(model, source_unit)
+    model = _model_specification(model)
     if isinstance(constraints, SeparatorObservations):
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
@@ -1498,10 +1565,27 @@ def solve_self_consistent_power_weights(
     _bind_full_source(resolved, pts, domain)
 
     warnings_list = list(resolved.warnings)
-    full_problem = _assemble_power_fit_problem(model)
-    # Any candidate can enter, even at the final refit. Check the method
-    # here, leaving feasibility to each selected subset.
-    _check_solver_compatibility(full_problem, fit_solver, name='fit_solver')
+    # Any candidate can enter, even at the mandatory refit. Check capabilities
+    # once on the owner. Only a selected problem needs geometry and a C2 graph.
+    _check_solver_compatibility(model, fit_solver, name='fit_solver')
+    if fit_linear_backend == 'sparse':
+        _require_scipy_sparse()
+    model_id = _fingerprint_payload({'model': _model_parameters(model)})
+
+    def fit_selection(mask):
+        rows, selected = model._select_verified(mask)
+        problem = _assemble_power_fit_problem(selected)
+        fit = _fit_power_weights_resolved(
+            problem, r_min=r_min_value, weight_shift=weight_shift_value,
+            solver=fit_solver, linear_backend=fit_linear_backend,
+            admm_max_iter=fit_admm_max_iter_value, admm_rho=fit_admm_rho_value,
+            admm_abs_tol=fit_admm_abs_tol_value, admm_rel_tol=fit_admm_rel_tol_value,
+            connectivity_check='diagnose',
+        )
+        fit = _normalize_fit_for_accepted_state(fit, rows)
+        fit._bind_fit_model(selected)
+        return problem, fit
+
     add_streak = np.zeros(m, dtype=np.int64)
     drop_streak = np.zeros(m, dtype=np.int64)
     toggle_count = np.zeros(m, dtype=np.int64)
@@ -1520,23 +1604,8 @@ def solve_self_consistent_power_weights(
     converged = False
 
     for outer_iter in range(1, options.max_iter + 1):
-        active_constraints, active_model = model._select(active)
-        fit = fit_weights_from_separators(
-            pts,
-            active_constraints,
-            model=active_model,
-            r_min=r_min_value,
-            weight_shift=weight_shift_value,
-            solver=fit_solver,
-            linear_backend=fit_linear_backend,
-            admm_max_iter=fit_admm_max_iter_value,
-            admm_rho=fit_admm_rho_value,
-            admm_abs_tol=fit_admm_abs_tol_value,
-            admm_rel_tol=fit_admm_rel_tol_value,
-            connectivity_check='diagnose',
-        )
-        _bind_originating_observations(fit, active_constraints)
-        fit = _normalize_fit_for_accepted_state(fit, active_constraints)
+        problem, fit = fit_selection(active)
+        active_constraints = problem.constraints
         if fit.weights is None:
             termination = (
                 'numerical_failure'
@@ -1550,7 +1619,6 @@ def solve_self_consistent_power_weights(
                 active_constraints=active_constraints,
                 active_mask=active,
                 fit=fit,
-                full_problem=full_problem,
                 toggle_count=toggle_count,
                 realized_toggle_count=realized_toggle_count,
                 first_realized_iter=first_realized_iter,
@@ -1584,7 +1652,7 @@ def solve_self_consistent_power_weights(
             aligned = _align_weights_to_reference(
                 fit.weights,
                 prev_weights_eval,
-                _active_alignment_components(active_constraints, active_model),
+                _active_alignment_components(problem),
             )
 
         # Relaxation can make an otherwise unusable alignment representable.
@@ -1666,7 +1734,7 @@ def solve_self_consistent_power_weights(
         if return_history_value:
             history_rows.append(_evaluated_step(
                 ActiveSetIteration, resolved, weights_eval, active, new_active,
-                realized_same, iteration=outer_iter,
+                realized_same, model_id, iteration=outer_iter,
                 n_realized=int(np.count_nonzero(realized_same)),
                 weight_step_norm=step_norm,
                 fit_active_graph_n_components=(
@@ -1718,26 +1786,8 @@ def solve_self_consistent_power_weights(
     else:
         termination = 'max_outer_iter'
 
-    active_constraints, active_model = model._select(active)
-    final_fit = fit_weights_from_separators(
-        pts,
-        active_constraints,
-        model=active_model,
-        r_min=r_min_value,
-        weight_shift=weight_shift_value,
-        solver=fit_solver,
-        linear_backend=fit_linear_backend,
-        admm_max_iter=fit_admm_max_iter_value,
-        admm_rho=fit_admm_rho_value,
-        admm_abs_tol=fit_admm_abs_tol_value,
-        admm_rel_tol=fit_admm_rel_tol_value,
-        connectivity_check='diagnose',
-    )
-    _bind_originating_observations(final_fit, active_constraints)
-    final_fit = _normalize_fit_for_accepted_state(
-        final_fit,
-        active_constraints,
-    )
+    problem, final_fit = fit_selection(active)
+    active_constraints = problem.constraints
 
     if final_fit.weights is not None:
         final_weights = final_fit.weights.copy()
@@ -1745,16 +1795,15 @@ def solve_self_consistent_power_weights(
             final_weights = _align_weights_to_reference(
                 final_weights,
                 prev_weights_eval,
-                _active_alignment_components(active_constraints, active_model),
+                _active_alignment_components(problem),
             )
         # Even identical exact contrasts can round to different predictions.
         # Keep the validated refit until its proposed alignment passes too.
         try:
             final_fit = _rebuild_fit_with_weights(
                 final_fit,
-                active_constraints,
+                problem,
                 final_weights,
-                model=active_model,
                 r_min=r_min_value,
                 weight_shift=weight_shift_value,
             )
@@ -1775,7 +1824,6 @@ def solve_self_consistent_power_weights(
         active_constraints=active_constraints,
         active_mask=active,
         fit=final_fit,
-        full_problem=full_problem,
         toggle_count=toggle_count,
         realized_toggle_count=realized_toggle_count,
         first_realized_iter=first_realized_iter,
@@ -1858,11 +1906,7 @@ def _align_weights_to_reference(
     return aligned
 
 
-def _active_alignment_components(
-    constraints: SeparatorObservations,
-    model: FitModel,
-) -> list[list[int]]:
-    problem = build_power_fit_problem(constraints, model=model)
+def _active_alignment_components(problem: SeparatorFitProblem) -> list[list[int]]:
     if problem.regularization_strength > 0.0:
         # Positive L2 fixes every component mean and removes the additive
         # gauge.  Aligning such a solution to a previous iterate changes the
@@ -1971,15 +2015,13 @@ def _finalize_path_summary(
 
 def _rebuild_fit_with_weights(
     fit: SeparatorFitResult,
-    constraints: SeparatorObservations,
+    problem: SeparatorFitProblem,
     weights: np.ndarray,
     *,
-    model: FitModel,
     r_min: float,
     weight_shift: float | None,
 ) -> SeparatorFitResult:
-    problem = build_power_fit_problem(constraints, model=model)
-    return build_power_fit_result(
+    return _build_power_fit_result(
         problem,
         weights,
         solver=fit.solver,

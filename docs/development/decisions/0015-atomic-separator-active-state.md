@@ -44,6 +44,23 @@ serialization.
 This consumes the ADR 0014 association and row-ID helpers. It adds no UUID,
 public state fingerprint, or alternative source identity.
 
+### Internal model selection ([#224](https://github.com/DeloneCommons/pyvoro2/issues/224))
+
+Bind the full candidate model before the loop. Check the requested method
+against all candidates, including those absent from the initial mask.
+At each fit and the mandatory refit, project the current mask from that
+owner in local order. Site references always follow the complete input
+point order. Build the coupling components and hard contradiction graph
+only for the selected problem. Use that same problem for the fixed solve,
+optional alignment and outgoing candidate checks.
+
+The fixed result retains its selected model on every exit. The path
+summary binds the full model to the accepted state even without detailed
+history. Reconstruction verifies the selected terms by value, including
+their order, disabled parameters and site reference. A history step keeps
+only a compact association with the full model. In this internal stage
+public entry points and v4 exports still require scalar source-space terms.
+
 ### Outer stop and final inner status remain separate
 
 `SelfConsistentPowerFitResult.termination` remains the outer-loop stop reason.

@@ -97,7 +97,8 @@ def test_post_loop_final_refit_state_matrix_is_atomic(
     fit_calls = {'count': 0}
     realized_radii = []
 
-    def fake_fit(points_arg, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         fit_calls['count'] += 1
         if fit_calls['count'] == 1:
             return _fit_result(
@@ -117,7 +118,7 @@ def test_post_loop_final_refit_state_matrix_is_atomic(
         realized_radii.append(np.asarray(kwargs['radii']).copy())
         return _realization([True])
 
-    monkeypatch.setattr(active_mod, 'fit_weights_from_separators', fake_fit)
+    monkeypatch.setattr(active_mod, '_fit_power_weights_resolved', fake_fit)
     monkeypatch.setattr(active_mod, 'match_realized_pairs', fake_realize)
 
     result = active_mod.solve_self_consistent_power_weights(
@@ -211,7 +212,8 @@ def test_failed_final_refit_preserves_prior_outer_stop(
     fit_calls = {'count': 0}
     realize_calls = {'count': 0}
 
-    def fake_fit(points_arg, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         fit_calls['count'] += 1
         if fit_calls['count'] <= len(outer_realizations):
             return _fit_result(
@@ -232,7 +234,7 @@ def test_failed_final_refit_preserves_prior_outer_stop(
         realize_calls['count'] += 1
         return _realization(outer_realizations[index])
 
-    monkeypatch.setattr(active_mod, 'fit_weights_from_separators', fake_fit)
+    monkeypatch.setattr(active_mod, '_fit_power_weights_resolved', fake_fit)
     monkeypatch.setattr(active_mod, 'match_realized_pairs', fake_realize)
     options = (
         ActiveSetOptions(add_after=1, drop_after=1, cycle_window=4, max_iter=8)
@@ -279,7 +281,8 @@ def test_first_inner_failure_has_explicitly_unavailable_final_layers(
     points = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
     domain = Box(((-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0)))
 
-    def fake_fit(points_arg, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         return _fit_result(
             constraints,
             status=fit_status,
@@ -290,7 +293,7 @@ def test_first_inner_failure_has_explicitly_unavailable_final_layers(
     def unexpected_realize(*args, **kwargs):
         raise AssertionError('no realization is valid without final weights')
 
-    monkeypatch.setattr(active_mod, 'fit_weights_from_separators', fake_fit)
+    monkeypatch.setattr(active_mod, '_fit_power_weights_resolved', fake_fit)
     monkeypatch.setattr(active_mod, 'match_realized_pairs', unexpected_realize)
 
     result = active_mod.solve_self_consistent_power_weights(
@@ -331,7 +334,8 @@ def test_malformed_claimed_weighted_fit_normalizes_to_numerical_failure(
     points = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
     domain = Box(((-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0)))
 
-    def fake_fit(points_arg, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         fit = _fit_result(
             constraints,
             status='optimal',
@@ -342,7 +346,7 @@ def test_malformed_claimed_weighted_fit_normalizes_to_numerical_failure(
             fit = replace(fit, radii=np.ones(2))
         return fit
 
-    monkeypatch.setattr(active_mod, 'fit_weights_from_separators', fake_fit)
+    monkeypatch.setattr(active_mod, '_fit_power_weights_resolved', fake_fit)
 
     result = active_mod.solve_self_consistent_power_weights(
         points,
@@ -468,7 +472,8 @@ def test_extreme_finite_max_iter_state_has_scale_safe_residual_summaries(
     domain = Box(((-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0)))
     weights = np.array([0.0, 1.0e200])
 
-    def fake_fit(points_arg, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         return _fit_result(
             constraints,
             status='max_iter',
@@ -479,7 +484,7 @@ def test_extreme_finite_max_iter_state_has_scale_safe_residual_summaries(
     def fake_realize(*args, **kwargs):
         return _realization([True])
 
-    monkeypatch.setattr(active_mod, 'fit_weights_from_separators', fake_fit)
+    monkeypatch.setattr(active_mod, '_fit_power_weights_resolved', fake_fit)
     monkeypatch.setattr(active_mod, 'match_realized_pairs', fake_realize)
 
     result = active_mod.solve_self_consistent_power_weights(
@@ -533,7 +538,8 @@ def test_unavailable_final_refit_preserves_scale_safe_extreme_history(
     weights = np.array([0.0, 1.0e200])
     fit_calls = {'count': 0}
 
-    def fake_fit(points_arg, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         fit_calls['count'] += 1
         if fit_calls['count'] == 1:
             return _fit_result(
@@ -552,7 +558,7 @@ def test_unavailable_final_refit_preserves_scale_safe_extreme_history(
     def fake_realize(*args, **kwargs):
         return _realization([False])
 
-    monkeypatch.setattr(active_mod, 'fit_weights_from_separators', fake_fit)
+    monkeypatch.setattr(active_mod, '_fit_power_weights_resolved', fake_fit)
     monkeypatch.setattr(active_mod, 'match_realized_pairs', fake_realize)
 
     result = active_mod.solve_self_consistent_power_weights(
@@ -599,7 +605,8 @@ def test_extreme_finite_weight_step_norm_is_scale_safe(monkeypatch):
     )
     fit_calls = {'count': 0}
 
-    def fake_fit(points_arg, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         fit_calls['count'] += 1
         weights = first_weights if fit_calls['count'] == 1 else stepped_weights
         return _fit_result(
@@ -612,7 +619,7 @@ def test_extreme_finite_weight_step_norm_is_scale_safe(monkeypatch):
     def fake_realize(*args, **kwargs):
         return _realization([False])
 
-    monkeypatch.setattr(active_mod, 'fit_weights_from_separators', fake_fit)
+    monkeypatch.setattr(active_mod, '_fit_power_weights_resolved', fake_fit)
     monkeypatch.setattr(active_mod, 'match_realized_pairs', fake_realize)
 
     result = active_mod.solve_self_consistent_power_weights(

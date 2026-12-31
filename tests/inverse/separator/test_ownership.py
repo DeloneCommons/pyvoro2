@@ -78,14 +78,15 @@ def test_canonical_sources_have_no_reverse_compatibility_imports() -> None:
                 assert (node.module or '') != 'powerfit'
 
 
-def test_active_set_uses_the_canonical_fixed_observation_solver_name() -> None:
+def test_active_set_shares_the_resolved_fixed_observation_solver() -> None:
     referenced_names = {
         node.id
         for node in ast.walk(_parsed(CANONICAL_ROOT / 'active.py'))
         if isinstance(node, ast.Name)
     }
 
-    assert 'fit_weights_from_separators' in referenced_names
+    assert '_fit_power_weights_resolved' in referenced_names
+    assert 'fit_weights_from_separators' not in referenced_names
     assert 'fit_power_weights' not in referenced_names
 
 

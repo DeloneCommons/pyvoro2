@@ -376,7 +376,8 @@ def test_self_consistent_solver_preserves_active_component_offsets_on_final_refi
     domain = Box(((-5.0, 15.0), (-5.0, 5.0), (-5.0, 5.0)))
     forwarded: list[dict[str, object]] = []
 
-    def fake_fit_weights_from_separators(points, constraints, **kwargs):
+    def fake_fit(problem, **kwargs):
+        constraints = problem.constraints
         forwarded.append(kwargs)
         if constraints.n_constraints == 3:
             weights = np.array([10.0, 12.0, 30.0, 28.0], dtype=float)
@@ -425,8 +426,8 @@ def test_self_consistent_solver_preserves_active_component_offsets_on_final_refi
 
     monkeypatch.setattr(
         active_mod,
-        'fit_weights_from_separators',
-        fake_fit_weights_from_separators,
+        '_fit_power_weights_resolved',
+        fake_fit,
     )
     monkeypatch.setattr(active_mod, 'match_realized_pairs', fake_match_realized_pairs)
 

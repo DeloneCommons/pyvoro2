@@ -25,6 +25,7 @@ from ._availability import _check_fields
 from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES
 from ._report_validation import _SCHEMA, _validate_projection
 from .constraints import SeparatorObservations
+from .model import _scalar_model
 from .realize import RealizedPairDiagnostics
 from .types import (
     ConnectivityDiagnostics,
@@ -463,6 +464,7 @@ def build_active_set_report(
         )
 
     state = _accepted_state_from_result(result)
+    _scalar_model(state.origin.candidate_model, result.constraints.measurement)
     inner_fit = state.fit
     final_realization = state.realized
     outer_termination = result.outer_termination
