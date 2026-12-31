@@ -1163,7 +1163,14 @@ keyword-only `space=None`. Both hard terms also accept keyword-only
 `applicable=True`. Exact inputs `"f"` and `"p"` expand to `"fraction"`
 and `"position"` for `measurement` and `space`. `FitModel.bind(obs)`
 validates [row parameters and term spaces](../reference/inverse/separator.md#binding-model-terms).
-Solves and exports retain the scalar source-space contract.
+Fixed and active fits, problems, trial results and reports support these
+terms with squared loss. Huber and boundary penalties remain scalar in the
+source unit. `SeparatorFitProblem` exposes `loss_space`, `loss_target` and
+`predict_loss` alongside source measurements. `PowerFitBounds` maps
+applicable rows by `constraint_indices`, `spaces` and `row_ids`.
+`PowerFitObjectiveBreakdown` adds `hard_by_space` and `hard_worst_row`
+using `HardConstraintSummary` and `HardConstraintWorstRow`. Both fit result
+types expose the bound `model` they evaluated.
 
 The public row-only chain
 
@@ -1246,7 +1253,7 @@ not evidence that the removed `pyvoro2.powerfit` package survives, and R9 does
 not cosmetically rename them.
 
 Separator reports use the frozen schema name
-`pyvoro2.inverse.separator.report`, schema version `4`, and these retained
+`pyvoro2.inverse.separator.report`, schema version `5`, and these retained
 report kinds:
 
 ```text
@@ -1255,14 +1262,18 @@ realized_pair_diagnostics
 self_consistent_power_fit
 ```
 
-The v4 switch includes ordinary and nested reports. Identity payloads
+The v5 switch includes ordinary and nested reports. The `model` snapshot
+and its `model_fingerprint` belong to fixed and active reports. An active
+report preserves all candidate rows, the final `active_mask` and the nested
+selected model on the same site axis. All reports declare `use_ids`.
+Identity payloads
 remain v1. A numerical null is paired with `out_of_binary64_range` at its
 local JSON Pointer in the owning report or row's `unavailable_diagnostics`
 map. Empty maps are omitted. Historical files retain their original format.
 Both JSON writers check local references, repeated fields and numerical
 implications before output. Active reconstruction checks the recorded
 path, counters, source and backend radii without a new public identifier.
-See the [reader migration](../guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
+See the [reader migration](../guide/inverse/separator-fitting.md#migrating-a-reader-to-v5).
 
 Report payloads are strict JSON-native round trips. Row-aligned records carry
 stable row IDs and explicit bound/unbound provenance. Active results expose
@@ -1504,8 +1515,8 @@ The preferred names have these final lifecycle assignments:
 
 ### Advanced separator API
 
-After the v0.8 issue-#28 removal,
-`pyvoro2.inverse.separator.__all__` contains exactly the following 53 names:
+With the per-unit and worst-row diagnostics in I1-A,
+`pyvoro2.inverse.separator.__all__` contains exactly the following 55 names:
 
 ```text
 SeparatorObservations
@@ -1534,6 +1545,8 @@ ConstraintGraphDiagnostics
 ConnectivityDiagnostics
 ConnectivityDiagnosticsError
 HardConstraintConflictTerm
+HardConstraintSummary
+HardConstraintWorstRow
 HardConstraintConflict
 PowerFitBounds
 PowerFitPredictions
@@ -1594,7 +1607,9 @@ The accepted provisional advanced surfaces include:
 - layered fixed-fit and realization views that reference existing result data;
 - realization matching and record/report builders.
 
-Issue #36 freezes the separator objective semantics. For
+Issue #36 freezes the separator objective semantics. For #224 the mismatch
+map and target below use one loss unit. Source residuals remain in the
+measurement unit. For
 `e = beta + alpha * (w_i - w_j) - target`, squared loss is
 `0.5 * e**2`; Huber loss is `0.5 * e**2` for `abs(e) <= delta` and
 `delta * (abs(e) - 0.5 * delta)` otherwise. Confidence multiplies only
@@ -1865,8 +1880,10 @@ The following are API even when no dedicated Python class represents them:
   `0.5 * strength * ||weights - reference||**2`;
 - zero-strength scalar penalties do not affect objective values, coupling,
   backend selection, or quadratic-operator availability;
-- `hard_max_violation` is a raw violation and `hard_max_tolerance` records the
-  maximum shared absolute-plus-relative float64 tolerance used;
+- `hard_max_violation` and `hard_max_tolerance` are raw maxima for one
+  unit, zero for no applicable rows and `None` across units. Compare
+  `hard_by_space` summaries and the tolerance-relative `hard_worst_row`
+  for a mixed fit.
 - optimal or converged solver results have finite reported soft-objective
   components and totals;
 - algebraic fit does not imply realized-boundary support;

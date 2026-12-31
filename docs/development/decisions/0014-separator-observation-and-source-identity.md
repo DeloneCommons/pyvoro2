@@ -168,7 +168,7 @@ Every report adds these common top-level records:
 {
   "schema": {
     "name": "pyvoro2.inverse.separator.report",
-    "version": 4
+    "version": 5
   },
   "producer": {
     "name": "pyvoro2",
@@ -204,12 +204,29 @@ return JSON-native values. `dumps_report_json` uses `allow_nan=False`.
 The final-state rules in [ADR 0015](0015-atomic-separator-active-state.md)
 preserve structural absence after a failed refit.
 
-#### Report migration under [#217](https://github.com/DeloneCommons/pyvoro2/issues/217)
+#### Report migration under [#217](https://github.com/DeloneCommons/pyvoro2/issues/217) and [#224](https://github.com/DeloneCommons/pyvoro2/issues/224)
 
-The development report envelope advances from v1 to v4 for every kind,
-including ordinary and nested reports. Versions 2 and 3 were used on the
-archived line. All four canonical identity payloads above stay at version 1.
-No writer selects a version from the data or converts historical files.
+Use version 5 for every kind, including empty, failed and nested reports.
+Versions 2 and 3 belong to the archived line. Keep v1 and v4 files with
+their original readers. Rerun with the original observations and model
+to obtain a v5 report. All four canonical identity payloads above stay
+at version 1. No writer selects a version from the data.
+
+A fixed result owns its exact bound model. An active result owns the full
+candidate model and verifies the selected nested model by value. These
+associations survive copying, replacement and same-version pickle. Verify
+the source, row order, site correspondence, terms and final selection
+even with no weights or history. Geometry-only reports have no model.
+
+In v5 retain `use_ids` for the record labels. Export the canonical
+`model` and its independent `model_fingerprint` for each model owner.
+Record the source and observation fingerprints, ordered row IDs, source
+columns, site indices, connector geometry, working loss map and target,
+applicability, resolved units and every ordered term. Keep disabled terms
+and scalar broadcasts, including on an empty row axis. On the site axis
+preserve input indices and IDs, scalar L2 strength and the equal constant
+vector, and the optional reference even at zero strength. Unequal site
+strengths are invalid. See the [schema reference](../../reference/inverse/separator.md#report-schema-and-source-provenance).
 
 A numerical null requires exactly one local JSON Pointer in the owning
 `unavailable_diagnostics` map, with value `out_of_binary64_range`.
@@ -220,8 +237,11 @@ contribute to a finite aggregate under [ADR 0007](0007-separator-objective-contr
 
 Validate against the ordered source and evaluated weights before projecting
 a bound result. Once flattened, the writers can check finite JSON, local
-absence reasons, types, row order and repeated values. A dictionary cannot
-prove how a numerical result was obtained.
+absence reasons, types, row order and model projections. Verify the
+reported connectors against bound points and domain, even on a failed
+fit. Check the hard precheck and evaluate each objective contribution
+and hard diagnostic at any reported weights. A dictionary cannot prove
+which of two internally consistent sources produced a result.
 
 The writers reject contradictions supported by the payload. A one-row
 weighted norm and weighted RMSE agree, including availability. An available

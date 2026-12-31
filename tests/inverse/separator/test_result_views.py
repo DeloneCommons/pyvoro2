@@ -15,12 +15,15 @@ import pytest
 
 REPORT_ENVELOPE_KEYS = {
     'schema',
+    'use_ids',
     'producer',
     'source',
     'observation_set',
 }
 FIT_REPORT_KEYS = REPORT_ENVELOPE_KEYS | {
     'kind',
+    'model',
+    'model_fingerprint',
     'summary',
     'constraints',
     'fit_records',
@@ -45,6 +48,9 @@ REALIZED_REPORT_KEYS = REPORT_ENVELOPE_KEYS | {
 }
 ACTIVE_REPORT_KEYS = REPORT_ENVELOPE_KEYS | {
     'kind',
+    'model',
+    'model_fingerprint',
+    'active_mask',
     'availability',
     'summary',
     'constraints',
@@ -727,7 +733,7 @@ def test_separator_all_matches_the_api_inventory() -> None:
     inventory = inventory_path.read_text(encoding='utf-8')
     marker = (
         '`pyvoro2.inverse.separator.__all__` contains exactly the following '
-        '53 names:\n\n```text\n'
+        '55 names:\n\n```text\n'
     )
     exported_block = inventory.split(marker, maxsplit=1)[1].split(
         '\n```',

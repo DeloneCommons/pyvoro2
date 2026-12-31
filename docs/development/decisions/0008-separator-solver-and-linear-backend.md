@@ -49,8 +49,13 @@ The four supported combinations have exact meanings:
 
 The default is ``direct + dense`` because the ordinary small-system model is
 quadratic, the direct method is more accurate and efficient there, and NumPy is
-a core dependency. ``direct`` rejects Huber mismatch, active scalar penalties,
-or hard restrictions with an actionable error directing the caller to ADMM.
+a core dependency. ``direct`` rejects Huber mismatch, positive-strength
+penalties and applicable hard rows. A different squared-loss unit,
+disabled term or site reference alone never requires ADMM. An active
+solve checks method compatibility on the full candidate model, including
+with an empty starting mask. Only selected rows enter hard feasibility
+checks and component solves. Re-evaluate the components after each
+selection, including the final refit, under the same fixed-solver rules.
 An explicit ADMM request executes ADMM even for a purely quadratic model. A
 direct quadratic solve may initialize ADMM, but may not replace the requested
 method. A quadratic ADMM result is successful only after the final returned

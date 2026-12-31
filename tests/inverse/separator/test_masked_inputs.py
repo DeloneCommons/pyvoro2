@@ -81,8 +81,11 @@ def test_masked_applicability_cannot_change_a_hard_only_conflict(hidden):
         passed, conflict, _ = problem._hard_precheck(hard)
         assert passed is not hidden
         assert (conflict is not None) is hidden
-        with pytest.raises(ValueError, match='scalar'):
-            sep.fit_weights_from_separators(POINTS[:2], obs, model=bound, solver='admm')
+        fit = sep.fit_weights_from_separators(
+            POINTS[:2], obs, model=bound, solver='admm',
+        )
+        assert fit.is_infeasible is hidden
+        assert fit.to_report(obs)['model']['feasible']['applicable'] == values
 
 
 @pytest.mark.parametrize('where', ['resolver', 'constructor', 'fixed', 'active'])

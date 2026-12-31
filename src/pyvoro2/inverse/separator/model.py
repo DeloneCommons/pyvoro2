@@ -440,8 +440,9 @@ class FitModel(_ObservationBoundResult):
 
         Use the complete candidate set. Observation vectors require explicit
         binding even for one row. A regularization reference follows sites.
-        Binding validates vector and mixed-unit specifications. Public
-        solves and problem exports still require scalar source-space terms.
+        Squared loss, hard intervals or equalities, and ordered soft
+        intervals may use different units. Huber loss and boundary penalties
+        retain their scalar source-space contract.
         """
         if not isinstance(obs, SeparatorObservations):
             raise ValueError('FitModel.bind requires SeparatorObservations')
@@ -473,6 +474,14 @@ class FitModel(_ObservationBoundResult):
         ref = self.regularization.reference
         if ref is not None and ref.shape != (obs.n_points,):
             raise ValueError('regularization.reference must have shape (n,)')
+        # This check also applies to a recovered model already bound to obs.
+        if not self._scalar_source_terms(obs.measurement) and (
+            isinstance(self.mismatch, HuberLoss)
+            or any(not isinstance(p, SoftIntervalPenalty) for p in self.penalties)
+        ):
+            raise ValueError(
+                'HuberLoss and boundary penalties require scalar source-space terms'
+            )
 
     def _resolve(self, obs: SeparatorObservations) -> None:
         _require_intact_observations(obs)
@@ -487,13 +496,6 @@ class FitModel(_ObservationBoundResult):
         object.__setattr__(self, 'feasible', inherit(self.feasible))
         object.__setattr__(self, 'penalties', tuple(map(inherit, self.penalties)))
         _bind_originating_observations(self, obs)
-        if not self._scalar_source_terms(obs.measurement) and (
-            isinstance(self.mismatch, HuberLoss)
-            or any(not isinstance(p, SoftIntervalPenalty) for p in self.penalties)
-        ):
-            raise ValueError(
-                'HuberLoss and boundary penalties require scalar source-space terms'
-            )
 
     def _has_vectors(self) -> bool:
         return any(_row_vectors(term) for term in (self.feasible, *self.penalties))
@@ -560,19 +562,9 @@ def _model_specification(model: FitModel | None) -> FitModel:
     return model
 
 
-def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
-    """Check capabilities before resolution, solver work or v4 export."""
-    require_unmasked(measurement, name='measurement')
-    model = _model_specification(model)
-    if not model._scalar_source_terms(measurement):
-        raise ValueError(
-            'separator solves and exports currently support only scalar '
-            'source-space terms with all hard conditions applicable'
-        )
-    return model
-
-
-def _model_parameters(model: FitModel, mask: np.ndarray | None = None) -> tuple:
+def _model_parameters(
+    model: FitModel, mask: np.ndarray | None = None, *, measurement: str | None = None,
+) -> tuple:
     """Exact, comparable values of ordered, resolved terms on their own axes."""
     model._check_parameters()
 
@@ -583,6 +575,9 @@ def _model_parameters(model: FitModel, mask: np.ndarray | None = None) -> tuple:
         values = []
         for item in fields(term):
             value = getattr(term, item.name)
+            if item.name == 'space' and value is None:
+                # The public problem may keep a reusable scalar specification.
+                value = measurement
             if isinstance(value, np.ndarray):
                 if mask is not None and item.name in columns:
                     value = value[mask]

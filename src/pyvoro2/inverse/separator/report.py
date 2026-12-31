@@ -7,7 +7,9 @@ JSON-friendly dictionaries and row lists for downstream packages.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 import json
+import math
 from pathlib import Path
 import sys
 from typing import Any
@@ -22,10 +24,10 @@ from ..._internal.validation import (
     unmasked_view,
 )
 from ._availability import _check_fields
-from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES
+from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES, _REASON
+from ._report_model import _model_record
 from ._report_validation import _SCHEMA, _validate_projection
 from .constraints import SeparatorObservations
-from .model import _scalar_model
 from .realize import RealizedPairDiagnostics
 from .types import (
     ConnectivityDiagnostics,
@@ -42,10 +44,11 @@ from ._identity import (
 
 
 def _report_envelope(
-    observations: SeparatorObservations,
+    observations: SeparatorObservations, use_ids: bool,
 ) -> dict[str, object]:
     return {
         'schema': dict(_SCHEMA),
+        'use_ids': use_ids,
         'producer': {
             'name': 'pyvoro2',
             'version': __version__,
@@ -248,6 +251,7 @@ def _tessellation_record(diagnostics: Any | None) -> dict[str, object] | None:
 def _conflict_record(
     conflict: HardConstraintConflict | None,
     *,
+    model: dict,
     ids: np.ndarray | None,
 ) -> dict[str, object] | None:
     if conflict is None:
@@ -257,7 +261,11 @@ def _conflict_record(
         'component_nodes': _label_nodes(conflict.component_nodes, ids),
         'cycle_nodes': _label_nodes(conflict.cycle_nodes, ids),
         'constraint_indices': list(conflict.constraint_indices),
-        'terms': list(conflict.to_records(ids=ids)),
+        'terms': [
+            dict(term, row_id=model['row_ids'][term['constraint_index']],
+                 space=model['feasible']['space'][term['constraint_index']])
+            for term in conflict.to_records(ids=ids)
+        ],
     }
 
 
@@ -279,7 +287,35 @@ def _objective_breakdown_record(
         'hard_constraints_satisfied': breakdown.hard_constraints_satisfied,
         'hard_max_violation': breakdown.hard_max_violation,
         'hard_max_tolerance': breakdown.hard_max_tolerance,
+        'hard_by_space': [asdict(group) for group in breakdown.hard_by_space],
+        'hard_worst_row': (
+            None if breakdown.hard_worst_row is None
+            else asdict(breakdown.hard_worst_row)
+        ),
     }
+
+
+def _model_availability(report, missing):
+    """Mark only computed range exits. Mixed maxima have no common unit."""
+    for k, alpha in enumerate(report['model']['mismatch']['alpha']):
+        if alpha is None:
+            missing[f'/model/mismatch/alpha/{k}'] = _REASON
+    objective = report.get('objective_breakdown')
+    if objective is not None:
+        def mark(mapping, path, *names):
+            for name in names:
+                if mapping[name] is not None and math.isinf(mapping[name]):
+                    mapping[name] = None
+                    missing[f'/objective_breakdown/{path}{name}'] = _REASON
+
+        mark(objective, '', 'hard_max_violation', 'hard_max_tolerance')
+        for k, group in enumerate(objective['hard_by_space']):
+            mark(group, f'hard_by_space/{k}/', 'max_violation', 'max_tolerance')
+        worst = objective['hard_worst_row']
+        if worst is not None:
+            mark(worst, 'hard_worst_row/', 'violation', 'tolerance')
+    if missing:
+        report['unavailable_diagnostics'] = missing
 
 
 def _edge_diagnostics_record(diagnostics) -> dict[str, object]:
@@ -324,9 +360,11 @@ def build_fit_report(
     termination = result.solver_termination
     records = result.to_records(constraints, use_ids=use_ids_value)
     edge = _edge_diagnostics_for_result(result, originating)
+    owner = _model_record(result.model)
     report = {
-        **_report_envelope(originating),
+        **_report_envelope(originating, use_ids_value),
         'kind': 'power_weight_fit',
+        **owner,
         'summary': {
             'status': termination.status,
             'is_optimal': bool(result.is_optimal),
@@ -373,7 +411,9 @@ def build_fit_report(
             tuple(int(v) for v in shift_row) for shift_row in result.used_shifts
         ],
         'warnings': list(termination.warnings),
-        'conflict': _conflict_record(termination.conflict, ids=ids),
+        'conflict': _conflict_record(
+            termination.conflict, model=owner['model'], ids=ids,
+        ),
         'connectivity': _connectivity_record(
             identification.connectivity,
             ids=ids,
@@ -386,8 +426,7 @@ def build_fit_report(
     for path, reason in result.unavailable_diagnostics.items():
         if path in ('/rms_residual', '/max_residual'):
             missing[f'/summary{path}'] = reason
-    if missing:
-        report['unavailable_diagnostics'] = missing
+    _model_availability(report, missing)
     return _checked_projection(report)
 
 
@@ -414,7 +453,7 @@ def build_realized_report(
     matching = diagnostics.requested_image_matching
     geometry = diagnostics.geometry
     report = {
-        **_report_envelope(originating),
+        **_report_envelope(originating, use_ids_value),
         'kind': 'realized_pair_diagnostics',
         'summary': {
             'n_constraints': int(originating.n_constraints),
@@ -464,7 +503,6 @@ def build_active_set_report(
         )
 
     state = _accepted_state_from_result(result)
-    _scalar_model(state.origin.candidate_model, result.constraints.measurement)
     inner_fit = state.fit
     final_realization = state.realized
     outer_termination = result.outer_termination
@@ -552,8 +590,10 @@ def build_active_set_report(
     available = result.final_state_available
 
     report = {
-        **_report_envelope(originating),
+        **_report_envelope(originating, use_ids_value),
         'kind': 'self_consistent_power_fit',
+        **_model_record(state.origin.candidate_model),
+        'active_mask': path.active_mask.tolist(),
         'availability': {
             'weights': available,
             'realization': available,
@@ -620,11 +660,10 @@ def build_active_set_report(
             ids=(result.constraints.ids if use_ids_value else None),
         ),
     }
-    if result.unavailable_diagnostics:
-        report['unavailable_diagnostics'] = {
-            f'/summary{path}': reason
-            for path, reason in result.unavailable_diagnostics.items()
-        }
+    _model_availability(report, {
+        f'/summary{path}': reason
+        for path, reason in result.unavailable_diagnostics.items()
+    })
     return _checked_projection(report)
 
 

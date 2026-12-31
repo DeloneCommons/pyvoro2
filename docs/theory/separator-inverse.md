@@ -124,7 +124,10 @@ policy or prior, not information recovered from the disconnected observations.
 ## Noisy observations and the Laplacian estimator
 
 Let \(\lambda_r\ge 0\) be the confidence assigned to observation \(r\). The
-quadratic estimator minimizes measurement-space mismatch:
+quadratic estimator minimizes mismatch in one loss unit. In the following
+system \(y_r^{\mathrm{obs}}\) is the target in that unit, with corresponding
+slope and offset. The source measurement is the default. Changing the loss
+unit keeps the original confidence and can change the optimum.
 
 \[
 \min_w \frac12\sum_r
@@ -226,7 +229,7 @@ problem. A solution selected by a reference or penalty should therefore be
 reported as such, rather than described as uniquely identified by the separator
 observations alone.
 
-For measurement residual
+For the residual in the loss unit
 
 \[
 e_r(w)=\beta_r+\alpha_r(w_{i_r}-w_{j_r})-y_r^{\mathrm{obs}},
@@ -354,7 +357,7 @@ exactly zero without evaluating its exponential, reciprocal, or other branch
 expressions; it does not affect graph coupling, backend selection, or the
 quadratic operator.
 
-A single fixed normal system represents squared measurement mismatch plus
+A single fixed normal system represents squared mismatch in the loss unit plus
 optional L2 regularization. Hard intervals and equalities restrict its feasible
 set but do not change the quadratic objective matrix; their constrained optimum
 need not satisfy the unconstrained normal equation. Huber mismatch and

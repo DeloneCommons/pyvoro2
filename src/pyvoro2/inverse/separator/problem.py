@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextvars import ContextVar
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, fields, replace
 from fractions import Fraction
 import math
 import sys
@@ -28,7 +28,7 @@ from ..._internal.weight_transforms import (
     validate_weight_representation_options,
     weights_to_radii,
 )
-from ._availability import _check_fields
+from ._availability import _check_fields, _require_same
 from ._diagnostics import (
     _Diagnostics,
     _EDGE_COLUMNS,
@@ -62,11 +62,13 @@ from ._quadratic import _gauge_mean
 from .constraints import SeparatorObservations
 from ._identity import (
     _bind_originating_observations, _originating_observations,
-    _require_complete_observations,
+    _require_complete_observations, _require_observation_association, _row_ids,
 )
 from .model import (
+    _ModelState,
+    _model_parameters,
+    _model_specification,
     _row_vectors,
-    _scalar_model,
     ExponentialBoundaryPenalty,
     FitModel,
     FixedValue,
@@ -87,6 +89,8 @@ from .types import (
     ConstraintGraphDiagnostics,
     HardConstraintConflict,
     HardConstraintConflictTerm,
+    HardConstraintSummary,
+    HardConstraintWorstRow,
     PowerFitBounds,
     PowerFitObjectiveBreakdown,
     PowerFitPredictions,
@@ -174,19 +178,14 @@ class _HardRows:
         )
 
 
-class _StagedFitResult(SeparatorFitResult):
-    """Keep internal fixed fits out of the scalar v4 export path, even on copy."""
-
-    __slots__ = ()
-
-    def to_records(self, constraints, *, use_ids=False):
-        raise ValueError('v4 separator exports require scalar source-space terms')
-
-
 class _HardPrecheckDiagnostics:
     """Keep hard-row state and proof warnings local to the problem."""
 
-    __slots__ = ('_precheck_warnings', '_hard_rows', '_resolved_model')
+    __slots__ = ('_precheck_warnings', '_hard_rows', '_model_state')
+
+    @property
+    def _resolved_model(self) -> FitModel:
+        return self._model_state.model
 
     def _add_precheck_warnings(self, warnings: list[str]) -> None:
         for warning in getattr(self, '_precheck_warnings', ()):
@@ -197,6 +196,11 @@ class _HardPrecheckDiagnostics:
 @dataclass(frozen=True, slots=True)
 class SeparatorFitProblem(_HardPrecheckDiagnostics):
     """Resolved fixed-observation separator fit problem.
+
+    The affine coefficients ``alpha``, ``beta``, translated targets ``z_obs``
+    and quadratic weights ``edge_weight`` use ``loss_space`` and ``loss_target``.
+    ``measurement``, ``measurement_target`` and ``edge_diagnostics`` refer to
+    the original observations. Each applicable hard row uses its own unit.
 
     ``offset_identifying_constraint_mask`` is the historical public name for
     the row mask used to decompose the numerical problem.  It includes rows
@@ -237,10 +241,6 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         # row representation overflows. Only the builder may retain those
         # derived infinities; direct construction remains finite-strict.
         from_builder = _ALLOW_DERIVED_NONFINITE_PROBLEM_VALUES.get()
-        if not from_builder:
-            spec = _scalar_model(self.model, self.measurement)
-            resolved = spec.bind(self.constraints)
-            object.__setattr__(self, '_resolved_model', resolved)
         derived_vector = coerce_real_vector if from_builder else coerce_finite_vector
         alpha = _readonly_array(
             derived_vector(self.alpha, name='alpha', n=m),
@@ -305,13 +305,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         )
         object.__setattr__(self, 'hard_feasible', hard_feasible)
         if not from_builder:
-            # Field-only reconstruction (including dataclasses.replace) omits
-            # inherited slots. Rebuild them from the current operands without
-            # changing the supplied public fields.
-            object.__setattr__(self, '_hard_rows', _restore_hard_rows(self))
-            if hard_feasible and self.hard_conflict is None:
-                _, _, warnings = _hard_precheck(self._hard_rows)
-                object.__setattr__(self, '_precheck_warnings', warnings)
+            _restore_problem(self)
 
     def _check_operands(self) -> None:
         """Check recovered fields before candidate evaluation or projection."""
@@ -330,19 +324,14 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         return _target_column(self.constraints, self.measurement)
 
     @property
-    def _loss_space(self) -> str:
+    def loss_space(self) -> str:
+        """Unit of the working affine map and objective mismatch."""
         return _loss_space(self.constraints, self.model)
 
     @property
-    def _loss_target(self) -> np.ndarray:
+    def loss_target(self) -> np.ndarray:
         """The working alpha, beta, z_obs and edge_weight belong to this target."""
-        return _target_column(self.constraints, self._loss_space)
-
-    @property
-    def _result_type(self) -> type[SeparatorFitResult]:
-        if self.model._scalar_source_terms(self.measurement):
-            return SeparatorFitResult
-        return _StagedFitResult
+        return _target_column(self.constraints, self.loss_space)
 
     @property
     def confidence(self) -> np.ndarray:
@@ -383,7 +372,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         """Return the exact fixed least-squares normal operator.
 
         This view is intentionally limited to ``SquaredLoss`` models without
-        positive-strength scalar penalties.  Zero-strength penalties are
+        positive-strength penalties.  Zero-strength penalties are
         absent from the objective.  Hard restrictions may coexist, but they
         remain in ``bounds`` and are not folded into the unconstrained normal
         equation.
@@ -405,7 +394,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         rows = _quadratic_row_data(
             self.alpha,
             self.beta,
-            self._loss_target,
+            self.loss_target,
             self.confidence,
         )
         observation_rhs = _stable_incidence_accumulate(
@@ -479,6 +468,14 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
     def predict_measurement(self, weights: np.ndarray) -> np.ndarray:
         return np.asarray(self.predict(weights).measurement, dtype=np.float64)
 
+    def predict_loss(self, weights: np.ndarray) -> np.ndarray:
+        """Evaluate the loss map using the working coefficients."""
+        w = _validated_weight_vector(self, weights)
+        _require_working_geometry(self)
+        return _stable_affine_difference(
+            self.beta, self.alpha, w[self.constraints.i], w[self.constraints.j],
+        )
+
     def edge_diagnostics(self, weights: np.ndarray) -> AlgebraicEdgeDiagnostics:
         w = _validated_weight_vector(self, weights)
         _require_working_geometry(self)
@@ -542,12 +539,9 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
     # before rebuilding hard rows, without treating those columns as sources.
     for item, value in zip(problem_fields, state):
         object.__setattr__(problem, item.name, unmasked_view(value, name=item.name))
-    spec = _scalar_model(problem.model, problem.measurement)
-    resolved = spec.bind(problem.constraints)
-    object.__setattr__(problem, '_resolved_model', resolved)
-    object.__setattr__(problem, '_hard_rows', _restore_hard_rows(problem))
-    warnings = state[-1] if len(state) > len(problem_fields) else ()
-    object.__setattr__(problem, '_precheck_warnings', warnings)
+    _restore_problem(problem)
+    if len(state) > len(problem_fields):
+        _require_same('precheck warnings', state[-1], problem._precheck_warnings)
 
 
 # Frozen slotted dataclasses omit inherited slots from copies and pickle.
@@ -555,20 +549,34 @@ SeparatorFitProblem.__getstate__ = _problem_getstate
 SeparatorFitProblem.__setstate__ = _problem_setstate
 
 
-def _restore_hard_rows(problem: SeparatorFitProblem) -> _HardRows | None:
-    """Rebuild private state from the current public scalar operands."""
+def _restore_problem(problem: SeparatorFitProblem) -> None:
+    """Recover the same compact rows, maps and proof as a fresh build.
+
+    Only the builder can supply derived infinities. Require exact agreement
+    with its columns before accepting them from a same-version pickle.
+    """
+    if not isinstance(problem.bounds, PowerFitBounds):
+        raise ValueError('invalid separator problem bounds')
     _check_fields(problem.bounds)
-    lower = problem.bounds.measurement_lower
-    upper = problem.bounds.measurement_upper
-    m = problem.constraints.n_constraints
-    if not m or lower is None or upper is None:
-        return None
-    return _HardRows(
-        problem.constraints, np.arange(m),
-        np.full(m, problem.measurement == 'position'),
-        problem.alpha, problem.beta, problem.bounds,
-        _hard_accepted_measurement_bounds(lower, upper),
-    )
+    if not isinstance(problem.model, FitModel):
+        raise ValueError('model must be a FitModel')
+    spec = _model_specification(problem.model)
+    rebuilt = _assemble_power_fit_problem(spec.bind(problem.constraints))
+    for f in fields(problem):
+        name = f.name
+        if name in ('constraints', 'model'):
+            continue
+        if name == 'bounds':
+            for column in fields(problem.bounds):
+                key = column.name
+                _require_same(key, getattr(problem.bounds, key),
+                              getattr(rebuilt.bounds, key))
+        else:
+            _require_same(name, getattr(problem, name), getattr(rebuilt, name))
+        # Restore immutable storage as well as the derived values.
+        object.__setattr__(problem, name, getattr(rebuilt, name))
+    for slot in _HardPrecheckDiagnostics.__slots__:
+        object.__setattr__(problem, slot, getattr(rebuilt, slot))
 
 
 def _hard_precheck(
@@ -605,7 +613,7 @@ def build_power_fit_problem(
 
     # Keep an implicitly bound scalar specification reusable on another
     # source. An explicitly bound model retains its original association.
-    specification = _scalar_model(model, constraints.measurement)
+    specification = _model_specification(model)
     return _assemble_power_fit_problem(
         specification.bind(constraints), specification=specification,
     )
@@ -655,7 +663,7 @@ def _assemble_power_fit_problem(
             hard_conflict=conflict,
         )
         object.__setattr__(problem, '_hard_rows', hard)
-        object.__setattr__(problem, '_resolved_model', model)
+        object.__setattr__(problem, '_model_state', _ModelState(model))
         object.__setattr__(problem, '_precheck_warnings', precheck_warnings)
         return problem
     finally:
@@ -685,31 +693,6 @@ def build_power_fit_result(
     non-optimal status and ``converged=False``.
     """
 
-    _scalar_model(problem.model, problem.measurement)
-    return _build_power_fit_result(
-        problem, weights, solver=solver, linear_backend=linear_backend,
-        status=status, status_detail=status_detail, converged=converged,
-        n_iter=n_iter, warnings=warnings, canonicalize_gauge=canonicalize_gauge,
-        r_min=r_min, weight_shift=weight_shift,
-    )
-
-
-def _build_power_fit_result(
-    problem: SeparatorFitProblem,
-    weights: np.ndarray,
-    *,
-    solver: str = 'external',
-    linear_backend: str | None = None,
-    status: str = 'optimal',
-    status_detail: str | None = None,
-    converged: bool = True,
-    n_iter: int = 0,
-    warnings: tuple[str, ...] = (),
-    canonicalize_gauge: bool = True,
-    r_min: float = 0.0,
-    weight_shift: float | None = None,
-) -> SeparatorFitResult:
-    """Check the actual outgoing candidate before computing source diagnostics."""
     solver = require_string(solver, name='solver')
     linear_backend = require_optional_string(
         linear_backend,
@@ -770,7 +753,7 @@ def _build_power_fit_result(
         weight_shift=weight_shift_value,
     )
     diagnostics = _Diagnostics(problem.constraints, w)
-    result = problem._result_type(
+    result = SeparatorFitResult(
         status=status,
         status_detail=status_detail,
         hard_feasible=bool(problem.hard_feasible),
@@ -909,10 +892,23 @@ def _require_working_geometry(problem: SeparatorFitProblem) -> None:
 
     # Compare against the operational coefficients, including legitimate
     # derived infinities. Descriptive slopes have their own rounding rule.
-    canonical = _measurement_geometry(problem.constraints, problem._loss_space)
+    canonical = _measurement_geometry(problem.constraints, problem.loss_space)
     for name in ('alpha', 'beta'):
         if not np.array_equal(getattr(problem, name), getattr(canonical, name)):
             raise ValueError(f'non-canonical separator coefficient {name}')
+    # Equal maps do not imply equal hard endpoints, enabled rows or costs.
+    # Preserve the reusable scalar specification on the public problem while
+    # checking it against the immutable model that owns the derived rows.
+    state = problem._model_state
+    if state.check(problem.constraints) is not problem.model:
+        if problem.model._observations is not None:
+            _require_observation_association(
+                problem.model._observations, problem.constraints, context='fit model',
+            )
+        if state.parameters != _model_parameters(
+            problem.model, measurement=problem.measurement,
+        ):
+            raise ValueError('problem model differs from its resolved model')
 
 
 def _edge_projection(diagnostics: _Diagnostics) -> AlgebraicEdgeDiagnostics:
@@ -962,39 +958,58 @@ def _penalty_values(
     return _penalty_value(measurement, penalty)
 
 
-@dataclass(frozen=True, slots=True)
-class _HardSummary:
-    space: str
-    satisfied: bool
-    max_violation: float
-    max_tolerance: float
-
-
-@dataclass(frozen=True, slots=True)
-class _MixedObjectiveBreakdown(PowerFitObjectiveBreakdown):
-    """The two raw maxima have no common unit. Keep them out of scalar v4."""
-
-    hard_max_violation: None = field(default=None, init=False)
-    hard_max_tolerance: None = field(default=None, init=False)
-    hard_by_space: tuple[_HardSummary, ...]
-
-
 def _hard_constraint_status(
-    problem: SeparatorFitProblem,
+    hard: _HardRows | None,
     weights: np.ndarray,
-) -> tuple[_HardSummary, ...]:
-    hard = problem._hard_rows
+) -> tuple[tuple[HardConstraintSummary, ...], HardConstraintWorstRow | None]:
     if hard is None:
-        return ()
-    # Each original predicate decides its own row before any reduction.
+        return (), None
+    # The predicate classifies the original endpoints before any reduction.
     satisfied, violation, tolerance = hard.status(weights)
-    return tuple(
-        _HardSummary(
+    groups = tuple(
+        HardConstraintSummary(
             space, bool(np.all(satisfied[mask])),
             float(np.max(violation[mask])), float(np.max(tolerance[mask])),
         )
         for space, mask in (('fraction', ~hard.position), ('position', hard.position))
         if np.any(mask)
+    )
+
+    predicted = None
+
+    def severity(k):
+        nonlocal predicted
+        # Exact ratios of rounded diagnostics avoid overflow, underflow and
+        # spurious ties. Only ranking needs this arithmetic, never admission.
+        if violation[k] == 0:
+            return 0
+        if math.isfinite(violation[k]):
+            return _fraction(violation[k]) / _fraction(tolerance[k])
+        if predicted is None:
+            predicted = hard.predict(weights)
+        lower = _fraction(hard.bounds.measurement_lower[k])
+        upper = _fraction(hard.bounds.measurement_upper[k])
+        if math.isfinite(predicted[k]):
+            # A gap can exceed binary64 even between two finite endpoints.
+            y = _fraction(predicted[k])
+            tol = _fraction(tolerance[k])
+        elif math.isfinite(hard.alpha[k]):
+            # Rank a range exit using the finite map operands. This cannot
+            # make the failed binary64 predicate pass.
+            i = hard.observations.i[hard.indices[k]]
+            j = hard.observations.j[hard.indices[k]]
+            z = _fraction(weights[i]) - _fraction(weights[j])
+            y = _fraction(hard.beta[k]) + _fraction(hard.alpha[k]) * z
+            scale = max(abs(lower), abs(y), abs(upper))
+            tol = _fraction(HARD_ATOL) + _fraction(HARD_RTOL) * scale
+        else:
+            return math.inf
+        return max(lower - y, y - upper, 0) / tol
+
+    k = max(range(len(hard.indices)), key=severity)
+    return groups, HardConstraintWorstRow(
+        int(hard.indices[k]), hard.bounds.row_ids[k], hard.bounds.spaces[k],
+        float(violation[k]), float(tolerance[k]),
     )
 
 
@@ -1027,7 +1042,7 @@ def _penalty_total(
     space = getattr(penalty, 'space', None) or obs.measurement
     values = np.zeros(obs.n_constraints)
     for rows, term in _penalty_blocks(penalty, np.arange(obs.n_constraints)):
-        if space == problem._loss_space:
+        if space == problem.loss_space:
             alpha, beta = problem.alpha[rows], problem.beta[rows]
         else:
             alpha, beta = _working_coefficients(
@@ -1051,7 +1066,7 @@ def _objective_breakdown(
         problem.alpha,
         left,
         right,
-        problem._loss_target,
+        problem.loss_target,
         confidence,
         problem.model.mismatch,
     )
@@ -1067,21 +1082,19 @@ def _objective_breakdown(
         problem.regularization_reference,
         problem.regularization_strength,
     )
-    hard = _hard_constraint_status(problem, weights)
-    terms = dict(
+    hard, worst = _hard_constraint_status(problem._hard_rows, weights)
+    single = hard[0] if len(hard) == 1 else None
+    return PowerFitObjectiveBreakdown(
         total=float(_stable_sum_scalar(mismatch, penalties_total, reg)),
         mismatch=float(mismatch),
         penalties_total=float(penalties_total),
         penalty_terms=tuple(penalty_terms_list),
         regularization=float(reg),
         hard_constraints_satisfied=all(group.satisfied for group in hard),
-    )
-    if len(hard) > 1:
-        return _MixedObjectiveBreakdown(**terms, hard_by_space=hard)
-    return PowerFitObjectiveBreakdown(
-        **terms,
-        hard_max_violation=hard[0].max_violation if hard else 0.0,
-        hard_max_tolerance=hard[0].max_tolerance if hard else 0.0,
+        hard_max_violation=single.max_violation if single else (None if hard else 0.),
+        hard_max_tolerance=single.max_tolerance if single else (None if hard else 0.),
+        hard_by_space=hard,
+        hard_worst_row=worst,
     )
 
 
@@ -1467,6 +1480,9 @@ def _prepare_rows(model: FitModel) -> tuple[np.ndarray, _HardRows | None]:
         measurement_lower=lower, measurement_upper=upper,
         difference_lower=np.minimum(z_lo, z_hi),
         difference_upper=np.maximum(z_lo, z_hi),
+        constraint_indices=tuple(indices.tolist()),
+        spaces=tuple(take(feasible.space).tolist()),
+        row_ids=tuple(_row_ids(obs)[k] for k in indices),
     )
     return coupling, _HardRows(
         obs, indices, position, alpha, beta, bounds, projection,

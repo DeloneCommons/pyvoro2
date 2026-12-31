@@ -317,12 +317,13 @@ Omitted units inherit the source measurement. Equal hard endpoints specify
 a fixed value. The reference always follows site order, even when the
 number of sites equals the number of observations.
 
-**Binding only.** You can also validate per-observation conditions and
-different term units with `bind`. Fixed and active fits and problem export
-still require scalar terms in the source unit with every hard condition
-applicable. They reject unsupported specifications before solving.
+Use `.bind(obs)` whenever a hard or soft parameter is a row vector.
+Its shape must be exactly `(m,)` in the local order of the `m` observations,
+even with zero rows. A site reference alone needs no explicit binding.
+Use one squared-loss unit for the fit, one unit per hard row and one unit
+per soft interval term. The order of soft terms matters for replay.
 See the [binding reference](../../reference/inverse/separator.md#binding-model-terms)
-for the accepted shapes.
+for the accepted shapes and scalar families.
 
 Each term has its own activation rule. Zero confidence removes the
 observation's mismatch. A zero strength removes just that penalty on
@@ -331,16 +332,94 @@ prediction is inside the preferred interval and its penalty is zero.
 An `applicable=False` entry skips only the hard condition. Binding still
 checks its parameters.
 
-For example, consider two images of the same pair with lengths 2 and 3.
-For `z = w[0] - w[1]`, the fraction on the first image is `0.5 + z/8`
-and the position on the second is `1.5 + z/6`. The respective intervals
-`[0.20, 0.30]` and `[1.05, 1.20]` allow `-2.4 <= z <= -1.8` in exact
-arithmetic. This illustrates the [internal hard-row checks](../../reference/inverse/separator.md#hard-conditions-on-selected-rows).
-Solving this mixed model is still outside the public interface.
+### Fit two images of one pair
+
+The points below lie eight units apart along a periodic axis of length five.
+Relative to the original input coordinates, shifts `-2` and `-1` give oriented
+connectors of lengths two and three. Both targets are fractions, but the
+loss measures positions. The first hard condition restricts a fraction,
+the second a position.
+
+```python
+import numpy as np
+import pyvoro2 as pv
+from pyvoro2.inverse import separator as sep
+
+points = np.array([[.5, 1., 1.], [8.5, 1., 1.]])
+box = pv.OrthorhombicCell(((0., 5.), (0., 2.), (0., 2.)), periodic=(True,) * 3)
+rows = [(0, 1, .25, (-2, 0, 0)), (0, 1, .25, (-1, 0, 0))]
+obs = sep.resolve_separator_observations(
+    points, rows, domain=box, measurement="f", confidence=[1., 1.],
+)
+model = sep.FitModel(
+    sep.SquaredLoss(space="p"),
+    feasible=sep.Interval([.20, 1.05], [.30, 1.20], space=["f", "p"]),
+).bind(obs)
+fit = sep.fit_weights_from_separators(points, obs, model=model, solver="admm")
+problem = sep.build_power_fit_problem(obs, model=model)
+assert fit.is_optimal and fit.objective.hard_constraints_satisfied
+np.testing.assert_allclose(fit.weights[0] - fit.weights[1], -12/5, atol=1e-8)
+np.testing.assert_allclose(fit.objective.total, 53/800, atol=1e-8)
+print(problem.measurement_target, problem.loss_target)  # [.25, .25] and [.5, .75]
+print(fit.residuals)  # fraction residuals, approximately [-.05, .116667]
+image_report = fit.to_report(obs)
+image_obs = obs
+```
+
+For `z = w[0] - w[1]` the two hard predictions are `0.5 + z/8` and
+`1.5 + z/6`. The ideal intersection is `[-12/5, -9/5]`. Minimizing half
+the sum of squared position errors gives `-36/13` without hard conditions
+and `-12/5` with both. Keep both hard rows and add only
+`SoftIntervalPenalty(1.15, 1.25, strength=[0., 4.], space="p")` to obtain
+the ideal `-172/75`. Adding only `L2Regularization(.05, [0., 0.])` to the
+hard model gives weights `[-90/83, 90/83]`. L2 is counted once per site.
+These are ideal optima. ADMM has separate iteration and hard tolerances.
+
+To disable only the first hard condition, pass `applicable=[False, True]`
+to the interval before binding. Both rows still contribute loss. To choose
+which observations enter an active fit, pass a Boolean `active0` mask.
+The active solver projects all row parameters from the full model at each
+step so a dropped image can re-enter with its original terms.
+
+```python
+options = sep.ActiveSetOptions(add_after=1, drop_after=1, relax=1., max_iter=1)
+
+def from_empty(bound):
+    return sep.solve_self_consistent_power_weights(
+        points, obs, domain=box, model=bound, active0=np.zeros(2, dtype=bool),
+        fit_solver="admm", options=options, return_history=True,
+    )
+
+active = from_empty(model)
+step, = active.history
+assert (step.n_active_fit, step.n_realized, step.n_active) == (0, 2, 2)
+assert step.rms_residual_all == .25  # equal weights, measured in fractions
+assert active.termination == "max_outer_iter" and active.fit.is_optimal
+assert active.active_mask.tolist() == [True, True]
+assert active.rms_residual_all < .1  # fresh two-row refit
+
+conflicting = sep.FitModel(
+    sep.SquaredLoss(space="p"),
+    feasible=sep.Interval([.20, 1.25], [.30, 1.30], space=["f", "p"]),
+).bind(obs)
+failed = from_empty(conflicting)
+failure_report = failed.to_report()
+assert failed.termination == "max_outer_iter" and len(failed.history) == 1
+assert failed.fit.status == "infeasible_hard_constraints"
+assert failed.fit.weights is None and failed.realized is None
+assert failure_report["fit"]["conflict"] is not None
+assert failure_report["active_mask"] == [True, True]
+```
+
+Both images entered on the last update. The mandatory refit adds no
+history row. Its failure preserves the outer stop, accepted mask, witness
+and both models. It supplies no stale radii, geometry or final weighted
+summaries. Starting the conflicting case with both rows selected instead
+stops at `infeasible_active_set` before the first realization.
 
 ### Objective normalization
 
-For residual
+Use the slope, offset and target in the **loss** unit for the residual
 
 $$
 e_r(w)=\beta_r+\alpha_r(w_{i_r}-w_{j_r})-\mathrm{target}_r,
@@ -401,7 +480,7 @@ continuous at $\epsilon$; the derivative jumps at $m$, so no unique derivative
 is claimed there. The parameters require `upper > lower`, `margin > 0`,
 `0 < epsilon < margin`, `2 * margin <= upper - lower`, and `strength >= 0`.
 
-A scalar penalty with `strength=0` is mathematically absent. Its value and
+A penalty with `strength=0` on every row is mathematically absent. Its value and
 derivatives are exactly zero without evaluating dangerous branch expressions;
 it does not force ADMM, hide the quadratic operator, change graph coupling, or
 change the fitted solution. An exactly zero named report component may remain.
@@ -418,7 +497,7 @@ $$
 where $\epsilon_{64}$ is float64 machine epsilon. The row is satisfied exactly
 when $v\le t$ and the three values are finite. The precheck allows for
 rounding both the prediction and this comparison. ADMM projects between
-the accepted measurement endpoints and has separate stopping tolerances.
+the accepted endpoints in each hard unit and has separate stopping tolerances.
 Even for a fixed value close to $10^{-12}$, problem construction and
 ADMM find each endpoint in bounded work. The endpoint passes the row
 test and the next float outward fails. The original bounds still
@@ -453,9 +532,12 @@ print(sparse_fit.solver_termination.solver)          # direct
 print(sparse_fit.solver_termination.linear_backend)  # sparse
 ```
 
-`solver='direct'` accepts a purely quadratic model. Huber mismatch, hard
-constraints, and positive-strength scalar penalties require
-`solver='admm'`. Whenever a component solve is required, explicit ADMM runs the
+`solver='direct'` accepts a purely quadratic model. Huber mismatch,
+applicable hard constraints and positive-strength penalties require
+`solver='admm'`. Disabled terms alone never require ADMM. Active calls check
+the method against all candidate rows before iterating, even for empty
+`active0`. Feasibility is checked only on the current selection.
+Whenever a component solve is required, explicit ADMM runs the
 iterative method, including for a purely quadratic model.
 `linear_backend='dense'` never imports SciPy;
 `linear_backend='sparse'` explicitly requires it. Neither route changes backend
@@ -528,8 +610,8 @@ The result contains:
 - `edge_diagnostics` with quantities such as `z_obs`, `z_fit`, and weighted
   difference-space inconsistency summaries,
 - `objective_breakdown` with mismatch, penalty, and regularization totals for
-  the packaged candidate weights, plus `hard_max_violation` and the
-  scale-aware `hard_max_tolerance` used for hard-bound classification,
+  the packaged candidate weights, plus the hard status, per-unit maxima
+  and worst applicable row,
 - solver/termination metadata including optional `status_detail`,
 - and explicit infeasibility reporting for contradictory hard constraints.
 
@@ -594,7 +676,7 @@ reported by `effective_observation_components`, and
 `relative_component_offsets_identified_by_data` is true exactly when this graph
 is connected. A positive L2 regularization term guarantees selection of
 otherwise free component offsets and is reported by
-`component_offsets_selected_by_objective`. Other supported scalar penalties are
+`component_offsets_selected_by_objective`. Other supported penalties are
 not classified as selecting offsets because they may have flat regions or zero
 strength.
 
@@ -702,9 +784,36 @@ if inner["conflict"] is not None:
 ```
 
 For a weighted candidate, read `fit.objective.hard_constraints_satisfied`.
-Each row is checked separately on the final prediction, including
-zero-confidence rows. The maximum violation and maximum tolerance can
-describe different rows.
+Each applicable row is checked separately on the final prediction, including
+zero-confidence rows. In `fit.objective.hard_by_space` each unit has its
+own `satisfied`, `max_violation` and `max_tolerance`. The two maxima may
+belong to different rows. `hard_max_violation` and `hard_max_tolerance`
+remain available in a single unit, are zero without applicable rows and
+are `None` for mixed units.
+
+To find the **worst row**, compare each violation to its own tolerance.
+For the two-image example, try zero weights and change the upper bounds.
+
+```python
+trial_model = sep.FitModel(
+    sep.SquaredLoss(space="p"),
+    feasible=sep.Interval([.20, 1.05], [.375, 1.374], space=["f", "p"]),
+).bind(image_obs)
+trial_problem = sep.build_power_fit_problem(image_obs, model=trial_model)
+trial = sep.build_power_fit_result(
+    trial_problem, np.zeros(2), status="trial", converged=False,
+)
+worst = trial.objective.hard_worst_row
+assert worst.constraint_index == 0 and worst.space == "fraction"
+assert worst.row_id == image_report["model"]["row_ids"][0]
+print(worst.violation, worst.tolerance)
+```
+
+Here the fraction gap of 0.125 divided by its tolerance exceeds the
+position gap of about 0.126 divided by its tolerance. Exact ties, including
+zero violations throughout, select the first applicable row in fit order.
+With no applicable rows there is no worst row. Without weights there is no
+evaluated objective. A precheck conflict is separate from this ranking.
 
 If ADMM runs out of iterations with a usable candidate, `max_iter` retains
 the weights with `converged=False`. If ADMM completes but the required
@@ -949,7 +1058,11 @@ the problem from the reordered observations. Permuting fields of a derived
 graph with `dataclasses.replace` can leave the retained confidence values
 in the old order.
 
-The view names the two systems separately:
+The operator uses `problem.alpha`, `problem.beta` and `problem.loss_target`
+in `problem.loss_space`. Here the observed value in the normal system is
+the loss target. For raw observations use `problem.measurement_target`,
+`problem.predict_measurement(weights)` and `problem.edge_diagnostics(weights)`.
+Compare with `problem.predict_loss(weights)` to inspect the two units.
 
 $$
 \rho_r=c_r\alpha_r^2,
@@ -1045,9 +1158,9 @@ frame reuse, prepared solvers across changing frames, parallel tessellation,
 GPU/distributed execution, or scalable all-pairs observation construction.
 
 The fixed normal system is available only for `SquaredLoss` with no
-positive-strength scalar penalties. Zero-strength penalties are absent, so
+positive-strength penalties. Zero-strength penalties are absent, so
 they do not hide this view. Huber mismatch and positive-strength
-scalar-penalty models still expose `problem.observation_graph`, but
+penalty models still expose `problem.observation_graph`, but
 `problem.quadratic_operator` raises `ValueError` rather than claiming to
 represent their full objective. Hard interval or equality restrictions may
 coexist with the quadratic view; they remain separately visible through
@@ -1204,6 +1317,8 @@ remain a material part of active-set runtime.
 Useful fields include:
 
 - `result.constraints`: the resolved pair set used throughout the solve,
+- `result.model` and `result.fit.model` hold the full candidate specification
+  and the selected fit specification, both bound to their own observations,
 - `result.active_mask`: final active-set membership,
 - `result.realized`: optional realized-face matching diagnostics, including
   `unaccounted_pairs` when the final tessellation realizes candidate-absent
@@ -1318,14 +1433,24 @@ These helpers keep the core API numerical while making it straightforward to
 feed results into custom logs, JSON encoders, or dataframe construction in a
 downstream package.
 
-### Migrating a reader to v4
+### Migrating a reader to v5
 
-Read `schema.version` on every report, including nested fits and
-realizations. New reports always use version 4, even for ordinary finite
-data. The schema name, report kinds and v1 observation identities stay
-the same. Use the existing reader for saved v1 files. There is no conversion
-or version selector. Versions 2 and 3 belong to the archived development line.
+Check `schema.version` on each report, including nested fits and
+realizations. New reports always use integer version 5. The schema name,
+report kinds and v1 observation identities stay the same. Keep saved v1
+or v4 files with their matching reader. Versions 2 and 3 belong to the
+archived development line. To obtain v5, rerun with the original observations
+and model. Old diagnostics cannot recover a missing model. There is no
+writer switch or implicit conversion.
 
+Read the full candidate `model`, final `active_mask` and selected
+`fit.model` even when there is no history or final geometry. Geometry-only
+reports have no model. `use_ids` specifies how to read site labels in records.
+The model always carries both the site index axis and its ID correspondence.
+For mixed hard conditions read `hard_by_space` and `hard_worst_row`.
+An aggregate without a common unit is structurally null.
+
+The numerical availability rules from v4 still apply.
 Consider two unit-separated sites with fraction targets \(0.5,M\) and
 confidences \(1,0\), where \(M\) is the largest finite binary64 value.
 The second algebraic residual \(2M-1\) is outside the range. Its measurement
@@ -1392,7 +1517,7 @@ retains its existing `kind` and adds the same versioned envelope:
 ```python
 assert fit_report['schema'] == {
     'name': 'pyvoro2.inverse.separator.report',
-    'version': 4,
+    'version': 5,
 }
 assert fit_report['producer'] == {
     'name': 'pyvoro2',
@@ -1431,6 +1556,8 @@ Report sections map to the same scientific layers:
 | Report section | Layer |
 |---|---|
 | fit `weights`, `radii`, `weight_shift` | state |
+| fit and active `model`, `model_fingerprint` | resolved terms, observations and sites |
+| active `active_mask` | selection of rows for the nested fit |
 | fit `connectivity` | identification and graph context for algebraic diagnostics |
 | fit `constraints`, `fit_records`, and residual summaries in `summary` | observations |
 | fit `objective_breakdown` | objective |
@@ -1442,10 +1569,9 @@ Report sections map to the same scientific layers:
 
 The exact fit `objective_breakdown` fields are `total`, `mismatch`,
 `penalties_total`, `penalty_terms`, `regularization`,
-`hard_constraints_satisfied`, `hard_max_violation`, and
-`hard_max_tolerance`. The last two are respectively the maximum raw violation
-and the maximum rowwise tolerance actually used, or zero when no hard bounds
-exist.
+`hard_constraints_satisfied`, `hard_max_violation`, `hard_max_tolerance`,
+`hard_by_space` and `hard_worst_row`.
+See [reading a hard-constraint result](#reading-a-hard-constraint-result).
 
 To serialize them directly:
 
@@ -1462,6 +1588,74 @@ The active report's `availability` block records `weights`, `realization`,
 is the final fit status, and weights-dependent report sections and summary
 values are JSON null. The nested fit still reports its own status and
 convergence while the active summary retains the outer stop reason.
+
+### Replay a model on its observations
+
+Start with the exact source data and ordered observations used for the
+[two-image fit](#fit-two-images-of-one-pair). The code below covers squared
+loss, hard intervals or fixed values and ordered soft intervals. The
+`broadcast` entries restore scalar parameters even when the row axis is
+empty. A null reference stays distinct from a vector of zeros.
+
+```python
+import json
+
+def replay_squared(report, observations):
+    sep.dumps_report_json(report)  # validate the v5 structure and repeated fields
+    data = report["model"]
+    if data["mismatch"]["kind"] != "SquaredLoss":
+        raise ValueError("expected squared loss")
+
+    def interval(term):
+        if term is None:
+            return None
+        parameters = dict(term)
+        constructor = {
+            "Interval": sep.Interval,
+            "FixedValue": sep.FixedValue,
+            "SoftIntervalPenalty": sep.SoftIntervalPenalty,
+        }[parameters.pop("kind")]
+        parameters.update(parameters.pop("broadcast"))
+        return constructor(**parameters)
+
+    reg = data["sites"]["regularization"]
+    bound = sep.FitModel(
+        sep.SquaredLoss(space=data["mismatch"]["space"]),
+        feasible=interval(data["feasible"]),
+        penalties=tuple(interval(term) for term in data["penalties"]),
+        regularization=sep.L2Regularization(reg["scalar_strength"], reg["reference"]),
+    ).bind(observations)
+    problem = sep.build_power_fit_problem(observations, model=bound)
+    check = sep.build_power_fit_result(
+        problem, np.zeros(observations.n_points), status="trial", converged=False,
+    ).to_report(observations)
+    for key in ("source", "observation_set", "model", "model_fingerprint"):
+        if check[key] != report[key]:
+            raise ValueError(f"mismatched {key}")
+    return problem
+
+saved = json.loads(sep.dumps_report_json(image_report))
+restored = replay_squared(saved, image_obs)
+points_again = np.array(saved["source"]["points"])
+repeat = sep.fit_weights_from_separators(
+    points_again, image_obs, model=restored.model, solver="admm",
+)
+assert repeat.is_optimal
+assert restored.objective_breakdown(repeat.weights) == repeat.objective
+
+full = replay_squared(failure_report, image_obs)
+selected = image_obs.subset(failure_report["active_mask"])
+nested = replay_squared(failure_report["fit"], selected)
+assert nested.bounds.row_ids == tuple(failure_report["fit"]["model"]["row_ids"])
+```
+
+For scalar source-space models, use `HuberLoss(delta)` or construct
+`ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` from their
+saved numeric parameters, omitting the metadata `kind` and `space`.
+The [reference](../../reference/inverse/separator.md#report-schema-and-source-provenance)
+lists the model fields. Save solver options separately if you want to
+repeat a particular run. A snapshot identifies the model and observations,
+without promising a bitwise replay of a solver trajectory.
 
 ## Native Huber fit on sparse outliers
 
@@ -1586,9 +1780,10 @@ The built-in objective family remains compact:
   `ReciprocalBoundaryPenalty`
 - regularization: `L2Regularization`
 
-That set is broad enough for the current generic inverse workflow while keeping
-hard-feasibility checks, residual diagnostics, and solver behavior easy to
-reason about.
+Use squared loss with soft intervals for row parameters, disabled
+hard rows or units different from the source measurement. Huber and the
+two boundary penalties require scalar terms in the source space.
+A site reference is always a separate site vector.
 
 Additional mismatch or penalty families should wait until downstream packages
 validate a concrete need for them. In particular, pyvoro2 does **not** try to
@@ -1605,7 +1800,7 @@ Four focused notebooks complement the guide:
 - [`06_powerfit_reports`](../../notebooks/06_powerfit_reports.md)
   shows how to export low-level fits, realized-pair diagnostics, and
   self-consistent active-set results as rows or JSON-friendly reports.
-  It includes the v4 mask and numerical null example.
+  It includes v5 model replay, failed refitting and numerical nulls.
 - [`07_powerfit_infeasibility`](../../notebooks/07_powerfit_infeasibility.md)
   shows how contradictory hard restrictions are reported through
   `status`, `is_infeasible`, `conflict`, and report bundles.

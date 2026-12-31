@@ -1,8 +1,8 @@
 """Separator-specific inverse fitting, diagnostics, and advanced workflows.
 
-The fixed-observation solver is exact for its selected convex model. The
-realization-aware active-set workflow is a separate experimental outer
-algorithm and does not carry a universal convergence guarantee.
+Pure quadratic components carry an objective-gap check. Constrained or
+penalized ADMM components use residual stopping and final hard checks.
+The experimental realization-aware outer loop has no convergence guarantee.
 """
 
 from __future__ import annotations
@@ -64,6 +64,8 @@ from .types import (
     ConstraintGraphDiagnostics,
     HardConstraintConflict,
     HardConstraintConflictTerm,
+    HardConstraintSummary,
+    HardConstraintWorstRow,
     PowerFitBounds,
     PowerFitObjectiveBreakdown,
     PowerFitPredictions,
@@ -102,6 +104,8 @@ __all__ = [
     'ConnectivityDiagnostics',
     'ConnectivityDiagnosticsError',
     'HardConstraintConflictTerm',
+    'HardConstraintSummary',
+    'HardConstraintWorstRow',
     'HardConstraintConflict',
     'PowerFitBounds',
     'PowerFitPredictions',

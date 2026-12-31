@@ -144,9 +144,9 @@ def test_missing_boundary_is_not_json_null_or_a_file_write(tmp_path, hidden):
     assert json.loads(path.read_text(encoding='utf-8')) == report
 
 
-def test_identical_clean_v4_reports_and_v1_identity_after_restoration(active):
+def test_identical_clean_v5_reports_and_v1_identity_after_restoration(active):
     report = active.to_report(use_ids=True)
-    assert report['schema']['version'] == 4
+    assert report['schema']['version'] == 5
     assert report['diagnostics'][1]['site_i'] == IDS[0]
     assert report['diagnostics'][1]['site_j'] == IDS[1]
     assert report['diagnostics'][1]['row_id'].startswith('pyvoro2-separator-row-v1:')

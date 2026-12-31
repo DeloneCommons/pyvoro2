@@ -1,0 +1,575 @@
+"""Rebuild v5 terms independently, using only JSON and the verified source."""
+
+import copy
+from dataclasses import replace
+import json
+import pickle
+import sys
+import warnings
+
+import numpy as np
+import pytest
+
+import pyvoro2 as pv
+import pyvoro2.planar
+from pyvoro2.inverse import separator as sep
+from pyvoro2.inverse.separator._identity import _fingerprint_payload
+
+
+POINTS = np.array([[.5, 1.], [8.5, 1.]])
+BOX = pv.planar.RectangularCell(((0., 5.), (0., 2.)), periodic=(True, True))
+ROWS = [(0, 1, .25, (-2, 0)), (0, 1, .25, (-1, 0))]
+IDS = [2**80 + 53, 7]
+REASON = 'out_of_binary64_range'
+
+
+@pytest.fixture(autouse=True, params=[{}, {'all': 'raise'}], ids=['default', 'strict'])
+def policy(request):
+    with warnings.catch_warnings(), np.errstate(**request.param):
+        warnings.simplefilter('error', RuntimeWarning)
+        before = np.geterr()
+        yield
+        assert np.geterr() == before
+
+
+def _observations(rows=ROWS, **kwargs):
+    return sep.resolve_separator_observations(
+        POINTS, rows, domain=BOX, ids=IDS, measurement='f', **kwargs,
+    )
+
+
+def _term(saved):
+    if saved is None:
+        return None
+    data = dict(saved)
+    kind = data.pop('kind')
+    if kind == 'HuberLoss':
+        return sep.HuberLoss(data['delta'])
+    if kind == 'SquaredLoss':
+        return sep.SquaredLoss(space=data['space'])
+    if kind in ('Interval', 'FixedValue', 'SoftIntervalPenalty'):
+        data.update(data.pop('broadcast'))
+        return {
+            'Interval': sep.Interval, 'FixedValue': sep.FixedValue,
+            'SoftIntervalPenalty': sep.SoftIntervalPenalty,
+        }[kind](**data)
+    data.pop('space')
+    return {
+        'ExponentialBoundaryPenalty': sep.ExponentialBoundaryPenalty,
+        'ReciprocalBoundaryPenalty': sep.ReciprocalBoundaryPenalty,
+    }[kind](**data)
+
+
+def _replay(report, obs):
+    data = report['model']
+    assert data['row_ids'] == [r['row_id'] for r in obs.to_records()]
+    assert data['measurement'] == obs.measurement
+    assert data['target'] == obs.target.tolist()
+    assert data['confidence'] == obs.confidence.tolist()
+    assert data['sites']['index'] == list(range(obs.n_points))
+    assert data['sites']['ids'] == (None if obs.ids is None else obs.ids.tolist())
+    reg = data['sites']['regularization']
+    assert reg['strength'] == [reg['scalar_strength']] * obs.n_points
+    model = sep.FitModel(
+        _term(data['mismatch']), feasible=_term(data['feasible']),
+        penalties=[_term(term) for term in data['penalties']],
+        regularization=sep.L2Regularization(reg['scalar_strength'], reg['reference']),
+    ).bind(obs)
+    problem = sep.build_power_fit_problem(obs, model=model)
+    trial = sep.build_power_fit_result(
+        problem, np.zeros(obs.n_points), status='trial', converged=False,
+    ).to_report(obs)
+    assert trial['source'] == report['source']
+    assert trial['model'] == data and trial['model_fingerprint'] == (
+        report['model_fingerprint']
+    )
+    return problem
+
+
+def _images(case, obs):
+    lower, upper = ([.2, 1.25], [.3, 1.3]) if case == 'conflict' else (
+        [.2, 1.05], [.3, 1.2],
+    )
+    hard = sep.Interval(lower, upper, space=['f', 'p'])
+    soft = sep.SoftIntervalPenalty(1.15, 1.25, [0., 4.], space='p')
+    return sep.FitModel(
+        sep.SquaredLoss(space='p'), feasible=None if case == 'loss' else hard,
+        penalties=(soft,) if case == 'soft' else (),
+        regularization=(sep.L2Regularization(.05, [0., 0.]) if case == 'l2'
+                        else sep.L2Regularization()),
+    ).bind(obs)
+
+
+@pytest.mark.parametrize('case', ['loss', 'hard', 'soft', 'l2', 'conflict'])
+def test_public_fit_and_replay_on_common_trials_and_repeat_solve(case):
+    obs = _observations()
+    model = _images(case, obs)
+    original = sep.build_power_fit_problem(obs, model=model)
+    method = 'direct' if case == 'loss' else 'admm'
+    fit = sep.fit_weights_from_separators(POINTS, obs, model=model, solver=method)
+    report = json.loads(sep.dumps_report_json(fit.to_report(obs, use_ids=True)))
+    assert report['model'] == fit.to_report(obs)['model']
+    assert report['model']['mismatch'] == {
+        'kind': 'SquaredLoss', 'space': 'position', 'target': [.5, .75],
+        'alpha': [.25, 1/6], 'beta': [1., 1.5],
+    }
+    assert report['model']['distance2'] == [4., 9.]
+    assert report['model']['site_i'] == [0, 0]
+    assert report['constraints'][0]['site_i'] == IDS[0]
+    recovered = _replay(report, obs)
+    for w in ([0., 0.], [-1., 1.], [-1.25, 1.25]):
+        assert recovered.objective_breakdown(w) == original.objective_breakdown(w)
+        assert recovered.evaluate_objective(w) == original.evaluate_objective(w)
+    repeated = sep.fit_weights_from_separators(
+        POINTS, obs, model=recovered.model, solver=method,
+    )
+    assert repeated.status == fit.status
+    if case == 'conflict':
+        assert repeated.weights is repeated.objective is None
+        assert repeated.conflict == fit.conflict
+    else:
+        np.testing.assert_allclose(repeated.weights, fit.weights, rtol=0., atol=1e-10)
+        assert repeated.objective.hard_constraints_satisfied
+
+
+@pytest.mark.parametrize('conflict', [False, True])
+def test_replay_final_and_full_models_without_history(conflict):
+    obs = _observations()
+    model = _images('conflict' if conflict else 'soft', obs)
+    options = sep.ActiveSetOptions(max_iter=1, add_after=1, drop_after=1, relax=1.)
+
+    def solve(bound):
+        return sep.solve_self_consistent_power_weights(
+            POINTS, obs, model=bound, domain=BOX, fit_solver='admm',
+            active0=np.zeros(2, bool), options=options,
+        )
+
+    result = solve(model)
+    report = json.loads(sep.dumps_report_json(result.to_report(use_ids=True)))
+    assert report['history'] is None and report['active_mask'] == [True, True]
+    full = _replay(report, obs)
+    selected = obs.subset(report['active_mask'])
+    nested = _replay(report['fit'], selected)
+    repeat = solve(full.model)
+    assert repeat.termination == result.termination == 'max_outer_iter'
+    assert repeat.fit.status == result.fit.status
+    assert repeat.active_mask.tolist() == report['active_mask']
+    assert repeat.to_report()['fit']['model'] == report['fit']['model']
+    for w in ([0., 0.], [-1., 1.]):
+        assert full.objective_breakdown(w) == nested.objective_breakdown(w)
+    assert (repeat.fit.weights is None) is conflict
+
+
+def test_replay_noncontiguous_mask_with_distinct_disabled_and_repeated_terms():
+    a, b = ROWS
+    obs = _observations(
+        [a, a, b, (0, 1, .5, (0, 0)), (1, 0, .75, (2, 0)), b, b],
+        confidence=[1., 1., 1., 0., 2., 1., 1.],
+    ).subset([False, True, False, True, True, False, True])
+    first = sep.SoftIntervalPenalty(0., [1., .8, .9, 1.], [.5, 1., 0., 0.])
+    second = sep.SoftIntervalPenalty(1.15, 1.25, [0., 3., 0., 4.], space='p')
+    model = sep.FitModel(
+        sep.SquaredLoss(space='p'),
+        sep.Interval(
+            [.2, -8., 1.4, 1.05], [.3, 4., 1.6, 1.2], space=['f', 'p', 'p', 'p'],
+            applicable=[True, False, True, True],
+        ),
+        penalties=[second, first, second],
+        regularization=sep.L2Regularization(.125, [-.875, 1.125]),
+    ).bind(obs)
+    mask = [True, False, True, True]
+    result = sep.solve_self_consistent_power_weights(
+        POINTS, obs, domain=BOX, active0=mask, fit_solver='admm', model=model,
+        options=sep.ActiveSetOptions(max_iter=1, add_after=1, drop_after=1, relax=1.),
+    )
+    assert result.fit.is_optimal
+    report = json.loads(sep.dumps_report_json(result.to_report(use_ids=True)))
+    assert report['active_mask'] == mask
+    assert report['model']['feasible']['applicable'] == [True, False, True, True]
+    assert report['fit']['model']['feasible']['applicable'] == [True] * 3
+    assert [r['input_index'] for r in report['fit']['constraints']] == [1, 4, 6]
+    assert [p['space'] for p in report['fit']['model']['penalties']] == [
+        'position', 'fraction', 'position',
+    ]
+    full, local = _replay(report, obs), _replay(report['fit'], obs.subset(mask))
+    for original, rebuilt in ((result.model, full), (result.fit.model, local)):
+        before = sep.build_power_fit_problem(rebuilt.constraints, model=original)
+        for w in ([0., 0.], result.fit.weights):
+            assert before.objective_breakdown(w) == rebuilt.objective_breakdown(w)
+    assert local.objective_breakdown(result.fit.weights) == result.fit.objective
+
+
+@pytest.mark.parametrize('measurement', ['f', 'p'])
+def test_scalar_huber_and_boundary_parameters_survive_replay(measurement):
+    obs = sep.resolve_separator_observations(
+        POINTS, ROWS, measurement=measurement, domain=BOX,
+    )
+    model = sep.FitModel(
+        sep.HuberLoss(.125), feasible=sep.FixedValue(.25),
+        penalties=[
+            sep.ExponentialBoundaryPenalty(-1., 2., .375, .25, .75),
+            sep.SoftIntervalPenalty(.1, .9, .0625),
+            sep.ReciprocalBoundaryPenalty(-1., 2., .5, 0., .125),
+        ],
+        regularization=sep.L2Regularization(0., [.75, -.25]),
+    )
+    problem = sep.build_power_fit_problem(obs, model=model)
+    trial = sep.build_power_fit_result(
+        problem, [0., 0.], status='trial', converged=False,
+    )
+    report = json.loads(sep.dumps_report_json(trial.to_report(obs)))
+    recovered = _replay(report, obs)
+    assert recovered.model.mismatch.delta == .125
+    for term in report['model']['penalties']:
+        assert term['space'] == obs.measurement
+    assert recovered.model.penalties[0].tau == .75
+    assert recovered.model.penalties[-1].epsilon == .125
+    for weights in ([0., 0.], [1., 2.], [8., 0.]):
+        assert recovered.objective_breakdown(weights) == problem.objective_breakdown(
+            weights,
+        )
+
+
+@pytest.mark.parametrize('reference', [None, []])
+def test_empty_row_and_site_axes_keep_broadcasts_and_reference(reference):
+    obs = sep.resolve_separator_observations(np.empty((0, 2)), [], allow_empty=True)
+    spec = sep.FitModel(
+        feasible=sep.FixedValue(42., space='p', applicable=False),
+        penalties=[sep.SoftIntervalPenalty(-2., 3., 0., space='f')],
+        regularization=sep.L2Regularization(.125, reference),
+    )
+    problem = sep.build_power_fit_problem(obs, model=spec)
+    fit = sep.build_power_fit_result(problem, [])
+    report = json.loads(sep.dumps_report_json(fit.to_report(obs)))
+    data = report['model']
+    assert data['sites']['regularization'] == {
+        'kind': 'L2Regularization', 'scalar_strength': .125, 'strength': [],
+        'reference': reference,
+    }
+    assert data['feasible']['value'] == data['penalties'][0]['strength'] == []
+    assert data['feasible']['broadcast'] == {
+        'space': 'position', 'applicable': False, 'value': 42.,
+    }
+    recovered = _replay(report, obs)
+    assert recovered.model.penalties[0].lower == -2.
+    assert recovered.model.regularization.strength == .125
+    assert recovered.objective_breakdown([]) == fit.objective
+
+
+def _disabled_pair(*, conflict=False, reverse=False):
+    obs = _observations()
+    owner = _images('conflict' if conflict else 'hard', obs)
+    a = sep.SoftIntervalPenalty([-1., -2.], [1., 2.], [0., 0.], space='p')
+    b = sep.SoftIntervalPenalty(-3., 3., 0., space='f')
+    model = replace(
+        owner, penalties=(b, a) if reverse else (a, b),
+        regularization=sep.L2Regularization(0., [.125, -.125]),
+    )
+    return sep.solve_self_consistent_power_weights(
+        POINTS, obs, domain=BOX, model=model, fit_solver='admm',
+        active0=[True, True], return_history=False,
+        options=sep.ActiveSetOptions(max_iter=1),
+    )
+
+
+def _reject(report, tmp_path):
+    path = tmp_path / 'existing.json'
+    path.write_text('leave intact', encoding='utf-8')
+    with pytest.raises((ValueError, TypeError)):
+        sep.dumps_report_json(report)
+    with pytest.raises((ValueError, TypeError)):
+        sep.write_report_json(report, path)
+    assert path.read_text(encoding='utf-8') == 'leave intact'
+
+
+def _refresh(report):
+    # Exercise semantic checks independently of a stale model fingerprint.
+    report['model_fingerprint'] = _fingerprint_payload({'model': report['model']})
+
+
+@pytest.mark.parametrize('conflict', [False, True])
+def test_equal_cost_model_substitution_preserves_neither_binding_nor_projection(
+    conflict, tmp_path,
+):
+    a = _disabled_pair(conflict=conflict)
+    b = _disabled_pair(conflict=conflict, reverse=True)
+    assert a.fit.objective == b.fit.objective
+    assert a.fit.status == b.fit.status
+    np.testing.assert_array_equal(a.fit.weights, b.fit.weights)
+    report, other = (r.to_report(use_ids=True) for r in (a, b))
+    assert report['model_fingerprint'] != other['model_fingerprint']
+    for restored in (copy.copy(a), copy.deepcopy(a), pickle.loads(pickle.dumps(a)),
+                     replace(a, fit=replace(a.fit))):
+        assert restored.to_report(use_ids=True) == report
+        with pytest.raises(ValueError):
+            replace(restored, fit=b.fit)
+        damaged = copy.copy(restored.fit)
+        object.__setattr__(damaged, '_model_state', b.fit._model_state)
+        for call in (lambda: damaged.to_report(a.constraints), lambda: replace(damaged),
+                     lambda: pickle.loads(pickle.dumps(damaged))):
+            with pytest.raises(ValueError, match='model'):
+                call()
+    # Both files are individually valid with exactly the same observations.
+    _reject(dict(report, fit=other['fit']), tmp_path)
+    _reject(dict(report['fit'], model=other['model']), tmp_path)
+    edited = copy.deepcopy(report)
+    edited['fit']['model']['penalties'].reverse()
+    _refresh(edited['fit'])
+    _reject(edited, tmp_path)
+
+
+@pytest.mark.parametrize('use_ids', [False, True])
+@pytest.mark.parametrize('conflict', [False, True])
+def test_writers_check_axes_kinds_and_disabled_values_even_without_weights(
+    conflict, use_ids, tmp_path,
+):
+    report = _disabled_pair(conflict=conflict).to_report(use_ids=use_ids)
+    assert report['history'] is None
+    assert (report['fit']['weights'] is None) is conflict
+    trials = [
+        ('schema', 'version', 4),
+        ('schema', 'version', 5.),
+        ('use_ids', int(use_ids)),
+        ('use_ids', not use_ids),
+        ('active_mask', [1, 1]),
+        ('active_mask', [True, False]),
+        ('active_mask', [True]),
+        ('source', 'points', 0, 0, 4.),
+        ('source', 'ids', IDS[::-1]),
+        ('model', 'source_fingerprint', None),
+        ('model', 'measurement', 'f'),
+        ('model', 'row_ids', report['model']['row_ids'][::-1]),
+        ('model', 'confidence', [0., 1.]),
+        ('model', 'target', [1., 0.]),
+        ('model', 'site_i', [1, 1]),
+        ('model', 'site_j', [True, True]),
+        ('model', 'delta', 0, 0, 2.),
+        ('model', 'distance2', [4., 4.]),
+        ('model', 'sites', 'index', [1, 0]),
+        ('model', 'sites', 'index', [False, True]),
+        ('model', 'sites', 'ids', IDS[::-1]),
+        ('model', 'sites', 'regularization', 'strength', [.0, 1.]),
+        ('model', 'sites', 'regularization', 'strength', [0.]),
+        ('model', 'sites', 'regularization', 'scalar_strength', 5.),
+        ('model', 'sites', 'regularization', 'reference', [.5]),
+        ('model', 'sites', 'regularization', 'reference', [True, 1.]),
+        ('model', 'mismatch', 'kind', 'UnknownLoss'),
+        ('model', 'mismatch', 'space', 'p'),
+        ('model', 'mismatch', 'alpha', [1/8, 1/6]),
+        ('model', 'mismatch', 'target', [.25, .25]),
+        ('model', 'feasible', 'applicable', [1, 1]),
+        ('model', 'feasible', 'space', ['fraction', None]),
+        ('model', 'feasible', 'upper', [.2]),
+        ('model', 'feasible', 'broadcast', 'applicable', 1),
+        ('model', 'penalties', 0, 'upper', [-1., 1.]),
+        ('model', 'penalties', 0, 'strength', [0., -.1]),
+        ('model', 'penalties', 0, 'strength', []),
+        ('model', 'penalties', 0, 'space', ['position', 'position']),
+        ('model', 'penalties', 1, 'broadcast', 'upper', 4.),
+        ('constraints', 0, 'confidence', 0.),
+        ('constraints', 1, 'site_j', 1 if use_ids else IDS[1]),
+    ]
+    for path in trials:
+        for location in ('outer', 'fit') if path[0] != 'active_mask' else ('outer',):
+            altered = copy.deepcopy(report)
+            owner = altered if location == 'outer' else altered['fit']
+            node = owner
+            for key in path[:-2]:
+                node = node[key]
+            node[path[-2]] = path[-1]
+            _refresh(owner)
+            if path[0] != 'active_mask':
+                _reject(owner, tmp_path)
+            if owner is not altered or path[0] == 'active_mask':
+                _reject(altered, tmp_path)
+    changed = copy.deepcopy(report)
+    if conflict:
+        for key, bad in (('space', 'wrong'), ('row_id', 'wrong'),
+                         ('constraint_index', 2), ('bound_value', 0.)):
+            changed = copy.deepcopy(report)
+            changed['fit']['conflict']['terms'][0][key] = bad
+            _reject(changed, tmp_path)
+    else:
+        for key, bad in (('space', 'wrong'), ('row_id', 'wrong'),
+                         ('constraint_index', True), ('tolerance', .5),
+                         ('violation', .25)):
+            changed = copy.deepcopy(report)
+            changed['fit']['objective_breakdown']['hard_worst_row'][key] = bad
+            _reject(changed, tmp_path)
+        for key, value in (('model', report['model']), ('schema', dict(
+            report['schema'], version=4,
+        ))):
+            changed = copy.deepcopy(report)
+            changed['realized'][key] = value
+            _reject(changed, tmp_path)
+
+
+def test_wrong_observation_order_and_source_are_rejected_after_copy(tmp_path):
+    first = _observations()
+    translated = POINTS + [.125, .125]
+    other = sep.resolve_separator_observations(translated, ROWS, domain=BOX, ids=IDS)
+    fit = sep.fit_weights_from_separators(
+        POINTS, first, model=_images('hard', first), solver='admm',
+    )
+    for restored in (replace(fit), copy.copy(fit), copy.deepcopy(fit),
+                     pickle.loads(pickle.dumps(fit))):
+        for rows in (other, _observations(ROWS[::-1])):
+            with pytest.raises(ValueError):
+                restored.to_report(rows)
+    new = sep.fit_weights_from_separators(translated, other)
+    report, moved = fit.to_report(first), new.to_report(other)
+    assert moved['observation_set'] == report['observation_set']
+    _reject(dict(report, source=moved['source']), tmp_path)
+    masked = copy.deepcopy(report)
+    masked['model']['feasible']['upper'] = np.ma.array(
+        [.30, 1.20], mask=[False, True],
+    )
+    _reject(masked, tmp_path)
+
+
+def test_missing_hard_metrics_and_loss_map_have_precise_local_pointers(tmp_path):
+    maximum = sys.float_info.max
+    obs = sep.resolve_separator_observations(
+        [[0., 0.], [1., 0.]], [(0, 1, .5)], confidence=[0.],
+    )
+    p = sep.build_power_fit_problem(obs, model=sep.FitModel(
+        feasible=sep.FixedValue(maximum),
+    ))
+    trial = sep.build_power_fit_result(
+        p, [-maximum, 0.], status='trial', converged=False, canonicalize_gauge=False,
+    )
+    report = trial.to_report(obs)
+    assert report['unavailable_diagnostics'] == {
+        '/objective_breakdown/hard_max_violation': REASON,
+        '/objective_breakdown/hard_by_space/0/max_violation': REASON,
+        '/objective_breakdown/hard_worst_row/violation': REASON,
+    }
+    assert report['objective_breakdown']['hard_max_tolerance'] is not None
+    assert report['objective_breakdown']['total'] == 0.
+    assert report['objective_breakdown']['hard_worst_row']['constraint_index'] == 0
+    assert json.loads(sep.dumps_report_json(report)) == report
+    del report['unavailable_diagnostics']['/objective_breakdown/hard_max_violation']
+    _reject(report, tmp_path)
+
+    points = [[0., 0.], [2.**-530, 0.]]
+    obs = sep.resolve_separator_observations(points, [(0, 1, .5)], confidence=[0.])
+    model = sep.FitModel(feasible=sep.FixedValue([.5], applicable=[False])).bind(obs)
+    result = sep.fit_weights_from_separators(points, obs, model=model)
+    report = result.to_report(obs)
+    assert report['model']['mismatch']['alpha'] == [None]
+    key = '/model/mismatch/alpha/0'
+    assert report['unavailable_diagnostics'][key] == REASON
+    assert report['objective_breakdown']['hard_worst_row'] is None
+    assert _replay(report, obs).evaluate_objective([0., 0.]) == 0.
+    del report['unavailable_diagnostics'][key]
+    _reject(report, tmp_path)
+
+
+def test_valid_replacement_snapshot_must_match_evaluated_cost_and_hard_state(tmp_path):
+    obs = _observations()
+    model = _images('hard', obs)
+    penalty = sep.SoftIntervalPenalty(0., 2., strength=[0., 1.], space='p')
+
+    def at(term):
+        spec = replace(model, penalties=(term,))
+        problem = sep.build_power_fit_problem(obs, model=spec)
+        return sep.build_power_fit_result(problem, [-1., 1.]).to_report(obs)
+
+    original = at(penalty)
+    other = at(replace(penalty, lower=1.5))
+    assert original['objective_breakdown']['penalties_total'] == 0.
+    assert other['objective_breakdown']['penalties_total'] > 0.
+    # Both snapshots and their fingerprints are valid in isolation.
+    _reject(dict(original, model=other['model'],
+                 model_fingerprint=other['model_fingerprint']), tmp_path)
+    _reject(dict(original, objective_breakdown=other['objective_breakdown']), tmp_path)
+    for name in ('total', 'penalties_total', 'mismatch', 'regularization'):
+        objective = dict(original['objective_breakdown'], **{name: 42.})
+        _reject(dict(original, objective_breakdown=objective), tmp_path)
+    _reject(dict(original, summary=dict(original['summary'], hard_feasible=False)),
+            tmp_path)
+    conflict = _disabled_pair(conflict=True).to_report()['fit']
+    for passed in (False, True):
+        damaged = dict(conflict, conflict=None, summary=dict(
+            conflict['summary'], hard_feasible=passed,
+            conflicting_constraint_indices=[],
+        ))
+        _reject(damaged, tmp_path)
+
+
+def test_failed_subset_keeps_local_range_evidence_in_both_model_owners(tmp_path):
+    # A range exit in an unrelated disabled row survives the hard conflict.
+    # There is no realization to supply an observation or a model.
+    points = [[0., 0.], [2.**-530, 0.], [1., 0.]]
+    domain = pv.planar.Box(((-2., 2.), (-2., 2.)))
+    obs = sep.resolve_separator_observations(
+        points, [(0, 2, .5), (0, 1, .5), (0, 2, .5), (2, 0, .5)],
+        confidence=[1., 0., 1., 1.], domain=domain,
+    )
+    model = sep.FitModel(feasible=sep.FixedValue(
+        [0., .5, .25, .25], applicable=[False, False, True, True],
+        space=['p', 'f', 'f', 'p'],
+    )).bind(obs)
+    mask = [False, True, True, True]
+    result = sep.solve_self_consistent_power_weights(
+        points, obs, model=model, domain=domain, fit_solver='admm', active0=mask,
+        connectivity_check='none',
+    )
+    assert result.fit.status == 'infeasible_hard_constraints'
+    assert result.fit.weights is result.history is None
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    nested = report['fit']
+    outer_key = '/model/mismatch/alpha/1'
+    inner_key = '/model/mismatch/alpha/0'
+    assert report['unavailable_diagnostics'] == {outer_key: REASON}
+    assert nested['unavailable_diagnostics'][inner_key] == REASON
+    assert nested['objective_breakdown'] is None
+    assert nested['model']['feasible']['applicable'] == [False, True, True]
+    assert nested['summary']['conflicting_constraint_indices'] == [1, 2]
+    assert _replay(nested, obs.subset(mask)).hard_conflict == result.fit.conflict
+    for target, key in [(report, outer_key), (nested, inner_key)]:
+        target['unavailable_diagnostics'].pop(key)
+        _reject(report, tmp_path)
+        target['unavailable_diagnostics'][key] = REASON
+    # Disabled hard conditions still have to contain valid values.
+    nested['model']['feasible']['value'][0] = False
+    _refresh(nested)
+    _reject(nested, tmp_path)
+
+
+def test_report_rechecks_connectors_with_a_different_valid_source(tmp_path):
+    result = _disabled_pair(conflict=True)
+    alternate = sep.resolve_separator_observations(
+        POINTS[::-1], ROWS, domain=BOX, ids=IDS,
+    )
+    other = sep.fit_weights_from_separators(POINTS[::-1], alternate)
+    source = other.to_report(alternate)['source']
+    report = result.to_report(use_ids=True)
+    # This source and both edited model references have valid fingerprints.
+    # Reversing the sites changes the actual directed connectors.
+    for owner in (report, report['fit']):
+        owner['source'] = source
+        owner['model']['source_fingerprint'] = source['fingerprint']
+        _refresh(owner)
+    _reject(report['fit'], tmp_path)
+    _reject(report, tmp_path)
+
+
+def test_empty_collections_and_metadata_keep_their_types(tmp_path):
+    obs = _observations()
+    fit = sep.fit_weights_from_separators(POINTS, obs)
+    report = fit.to_report(obs)
+    for name in ('solver', 'linear_backend', 'status', 'status_detail'):
+        _reject(dict(report, summary=dict(report['summary'], **{name: False})),
+                tmp_path)
+    _reject(dict(report, producer={}), tmp_path)
+    _reject(dict(report, warnings=''), tmp_path)
+    for bad in ({}, ''):
+        objective = dict(report['objective_breakdown'], penalty_terms=bad)
+        _reject(dict(report, objective_breakdown=objective), tmp_path)
+
+    active = _disabled_pair(conflict=True).to_report()
+    _reject(dict(active, history={}), tmp_path)
+    for name, value in (('termination', 0), ('marginal_constraint_indices', [2])):
+        _reject(dict(active, summary=dict(active['summary'], **{name: value})),
+                tmp_path)

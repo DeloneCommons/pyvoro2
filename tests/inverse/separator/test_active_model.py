@@ -3,6 +3,7 @@
 import copy
 from dataclasses import fields, replace
 from fractions import Fraction
+import json
 import math
 import pickle
 import warnings
@@ -56,7 +57,7 @@ def _images(dim=3, *, cycle=False, conflict=False):
 def _run(data, backend='dense', *, start=False, k=1, history=True, **kwargs):
     points, box, obs, model = data
     mask = np.full(obs.n_constraints, start, dtype=bool)
-    return active._solve_active(
+    return sep.solve_self_consistent_power_weights(
         points, obs, domain=box, model=model, active0=mask, fit_solver='admm',
         fit_linear_backend=backend, return_history=history,
         options=sep.ActiveSetOptions(add_after=1, drop_after=1, relax=1., max_iter=k),
@@ -87,7 +88,15 @@ def _check_fit(data, result, ideal, tolerance):
     )
     np.testing.assert_array_equal(result.realized.realized_same_shift,
                                   realized.realized_same_shift)
-    assert _row_ids(fit._fit_model()._observations) == _row_ids(obs)
+    assert _row_ids(fit.model._observations) == _row_ids(obs)
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    assert report['model'] == report['fit']['model']
+    assert report['model']['mismatch']['space'] == 'position'
+    assert report['model']['measurement'] == 'fraction'
+    assert report['summary']['rms_residual_all'] == result.rms_residual_all
+    assert report['history'][-1]['rms_residual_all'] == .25
+    assert [r['realized'] for r in report['diagnostics']] == list(realized.realized)
+    assert 'model' not in report['realized']
 
 
 @pytest.mark.parametrize('dim', [2, 3])
@@ -130,7 +139,7 @@ def test_conflict_checked_only_on_selected_rows_and_never_reuses_geometry(
     assert fit.conflicting_constraint_indices == (0, 1)
     assert sum(Fraction(t.bound_value) * (1 if t.relation == '<=' else -1)
                for t in fit.conflict.terms) < 0
-    assert _row_ids(fit._fit_model()._observations) == _row_ids(data[2])
+    assert _row_ids(fit.model._observations) == _row_ids(data[2])
     np.testing.assert_array_equal(state.origin.candidate_model.feasible.lower,
                                   [.20, 1.25])
     assert not result.final_state_available
@@ -141,6 +150,22 @@ def test_conflict_checked_only_on_selected_rows_and_never_reuses_geometry(
         result.rms_residual_all, result.max_residual_all,
         result.tessellation_diagnostics,
     ))
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    assert report['summary']['termination'] == expected
+    assert len(report['history']) == int(not start)
+    assert report['active_mask'] == [True, True]
+    nested = report['fit']
+    assert report['model'] == nested['model']
+    assert nested['model']['feasible']['lower'] == [.20, 1.25]
+    assert nested['objective_breakdown'] is nested['weights'] is None
+    assert report['diagnostics'] is report['realized'] is None
+    assert report['tessellation_diagnostics'] is None
+    assert 'unavailable_diagnostics' not in report
+    assert 'unavailable_diagnostics' not in nested
+    for term in nested['conflict']['terms']:
+        k = term['constraint_index']
+        assert term['space'] == ('fraction', 'position')[k]
+        assert term['row_id'] == _row_ids(data[2])[k]
 
 
 @pytest.mark.parametrize('dim', [2, 3])
@@ -182,7 +207,7 @@ def _copies(value):
 
 @pytest.mark.parametrize('conflict', [False, True])
 @pytest.mark.parametrize('history', [False, True])
-def test_equal_cost_model_substitution_and_v4_boundary(conflict, history):
+def test_equal_cost_model_substitution_and_replay(conflict, history):
     data = _images(conflict=conflict)
     points, box, obs, model = data
     a = sep.SoftIntervalPenalty(0., 2., [0., 0.], space='p')
@@ -198,15 +223,17 @@ def test_equal_cost_model_substitution_and_v4_boundary(conflict, history):
     np.testing.assert_array_equal(result.fit.weights, other.fit.weights)
     assert (result.history is None) == (not history)
     for restored in _copies(result):
-        owner = active._accepted_state_from_result(restored).origin.candidate_model
-        for saved in (owner, restored.fit._fit_model()):
+        owner = restored.model
+        for saved in (owner, restored.fit.model):
             assert [p.space for p in saved.penalties] == ['position', 'fraction']
             with pytest.raises(ValueError):
                 saved.feasible.lower.setflags(write=True)
-        for export in (restored.to_report, restored.to_records,
-                       lambda: restored.fit.to_report(obs)):
-            with pytest.raises(ValueError, match='scalar'):
-                export()
+        report = restored.to_report()
+        assert report['fit'] == restored.fit.to_report(obs)
+        assert report['model'] == report['fit']['model']
+        assert report['active_mask'] == [True, True]
+        assert (restored.to_records() is None) is conflict
+        assert report['model_fingerprint'] != other.to_report()['model_fingerprint']
         with pytest.raises(ValueError, match='model|accepted path'):
             replace(restored, fit=other.fit)
         with pytest.raises(ValueError):
@@ -250,7 +277,7 @@ def test_partial_local_axes_with_reversed_duplicate_and_site_reference(backend):
     assert result.history is None and result.active_mask.tolist() == mask
     assert result.fit.is_optimal and result.fit.hard_feasible
     assert result.fit.conflict is None
-    local = result.fit._fit_model()
+    local = result.fit.model
     rows = local._observations
     assert rows.input_index.tolist() == [1, 4, 6]
     assert _row_ids(rows) == tuple(_row_ids(data[2])[i] for i in [0, 2, 3])
@@ -281,9 +308,24 @@ def test_partial_local_axes_with_reversed_duplicate_and_site_reference(backend):
     assert failed.termination == 'infeasible_active_set'
     conflict = failed.fit.conflicting_constraint_indices
     assert 0 in conflict and len(conflict) == 2
-    selected = failed.fit._fit_model()._observations
+    selected = failed.fit.model._observations
     assert selected.input_index.tolist() == [3, 4, 6]
     assert _row_ids(selected)[0] == _row_ids(data[2])[1]
+    for outcome in (result, failed):
+        for use_ids in (False, True):
+            report = outcome.to_report(use_ids=use_ids)
+            assert report['history'] is None
+            owner, projected = report['model'], report['fit']['model']
+            assert owner['sites'] == projected['sites']
+            assert owner['sites']['ids'] == [55, 11]
+            assert owner['sites']['regularization']['strength'] == [.125, .125]
+            indices = np.flatnonzero(report['active_mask'])
+            for name in ('row_ids', 'site_i', 'site_j', 'target', 'confidence'):
+                assert projected[name] == [owner[name][k] for k in indices]
+            for a, b in zip(owner['penalties'], projected['penalties']):
+                for name in ('strength', 'lower', 'upper'):
+                    assert b[name] == [a[name][k] for k in indices]
+            assert json.loads(sep.dumps_report_json(report)) == report
 
 
 def test_zero_cost_bridge_drops_and_pure_component_is_certified(backend, monkeypatch):
@@ -318,7 +360,7 @@ def test_zero_cost_bridge_drops_and_pure_component_is_certified(backend, monkeyp
     # are pure. The free third site stays aligned to its previous weight.
     assert checked == [[[0, 1]], [[0, 1]]]
     np.testing.assert_array_equal(result.fit.weights, np.zeros(3))
-    assert result.fit._fit_model().regularization.reference[2] == .25
+    assert result.fit.model.regularization.reference[2] == .25
 
 
 @pytest.mark.parametrize('n', [2, 3])
@@ -337,7 +379,7 @@ def test_optional_shift_and_mandatory_shift_have_different_failure_modes(n, back
                   return_cells=True, return_boundary_measure=True,
                   return_tessellation_diagnostics=True)
     assert result.termination == 'max_outer_iter' and result.history[0].n_added == 1
-    assert result.fit.n_iter == 1 and result.fit._fit_model().feasible.value == [.3]
+    assert result.fit.n_iter == 1 and result.fit.model.feasible.value == [.3]
     assert result.fit.hard_feasible and result.fit.conflict is None
     if n == 2:
         assert result.fit.is_optimal and result.fit.objective.hard_constraints_satisfied
@@ -348,6 +390,10 @@ def test_optional_shift_and_mandatory_shift_have_different_failure_modes(n, back
         assert result.fit.status == 'numerical_failure'
         assert result.fit.weights is result.realized is result.diagnostics is None
         assert result.tessellation_diagnostics is None
+        report = result.to_report()
+        assert report['model'] == report['fit']['model']
+        assert report['fit']['conflict'] is report['fit']['objective_breakdown'] is None
+        assert report['availability']['reason'] == 'numerical_failure'
 
 
 def test_weighted_budget_exit_remains_inspectable(backend):
@@ -359,6 +405,11 @@ def test_weighted_budget_exit_remains_inspectable(backend):
     assert result.fit.objective is not None
     assert result.realized is not None and result.diagnostics is not None
     np.testing.assert_array_equal(result.diagnostics.residuals, result.fit.residuals)
+    report = result.to_report()
+    assert report['availability']['weights']
+    assert report['fit']['summary']['status'] == 'max_iter'
+    assert not report['fit']['summary']['converged']
+    assert report['fit']['objective_breakdown']['hard_worst_row'] is not None
 
 
 def test_preflight_validates_the_complete_owner_before_any_selection(monkeypatch):
@@ -382,15 +433,18 @@ def test_preflight_validates_the_complete_owner_before_any_selection(monkeypatch
     monkeypatch.setattr(active, 'match_realized_pairs', unexpected)
     for candidate in (model, soft):
         with pytest.raises(ValueError, match="fit_solver='admm'"):
-            active._solve_active(points, obs, model=candidate, domain=box,
-                                 active0=[False, False])
+            sep.solve_self_consistent_power_weights(
+                points, obs, model=candidate, domain=box, active0=[False, False],
+            )
     for p, rows in ((points, reversed_rows), (moved, other)):
         with pytest.raises(ValueError, match='origin'):
             _run((p, box, rows, model))
     with pytest.raises(ValueError, match='bind'):
         _run((points, box, obs, sep.FitModel(feasible=model.feasible)))
     with pytest.raises(ValueError, match='Boolean'):
-        active._solve_active(points, obs, domain=box, active0=[0, 0], model=model)
+        sep.solve_self_consistent_power_weights(
+            points, obs, domain=box, active0=[0, 0], model=model,
+        )
     for value in (np.ma.array([1., 0.], mask=[False, True]),
                   np.array([1., -1.]), np.array([1., math.inf])):
         changed = copy.deepcopy(soft)
@@ -406,7 +460,7 @@ def test_disabled_terms_keep_direct_and_empty_selection_owns_sites(backend):
         penalties=[sep.SoftIntervalPenalty(0., 1., [0., 0.])],
         regularization=sep.L2Regularization(0., [.125, -.125]),
     )
-    result = active._solve_active(
+    result = sep.solve_self_consistent_power_weights(
         points, obs, model=model, domain=box, active0=[False, False],
         fit_solver='direct', fit_linear_backend=backend,
         options=sep.ActiveSetOptions(max_iter=1, add_after=2),
@@ -415,12 +469,14 @@ def test_disabled_terms_keep_direct_and_empty_selection_owns_sites(backend):
     assert result.fit.is_optimal and result.fit.n_iter == 0
     np.testing.assert_array_equal(result.fit.weights, [.125, -.125])
     for restored in _copies(result):
-        empty = restored.fit._fit_model()
+        empty = restored.fit.model
         assert empty._observations.n_constraints == 0
         assert empty.penalties[0].strength.size == empty.feasible.space.size == 0
         assert empty.regularization.reference.tolist() == [.125, -.125]
-        with pytest.raises(ValueError, match='scalar'):
-            restored.to_report()
+        report = restored.to_report()
+        assert report['active_mask'] == [False, False]
+        assert report['fit']['model']['row_ids'] == []
+        assert report['fit']['model']['sites'] == report['model']['sites']
 
 
 def test_row_and_site_values_stay_bound_when_counts_match():
@@ -434,7 +490,7 @@ def test_row_and_site_values_stay_bound_when_counts_match():
     result = _run((points, box, obs, model), start=True, history=False)
     assert result.fit.is_optimal
     for restored in _copies(result):
-        selected = restored.fit._fit_model()
+        selected = restored.fit.model
         assert selected.regularization.reference.tolist() == [-.125, .375]
         assert selected.feasible.applicable.tolist() == [False, True]
         with pytest.raises(ValueError):
@@ -442,7 +498,7 @@ def test_row_and_site_values_stay_bound_when_counts_match():
     # Bypassing frozen slots must not erase the association, even if the
     # changed endpoint was never applicable and cost and status are identical.
     damaged = copy.deepcopy(result)
-    hard = damaged.fit._fit_model().feasible
+    hard = damaged.fit.model.feasible
     object.__setattr__(hard, 'lower', np.array([.15, 1.05]))
     for read in (lambda: replace(damaged), lambda: copy.deepcopy(damaged),
                  lambda: pickle.loads(pickle.dumps(damaged)),

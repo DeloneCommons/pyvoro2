@@ -44,7 +44,7 @@ serialization.
 This consumes the ADR 0014 association and row-ID helpers. It adds no UUID,
 public state fingerprint, or alternative source identity.
 
-### Internal model selection ([#224](https://github.com/DeloneCommons/pyvoro2/issues/224))
+### Model selection ([#224](https://github.com/DeloneCommons/pyvoro2/issues/224))
 
 Bind the full candidate model before the loop. Check the requested method
 against all candidates, including those absent from the initial mask.
@@ -58,8 +58,12 @@ The fixed result retains its selected model on every exit. The path
 summary binds the full model to the accepted state even without detailed
 history. Reconstruction verifies the selected terms by value, including
 their order, disabled parameters and site reference. A history step keeps
-only a compact association with the full model. In this internal stage
-public entry points and v4 exports still require scalar source-space terms.
+only a compact association with the full model. A selected fit cannot
+be substituted from a different model with equal weights and cost.
+A positive-strength penalty still couples its endpoints at zero cost.
+Switching back to a purely quadratic component restores the required
+final objective-gap check. A zero-L2 alignment must preserve exact
+contrasts throughout each coupled component.
 
 ### Outer stop and final inner status remain separate
 
@@ -137,9 +141,13 @@ the last relaxed evaluation.
 
 ### Active report availability
 
-Use the v4 envelope in [ADR 0014](0014-separator-observation-and-source-identity.md)
+Use the v5 envelope in [ADR 0014](0014-separator-observation-and-source-identity.md)
 for the active report and both nested reports. Keep
 `kind="self_consistent_power_fit"` and the state-level availability block.
+Retain the full `model`, accepted Boolean `active_mask` and projected
+`fit.model`, including when history and final weights are absent. The
+selection applies only to the observation axis. The nested site axis
+must match the full model in input order.
 
 ```json
 "availability": {
@@ -157,7 +165,8 @@ realization/residual summary values are JSON null. The active summary retains
 the outer stop while the nested fit retains the final inner status and
 convergence.
 
-Numerical reasons in the active report cover only its own final summaries.
+Numerical reasons in the active report cover its own model diagnostics
+and final summaries.
 Candidate, marginal and history records and the nested fit each have local
 paths. A failed refit leaves no numerical marker for a missing final summary.
 

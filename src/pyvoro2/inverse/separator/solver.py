@@ -64,12 +64,12 @@ from .constraints import (
 )
 from ._identity import _bind_fitting_source, _bind_originating_observations
 from .model import (
-    FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _scalar_model,
+    FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _model_specification,
 )
 from .problem import (
     _align_component_mean,
     _assemble_power_fit_problem,
-    _build_power_fit_result,
+    build_power_fit_result,
     _compute_edge_diagnostics,
     _connected_components,
     _FitGaugeError,
@@ -134,7 +134,7 @@ def _numerical_failure_result(
     detail = error.reason if isinstance(error, _InvalidFitSuccessError) else str(error)
     problem._add_precheck_warnings(warnings_list)
     warnings_list.append(f'numerical solver failure: {detail}')
-    result = problem._result_type(
+    result = SeparatorFitResult(
         status='numerical_failure',
         status_detail=detail,
         hard_feasible=problem.hard_feasible,
@@ -257,7 +257,7 @@ def _certify_final_quadratic_weights(
     """Apply the final gauge and C1 only to pure components, including recovery."""
     candidate = weights.copy()
     reference = problem.regularization_reference
-    target = problem._loss_target
+    target = problem.loss_target
     confidence = problem.confidence
     for component in components:
         sites, rows = component.sites, component.rows
@@ -314,10 +314,15 @@ def fit_weights_from_separators(
 ) -> SeparatorFitResult:
     """Fit power weights from resolved pairwise separator observations.
 
+    Bind observation vectors with ``model.bind(observations)`` before fitting.
+    Squared loss uses one unit across all observations. Hard conditions and
+    ordered soft intervals may use other units. The returned residuals keep
+    the source measurement unit.
+
     ``solver='direct'`` solves a purely quadratic model directly.
     ``solver='admm'`` executes ADMM whenever a component solve is required and
-    is required for Huber mismatch, active scalar penalties, or hard
-    restrictions.  A no-work fit reports ``solver='none'`` and
+    is required for Huber mismatch, positive-strength penalties or applicable
+    hard restrictions.  A no-work fit reports ``solver='none'`` and
     ``linear_backend=None``.  ``linear_backend`` selects dense NumPy or
     explicitly requested sparse SciPy linear algebra without size-based
     switching.  Zero-strength penalties are absent and do not force ADMM.
@@ -386,11 +391,7 @@ def fit_weights_from_separators(
 
     pts = _separator_points(points)
 
-    source_unit = (
-        constraints.measurement
-        if isinstance(constraints, SeparatorObservations) else measurement
-    )
-    model = _scalar_model(model, source_unit)
+    model = _model_specification(model)
     if isinstance(constraints, SeparatorObservations):
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
@@ -520,7 +521,7 @@ def _fit_power_weights_resolved(
     if problem.hard_conflict is not None:
         warnings_list.append('hard feasibility check failed before optimization')
         warnings_list.append(problem.hard_conflict.message)
-        result = problem._result_type(
+        result = SeparatorFitResult(
             status='infeasible_hard_constraints',
             status_detail=problem.hard_conflict.message,
             hard_feasible=False,
@@ -571,7 +572,7 @@ def _fit_power_weights_resolved(
                 'empty constraint set; returning the mean-zero gauge solution'
             )
         try:
-            result = _build_power_fit_result(
+            result = build_power_fit_result(
                 problem,
                 weights,
                 solver='none',
@@ -608,7 +609,7 @@ def _fit_power_weights_resolved(
     n_iter_max = 0
     solver_ran = False
     pure_components: list[_FitComponent] = []
-    loss_target = problem._loss_target
+    loss_target = problem.loss_target
 
     def record_admm_work(steps: int, *, exhausted: bool) -> None:
         nonlocal n_iter_max, converged_all, status_detail
@@ -669,7 +670,7 @@ def _fit_power_weights_resolved(
                 backend=linear_backend,
                 components_already_certified=(solver == 'direct'),
             )
-        result = _build_power_fit_result(
+        result = build_power_fit_result(
             problem,
             weights,
             solver=solver if solver_ran else 'none',
@@ -939,7 +940,7 @@ def _admm_coordinates(
     rows = component.rows
     # Columns 0 and 1 are fraction and position. Omit a contribution before
     # arithmetic, even if a different term needs this row in the same unit.
-    loss_unit = int(problem._loss_space == 'position')
+    loss_unit = int(problem.loss_space == 'position')
     enabled = np.zeros((rows.size, 2), dtype=bool)
     enabled[:, loss_unit] = obs.confidence[rows] > 0.0
     hard, compact = problem._hard_rows, component.hard_indices
@@ -981,7 +982,7 @@ def _admm_coordinates(
     confidence = np.where(in_loss, obs.confidence[fit_rows], 0.0)
     data = confidence > 0.0
     target = np.zeros(size)
-    target[data] = problem._loss_target[fit_rows[data]]
+    target[data] = problem.loss_target[fit_rows[data]]
     unit_blocks = (
         (np.flatnonzero(~position), np.flatnonzero(position))
         if np.any(position) and not np.all(position) else (slice(None),)

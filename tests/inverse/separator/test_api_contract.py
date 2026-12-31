@@ -126,6 +126,8 @@ SEPARATOR_ALL = (
     'ConnectivityDiagnostics',
     'ConnectivityDiagnosticsError',
     'HardConstraintConflictTerm',
+    'HardConstraintSummary',
+    'HardConstraintWorstRow',
     'HardConstraintConflict',
     'PowerFitBounds',
     'PowerFitPredictions',
@@ -966,7 +968,18 @@ def test_supporting_inverse_result_fields_are_characterized() -> None:
                 'measurement_upper',
                 'difference_lower',
                 'difference_upper',
+                'constraint_indices',
+                'spaces',
+                'row_ids',
             ),
+        ),
+        (
+            separator.HardConstraintSummary,
+            ('space', 'satisfied', 'max_violation', 'max_tolerance'),
+        ),
+        (
+            separator.HardConstraintWorstRow,
+            ('constraint_index', 'row_id', 'space', 'violation', 'tolerance'),
         ),
         (
             separator.PowerFitPredictions,
@@ -983,6 +996,8 @@ def test_supporting_inverse_result_fields_are_characterized() -> None:
                 'hard_constraints_satisfied',
                 'hard_max_violation',
                 'hard_max_tolerance',
+                'hard_by_space',
+                'hard_worst_row',
             ),
         ),
         (
@@ -1224,6 +1239,9 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
 
     fit_report = fit.to_report(constraints)
     assert set(fit_report) == {
+        'use_ids',
+        'model',
+        'model_fingerprint',
         'schema',
         'producer',
         'source',
@@ -1262,6 +1280,7 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
 
     realized_report = realized.to_report(constraints)
     assert set(realized_report) == {
+        'use_ids',
         'schema',
         'producer',
         'source',
@@ -1285,6 +1304,10 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
 
     active_report = active.to_report()
     assert set(active_report) == {
+        'use_ids',
+        'model',
+        'model_fingerprint',
+        'active_mask',
         'schema',
         'producer',
         'source',
@@ -1331,7 +1354,7 @@ def test_inverse_record_and_report_schemas_are_characterized() -> None:
     ):
         assert report['schema'] == {
             'name': 'pyvoro2.inverse.separator.report',
-            'version': 4,
+            'version': 5,
         }
         assert report['producer'] == {
             'name': 'pyvoro2',

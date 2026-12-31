@@ -154,7 +154,7 @@ def _check_fit(problem, fit):
         )
 
     payload = fit.to_report(problem.constraints)
-    assert payload['schema']['version'] == 4
+    assert payload['schema']['version'] == 5
     records = fit.to_records(problem.constraints)
     assert json.loads(json.dumps(records, allow_nan=False)) == payload['fit_records']
     assert json.loads(s.dumps_report_json(payload)) == payload
@@ -162,6 +162,10 @@ def _check_fit(problem, fit):
         '/edge_diagnostics' + key: REASON
         for key in fit.edge_diagnostics.unavailable_diagnostics
     }
+    for k, slope in enumerate(problem.alpha):
+        if math.isinf(slope):
+            assert payload['model']['mismatch']['alpha'][k] is None
+            expected[f'/model/mismatch/alpha/{k}'] = REASON
     for key in ('rms_residual', 'max_residual'):
         if '/' + key in fit.unavailable_diagnostics:
             expected['/summary/' + key] = REASON

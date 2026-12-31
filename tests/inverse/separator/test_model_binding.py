@@ -1,4 +1,4 @@
-"""Observation ownership, unit normalization and the scalar publication boundary."""
+"""Observation ownership, unit normalization and public solve capabilities."""
 
 import copy
 from dataclasses import fields, replace
@@ -68,7 +68,7 @@ def test_validate_once_per_owner_per_call(operation, binding):
         assert 'model owner' not in result.warnings
         report = result.to_report(other)
         assert report['observation_set']['row_ids'] == list(_row_ids(obs))
-        assert report['schema']['version'] == 4
+        assert report['schema']['version'] == 5
 
 
 @pytest.mark.parametrize('victim', ['same', 'supplied', 'owner'])
@@ -186,7 +186,7 @@ def test_aliases_are_inputs_only(short, canonical):
     report = sep.build_fit_report(result, control)
     assert report == sep.build_fit_report(expected, obs)
     assert json.loads(sep.dumps_report_json(report)) == report
-    assert report['schema']['version'] == 4
+    assert report['schema']['version'] == 5
     assert replace(result, measurement=short).measurement == canonical
     assert replace(result.observation_view(obs), measurement=short).measurement == (
         canonical
@@ -463,36 +463,48 @@ def test_only_a_scalar_broadcasts(m, parameter):
     (sep.FitModel(penalties=[sep.SoftIntervalPenalty([0., 0.], 1., 1.)]), True),
     (sep.FitModel(penalties=[sep.SoftIntervalPenalty(0., [1., 1.], 1.)]), True),
 ])
-def test_no_partial_solve_or_export(spec, vectors, monkeypatch):
+def test_solve_and_explicit_vector_binding(spec, vectors, monkeypatch):
     from pyvoro2.inverse.separator import active
 
     obs = _observations()
     scalar = sep.build_power_fit_problem(obs)
+    bound = spec.bind(obs)
+    p = sep.build_power_fit_problem(obs, model=bound)
+    trial = sep.build_power_fit_result(p, [0., 0.], status='trial', converged=False)
+    assert trial.to_report(obs)['model']['measurement'] == 'fraction'
+    for model in ((bound,) if vectors else (spec, bound)):
+        fit = sep.fit_weights_from_separators(POINTS, obs, model=model, solver='admm')
+        assert fit.to_report(obs)['model'] == trial.to_report(obs)['model']
+        result = sep.solve_self_consistent_power_weights(
+            POINTS, obs, model=model, domain=BOX, fit_solver='admm',
+            active0=[False, False], options=sep.ActiveSetOptions(max_iter=1),
+        )
+        assert result.to_report()['model'] == trial.to_report(obs)['model']
+    if not vectors:
+        return
 
     def unexpected(*args, **kwargs):
-        pytest.fail('unsupported model reached numerical work')
+        pytest.fail('unbound vectors reached numerical work')
 
     monkeypatch.setattr(solver, 'resolve_separator_observations', unexpected)
     monkeypatch.setattr(solver, '_fit_power_weights_resolved', unexpected)
     monkeypatch.setattr(active, 'resolve_separator_observations', unexpected)
     monkeypatch.setattr(active, '_assemble_power_fit_problem', unexpected)
     monkeypatch.setattr(problem, '_measurement_geometry', unexpected)
-    for model in (spec, spec.bind(obs)):
-        message = 'bind' if model is spec and vectors else 'scalar'
-        with pytest.raises(ValueError, match=message):
-            sep.build_power_fit_problem(obs, model=model)
-        with pytest.raises(ValueError, match=message):
-            replace(scalar, model=model)
-        for rows in (obs, ROWS):
-            with pytest.raises(ValueError, match=message):
-                sep.fit_weights_from_separators(
-                    POINTS, rows, model=model, domain=BOX, solver='admm',
-                )
-            with pytest.raises(ValueError, match=message):
-                sep.solve_self_consistent_power_weights(
-                    POINTS, rows, model=model, domain=BOX, fit_solver='admm',
-                    active0=[False, False],
-                )
+    with pytest.raises(ValueError, match='bind'):
+        sep.build_power_fit_problem(obs, model=spec)
+    with pytest.raises(ValueError, match='bind'):
+        replace(scalar, model=spec)
+    for rows in (obs, ROWS):
+        with pytest.raises(ValueError, match='bind'):
+            sep.fit_weights_from_separators(
+                POINTS, rows, model=spec, domain=BOX, solver='admm',
+            )
+        with pytest.raises(ValueError, match='bind'):
+            sep.solve_self_consistent_power_weights(
+                POINTS, rows, model=spec, domain=BOX, fit_solver='admm',
+                active0=[False, False],
+            )
 
 
 @pytest.mark.parametrize('loss, penalties', [
@@ -536,7 +548,7 @@ def test_scalar_calls_with_site_reference_do_not_require_binding(loss, penalties
             )
 
 
-def test_staged_terms_do_not_extend_huber_or_boundary_penalties():
+def test_row_parameters_do_not_extend_huber_or_boundary_penalties():
     obs = _observations()
     for model in (
         sep.FitModel(sep.HuberLoss(), sep.FixedValue([0., 1.])),
@@ -579,8 +591,10 @@ def test_empty_selection_and_empty_typed_inputs():
     empty, selected = spec.bind(obs)._select([])
     assert empty.n_constraints == 0
     assert selected.feasible.value.shape == selected.penalties[0].strength.shape == (0,)
-    with pytest.raises(ValueError, match='scalar'):
-        sep.build_power_fit_problem(empty, model=selected)
+    built = sep.build_power_fit_problem(empty, model=selected)
+    fit = sep.build_power_fit_result(built, [0., 0.])
+    assert fit.objective.hard_worst_row is None
+    assert fit.to_report(empty)['model']['feasible']['value'] == []
     for call in (
         lambda: sep.FixedValue(np.array([], dtype=bool)),
         lambda: sep.FixedValue(0., space=np.array([], dtype=int)),

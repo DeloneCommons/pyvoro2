@@ -26,7 +26,9 @@ def _fit_result(constraints, *, status, weights, converged):
 
     return SeparatorFitResult(
         status=status,
-        hard_feasible=status != 'infeasible_hard_constraints',
+        # Only the inner status is simulated. These unconstrained problems
+        # have no hard precheck witness, including on a synthetic failure.
+        hard_feasible=True,
         weights=weights,
         radii=radii,
         weight_shift=weight_shift,
@@ -163,6 +165,16 @@ def test_post_loop_final_refit_state_matrix_is_atomic(
         assert result.tessellation_diagnostics is None
         assert result.to_records() is None
 
+    state = active_mod._accepted_state_from_result(result)
+    assert state.origin.generation == 'final_refit'
+    assert state.origin.accepted_outer_iteration == result.n_outer_iter
+    if final_status == 'infeasible_hard_constraints':
+        # The simulated stop tests state assembly. These unconstrained rows
+        # cannot support a hard contradiction in an exported report.
+        with pytest.raises(ValueError, match='witness'):
+            result.to_report()
+        return
+
     report = result.to_report()
     assert json.loads(dumps_report_json(report)) == report
     assert report['summary']['termination'] == 'self_consistent'
@@ -181,9 +193,6 @@ def test_post_loop_final_refit_state_matrix_is_atomic(
         assert report['summary']['rms_residual_all'] is None
         assert report['summary']['max_residual_all'] is None
         assert report['tessellation_diagnostics'] is None
-    state = active_mod._accepted_state_from_result(result)
-    assert state.origin.generation == 'final_refit'
-    assert state.origin.accepted_outer_iteration == result.n_outer_iter
 
 
 @pytest.mark.parametrize(
@@ -256,6 +265,7 @@ def test_failed_final_refit_preserves_prior_outer_stop(
     assert result.final_state_available is False
     assert result.realized is None
     assert result.diagnostics is None
+    assert result.to_report()['summary']['termination'] == expected_termination
     assert realize_calls['count'] == len(outer_realizations)
     assert active_mod._accepted_state_from_result(
         result
@@ -313,8 +323,12 @@ def test_first_inner_failure_has_explicitly_unavailable_final_layers(
     assert result.max_residual_all is None
     assert result.tessellation_diagnostics is None
     assert result.to_records() is None
-    report = result.to_report()
-    assert json.loads(dumps_report_json(report)) == report
+    if fit_status == 'infeasible_hard_constraints':
+        with pytest.raises(ValueError, match='witness'):
+            result.to_report()
+    else:
+        report = result.to_report()
+        assert json.loads(dumps_report_json(report)) == report
     state = active_mod._accepted_state_from_result(result)
     assert state.origin.generation == 'outer_failure'
     assert state.origin.active_row_ids == tuple(

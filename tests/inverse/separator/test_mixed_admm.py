@@ -11,9 +11,9 @@ import pytest
 
 import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
-from pyvoro2.inverse.separator import problem, solver
+from pyvoro2.inverse.separator import solver
 from pyvoro2.inverse.separator._admm_stopping import _dual_norms
-from pyvoro2.inverse.separator._identity import _row_ids
+from pyvoro2.inverse.separator._identity import _row_ids, _source_identity
 
 
 POINTS = np.array([[.5, 1., 1.], [8.5, 1., 1.]])
@@ -37,14 +37,19 @@ def backend(request):
     return request.param
 
 
+def _build(model):
+    return sep.build_power_fit_problem(model._observations, model=model)
+
+
 def _solve(model, backend='dense', **options):
     defaults = dict(
         r_min=0., weight_shift=None, solver='admm', linear_backend=backend,
         admm_max_iter=2000, admm_rho=1., admm_abs_tol=1.e-6, admm_rel_tol=1.e-5,
         connectivity_check='warn',
     )
-    return solver._fit_power_weights_resolved(
-        problem._assemble_power_fit_problem(model), **(defaults | options),
+    obs = model._observations
+    return sep.fit_weights_from_separators(
+        _source_identity(obs).points, obs, model=model, **(defaults | options),
     )
 
 
@@ -95,7 +100,7 @@ def test_two_image_fixed_solve(backend, variant, ideal, reverse):
     obs, owner = _images(variant, reverse)
     row_ids = _row_ids(obs)
     original = obs.to_records()
-    built = problem._assemble_power_fit_problem(owner)
+    built = _build(owner)
     assert built.constraints is obs and built.hard_conflict is None
     fit = _solve(owner, backend)
     assert fit.is_optimal and fit.converged, (fit.status, fit.status_detail)
@@ -148,8 +153,10 @@ def test_two_image_fixed_solve(backend, variant, ideal, reverse):
     assert fit.objective.hard_max_violation is None
     assert fit.objective.hard_max_tolerance is None
     assert {s.space for s in fit.objective.hard_by_space} == {'fraction', 'position'}
-    with pytest.raises(ValueError, match='scalar'):
-        sep.build_fit_report(fit, obs)
+    report = sep.build_fit_report(fit, obs)
+    assert report['model']['row_ids'] == list(row_ids)
+    assert report['objective_breakdown']['hard_max_violation'] is None
+    assert report['model']['mismatch']['target'] == obs.target_position.tolist()
 
 
 def test_weight_step_data_seed_and_one_site_regularizer(monkeypatch, backend):
@@ -157,7 +164,7 @@ def test_weight_step_data_seed_and_one_site_regularizer(monkeypatch, backend):
     reference = np.array([2., -1.])
     lam, rho = .125, 1.75
     owner = replace(owner, regularization=sep.L2Regularization(lam, reference))
-    built = problem._assemble_power_fit_problem(owner)
+    built = _build(owner)
     c = _coordinates(built)
     # Row-major coordinates are f0, p0, p1. Build G and the data-only
     # system independently, including the original site order (m == n).
@@ -224,7 +231,7 @@ def test_weight_step_data_seed_and_one_site_regularizer(monkeypatch, backend):
 def test_primal_blocks_and_dual_sum_in_weight_space():
     obs, owner = _images()
     _, selected = owner._select([True, False])
-    c = _coordinates(problem._assemble_power_fit_problem(selected))
+    c = _coordinates(_build(selected))
     np.testing.assert_array_equal(c.position, [False, True])
     np.testing.assert_array_equal(c.alpha, [1/8, 1/4])
     g = np.array([.25, 1.2])
@@ -260,7 +267,7 @@ def test_local_penalty_specs_and_repeated_dynamic_keys(distinct, monkeypatch):
         sep.SquaredLoss(space='p'), feasible=sep.Interval(-1., 1.),
         penalties=(sep.SoftIntervalPenalty(.3, .4, strengths, space='p'),),
     ).bind(obs)
-    c = _coordinates(problem._assemble_power_fit_problem(owner))
+    c = _coordinates(_build(owner))
     v = np.repeat(inputs, 4)
     batch, scalar = solver._solve_scalar_prox_batch_ordinary, (
         solver._solve_scalar_prox_coordinate
@@ -300,8 +307,12 @@ def test_one_graph_proves_conflict_only_with_both_hard_rows(backend, confidence)
     assert (fit.n_iter, fit.solver, fit.linear_backend) == (0, 'none', None)
     assert fit.weights is fit.objective is None
     assert {t.constraint_index for t in fit.conflict.terms} == {0, 1}
-    with pytest.raises(ValueError, match='scalar'):
-        fit.to_report(obs)
+    report = fit.to_report(obs)
+    assert report['weights'] is report['objective_breakdown'] is None
+    for term in report['conflict']['terms']:
+        k = term['constraint_index']
+        assert term['row_id'] == _row_ids(obs)[k]
+        assert term['space'] == owner.feasible.space[k]
     for applicable in ([False, True], [True, False]):
         model = replace(owner, feasible=replace(owner.feasible, applicable=applicable))
         result = _solve(model, backend)
@@ -383,7 +394,7 @@ def test_noncontiguous_bounds_across_components_and_local_axes(backend):
     _, restored = owner._select([True]*8)
     for model in (owner, subset, nested, restored):
         selected = model._observations
-        built = problem._assemble_power_fit_problem(model)
+        built = _build(model)
         np.testing.assert_array_equal(built.regularization_reference, reference)
         np.testing.assert_array_equal(
             built.observation_graph.observation_indices, selected.input_index,
@@ -445,7 +456,7 @@ def test_nondata_bridge_joins_the_weight_system_only(backend, monkeypatch, lam, 
         sep.SquaredLoss(space='p'), regularization=sep.L2Regularization(lam, reference),
         **extra,
     ).bind(obs)
-    built = problem._assemble_power_fit_problem(owner)
+    built = _build(owner)
     assert built.connectivity.effective_graph.connected_components == ((0, 1), (2, 3))
     assert built._model_coupling_components() == [[0, 1, 2, 3]]
     c = _coordinates(built)
@@ -481,7 +492,7 @@ def test_penalty_only_coordinate_sums_terms_and_keeps_source_order(backend):
             sep.SoftIntervalPenalty(-1.e307, -1.e306, [0.]),
         ),
     ).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     c = _coordinates(built)
     np.testing.assert_array_equal(c.position, [False, True])
     np.testing.assert_array_equal(c.confidence, 0.)
@@ -516,7 +527,7 @@ def test_disabled_and_empty_fixed_fits_keep_exact_isolated_references(lam, backe
     ).bind(obs)
     _, empty = model._select([False])
     for owner in (model, empty, empty._select([])[1]):
-        built = problem._assemble_power_fit_problem(owner)
+        built = _build(owner)
         assert not list(solver._fit_components(built))
         assert built._hard_rows is None and built.hard_conflict is None
         assert built.quadratic_operator.normal_equations_characterize_fit
@@ -526,8 +537,9 @@ def test_disabled_and_empty_fixed_fits_keep_exact_isolated_references(lam, backe
             assert (fit.solver, fit.linear_backend, fit.n_iter) == ('none', None, 0)
             np.testing.assert_array_equal(fit.weights, [7., 9.])
             assert fit.objective.penalty_terms == (('SoftIntervalPenalty', 0.),)
-            with pytest.raises(ValueError, match='scalar'):
-                fit.to_report(owner._observations)
+            saved = fit.to_report(owner._observations)['model']
+            assert saved['sites']['regularization']['reference'] == [7., 9.]
+            assert saved['feasible']['applicable'] == owner.feasible.applicable.tolist()
 
 
 @pytest.mark.parametrize('kind', ['fixed', 'equality'])
@@ -541,7 +553,7 @@ def test_mixed_equality_and_all_hard_only(backend, kind, confidence):
         else sep.Interval(values, values, space=spaces)
     )
     model = replace(owner, feasible=restriction)
-    c = _coordinates(problem._assemble_power_fit_problem(model))
+    c = _coordinates(_build(model))
     assert len(c.i) == (3 if confidence[0] else 2)
     if not confidence[0]:
         np.testing.assert_array_equal(c.position, [False, True])
@@ -557,7 +569,7 @@ def test_mixed_equality_and_all_hard_only(backend, kind, confidence):
 
 def test_last_accepted_position_and_its_successor_on_final_weights():
     _, owner = _images()
-    built = problem._assemble_power_fit_problem(owner)
+    built = _build(owner)
     c = _coordinates(built)
     accepted = 1.200000000001017
     rejected = math.nextafter(accepted, math.inf)
@@ -577,11 +589,11 @@ def test_last_accepted_position_and_its_successor_on_final_weights():
         assert position.max_tolerance == 1.e-12 + 64 * 2.**-52 * y
         assert math.isfinite(built.evaluate_objective(w)) is passes
         if passes:
-            assert problem._build_power_fit_result(built, w).is_optimal
+            assert sep.build_power_fit_result(built, w).is_optimal
         else:
             assert abs(y - accepted) < 1.e-15
             with pytest.raises(ValueError, match='hard measurement bounds'):
-                problem._build_power_fit_result(built, w)
+                sep.build_power_fit_result(built, w)
 
 
 @pytest.mark.parametrize('d, z, accepted', [
@@ -594,10 +606,10 @@ def test_zero_equality_stays_in_its_unit_through_result_construction(d, z, accep
             sep.SquaredLoss(space='p' if unit == 'f' else 'f'),
             feasible=sep.FixedValue(0., space=unit),
         ).bind(obs)
-        built = problem._assemble_power_fit_problem(model)
+        built = _build(model)
         c = _coordinates(built)
         assert c.position[c.bounds.coordinates].tolist() == [unit == 'p']
-        trial = problem._build_power_fit_result(
+        trial = sep.build_power_fit_result(
             built, [z, 0.], status='trial', converged=False, canonicalize_gauge=False,
         )
         expected = .5 + z/(2*d*d) if unit == 'f' else d/2 + z/(2*d)
@@ -614,10 +626,10 @@ def test_diagonal_position_rounding_is_visible_to_its_own_hard_and_soft_terms():
         feasible=sep.FixedValue(0., space='p'),
         penalties=(sep.SoftIntervalPenalty(-1., 0., 2., space='p'),),
     ).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     c = _coordinates(built)
     np.testing.assert_array_equal(c.alpha, [2.**-82, .5/math.hypot(2.**40, 2.**40)])
-    trial = problem._build_power_fit_result(
+    trial = sep.build_power_fit_result(
         built, [-2.**81, 0.], status='trial', converged=False, canonicalize_gauge=False,
     )
     assert trial.objective.mismatch == 0. and trial.predicted_fraction[0] == 0.
@@ -636,7 +648,7 @@ def test_pure_c1_beside_genuinely_mixed_component(length, backend):
         sep.SquaredLoss(space='p'),
         feasible=sep.Interval(.2, .3, space=['p', 'f'], applicable=[False, True]),
     ).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     pure, mixed = solver._fit_components(built)
     assert pure.pure and not mixed.pure
     c = solver._admm_coordinates(built, mixed)
@@ -683,7 +695,7 @@ def test_unproved_conflict_and_exhaustion_remain_undecided(backend):
     model = sep.FitModel(
         feasible=sep.FixedValue([.499999999997975, .5], space=['f', 'p']),
     ).bind(obs)
-    built = problem._assemble_power_fit_problem(model)
+    built = _build(model)
     # Disjoint projection bounds are insufficient for a C2 proof.
     assert built.bounds.difference_upper[0] < -built.bounds.difference_upper[1]
     assert built.hard_feasible and built.hard_conflict is None
@@ -707,7 +719,7 @@ def test_unused_infinite_slope_never_enters_hard_only_weight_system(backend):
         feasible=sep.FixedValue(d/2, space='p'),
         penalties=(sep.SoftIntervalPenalty(1.e307, 1.e308, [0.]),),
     ).bind(obs)
-    built = problem._assemble_power_fit_problem(owner)
+    built = _build(owner)
     assert math.isinf(built.alpha[0])
     c = _coordinates(built)
     np.testing.assert_array_equal(c.alpha, [.5/d])
@@ -779,7 +791,7 @@ def test_shortcuts_and_cache_include_accepted_bounds_and_each_parameter():
         penalties=(sep.SoftIntervalPenalty(preferred, .4, 1.),
                    sep.SoftIntervalPenalty(-.1, .1, 1., space='p')),
     ).bind(obs)
-    c = _coordinates(problem._assemble_power_fit_problem(model))
+    c = _coordinates(_build(model))
     lower, upper = c.bounds.projection
     y = solver._prox_measurement_objective(
         np.zeros(c.i.size), c.target, c.confidence, model=model, rho=1.,
@@ -826,31 +838,26 @@ def test_late_prox_failure_identifies_coordinate_and_local_fit_row(monkeypatch):
     assert 'scalar_iterations=3' in fit.status_detail
 
 
-def test_mixed_owner_stays_internal_after_copy_and_empty_active_selection():
+def test_mixed_owner_survives_copy_and_empty_active_start():
     obs, owner = _images('soft')
     model = pickle.loads(pickle.dumps(owner))
-    staged = problem._assemble_power_fit_problem(model)
-    with pytest.raises(ValueError, match='scalar'):
-        sep.fit_weights_from_separators(POINTS, obs, model=model, solver='admm')
-    with pytest.raises(ValueError, match='scalar'):
-        sep.solve_self_consistent_power_weights(
-            POINTS, obs, domain=BOX, model=model, active0=[False, False],
-            fit_solver='admm',
-        )
-    for operation in (
-        lambda: sep.build_power_fit_problem(obs, model=model),
-        lambda: replace(sep.build_power_fit_problem(obs), model=model),
-        lambda: pickle.loads(pickle.dumps(staged)),
-        lambda: sep.build_power_fit_result(staged, [0., 2.]),
-    ):
-        with pytest.raises(ValueError, match='scalar'):
-            operation()
-    fit = _solve(model)
-    assert fit.is_optimal
+    built = sep.build_power_fit_problem(obs, model=model)
+    with pytest.raises(ValueError, match='alpha'):
+        replace(sep.build_power_fit_problem(obs), model=model)
+    restored = pickle.loads(pickle.dumps(built))
+    assert restored.bounds.spaces == ('fraction', 'position')
+    trial = sep.build_power_fit_result(restored, [0., 2.])
+    fit = sep.fit_weights_from_separators(POINTS, obs, model=model, solver='admm')
+    active = sep.solve_self_consistent_power_weights(
+        POINTS, obs, domain=BOX, model=model, active0=[False, False],
+        fit_solver='admm', options=sep.ActiveSetOptions(max_iter=1, add_after=1),
+    )
+    assert fit.is_optimal and active.fit.is_optimal
+    report = active.to_report()
+    assert report['model'] == report['fit']['model'] == trial.to_report(obs)['model']
     for result in (fit, replace(fit), pickle.loads(pickle.dumps(fit))):
         assert len(result.objective.hard_by_space) == 2
-        with pytest.raises(ValueError, match='scalar'):
-            result.to_report(obs)
+        assert result.to_report(obs)['model'] == report['model']
 
 
 @pytest.mark.parametrize('which', ['confidence', 'space', 'strength', 'applicable'])
@@ -878,8 +885,8 @@ def test_iterations_and_component_dispatch_reuse_verified_owner(monkeypatch):
         return original(source)
 
     monkeypatch.setattr(_identity, '_build_observation_identity', observe)
-    verified = model.bind(obs)
-    fit = _solve(verified)
+    # The public solve owns preflight, including the single identity check.
+    fit = _solve(model)
     assert fit.is_optimal and fit.n_iter > 1
     assert len(calls) == 1 and calls[0] is obs
 

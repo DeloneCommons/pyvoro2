@@ -857,8 +857,8 @@ Issue #14 implements the public inspection contract through two provisional,
 problem-owned views:
 
 - `SeparatorFitProblem.observation_graph` exposes the oriented observation
-  multigraph, row identity and periodic shifts, affine coefficients, implied
-  difference targets, effective edge weights, positive-confidence informative
+  multigraph, row identity and periodic shifts, loss-space affine coefficients,
+  implied difference targets, effective edge weights, positive-confidence informative
   mask, and existing connectivity/identification diagnostics;
 - `SeparatorFitProblem.quadratic_operator` exposes observation and
   L2-regularized right-hand sides, matrix-free products, dense NumPy matrices,
@@ -871,11 +871,11 @@ rows remain columns but have zero effective weight and do not connect the
 informative graph.
 
 The quadratic view is conservative: it is available for `SquaredLoss` with
-optional L2 regularization and no positive-strength scalar penalties.
+optional L2 regularization and no enabled positive-strength penalties.
 Zero-strength penalties are mathematically absent and do not hide the view.
 Hard bounds remain separate and the view explicitly distinguishes an
 unconstrained normal equation from a constrained optimum. Huber mismatch and
-positive-strength scalar-penalty models retain graph inspection but do not
+models with positive-strength penalties retain graph inspection but do not
 expose a misleading fixed normal system.
 
 [ADR 0007](decisions/0007-separator-objective-contract.md) fixes the common
@@ -937,11 +937,21 @@ explicitly unsupported rather than filled with misleading placeholders.
 
 ADR 0014 fixes the two-layer observation model used by those results: every row
 and ordered observation set has stable source-independent identity, while exact
-points/domain/ID source binding is optional, monotonic provenance. The v4
+points/domain/ID source binding is optional, monotonic provenance. The v5
 `pyvoro2.inverse.separator.report` schema preserves v1 observation identity
 for `power_weight_fit`, `realized_pair_diagnostics` and
 `self_consistent_power_fit`, including nested reports. Each numerical null
 has a local JSON Pointer reason. Structural absence has no numerical reason.
+
+A bound `FitModel` keeps row parameters in observation order and the
+regularization reference in site order. The active loop projects every mask
+from the full owner and calls the same resolved fixed solver for each
+selection and for the final refit. The selected problem supplies its loss
+map to the operator and its per-row maps to the hard checks. Source
+measurements remain the basis of raw and algebraic diagnostics. Result
+ownership ties the exact model to the fit even on failure. Both observation
+and site axes survive in reports, including the candidate model and
+verified nested selection on active reports.
 
 ADR 0015 makes active-set final state atomic. Outer termination and final-inner-
 fit status are distinct. Final realization/diagnostic layers are present only
