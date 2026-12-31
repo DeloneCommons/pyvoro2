@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import pyvoro2 as pv
+import pyvoro2.planar
 from pyvoro2.inverse import separator as sep
 from pyvoro2.inverse.separator._identity import _fingerprint_payload
 
@@ -117,3 +118,107 @@ def test_standalone_fit_distinguishes_unbound_and_bound_without_domain(tmp_path)
         assert report['source']['binding'] == binding
         assert report['source']['domain'] == domain
         _roundtrip(report, tmp_path)
+
+
+def _with_status(fit, status, converged=False):
+    summary = dict(fit['summary'], status=status, converged=converged,
+                   is_optimal=status == 'optimal',
+                   is_infeasible=status == 'infeasible_hard_constraints')
+    return dict(fit, summary=summary)
+
+
+def _numerical_failure():
+    # The fractional working slope overflows before any geometry is requested.
+    return sep.solve_self_consistent_power_weights(
+        [[0., 0.], [2.**-530, 0.]], [(0, 1, .5)],
+        domain=pv.planar.Box(((-1., 1.), (-1., 1.))), return_history=True,
+    )
+
+
+@pytest.mark.parametrize('conflict', [False, True])
+def test_weightless_fit_requires_the_verified_failure(conflict, tmp_path):
+    if conflict:
+        result = _active(sep.FixedValue(.25), full=False)
+        assert result.termination == 'max_outer_iter' and len(result.history) == 1
+        assert result.fit.status == 'infeasible_hard_constraints'
+        # The two images require z = -2 and -4.5, up to the C2 outer bounds.
+        terms = sorted(result.fit.conflict.terms, key=lambda t: t.constraint_index)
+        assert [t.relation for t in terms] == ['>=', '<=']
+        assert [t.bound_value for t in terms] == pytest.approx([-2., -4.5], abs=2e-11)
+        wrong = 'numerical_failure'
+    else:
+        result = _numerical_failure()
+        assert result.fit.status == 'numerical_failure' and result.fit.conflict is None
+        wrong = 'infeasible_hard_constraints'
+    assert result.fit.weights is None
+    report = result.to_report()
+    _roundtrip(report, tmp_path)
+    _roundtrip(report['fit'], tmp_path)
+    for status in (wrong, 'max_iter', 'optimal', 'held_out'):
+        fit = _with_status(report['fit'], status)
+        _reject(fit, tmp_path)
+        availability = dict(report['availability'], reason=status)
+        _reject(dict(report, fit=fit, availability=availability), tmp_path)
+        with pytest.raises(ValueError):
+            replace(result.fit, status=status).to_report(result.constraints)
+
+
+def test_early_failure_must_match_the_inner_exit(tmp_path):
+    conflict = _active(sep.FixedValue(.25), full=True)
+    numerical = _numerical_failure()
+    assert conflict.termination == 'infeasible_active_set'
+    assert numerical.termination == 'numerical_failure'
+    for result, other in ((conflict, numerical), (numerical, conflict)):
+        report = result.to_report()
+        assert report['history'] == []
+        _roundtrip(report, tmp_path)
+        changed = dict(report['summary'], termination=other.termination)
+        _reject(dict(report, summary=changed), tmp_path)
+        with pytest.raises(ValueError):
+            replace(result, termination=other.termination).to_report()
+
+
+def test_weighted_refit_validates_inner_convergence_independently(tmp_path):
+    result = _active(None, full=True)
+    optimal = result.to_report()
+    assert result.fit.is_optimal and result.fit.converged
+    _roundtrip(optimal, tmp_path)
+    for status, converged in (
+        ('optimal', False), ('max_iter', True), ('numerical_failure', False),
+        ('infeasible_hard_constraints', False), ('held_out', False),
+    ):
+        fit = _with_status(optimal['fit'], status, converged)
+        _reject(dict(optimal, fit=fit), tmp_path)
+        with pytest.raises(ValueError):
+            changed = replace(result.fit, status=status, converged=converged)
+            replace(result, fit=changed).to_report()
+
+    limited = _active(sep.Interval(.40, .48), full=True, limit=1)
+    assert limited.termination == 'self_consistent' and limited.converged
+    assert limited.fit.weights is not None
+    assert limited.fit.status == 'max_iter' and not limited.fit.converged
+    _roundtrip(limited.to_report(), tmp_path)
+
+
+def test_external_weighted_trial_can_inspect_a_conflict_but_cannot_be_a_refit(
+    tmp_path,
+):
+    result = _active(None, full=True)
+    obs = result.constraints
+    problem = sep.build_power_fit_problem(obs, model=sep.FitModel(
+        feasible=sep.FixedValue(.25),
+    ))
+    trial = sep.build_power_fit_result(problem, [0., 0.], status='held_out',
+                                       converged=False)
+    assert trial.conflict is not None
+    _roundtrip(trial.to_report(obs), tmp_path)
+
+    # Keep all predictions and costs consistent with the outgoing weights.
+    # Only the built-in refit cannot have weights after a C2 contradiction.
+    fit = sep.build_power_fit_result(
+        problem, result.fit.weights, status='max_iter', converged=False,
+        canonicalize_gauge=False,
+    ).to_report(obs)
+    _roundtrip(fit, tmp_path)
+    _reject(dict(result.to_report(), fit=fit, model=fit['model'],
+                 model_fingerprint=fit['model_fingerprint']), tmp_path)

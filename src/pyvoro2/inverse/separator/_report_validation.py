@@ -420,12 +420,18 @@ def _fit(report, measurement, model):
     _require(summary['is_infeasible'] == (
         summary['status'] == 'infeasible_hard_constraints'
     ), 'is_infeasible')
-    _require(present or not (summary['is_optimal'] or summary['converged']), 'weights')
     rows = report['fit_records']
     _ordered_rows(report, rows)
     _loss_map(report, local)
     problem = _assemble_power_fit_problem(model)
     _conflict(report, problem)
+    # External evaluations supply weights and can use custom statuses.
+    # Without weights the solver has exactly two failure exits.
+    if summary['is_infeasible']:
+        _require(problem.hard_conflict is not None, 'infeasible status without witness')
+    elif not present:
+        _require(summary['status'] == 'numerical_failure' and problem.hard_feasible,
+                 'weightless fit status')
     if present:
         _objective(report, local, problem)
     _length(report['used_shifts'], len(rows), 'used_shifts')
@@ -530,6 +536,25 @@ def _history(report):
         _require(history[-1]['n_active'] == summary['n_active_final'], 'n_active_final')
 
 
+def _active_outcome(summary, fit):
+    """Only early failures determine the outer stop from the inner status."""
+    inner = fit['summary']
+    if fit['weights'] is not None:
+        expected = 'optimal' if inner['converged'] else 'max_iter'
+        _require(inner['status'] == expected and fit['conflict'] is None,
+                 'weighted active fit')
+
+    stop = summary['termination']
+    _require(summary['converged'] is (stop == 'self_consistent'), 'converged')
+    if stop == 'infeasible_active_set':
+        _require(inner['is_infeasible'], 'infeasible_active_set')
+    elif stop == 'numerical_failure':
+        _require(inner['status'] == 'numerical_failure', 'numerical_failure')
+    else:
+        _require(stop in ('self_consistent', 'cycle_detected', 'max_outer_iter'),
+                 'termination')
+
+
 def _active(report, measurement, model):
     local = _Local()
     fit = report['fit']
@@ -540,12 +565,7 @@ def _active(report, measurement, model):
              'selected measurement')
     _loss_map(report, local)
     summary = report['summary']
-    _require(summary['termination'] in (
-        'self_consistent', 'cycle_detected', 'max_outer_iter',
-        'infeasible_active_set', 'numerical_failure',
-    ), 'termination')
-    _require(summary['converged'] is (summary['termination'] == 'self_consistent'),
-             'converged')
+    _active_outcome(summary, fit)
     constraints = report['constraints']
     marginal = summary['marginal_constraint_indices']
     _require(marginal == sorted(set(marginal)) and all(

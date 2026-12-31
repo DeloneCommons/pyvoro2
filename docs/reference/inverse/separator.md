@@ -709,6 +709,14 @@ the selected terms to the full candidate model. They check the conflict
 witness and evaluate the objective and hard predicates at any reported
 weights. This requires no optimization or tessellation.
 
+Without weights the fit must report `infeasible_hard_constraints` for a
+verified contradiction and `numerical_failure` otherwise. These correspond
+to early outer exits `infeasible_active_set` and `numerical_failure`,
+respectively. A later refit preserves the established outer stop.
+A weighted active fit has no proven conflict and reports either `optimal`
+with inner convergence or `max_iter` without it. Standalone weighted trials
+can use custom statuses to inspect even a contradictory model.
+
 Plain JSON can establish internal consistency only. For example, reversing
 the points can contradict retained connectors. A consistent translation
 of the entire source may preserve them. Only the original source can
