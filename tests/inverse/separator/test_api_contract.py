@@ -126,6 +126,8 @@ SEPARATOR_ALL = (
     'ConnectivityDiagnostics',
     'ConnectivityDiagnosticsError',
     'HardConstraintConflictTerm',
+    'HardConstraintSummary',
+    'HardConstraintWorstRow',
     'HardConstraintConflict',
     'PowerFitBounds',
     'PowerFitPredictions',
@@ -966,7 +968,18 @@ def test_supporting_inverse_result_fields_are_characterized() -> None:
                 'measurement_upper',
                 'difference_lower',
                 'difference_upper',
+                'constraint_indices',
+                'spaces',
+                'row_ids',
             ),
+        ),
+        (
+            separator.HardConstraintSummary,
+            ('space', 'satisfied', 'max_violation', 'max_tolerance'),
+        ),
+        (
+            separator.HardConstraintWorstRow,
+            ('constraint_index', 'row_id', 'space', 'violation', 'tolerance'),
         ),
         (
             separator.PowerFitPredictions,
@@ -983,6 +996,8 @@ def test_supporting_inverse_result_fields_are_characterized() -> None:
                 'hard_constraints_satisfied',
                 'hard_max_violation',
                 'hard_max_tolerance',
+                'hard_by_space',
+                'hard_worst_row',
             ),
         ),
         (

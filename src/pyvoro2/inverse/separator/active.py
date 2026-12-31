@@ -944,6 +944,11 @@ class SelfConsistentPowerFitResult(_HistoryBound):
         return _summary_reasons(self.diagnostics._diagnostics)
 
     @property
+    def model(self) -> FitModel:
+        """Full verified candidate model before projection onto the active mask."""
+        return _accepted_state_from_result(self).origin.candidate_model
+
+    @property
     def inner_fit(self) -> SeparatorFitResult:
         """Return the final fixed-observation inner fit."""
 

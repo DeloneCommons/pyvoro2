@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import InitVar, KW_ONLY, dataclass, fields
+from dataclasses import InitVar, KW_ONLY, astuple, dataclass, fields
 import sys
 from types import MappingProxyType
 from typing import Sequence
@@ -13,6 +13,7 @@ from ..._internal.weight_transforms import weights_to_radii
 from ..._internal.validation import (
     require_bool,
     require_finite_real,
+    require_nonnegative_finite_real,
     require_nonnegative_index,
     require_optional_string,
     require_string,
@@ -170,6 +171,9 @@ class AlgebraicEdgeDiagnostics(_DiagnosticOwner):
 class PowerFitBounds:
     """Original hard measurement bounds and nominal translated differences.
 
+    In a problem, only applicable rows appear here. Entry ``k`` refers to
+    ``constraint_indices[k]`` in this fit, with unit ``spaces[k]`` and original
+    identity ``row_ids[k]``. Both translated bounds use the accepted projection.
     Applying the differences as exact constraints in an external solver can
     exclude valid weights because the affine prediction is rounded. Evaluate
     actual candidates with ``SeparatorFitProblem.objective_breakdown``.
@@ -179,9 +183,35 @@ class PowerFitBounds:
     measurement_upper: np.ndarray | None
     difference_lower: np.ndarray | None
     difference_upper: np.ndarray | None
+    _: KW_ONLY
+    constraint_indices: tuple[int, ...] = ()
+    spaces: tuple[str, ...] = ()
+    row_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        _own_float_arrays(self)
+        _check_fields(self, initializing=True)
+        for name in ('measurement_lower', 'measurement_upper',
+                     'difference_lower', 'difference_upper'):
+            values = getattr(self, name)
+            if values is not None:
+                object.__setattr__(self, name, _immutable_array(values, np.float64))
+        indices = tuple(require_nonnegative_index(i, name='constraint_indices')
+                        for i in self.constraint_indices)
+        spaces = tuple(_canonical_space(s, name='spaces') for s in self.spaces)
+        ids = require_string_tuple(self.row_ids, name='row_ids')
+        if (
+            not (len(indices) == len(spaces) == len(ids) == len(set(ids)))
+            or indices != tuple(sorted(set(indices)))
+        ):
+            raise ValueError('inconsistent hard row mapping')
+        if indices:
+            for name in ('measurement_lower', 'measurement_upper',
+                         'difference_lower', 'difference_upper'):
+                if np.shape(getattr(self, name)) != (len(indices),):
+                    raise ValueError(f'{name} does not match the hard row mapping')
+        object.__setattr__(self, 'constraint_indices', indices)
+        object.__setattr__(self, 'spaces', spaces)
+        object.__setattr__(self, 'row_ids', ids)
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,15 +225,64 @@ class PowerFitPredictions:
         _own_float_arrays(self)
 
 
+def _hard_metric(value, name):
+    """A positive infinity denotes a range exit on a computed diagnostic."""
+    if isinstance(value, (float, np.floating)) and value == np.inf:
+        return float('inf')
+    return require_nonnegative_finite_real(value, name=name)
+
+
+@dataclass(frozen=True, slots=True)
+class HardConstraintSummary:
+    """Raw maxima and joint predicate result for one applicable hard unit."""
+
+    space: str
+    satisfied: bool
+    max_violation: float
+    max_tolerance: float
+
+    def __post_init__(self):
+        _check_fields(self, initializing=True)
+        object.__setattr__(self, 'space', _canonical_space(self.space, name='space'))
+        object.__setattr__(self, 'satisfied', require_bool(
+            self.satisfied, name='satisfied',
+        ))
+        for name in ('max_violation', 'max_tolerance'):
+            object.__setattr__(self, name, _hard_metric(getattr(self, name), name))
+
+
+@dataclass(frozen=True, slots=True)
+class HardConstraintWorstRow:
+    """First fit-local maximizer of the row's violation divided by its tolerance."""
+
+    constraint_index: int
+    row_id: str
+    space: str
+    violation: float
+    tolerance: float
+
+    def __post_init__(self):
+        _check_fields(self, initializing=True)
+        object.__setattr__(self, 'constraint_index', require_nonnegative_index(
+            self.constraint_index, name='constraint_index',
+        ))
+        object.__setattr__(self, 'row_id', require_string(self.row_id, name='row_id'))
+        object.__setattr__(self, 'space', _canonical_space(self.space, name='space'))
+        for name in ('violation', 'tolerance'):
+            object.__setattr__(self, name, _hard_metric(getattr(self, name), name))
+
+
 @dataclass(frozen=True, slots=True)
 class PowerFitObjectiveBreakdown:
     """Reported soft-objective terms and hard-bound classification.
 
     The terms and ``total`` are rounded diagnostics. A small positive
     quadratic energy can round to zero even for a certified fit.
-    ``hard_max_violation`` is the maximum raw rowwise violation.
-    ``hard_max_tolerance`` is the maximum absolute-plus-relative tolerance
-    used to classify hard bounds, or zero when no hard-bound row exists.
+    The scalar hard maxima are zero without applicable rows and ``None``
+    across different units. See ``hard_by_space`` for the individual maxima.
+    ``hard_worst_row`` compares each violation to its own tolerance. An exact
+    tie, including all zeros, selects the first applicable row in fit order.
+    With no applicable rows there is no worst row.
     """
 
     total: float
@@ -212,11 +291,15 @@ class PowerFitObjectiveBreakdown:
     penalty_terms: tuple[tuple[str, float], ...]
     regularization: float
     hard_constraints_satisfied: bool
-    hard_max_violation: float
-    hard_max_tolerance: float
+    hard_max_violation: float | None
+    hard_max_tolerance: float | None
+    _: KW_ONLY
+    hard_by_space: tuple[HardConstraintSummary, ...] = ()
+    hard_worst_row: HardConstraintWorstRow | None = None
 
     def __post_init__(self) -> None:
         _check_fields(self, initializing=True)
+        object.__setattr__(self, 'hard_by_space', tuple(self.hard_by_space))
         object.__setattr__(
             self,
             'penalty_terms',
@@ -540,18 +623,44 @@ class SeparatorSolverTerminationView:
 class _FitOwner(_DiagnosticOwner):
     """Keep the resolved model separate from source-space diagnostics."""
 
-    __slots__ = ('_model_state',)
+    __slots__ = ('_model_state', '_evaluation')
+
+    def _evaluation_values(self):
+        # Source diagnostics alone cannot identify the evaluated model.
+        # Retain exact parameters, including terms with identical zero cost,
+        # alongside the immutable values of this evaluation and its witness.
+        objective = self.objective_breakdown
+        if objective is not None:
+            _check_fields(objective)
+            for summary in objective.hard_by_space:
+                _check_fields(summary)
+            if objective.hard_worst_row is not None:
+                _check_fields(objective.hard_worst_row)
+        if self.conflict is not None:
+            _check_fields(self.conflict)
+            for term in self.conflict.terms:
+                _check_fields(term)
+        return (
+            self._model_state.parameters,
+            self.hard_feasible,
+            None if objective is None else astuple(objective),
+            None if self.conflict is None else astuple(self.conflict),
+        )
 
     def _fit_model(self) -> FitModel:
         if self._model_state is None:
             raise ValueError('fit result has no originating model')
         observations = _originating_observations(self, context='fit result')
-        return self._model_state.check(observations)
+        model = self._model_state.check(observations)
+        if self._evaluation != self._evaluation_values():
+            raise ValueError('fit model or evaluation differs from its origin')
+        return model
 
     def _bind_fit_model(self, model: FitModel) -> None:
         observations = _originating_observations(self, context='fit result')
         if self._model_state is None:
             object.__setattr__(self, '_model_state', _ModelState(model))
+            object.__setattr__(self, '_evaluation', self._evaluation_values())
         elif self._model_state.parameters != _model_parameters(model):
             raise ValueError('fit result belongs to a different model')
         self._model_state.check(observations)
@@ -559,7 +668,9 @@ class _FitOwner(_DiagnosticOwner):
 
 class _ModelInit:
     def __get__(self, instance, owner=None):
-        return getattr(instance, '_model_state', None)
+        if getattr(instance, '_model_state', None) is None:
+            return None
+        return instance._model_state, instance._evaluation
 
 
 @_hide_reconstruction('_diagnostics_init', '_model_init')
@@ -602,14 +713,14 @@ class SeparatorFitResult(_FitOwner):
     ] = _ObservationBindingInit()
 
     _diagnostics_init: InitVar[_Diagnostics | None] = _DiagnosticInit()
-    _model_init: InitVar[_ModelState | None] = _ModelInit()
+    _model_init: InitVar[tuple[_ModelState, tuple] | None] = _ModelInit()
     _diagnostic_fields = _FIT_COLUMNS + _FIT_SUMMARIES
 
     def __post_init__(
         self,
         _originating_observations_init: SeparatorObservations | None,
         _diagnostics_init: _Diagnostics | None,
-        _model_init: _ModelState | None,
+        _model_init: tuple[_ModelState, tuple] | None,
     ) -> None:
         _check_fields(self, initializing=True)
         object.__setattr__(
@@ -656,7 +767,9 @@ class SeparatorFitResult(_FitOwner):
                 _originating_observations_init,
             )
 
-        object.__setattr__(self, '_model_state', _model_init)
+        model_state, evaluation = _model_init or (None, None)
+        object.__setattr__(self, '_model_state', model_state)
+        object.__setattr__(self, '_evaluation', evaluation)
         if _model_init is not None:
             self._fit_model()
         snapshot = _diagnostics_init
@@ -708,6 +821,12 @@ class SeparatorFitResult(_FitOwner):
         elif self._diagnostics is not None:
             raise ValueError('missing separator edge diagnostics')
         return expected
+
+    @property
+    def model(self) -> FitModel:
+        """Verified resolved model on the exact fitted rows, even on failure."""
+        _require_intact_observations(_originating_observations(self, context='fit'))
+        return self._fit_model()
 
     @property
     def is_optimal(self) -> bool:
@@ -946,7 +1065,7 @@ def _separator_fit_result_getstate(
     values = [getattr(result, field.name) for field in fields(result)]
     values.append(getattr(result, '_originating_observations', None))
     values.append(result._diagnostics)
-    values.append(result._model_state)
+    values.append(result._model_init)
     return values
 
 
@@ -976,6 +1095,8 @@ def _separator_fit_result_setstate(
 ConstraintGraphDiagnostics.__setstate__ = _restore_fields
 ConnectivityDiagnostics.__setstate__ = _restore_fields
 PowerFitObjectiveBreakdown.__setstate__ = _restore_fields
+HardConstraintSummary.__setstate__ = _restore_fields
+HardConstraintWorstRow.__setstate__ = _restore_fields
 HardConstraintConflictTerm.__setstate__ = _restore_fields
 HardConstraintConflict.__setstate__ = _restore_fields
 SeparatorIdentificationView.__setstate__ = _restore_fields

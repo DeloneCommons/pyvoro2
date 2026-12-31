@@ -257,7 +257,7 @@ def _certify_final_quadratic_weights(
     """Apply the final gauge and C1 only to pure components, including recovery."""
     candidate = weights.copy()
     reference = problem.regularization_reference
-    target = problem._loss_target
+    target = problem.loss_target
     confidence = problem.confidence
     for component in components:
         sites, rows = component.sites, component.rows
@@ -608,7 +608,7 @@ def _fit_power_weights_resolved(
     n_iter_max = 0
     solver_ran = False
     pure_components: list[_FitComponent] = []
-    loss_target = problem._loss_target
+    loss_target = problem.loss_target
 
     def record_admm_work(steps: int, *, exhausted: bool) -> None:
         nonlocal n_iter_max, converged_all, status_detail
@@ -939,7 +939,7 @@ def _admm_coordinates(
     rows = component.rows
     # Columns 0 and 1 are fraction and position. Omit a contribution before
     # arithmetic, even if a different term needs this row in the same unit.
-    loss_unit = int(problem._loss_space == 'position')
+    loss_unit = int(problem.loss_space == 'position')
     enabled = np.zeros((rows.size, 2), dtype=bool)
     enabled[:, loss_unit] = obs.confidence[rows] > 0.0
     hard, compact = problem._hard_rows, component.hard_indices
@@ -981,7 +981,7 @@ def _admm_coordinates(
     confidence = np.where(in_loss, obs.confidence[fit_rows], 0.0)
     data = confidence > 0.0
     target = np.zeros(size)
-    target[data] = problem._loss_target[fit_rows[data]]
+    target[data] = problem.loss_target[fit_rows[data]]
     unit_blocks = (
         (np.flatnonzero(~position), np.flatnonzero(position))
         if np.any(position) and not np.all(position) else (slice(None),)

@@ -76,7 +76,11 @@ def _problem(distance, target, measurement='fraction'):
 def test_replacing_observations_cannot_certify_stale_working_rows(d, target, weight):
     original = _problem(d, target)
     current = _problem(.5, target)
-    stale = replace(original, constraints=current.constraints)
+    with pytest.raises(ValueError, match='alpha'):
+        replace(original, constraints=current.constraints)
+    # A bypassed constructor must still fail at each point of use.
+    stale = copy.copy(original)
+    object.__setattr__(stale, 'constraints', current.constraints)
     weights = [weight, 0.]
     with pytest.raises(ValueError, match='alpha'):
         s.build_power_fit_result(stale, weights, canonicalize_gauge=False)

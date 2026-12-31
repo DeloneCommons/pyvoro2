@@ -233,13 +233,11 @@ def test_private_loss_cannot_be_published_as_a_scalar_v4_fit():
     obs = _images()
     model = sep.FitModel(sep.SquaredLoss(space='p')).bind(obs)
     built = problem._assemble_power_fit_problem(model)
-    for call in (
-        lambda: sep.build_power_fit_result(built, [0., 0.]),
-        lambda: replace(built), lambda: copy.copy(built),
-        lambda: pickle.loads(pickle.dumps(built)),
-    ):
+    copies = replace(built), copy.copy(built), pickle.loads(pickle.dumps(built))
+    for restored in copies:
+        assert restored.loss_space == 'position'
         with pytest.raises(ValueError, match='scalar'):
-            call()
+            sep.build_power_fit_result(restored, [0., 0.])
     for chosen in (model, model._select([False, True])[1], model._select([False]*2)[1]):
         fit = _solve(chosen)
         for result in (fit, replace(fit), pickle.loads(pickle.dumps(fit))):

@@ -830,6 +830,9 @@ def test_mixed_owner_stays_internal_after_copy_and_empty_active_selection():
     obs, owner = _images('soft')
     model = pickle.loads(pickle.dumps(owner))
     staged = problem._assemble_power_fit_problem(model)
+    with pytest.raises(ValueError, match='alpha'):
+        replace(sep.build_power_fit_problem(obs), model=model)
+    assert pickle.loads(pickle.dumps(staged)).bounds.spaces == ('fraction', 'position')
     with pytest.raises(ValueError, match='scalar'):
         sep.fit_weights_from_separators(POINTS, obs, model=model, solver='admm')
     with pytest.raises(ValueError, match='scalar'):
@@ -839,8 +842,6 @@ def test_mixed_owner_stays_internal_after_copy_and_empty_active_selection():
         )
     for operation in (
         lambda: sep.build_power_fit_problem(obs, model=model),
-        lambda: replace(sep.build_power_fit_problem(obs), model=model),
-        lambda: pickle.loads(pickle.dumps(staged)),
         lambda: sep.build_power_fit_result(staged, [0., 2.]),
     ):
         with pytest.raises(ValueError, match='scalar'):

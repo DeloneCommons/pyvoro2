@@ -481,8 +481,9 @@ def test_no_partial_solve_or_export(spec, vectors, monkeypatch):
         message = 'bind' if model is spec and vectors else 'scalar'
         with pytest.raises(ValueError, match=message):
             sep.build_power_fit_problem(obs, model=model)
-        with pytest.raises(ValueError, match=message):
-            replace(scalar, model=model)
+        if model is spec and vectors:
+            with pytest.raises(ValueError, match='bind'):
+                replace(scalar, model=model)
         for rows in (obs, ROWS):
             with pytest.raises(ValueError, match=message):
                 sep.fit_weights_from_separators(
