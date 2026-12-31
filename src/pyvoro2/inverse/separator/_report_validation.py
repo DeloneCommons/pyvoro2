@@ -1,8 +1,7 @@
-"""Structural checks on finite separator exports.
+"""Check separator exports against the operands retained in each payload.
 
-Producers verify numerical provenance on bound objects before projecting.
-Here we can still check presence, local reasons, ordering and repeated fields.
-No computation on a flattened report can establish the original range proof.
+Complete fits and active reports can replay source diagnostics. Extracted
+rows and history retain only local structure and consistency checks.
 """
 
 from __future__ import annotations
@@ -13,7 +12,10 @@ import sys
 
 import numpy as np
 
-from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES, _REASON
+from ..._internal.weight_transforms import weights_to_radii
+from ._diagnostics import (
+    _Diagnostics, _EDGE_COLUMNS, _EDGE_SUMMARIES, _FIT_COLUMNS, _FIT_SUMMARIES, _REASON,
+)
 from ._history import _check_path
 from ._report_model import _verified_model
 from .model import _model_parameters
@@ -27,6 +29,7 @@ from ._identity import (
     _canonical_json_value,
     _domain_object,
     _fingerprint_payload,
+    _originating_observations,
     _set_fingerprint,
 )
 
@@ -279,18 +282,27 @@ def _check_rms_availability(summary, count, suffix):
         _require(summary[key] is None, key)
 
 
-def _measurement_summary(local, report, rows, present, suffix=''):
-    summary = report['summary']
-    for name in ('rms_residual', 'max_residual'):
+def _column_value(expected: _Diagnostics, name: str, k: int) -> float | None:
+    """Project one source value using its own range decision."""
+    if expected.values[name] is None or not expected.masks[name][k]:
+        return None
+    return float(expected.values[name][k])
+
+
+def _measurements(row, expected, k):
+    for name in _FIT_COLUMNS:
+        key = 'residual' if name == 'residuals' else name
+        _require(row[key] == _column_value(expected, name, k), key)
+
+
+def _measurement_summary(local, report, expected, suffix=''):
+    present = expected is not None and expected.weights is not None
+    for name in _FIT_SUMMARIES:
         key = name + suffix
-        local.summary(summary[key], f'/summary/{key}', present=present)
-    if present:
-        residuals = [row['residual'] for row in rows]
-        maximum = None
-        if None not in residuals:
-            maximum = max(map(abs, residuals), default=0.)
-        _require(maximum == summary['max_residual' + suffix], 'max_residual')
-        _check_rms_availability(summary, len(rows), suffix)
+        value = report['summary'][key]
+        local.summary(value, f'/summary/{key}', present=present)
+        if present:
+            _require(value == expected.values[name], key)
 
 
 def _fit_state(report):
@@ -309,6 +321,10 @@ def _fit_state(report):
     objective = report['objective_breakdown']
     if present:
         _number(report['weight_shift'], 'weight_shift')
+        radii, _ = weights_to_radii(
+            report['weights'], weight_shift=report['weight_shift'],
+        )
+        _require(report['radii'] == radii.tolist(), 'radii')
         for name in ('total', 'mismatch', 'regularization', 'penalties_total'):
             _number(objective[name], name)
         _length(objective['penalty_terms'], len(report['model']['penalties']),
@@ -445,14 +461,15 @@ def _fit(report, measurement, model):
                  'weightless fit status')
     if present:
         _objective(report, local, problem)
+    # Use the source observations even when the working loss has another unit.
+    expected = _Diagnostics(problem.constraints, report['weights'])
     _length(report['used_shifts'], len(rows), 'used_shifts')
     for k, (row, obs) in enumerate(zip(rows, report['constraints'])):
         _row(row, present=present, fit=True, measurement=measurement)
+        _measurements(row, expected, k)
         _same(obs, row, ('site_i', 'site_j', 'shift', 'measurement', 'target'))
         _shift(report['used_shifts'][k], len(row['shift']))
         _require(report['used_shifts'][k] == row['shift'], 'used_shifts')
-        if obs['confidence'] == 0.:
-            _require(row['edge_weight'] == 0., 'zero-confidence edge_weight')
     edge = report['edge_diagnostics']
     for name in _EDGE_COLUMNS:
         values = edge[name]
@@ -463,28 +480,11 @@ def _fit(report, measurement, model):
         key = 'algebraic_residual' if name == 'residual' else name
         for k, value in enumerate(values):
             local.diagnostic(value, f'/edge_diagnostics/{name}/{k}')
-            _require(value == rows[k][key], name)
+            _require(value == rows[k][key] == _column_value(expected, name, k), name)
     for name in _EDGE_SUMMARIES:
         local.summary(edge[name], f'/edge_diagnostics/{name}', present=present)
-    if present:
-        # Even without the original operands these implications hold for
-        # exact nonnegative sums. Never infer a mixed mean from rounded rows.
-        if len(rows) == 1:
-            missing = edge['residual'][0] is None
-            for name in ('rmse', 'mae'):
-                _require((edge[name] is None) == missing, name)
-            _require(edge['weighted_l2'] == edge['weighted_rmse'], 'weighted_rmse')
-            if report['constraints'][0]['confidence'] == 1.:
-                _require((edge['weighted_l2'] is None) == (rows[0]['residual'] is None),
-                         'weighted_l2')
-        elif None not in edge['residual']:
-            _require(edge['rmse'] is not None and edge['mae'] is not None,
-                     'algebraic means')
-        if edge['weighted_l2'] is not None:
-            _require(edge['weighted_rmse'] is not None, 'weighted_rmse')
-        if all(row['confidence'] == 0 for row in report['constraints']):
-            _require(edge['weighted_l2'] == edge['weighted_rmse'] == 0., 'zero weight')
-    _measurement_summary(local, report, rows, present)
+        _require(edge[name] == expected.values[name], name)
+    _measurement_summary(local, report, expected)
     local.finish(report)
 
 
@@ -600,10 +600,15 @@ def _active(report, measurement, model):
     _require([row['row_id'] for row in subset] == ids, 'active_mask')
     _require(len(subset) == len(ids) == summary['n_active_final'], 'active rows')
     for k, obs in enumerate(subset):
-        expected = dict(obs, constraint_index=k)
-        _require(fit['constraints'][k] == expected, 'active subset')
+        selected_row = dict(obs, constraint_index=k)
+        _require(fit['constraints'][k] == selected_row, 'active subset')
     rows = report['diagnostics']
+    expected = None
     if present:
+        # The nested fit covers only selected rows. Replay all candidates at
+        # its final weights, independently of any earlier history evaluations.
+        candidates = _originating_observations(model, context='active report')
+        expected = _Diagnostics(candidates, fit['weights'])
         if len(subset) == len(constraints):
             for name in ('rms_residual', 'max_residual'):
                 _require(summary[name + '_all'] == fit['summary'][name], name)
@@ -615,8 +620,10 @@ def _active(report, measurement, model):
                  'n_realized_final')
         _ordered_rows(report, rows)
         fitted = iter(fit['fit_records'])
-        for row, obs, geometry in zip(rows, constraints, realized['records']):
+        aligned = zip(rows, constraints, realized['records'])
+        for k, (row, obs, geometry) in enumerate(aligned):
             _row(row, present=True, fit=False, measurement=measurement)
+            _measurements(row, expected, k)
             _counters(row, summary['n_outer_iter'])
             _same(row, obs, ('site_i', 'site_j', 'shift', 'target', 'confidence'))
             _same(row, geometry, geometry.keys())
@@ -625,6 +632,9 @@ def _active(report, measurement, model):
                 _same(row, next(fitted), _MEASUREMENTS + ('row_id',))
         marginal = [row for row in rows if row['marginal']]
         _require(report['marginal_records'] == marginal, 'marginal_records')
+        # Dictionary equality alone would allow a Boolean in place of 0 or 1.
+        for row in report['marginal_records']:
+            _row(row, present=True, fit=False, measurement=measurement)
         _require(summary['marginal_constraint_indices'] == [
             row['constraint_index'] for row in marginal
         ], 'marginal_constraint_indices')
@@ -634,7 +644,7 @@ def _active(report, measurement, model):
             _require(report[name] is None, name)
         _require(summary['n_realized_final'] is None, 'n_realized_final')
     _history(report)
-    _measurement_summary(local, report, rows, present, '_all')
+    _measurement_summary(local, report, expected, '_all')
     local.finish(report)
 
 
