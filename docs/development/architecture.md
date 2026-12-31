@@ -857,8 +857,8 @@ Issue #14 implements the public inspection contract through two provisional,
 problem-owned views:
 
 - `SeparatorFitProblem.observation_graph` exposes the oriented observation
-  multigraph, row identity and periodic shifts, affine coefficients, implied
-  difference targets, effective edge weights, positive-confidence informative
+  multigraph, row identity and periodic shifts, loss-space affine coefficients,
+  implied difference targets, effective edge weights, positive-confidence informative
   mask, and existing connectivity/identification diagnostics;
 - `SeparatorFitProblem.quadratic_operator` exposes observation and
   L2-regularized right-hand sides, matrix-free products, dense NumPy matrices,
@@ -871,11 +871,11 @@ rows remain columns but have zero effective weight and do not connect the
 informative graph.
 
 The quadratic view is conservative: it is available for `SquaredLoss` with
-optional L2 regularization and no positive-strength scalar penalties.
+optional L2 regularization and no enabled positive-strength penalties.
 Zero-strength penalties are mathematically absent and do not hide the view.
 Hard bounds remain separate and the view explicitly distinguishes an
 unconstrained normal equation from a constrained optimum. Huber mismatch and
-positive-strength scalar-penalty models retain graph inspection but do not
+models with positive-strength penalties retain graph inspection but do not
 expose a misleading fixed normal system.
 
 [ADR 0007](decisions/0007-separator-objective-contract.md) fixes the common

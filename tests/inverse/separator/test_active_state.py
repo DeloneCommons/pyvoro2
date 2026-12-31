@@ -26,7 +26,9 @@ def _fit_result(constraints, *, status, weights, converged):
 
     return SeparatorFitResult(
         status=status,
-        hard_feasible=status != 'infeasible_hard_constraints',
+        # Only the inner status is simulated. These unconstrained problems
+        # have no hard precheck witness, including on a synthetic failure.
+        hard_feasible=True,
         weights=weights,
         radii=radii,
         weight_shift=weight_shift,

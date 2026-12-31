@@ -62,9 +62,11 @@ from ._quadratic import _gauge_mean
 from .constraints import SeparatorObservations
 from ._identity import (
     _bind_originating_observations, _originating_observations,
-    _require_complete_observations, _row_ids,
+    _require_complete_observations, _require_observation_association, _row_ids,
 )
 from .model import (
+    _ModelState,
+    _model_parameters,
     _model_specification,
     _row_vectors,
     ExponentialBoundaryPenalty,
@@ -179,7 +181,11 @@ class _HardRows:
 class _HardPrecheckDiagnostics:
     """Keep hard-row state and proof warnings local to the problem."""
 
-    __slots__ = ('_precheck_warnings', '_hard_rows', '_resolved_model')
+    __slots__ = ('_precheck_warnings', '_hard_rows', '_model_state')
+
+    @property
+    def _resolved_model(self) -> FitModel:
+        return self._model_state.model
 
     def _add_precheck_warnings(self, warnings: list[str]) -> None:
         for warning in getattr(self, '_precheck_warnings', ()):
@@ -366,7 +372,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         """Return the exact fixed least-squares normal operator.
 
         This view is intentionally limited to ``SquaredLoss`` models without
-        positive-strength scalar penalties.  Zero-strength penalties are
+        positive-strength penalties.  Zero-strength penalties are
         absent from the objective.  Hard restrictions may coexist, but they
         remain in ``bounds`` and are not folded into the unconstrained normal
         equation.
@@ -657,7 +663,7 @@ def _assemble_power_fit_problem(
             hard_conflict=conflict,
         )
         object.__setattr__(problem, '_hard_rows', hard)
-        object.__setattr__(problem, '_resolved_model', model)
+        object.__setattr__(problem, '_model_state', _ModelState(model))
         object.__setattr__(problem, '_precheck_warnings', precheck_warnings)
         return problem
     finally:
@@ -890,6 +896,19 @@ def _require_working_geometry(problem: SeparatorFitProblem) -> None:
     for name in ('alpha', 'beta'):
         if not np.array_equal(getattr(problem, name), getattr(canonical, name)):
             raise ValueError(f'non-canonical separator coefficient {name}')
+    # Equal maps do not imply equal hard endpoints, enabled rows or costs.
+    # Preserve the reusable scalar specification on the public problem while
+    # checking it against the immutable model that owns the derived rows.
+    state = problem._model_state
+    if state.check(problem.constraints) is not problem.model:
+        if problem.model._observations is not None:
+            _require_observation_association(
+                problem.model._observations, problem.constraints, context='fit model',
+            )
+        if state.parameters != _model_parameters(
+            problem.model, measurement=problem.measurement,
+        ):
+            raise ValueError('problem model differs from its resolved model')
 
 
 def _edge_projection(diagnostics: _Diagnostics) -> AlgebraicEdgeDiagnostics:

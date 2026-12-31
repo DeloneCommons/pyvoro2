@@ -165,7 +165,8 @@ from the original specification. Repeated pairs and periodic images keep
 their separate rows. No model term changes the source targets, confidence
 or residuals at fixed weights.
 
-Each bind, problem build, fixed fit or active solve checks the observations afresh.
+Each bind, problem build, fixed fit or active solve checks the
+observations afresh.
 If the model belongs to a distinct but equivalent observation set, both
 sets are checked. The fit uses the supplied observations, including their
 warnings and any first source binding.
@@ -206,8 +207,9 @@ and `edge_weight` on the problem refer to this loss. The normal operator,
 right-hand side, warm start and objective use the loss unit. See
 `predict_loss(weights)`. For the source use `measurement_target`,
 `predict_measurement(weights)` and `edge_diagnostics(weights)`.
-Confidence, observation graph columns, raw residuals, RMS and active
-history retain their source interpretation.
+The graph keeps its original incidence columns and confidence. Its
+coefficients and implied differences describe the loss. Raw residuals,
+RMS and active history use the source measurement.
 
 Each `SeparatorFitResult.model` is bound to the rows of that fit,
 including on empty selections, conflicts or numerical failures.
@@ -424,7 +426,8 @@ contribute nothing to the operators or right-hand sides, and do not connect
 informative components. Isolated sites are therefore singleton informative
 components.
 
-The explicit operator names distinguish
+The following `alpha_r`, `beta_r` and `target_r` refer to the selected
+loss unit. For the source mapping see `problem.edge_diagnostics(weights)`.
 
 ```text
 L_obs = B @ diag(rho) @ B.T
@@ -556,22 +559,24 @@ shift is not a scientific inverse result. Existing radius-based calls remain
 compatible.
 
 `quadratic_operator` is available only for `SquaredLoss` with no
-positive-strength scalar penalties. Zero-strength penalties are exact no-ops
+positive-strength penalties. Zero-strength penalties are exact no-ops
 and do not hide the operator. Optional L2 regularization is represented
 exactly. Hard interval or equality restrictions may coexist, but remain in
 `problem.bounds`; when they are present,
 `normal_equations_characterize_fit` is false because a constrained optimum
 need not satisfy the unconstrained equation. Huber mismatch and models with
-positive-strength scalar penalties retain `observation_graph` but reject
+positive-strength penalties retain `observation_graph` but reject
 `quadratic_operator`.
 
 The exact `PowerFitObjectiveBreakdown` fields are `total`, `mismatch`,
 `penalties_total`, `penalty_terms`, `regularization`,
-`hard_constraints_satisfied`, `hard_max_violation`, and
-`hard_max_tolerance`. Mismatch uses the documented squared/Huber half-factor
-convention, L2 is `0.5 * strength * ||weights - reference||**2`, and
-`hard_max_tolerance` is the maximum shared float64 absolute-plus-relative
-classification tolerance actually used, or zero without hard-bound rows.
+`hard_constraints_satisfied`, `hard_max_violation`, `hard_max_tolerance`,
+`hard_by_space` and `hard_worst_row`. Mismatch uses the documented
+squared/Huber half-factor convention. L2 is
+`0.5 * strength * ||weights - reference||**2`. See
+[hard conditions on selected rows](#hard-conditions-on-selected-rows)
+for the per-unit maxima and worst-row rule.
+
 The built-in precheck sets `hard_feasible=False` only with a verified
 contradiction in `problem.hard_conflict` or `fit.conflict`. Each
 `bound_value` is a finite conservative bound on `w_i - w_j`. Sum it
@@ -581,13 +586,13 @@ leaves feasibility undecided, with no conflict or conflict indices. An
 incomplete calculation due to range, an unsupported direction or failed
 cycle recovery adds one warning when no contradiction is proved.
 
-`PowerFitBounds.measurement_*` preserve the original measurements.
+`PowerFitBounds.measurement_*` preserve the original hard endpoints.
 `difference_*` preserve their nominal translation after allowing for
 the row tolerance. These differences may differ from conflict terms.
 Imposing them exactly in an external optimizer can exclude valid vectors.
 
 For `status='optimal'` or
-`converged=True`, every final measurement must pass its own hard bounds
+`converged=True`, every applicable final prediction must pass its hard bounds
 and the reported soft objective must be finite. `build_power_fit_result`
 rejects invalid success claims with `ValueError` for either value of
 `canonicalize_gauge`. Use a non-optimal status and `converged=False` for
@@ -695,9 +700,10 @@ a range reason. See [the v5 example](../../guide/inverse/separator-fitting.md#mi
 
 Bound results validate their scientific fields before projection. A plain
 dictionary can establish internal consistency only. Both writers reconstruct
-row identities, validate terms and broadcasts, check per-unit diagnostics
-against the reported weights, and compare the selected model to the candidate
-projection. A consistent rewrite of the entire payload cannot be authenticated
+row identities, validate terms and broadcasts, and compare the nested
+model to the candidate projection. They check the hard precheck and
+re-evaluate each objective contribution and the per-unit diagnostics
+at the reported weights. This requires no optimization or tessellation. A consistent rewrite of the entire payload cannot be authenticated
 from JSON alone. [Replay](../../guide/inverse/separator-fitting.md#replay-a-model-on-its-observations)
 requires the matching source data. Both JSON writers
 check repeated fields, identifiers, local paths and finite numeric types

@@ -321,8 +321,8 @@ def fit_weights_from_separators(
 
     ``solver='direct'`` solves a purely quadratic model directly.
     ``solver='admm'`` executes ADMM whenever a component solve is required and
-    is required for Huber mismatch, active scalar penalties, or hard
-    restrictions.  A no-work fit reports ``solver='none'`` and
+    is required for Huber mismatch, positive-strength penalties or applicable
+    hard restrictions.  A no-work fit reports ``solver='none'`` and
     ``linear_backend=None``.  ``linear_backend`` selects dense NumPy or
     explicitly requested sparse SciPy linear algebra without size-based
     switching.  Zero-strength penalties are absent and do not force ADMM.

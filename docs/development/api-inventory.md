@@ -1607,7 +1607,9 @@ The accepted provisional advanced surfaces include:
 - layered fixed-fit and realization views that reference existing result data;
 - realization matching and record/report builders.
 
-Issue #36 freezes the separator objective semantics. For
+Issue #36 freezes the separator objective semantics. For #224 the mismatch
+map and target below use one loss unit. Source residuals remain in the
+measurement unit. For
 `e = beta + alpha * (w_i - w_j) - target`, squared loss is
 `0.5 * e**2`; Huber loss is `0.5 * e**2` for `abs(e) <= delta` and
 `delta * (abs(e) - 0.5 * delta)` otherwise. Confidence multiplies only
@@ -1878,8 +1880,10 @@ The following are API even when no dedicated Python class represents them:
   `0.5 * strength * ||weights - reference||**2`;
 - zero-strength scalar penalties do not affect objective values, coupling,
   backend selection, or quadratic-operator availability;
-- `hard_max_violation` is a raw violation and `hard_max_tolerance` records the
-  maximum shared absolute-plus-relative float64 tolerance used;
+- `hard_max_violation` and `hard_max_tolerance` are raw maxima for one
+  unit, zero for no applicable rows and `None` across units. Compare
+  `hard_by_space` summaries and the tolerance-relative `hard_worst_row`
+  for a mixed fit.
 - optimal or converged solver results have finite reported soft-objective
   components and totals;
 - algebraic fit does not imply realized-boundary support;

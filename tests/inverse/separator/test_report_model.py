@@ -463,3 +463,75 @@ def test_missing_hard_metrics_and_loss_map_have_precise_local_pointers(tmp_path)
     assert _replay(report, obs).evaluate_objective([0., 0.]) == 0.
     del report['unavailable_diagnostics'][key]
     _reject(report, tmp_path)
+
+
+def test_valid_replacement_snapshot_must_match_evaluated_cost_and_hard_state(tmp_path):
+    obs = _observations()
+    model = _images('hard', obs)
+    penalty = sep.SoftIntervalPenalty(0., 2., strength=[0., 1.], space='p')
+
+    def at(term):
+        spec = replace(model, penalties=(term,))
+        problem = sep.build_power_fit_problem(obs, model=spec)
+        return sep.build_power_fit_result(problem, [-1., 1.]).to_report(obs)
+
+    original = at(penalty)
+    other = at(replace(penalty, lower=1.5))
+    assert original['objective_breakdown']['penalties_total'] == 0.
+    assert other['objective_breakdown']['penalties_total'] > 0.
+    # Both snapshots and their fingerprints are valid in isolation.
+    _reject(dict(original, model=other['model'],
+                 model_fingerprint=other['model_fingerprint']), tmp_path)
+    _reject(dict(original, objective_breakdown=other['objective_breakdown']), tmp_path)
+    for name in ('total', 'penalties_total', 'mismatch', 'regularization'):
+        objective = dict(original['objective_breakdown'], **{name: 42.})
+        _reject(dict(original, objective_breakdown=objective), tmp_path)
+    _reject(dict(original, summary=dict(original['summary'], hard_feasible=False)),
+            tmp_path)
+    conflict = _disabled_pair(conflict=True).to_report()['fit']
+    for passed in (False, True):
+        damaged = dict(conflict, conflict=None, summary=dict(
+            conflict['summary'], hard_feasible=passed,
+            conflicting_constraint_indices=[],
+        ))
+        _reject(damaged, tmp_path)
+
+
+def test_failed_subset_keeps_local_range_evidence_in_both_model_owners(tmp_path):
+    # A range exit in an unrelated disabled row survives the hard conflict.
+    # There is no realization to supply an observation or a model.
+    points = [[0., 0.], [2.**-530, 0.], [1., 0.]]
+    domain = pv.planar.Box(((-2., 2.), (-2., 2.)))
+    obs = sep.resolve_separator_observations(
+        points, [(0, 2, .5), (0, 1, .5), (0, 2, .5), (2, 0, .5)],
+        confidence=[1., 0., 1., 1.], domain=domain,
+    )
+    model = sep.FitModel(feasible=sep.FixedValue(
+        [0., .5, .25, .25], applicable=[False, False, True, True],
+        space=['p', 'f', 'f', 'p'],
+    )).bind(obs)
+    mask = [False, True, True, True]
+    result = sep.solve_self_consistent_power_weights(
+        points, obs, model=model, domain=domain, fit_solver='admm', active0=mask,
+        connectivity_check='none',
+    )
+    assert result.fit.status == 'infeasible_hard_constraints'
+    assert result.fit.weights is result.history is None
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    nested = report['fit']
+    outer_key = '/model/mismatch/alpha/1'
+    inner_key = '/model/mismatch/alpha/0'
+    assert report['unavailable_diagnostics'] == {outer_key: REASON}
+    assert nested['unavailable_diagnostics'][inner_key] == REASON
+    assert nested['objective_breakdown'] is None
+    assert nested['model']['feasible']['applicable'] == [False, True, True]
+    assert nested['summary']['conflicting_constraint_indices'] == [1, 2]
+    assert _replay(nested, obs.subset(mask)).hard_conflict == result.fit.conflict
+    for target, key in [(report, outer_key), (nested, inner_key)]:
+        target['unavailable_diagnostics'].pop(key)
+        _reject(report, tmp_path)
+        target['unavailable_diagnostics'][key] = REASON
+    # Disabled hard conditions still have to contain valid values.
+    nested['model']['feasible']['value'][0] = False
+    _refresh(nested)
+    _reject(nested, tmp_path)

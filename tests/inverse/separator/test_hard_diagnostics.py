@@ -180,3 +180,35 @@ def test_inconsistent_columns_and_row_mappings_cannot_be_restored():
         state = [changes.get(f.name, getattr(p, f.name)) for f in fields(p)]
         with pytest.raises(ValueError):
             object.__new__(type(p)).__setstate__(state)
+
+
+def test_stale_specification_cannot_attach_the_wrong_model_to_a_trial():
+    p = _images()
+    other = replace(p.model, penalties=(sep.SoftIntervalPenalty(0., 1., 1.),))
+    for victim in ('specification', 'resolved'):
+        stale = copy.deepcopy(p)
+        if victim == 'specification':
+            object.__setattr__(stale, 'model', other)
+        else:
+            object.__setattr__(stale.model.feasible, 'lower', np.array([-.5, 1.05]))
+        with pytest.raises(ValueError, match='model'):
+            sep.build_power_fit_result(
+                stale, [0., 0.], status='trial', converged=False,
+            )
+        with pytest.raises(ValueError, match='model'):
+            stale.objective_breakdown([0., 0.])
+
+
+@pytest.mark.parametrize('kind', ['Huber', 'exponential', 'reciprocal'])
+def test_recovered_bound_model_rechecks_scalar_family_on_its_own_rows(kind):
+    problem = _images()
+    spec = problem.model
+    if kind == 'Huber':
+        object.__setattr__(spec, 'mismatch', sep.HuberLoss(.25))
+    else:
+        term = (sep.ExponentialBoundaryPenalty(0., 1., .25, 0., .1)
+                if kind == 'exponential' else
+                sep.ReciprocalBoundaryPenalty(0., 1., .25, 0., .1))
+        object.__setattr__(spec, 'penalties', (term,))
+    with pytest.raises(ValueError, match='scalar source-space'):
+        sep.build_power_fit_problem(problem.constraints, model=spec)

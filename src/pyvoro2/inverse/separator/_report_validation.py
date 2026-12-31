@@ -17,7 +17,7 @@ from ._diagnostics import _EDGE_COLUMNS, _EDGE_SUMMARIES, _REASON
 from ._history import _check_path
 from ._report_model import _verified_model
 from .model import _model_parameters
-from .problem import _hard_constraint_status, _hard_precheck, _prepare_rows
+from .problem import _assemble_power_fit_problem
 from ._identity import (
     _IDENTITY_VERSION,
     _SOURCE_TYPE,
@@ -319,15 +319,19 @@ def _loss_map(report, local):
         local.diagnostic(alpha, f'/model/mismatch/alpha/{k}')
 
 
-def _objective(report, local, hard):
-    """Check hard diagnostics on the outgoing weights, in working units."""
+def _objective(report, local, problem):
+    """Re-evaluate the reported model at the outgoing weights, without a solve."""
     data = report['objective_breakdown']
-    expected = [term['kind'] for term in report['model']['penalties']]
-    _require([term['name'] for term in data['penalty_terms']] == expected,
-             'penalty_terms')
-    groups, worst = _hard_constraint_status(hard, np.asarray(report['weights']))
-    passed = all(group.satisfied for group in groups)
+    evaluated = problem.objective_breakdown(report['weights'])
+    for name in ('total', 'mismatch', 'regularization', 'penalties_total'):
+        _require(data[name] == getattr(evaluated, name), name)
+    _require([(p['name'], p['value']) for p in data['penalty_terms']]
+             == list(evaluated.penalty_terms), 'penalty_terms')
+    groups, worst = evaluated.hard_by_space, evaluated.hard_worst_row
+    passed = evaluated.hard_constraints_satisfied
     _require(data['hard_constraints_satisfied'] is passed, 'hard_constraints_satisfied')
+    if report['summary']['is_optimal'] or report['summary']['converged']:
+        _require(passed and problem.hard_feasible, 'hard success')
 
     def check(value, actual, path):
         if actual is None:
@@ -338,10 +342,7 @@ def _objective(report, local, hard):
 
     for name in ('max_violation', 'max_tolerance'):
         key = 'hard_' + name
-        expected = getattr(groups[0], name) if len(groups) == 1 else (
-            None if groups else 0.
-        )
-        check(data[key], expected, key)
+        check(data[key], getattr(evaluated, key), key)
     _length(data['hard_by_space'], len(groups), 'hard_by_space')
     for k, group in enumerate(groups):
         saved = data['hard_by_space'][k]
@@ -369,15 +370,16 @@ def _term(term):
     _require(_REASONS not in term, _REASONS)
 
 
-def _conflict(report, hard):
+def _conflict(report, problem):
     indices = report['summary']['conflicting_constraint_indices']
     conflict = report['conflict']
+    witness = problem.hard_conflict
+    _require(report['summary']['hard_feasible'] is problem.hard_feasible,
+             'hard_feasible')
+    _require((conflict is None) == (witness is None), 'hard conflict')
     if conflict is None:
         _require(indices == [], 'conflicting_constraint_indices')
         return
-    _require(not report['summary']['hard_feasible'], 'hard_feasible')
-    _, witness, _ = _hard_precheck(hard)
-    _require(witness is not None, 'hard conflict')
     data = report['model']
     ids = data['sites']['ids'] if report['use_ids'] else None
     terms = witness.to_records(ids=ids)
@@ -407,13 +409,19 @@ def _fit(report, measurement, model):
     _require(report['summary']['measurement'] == measurement, 'measurement')
     for name in ('is_optimal', 'is_infeasible', 'hard_feasible', 'converged'):
         _require(type(report['summary'][name]) is bool, name)
+    summary = report['summary']
+    _require(summary['is_optimal'] == (summary['status'] == 'optimal'), 'is_optimal')
+    _require(summary['is_infeasible'] == (
+        summary['status'] == 'infeasible_hard_constraints'
+    ), 'is_infeasible')
+    _require(present or not (summary['is_optimal'] or summary['converged']), 'weights')
     rows = report['fit_records']
     _ordered_rows(report, rows)
     _loss_map(report, local)
-    _, hard = _prepare_rows(model)
-    _conflict(report, hard)
+    problem = _assemble_power_fit_problem(model)
+    _conflict(report, problem)
     if present:
-        _objective(report, local, hard)
+        _objective(report, local, problem)
     _length(report['used_shifts'], len(rows), 'used_shifts')
     for k, (row, obs) in enumerate(zip(rows, report['constraints'])):
         _row(row, present=present, fit=True, measurement=measurement)

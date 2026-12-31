@@ -474,6 +474,14 @@ class FitModel(_ObservationBoundResult):
         ref = self.regularization.reference
         if ref is not None and ref.shape != (obs.n_points,):
             raise ValueError('regularization.reference must have shape (n,)')
+        # This check also applies to a recovered model already bound to obs.
+        if not self._scalar_source_terms(obs.measurement) and (
+            isinstance(self.mismatch, HuberLoss)
+            or any(not isinstance(p, SoftIntervalPenalty) for p in self.penalties)
+        ):
+            raise ValueError(
+                'HuberLoss and boundary penalties require scalar source-space terms'
+            )
 
     def _resolve(self, obs: SeparatorObservations) -> None:
         _require_intact_observations(obs)
@@ -488,13 +496,6 @@ class FitModel(_ObservationBoundResult):
         object.__setattr__(self, 'feasible', inherit(self.feasible))
         object.__setattr__(self, 'penalties', tuple(map(inherit, self.penalties)))
         _bind_originating_observations(self, obs)
-        if not self._scalar_source_terms(obs.measurement) and (
-            isinstance(self.mismatch, HuberLoss)
-            or any(not isinstance(p, SoftIntervalPenalty) for p in self.penalties)
-        ):
-            raise ValueError(
-                'HuberLoss and boundary penalties require scalar source-space terms'
-            )
 
     def _has_vectors(self) -> bool:
         return any(_row_vectors(term) for term in (self.feasible, *self.penalties))
@@ -561,7 +562,9 @@ def _model_specification(model: FitModel | None) -> FitModel:
     return model
 
 
-def _model_parameters(model: FitModel, mask: np.ndarray | None = None) -> tuple:
+def _model_parameters(
+    model: FitModel, mask: np.ndarray | None = None, *, measurement: str | None = None,
+) -> tuple:
     """Exact, comparable values of ordered, resolved terms on their own axes."""
     model._check_parameters()
 
@@ -572,6 +575,9 @@ def _model_parameters(model: FitModel, mask: np.ndarray | None = None) -> tuple:
         values = []
         for item in fields(term):
             value = getattr(term, item.name)
+            if item.name == 'space' and value is None:
+                # The public problem may keep a reusable scalar specification.
+                value = measurement
             if isinstance(value, np.ndarray):
                 if mask is not None and item.name in columns:
                     value = value[mask]
