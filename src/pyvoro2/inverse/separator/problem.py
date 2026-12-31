@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextvars import ContextVar
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from fractions import Fraction
 import math
 import sys
@@ -538,8 +538,8 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
         raise ValueError('invalid SeparatorFitProblem reconstruction state')
     # Legacy field-only states can contain derived infinities. Check masks
     # before rebuilding hard rows, without treating those columns as sources.
-    for field, value in zip(problem_fields, state):
-        object.__setattr__(problem, field.name, unmasked_view(value, name=field.name))
+    for item, value in zip(problem_fields, state):
+        object.__setattr__(problem, item.name, unmasked_view(value, name=item.name))
     _scalar_model(problem.model, problem.measurement).bind(problem.constraints)
     object.__setattr__(problem, '_hard_rows', _restore_hard_rows(problem))
     warnings = state[-1] if len(state) > len(problem_fields) else ()
@@ -955,19 +955,40 @@ def _penalty_values(
     return _penalty_value(measurement, penalty)
 
 
+@dataclass(frozen=True, slots=True)
+class _HardSummary:
+    space: str
+    satisfied: bool
+    max_violation: float
+    max_tolerance: float
+
+
+@dataclass(frozen=True, slots=True)
+class _MixedObjectiveBreakdown(PowerFitObjectiveBreakdown):
+    """The two raw maxima have no common unit. Keep them out of scalar v4."""
+
+    hard_max_violation: None = field(default=None, init=False)
+    hard_max_tolerance: None = field(default=None, init=False)
+    hard_by_space: tuple[_HardSummary, ...]
+
+
 def _hard_constraint_status(
     problem: SeparatorFitProblem,
     weights: np.ndarray,
-) -> tuple[bool, float, float]:
+) -> tuple[_HardSummary, ...]:
     hard = problem._hard_rows
     if hard is None:
-        return True, 0.0, 0.0
-    # Public problems still have one unit. Check each original bound on
-    # the actual weights, including any last gauge or reference shift.
+        return ()
+    # Each original predicate decides its own row before any reduction.
     satisfied, violation, tolerance = hard.status(weights)
-    max_violation = float(np.max(violation))
-    max_tolerance = float(np.max(tolerance))
-    return bool(np.all(satisfied)), max_violation, max_tolerance
+    return tuple(
+        _HardSummary(
+            space, bool(np.all(satisfied[mask])),
+            float(np.max(violation[mask])), float(np.max(tolerance[mask])),
+        )
+        for space, mask in (('fraction', ~hard.position), ('position', hard.position))
+        if np.any(mask)
+    )
 
 
 def _penalty_blocks(
@@ -1039,21 +1060,21 @@ def _objective_breakdown(
         problem.regularization_reference,
         problem.regularization_strength,
     )
-    (
-        hard_satisfied,
-        hard_max_violation,
-        hard_max_tolerance,
-    ) = _hard_constraint_status(problem, weights)
-    total = _stable_sum_scalar(mismatch, penalties_total, reg)
-    return PowerFitObjectiveBreakdown(
-        total=float(total),
+    hard = _hard_constraint_status(problem, weights)
+    terms = dict(
+        total=float(_stable_sum_scalar(mismatch, penalties_total, reg)),
         mismatch=float(mismatch),
         penalties_total=float(penalties_total),
         penalty_terms=tuple(penalty_terms_list),
         regularization=float(reg),
-        hard_constraints_satisfied=bool(hard_satisfied),
-        hard_max_violation=float(hard_max_violation),
-        hard_max_tolerance=float(hard_max_tolerance),
+        hard_constraints_satisfied=all(group.satisfied for group in hard),
+    )
+    if len(hard) > 1:
+        return _MixedObjectiveBreakdown(**terms, hard_by_space=hard)
+    return PowerFitObjectiveBreakdown(
+        **terms,
+        hard_max_violation=hard[0].max_violation if hard else 0.0,
+        hard_max_tolerance=hard[0].max_tolerance if hard else 0.0,
     )
 
 
