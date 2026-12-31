@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from numbers import Real
 import operator
 import sys
-from typing import Any, Sequence
+from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 
@@ -151,6 +153,7 @@ def require_string_tuple(values: Sequence[object], *, name: str) -> tuple[str, .
 
     if type(values) is tuple and all(type(item) is str for item in values):
         return values
+    values = require_unmasked(values, name=name)
     try:
         items = tuple(values)
     except TypeError:
@@ -169,6 +172,7 @@ def require_bool_tuple(
 ) -> tuple[bool, ...]:
     """Return a fixed-length tuple of exact Python/NumPy Booleans."""
 
+    values = require_unmasked(values, name=name)
     try:
         items = tuple(values)
     except TypeError:
@@ -193,6 +197,7 @@ def require_bool_mask(
 ) -> np.ndarray:
     """Return an owned read-only one-dimensional exact-Boolean mask."""
 
+    values = require_unmasked(values, name=name)
     try:
         arr = np.asarray(values)
     except (TypeError, ValueError):
@@ -295,20 +300,225 @@ def require_real_in_interval(
     return result
 
 
-def _as_original_array(values: Any, *, name: str) -> np.ndarray:
-    # Temporal ndarrays can turn into Python integers on object conversion,
-    # including arrays nested in sequences. Check their dtype before that loss.
-    pending = [values]
-    seen = set()
+def _mask_any(mask) -> bool:
+    # Structured masks (including subarray fields) cannot be reduced directly.
+    if mask.dtype.names is not None:
+        return any(_mask_any(mask[field]) for field in mask.dtype.names)
+    return bool(mask.any())
+
+
+def _checked_array(value, name: str, reject_temporal: bool) -> np.ndarray | np.void:
+    """Check the original mask before exposing a scalar record's fields."""
+    if isinstance(value, np.ma.MaskedArray) and value.size:
+        mask = np.ma.getmask(value)
+        if mask is not np.ma.nomask and _mask_any(mask):
+            raise ValueError(f'{name} must not contain masked values')
+        if isinstance(value, np.ma.mvoid):
+            # Extract the scalar from the 0-D view so indexing and copying
+            # still operate on a record.
+            value = np.asarray(value)[()]
+    if reject_temporal and value.dtype.kind in 'mM':
+        raise ValueError(f'{name} must contain only real numeric values')
+    return value
+
+
+def _indexed_rows(value: object) -> bool:
+    # NumPy also accepts the sequence protocol without ABC registration.
+    cls = type(value)
+    return (
+        hasattr(cls, '__len__') and hasattr(cls, '__getitem__')
+        and not isinstance(value, (str, bytes, Mapping, np.generic))
+    )
+
+
+def _array_export(value):
+    """Resolve an indexable object's array protocols before reading any rows."""
+    try:
+        buffer = memoryview(value)
+    except TypeError:
+        pass
+    else:
+        return np.asarray(buffer)
+
+    for key in ('__array_struct__', '__array_interface__', '__array__'):
+        try:
+            export = getattr(value, key)
+        except AttributeError:
+            continue
+        if key == '__array__':
+            # Request original scalar categories, then check what the method
+            # returned before a cast can erase a mask or a temporal dtype.
+            array = export(np.dtype(object))
+            if not isinstance(array, np.ndarray):
+                raise TypeError('__array__ must return an ndarray')
+            return array
+        # Give NumPy the captured export, keeping its owner alive. Looking up
+        # the descriptor again could select different coordinates.
+        return np.asarray(SimpleNamespace(owner=value, **{key: export}))
+    return None
+
+
+def require_unmasked(
+    values: Any, *, name: str, reject_temporal: bool = False,
+) -> Any:
+    """Check original operands and return the values to use for conversion.
+
+    Indexable producers may reuse a row, and distinct array providers may
+    overwrite the same buffer. Capture each nested export before the next.
+    Keep visits local to this call, since even a read-only array can have
+    a mutable mask. Never expand nomask to the shape of the data.
+    """
+    if isinstance(values, np.ndarray) and not values.dtype.hasobject:
+        return _checked_array(values, name, reject_temporal)
+    if values is None or type(values) in (str, bytes, int, float, bool):
+        return values
+    # Finish each child before requesting its next sibling. An explicit stack
+    # keeps deeply nested lists and cycles in object storage off the call stack.
+    pending = [_checked_operand(values, name, reject_temporal, active={}, seen={})]
+    checked = None
     while pending:
-        value = pending.pop()
-        if isinstance(value, np.ndarray):
-            if value.dtype.kind in 'mM':
-                raise ValueError(f'{name} must contain only real numeric values')
-        elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            if id(value) not in seen:
-                seen.add(id(value))
-                pending.extend(value)
+        try:
+            child = pending[-1].send(checked)
+        except StopIteration as done:
+            checked = done.value
+            pending.pop()
+        else:
+            pending.append(child)
+            checked = None
+    return checked
+
+
+def _object_fields(array):
+    """Yield only views containing object slots, including subarray fields."""
+    pending = [np.asarray(array)]
+    while pending:
+        field = pending.pop()
+        if field.dtype.names is None:
+            yield field
+        else:
+            pending.extend(field[k] for k in field.dtype.names
+                           if field.dtype[k].hasobject)
+
+
+def _checked_operand(value, name, reject_temporal, active, seen, *, freeze=False):
+    """Share active cycle keys across the walk and completed visits within a row."""
+    if value is None or type(value) in (str, bytes, int, float, bool):
+        return value
+    key = id(value)
+    if key in active:
+        return active[key]
+    if key in seen:
+        return seen[key]
+    nested_export = False
+    plain = type(value) in (list, tuple)
+    if isinstance(value, (np.ndarray, np.void)):
+        result = value
+    elif isinstance(value, memoryview):
+        result = np.asarray(value)
+    elif plain:
+        result = None
+    elif _indexed_rows(value):
+        try:
+            result = _array_export(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'{name} has an invalid array export') from exc
+        # Even owning storage can be shared scratch space between exports.
+        nested_export = bool(active) and result is not None
+    else:
+        return value
+
+    if result is not None:
+        # Key visits by the original object, including distinct buffer slices.
+        result = _checked_array(result, name, reject_temporal)
+        snapshot = freeze or nested_export
+        if snapshot:
+            if isinstance(result, np.ma.MaskedArray):
+                result = np.asarray(result)
+            result = result.copy()
+        if result.dtype.hasobject:
+            # A shallow copy still aliases mutable coordinates. Those slots
+            # can be reused by the next export, even from a different owner.
+            active[key] = result
+            children = {} if nested_export else seen
+            detached = None
+            for index, field in enumerate(_object_fields(result)):
+                for k, item in enumerate(field.flat):
+                    checked = yield _checked_operand(
+                        item, name, reject_temporal, active, children, freeze=snapshot,
+                    )
+                    if checked is item:
+                        continue
+                    # A borrowed NumPy view still describes the original
+                    # buffer, including any back-reference. A copy can hold
+                    # checked rows that the buffer itself does not contain.
+                    if (not snapshot and isinstance(item, memoryview)
+                            and not checked.flags.owndata):
+                        continue
+                    # Keep checked rows for the consumer without writing into
+                    # caller-owned slots. Frozen rows already own their copy.
+                    if not snapshot and detached is None:
+                        result = result.copy()
+                        active[key] = result
+                        detached = tuple(_object_fields(result))
+                    target = field if snapshot else detached[index]
+                    target.flat[k] = checked
+            del active[key]
+        if (result is not value or result.dtype.hasobject
+                or isinstance(result, np.ma.MaskedArray)):
+            seen[key] = result
+        return result
+
+    items = []
+    # A cycle back to a producer must point at the snapshot. Otherwise NumPy
+    # can call the producer again while discovering the array shape.
+    active[key] = value if plain and not freeze else items
+    rows = value if isinstance(value, Iterable) else (
+        value[k] for k in range(len(value))
+    )
+    changed = freeze or not plain
+    for item in rows:
+        # A producer may reuse the entire row, including its providers.
+        checked = yield _checked_operand(
+            item, name, reject_temporal, active, seen if plain else {},
+            freeze=freeze or not plain,
+        )
+        if checked is not item:
+            changed = True
+        items.append(checked)
+    del active[key]
+    result = value
+    if changed:
+        result = tuple(items) if type(value) is tuple else items
+    seen[key] = result
+    return result
+
+
+def unmasked_view(values: Any, *, name: str) -> Any:
+    """Detach a checked mask without copying ordinary array storage."""
+    values = require_unmasked(values, name=name)
+    return np.asarray(values) if isinstance(values, np.ma.MaskedArray) else values
+
+
+def iter_unmasked(values, *, name: str):
+    """Check arrays before iteration and individual yields before advancing."""
+    if isinstance(values, (np.ndarray, np.void, memoryview)):
+        yield from require_unmasked(values, name=name)
+    else:
+        for item in values:
+            yield require_unmasked(item, name=name)
+
+
+def unmasked_sequence(values: Any, *, name: str) -> Any:
+    """Materialize one-shot inputs once, preserving any visible array mask."""
+    if (isinstance(values, Iterable)
+            and not isinstance(values, (np.ndarray, Sequence, set, frozenset))):
+        values = tuple(values)
+    return unmasked_view(values, name=name)
+
+
+def _as_original_array(values: Any, *, name: str) -> np.ndarray:
+    # Temporal ndarrays can turn into Python integers on object conversion.
+    values = require_unmasked(values, name=name, reject_temporal=True)
     try:
         # Object conversion preserves the element categories of mixed Python
         # sequences. A normal NumPy coercion could otherwise turn ``[False,
@@ -385,14 +595,14 @@ def require_index_array(
     values: Sequence[object] | np.ndarray,
     *,
     name: str,
-    shape: tuple[int, ...],
+    shape: tuple[int, ...] | None = None,
     minimum: int | None = None,
     maximum: int | None = None,
 ) -> np.ndarray:
-    """Return an owned C-contiguous exact-integer array with a fixed shape."""
+    """Return an owned C-contiguous exact-integer array, optionally checking shape."""
 
     arr = _as_original_array(values, name=name)
-    if arr.shape != shape:
+    if shape is not None and arr.shape != shape:
         raise ValueError(f'{name} must have shape {shape}')
     values_exact = [
         require_index(
@@ -409,7 +619,7 @@ def require_index_array(
             dtype=np.int64,
             copy=True,
             order='C',
-        ).reshape(shape)
+        ).reshape(arr.shape)
         return np.array(reshaped, dtype=np.int64, copy=True, order='C')
     except (OverflowError, TypeError, ValueError):
         raise ValueError(

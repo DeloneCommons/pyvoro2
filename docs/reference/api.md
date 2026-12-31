@@ -5,6 +5,9 @@
 `output='cells'` only when a low-level workflow deliberately needs raw cell
 dictionaries or the raw diagnostics tuple.
 
+[Missing NumPy entries](index.md#missing-numpy-entries) in input
+coordinates, IDs, weights or radii raise `ValueError` before native computation.
+
 Use `return_geometry=True` (default) or `False` on structured calls.
 Only `output="cells"` accepts the individual `return_vertices`,
 `return_adjacency`, `return_faces` and `include_empty` flags.

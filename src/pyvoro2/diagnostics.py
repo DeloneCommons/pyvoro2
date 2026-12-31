@@ -26,13 +26,13 @@ from .result import TessellationResult
 from ._internal.cell_output import DEFAULT_TRUE
 from ._internal.boundary_association import unpack_cells
 
-from .domains import Box, OrthorhombicCell, PeriodicCell
+from .domains import Box, OrthorhombicCell, PeriodicCell, _check_domain
 from ._internal.inputs import coerce_external_id_array
 from ._internal.tessellation_diagnostics import (
     observed_contact_diagnostics,
     classify_expected_ids,
     diagnostics_ok,
-    reset_owned_annotations,
+    cell_identity,
     stable_measure_sum,
     validate_cell_measure,
 )
@@ -162,6 +162,7 @@ def analyze_tessellation(
     Returns:
         TessellationDiagnostics
     """
+    _check_domain(domain)
     if mark_faces is DEFAULT_TRUE:
         mark_faces = not isinstance(cells, TessellationResult)
     return _analyze_tessellation(
@@ -232,14 +233,15 @@ def _analyze_tessellation(
     empty_ids: list[int] = []
     present_ids: list[int] = []
     for c in cells:
-        cid = int(c.get('id', -1))
+        cid, empty = cell_identity(c)
         if cid >= 0:
             present_ids.append(cid)
-        empty = bool(c.get('empty', False))
         if empty:
             if cid >= 0:
                 empty_ids.append(cid)
         measure = validate_cell_measure(c, field='volume', empty=empty)
+        if measure.masked:
+            mark_faces = False
         if not measure.valid:
             measures_valid = False
             for code in measure.issue_codes:
@@ -336,16 +338,6 @@ def _analyze_tessellation(
                     examples=tuple(missing_ids[:10]),
                 )
             )
-
-    if mark_faces:
-        reset_owned_annotations(
-            (
-                face
-                for cell in cells
-                for face in (cell.get('faces') or [])
-            ),
-            fields=('orphan', 'reciprocal_missing', 'reciprocal_mismatch'),
-        )
 
     findings = observed_contact_diagnostics(
         contacts, required=reciprocity_required,
@@ -448,6 +440,7 @@ def validate_tessellation(
         require_reciprocity,
         name='require_reciprocity',
     )
+    _check_domain(domain)
     mark_faces = require_optional_bool(mark_faces, name='mark_faces')
 
     periodic = _is_periodic_domain(domain)

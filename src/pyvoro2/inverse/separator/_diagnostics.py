@@ -17,6 +17,7 @@ from typing import Mapping
 
 import numpy as np
 
+from ..._internal.validation import require_unmasked
 from ._identity import (
     _observation_identity,
     _require_intact_observations,
@@ -65,6 +66,7 @@ class _Diagnostics:
 
     def __post_init__(self):
         if self.weights is not None:
+            require_unmasked(self.weights, name='weights')
             weights = _immutable_array(self.weights, np.float64)
             if weights.shape != (self.observations.n_points,) or not np.all(
                 np.isfinite(weights)

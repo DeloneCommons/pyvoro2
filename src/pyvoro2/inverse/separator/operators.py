@@ -9,14 +9,18 @@ import sys
 import numpy as np
 
 from ..._internal.inputs import coerce_finite_vector
-from ..._internal.validation import require_string
+from ..._internal.validation import require_string, require_unmasked
+from ._availability import _check_fields
 from ._numerics import (
     _can_multiply,
     _can_subtract,
     _direct_product,
     _stable_scaled_difference_scalar,
 )
-from .types import ConnectivityDiagnostics, ConstraintGraphDiagnostics, PowerFitBounds
+from .types import (
+    _restore_fields, ConnectivityDiagnostics, ConstraintGraphDiagnostics,
+    PowerFitBounds,
+)
 
 
 def _scipy_sparse():
@@ -67,6 +71,19 @@ class SeparatorObservationGraphView:
     _confidence: np.ndarray | None = field(
         default=None, kw_only=True, repr=False, compare=False,
     )
+
+    def __post_init__(self) -> None:
+        # Keep buffer access and matrix-free arithmetic on the same storage
+        # even if a caller changes a complete mask after construction.
+        _check_fields(self, initializing=True)
+
+    def _check_buffers(self) -> None:
+        # Construction strips complete masks. Only a restored wrapper can
+        # hide a value here. Never walk the edges to validate a matvec.
+        for name in ('n_sites', 'site_i', 'site_j', 'alpha', 'rho', '_confidence'):
+            value = getattr(self, name, None)
+            if isinstance(value, np.ma.MaskedArray):
+                require_unmasked(value, name=name)
 
     @property
     def n_observations(self) -> int:
@@ -124,6 +141,7 @@ class SeparatorObservationGraphView:
         ``B.T @ weights == weights[site_i] - weights[site_j]``.
         """
 
+        self._check_buffers()
         incidence = np.zeros(
             (int(self.n_sites), self.n_observations),
             dtype=np.float64,
@@ -140,6 +158,7 @@ class SeparatorObservationGraphView:
         format is a conversion choice, not part of the mathematical contract.
         """
 
+        self._check_buffers()
         format = require_string(format, name='format')
         sparse = _scipy_sparse()
         columns = np.arange(self.n_observations, dtype=np.int64)
@@ -260,6 +279,9 @@ def _matvec(
 ) -> np.ndarray:
     """Apply the signed incidence sum and optional diagonal in one pass."""
 
+    graph._check_buffers()
+    require_unmasked(strength, name='regularization_strength')
+    strength = float(strength)
     n = int(graph.n_sites)
     value = _vector(vector, n, name='vector')
     i, j = graph.site_i, graph.site_j
@@ -388,6 +410,8 @@ def _matrix_entries(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Assemble L (strength absent) or A (including zero L2) in coordinates."""
 
+    graph._check_buffers()
+    require_unmasked(strength, name='regularization_strength')
     n = int(graph.n_sites)
     pairs = _pair_weights(graph)
     diagonal = [_coefficient(0.0 if strength is None else float(strength))] * n
@@ -493,6 +517,13 @@ class SeparatorQuadraticOperatorView:
     bounds: PowerFitBounds
     has_hard_constraints: bool
 
+    def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
+        if isinstance(self.observation_graph, SeparatorObservationGraphView):
+            _check_fields(self.observation_graph)
+        if isinstance(self.bounds, PowerFitBounds):
+            _check_fields(self.bounds)
+
     @property
     def represents_full_quadratic_objective(self) -> bool:
         """Whether this view represents every smooth objective term."""
@@ -561,7 +592,7 @@ class SeparatorQuadraticOperatorView:
         """
 
         return _matvec(
-            self.observation_graph, vector, float(self.regularization_strength),
+            self.observation_graph, vector, self.regularization_strength,
         )
 
     def observation_laplacian_dense(self) -> np.ndarray:
@@ -609,6 +640,11 @@ class SeparatorQuadraticOperatorView:
         return _sparse_matrix(
             self.observation_graph, format, self.regularization_strength,
         )
+
+
+# Python 3.10 installs default state hooks during dataclass decoration.
+SeparatorObservationGraphView.__setstate__ = _restore_fields
+SeparatorQuadraticOperatorView.__setstate__ = _restore_fields
 
 
 __all__ = [

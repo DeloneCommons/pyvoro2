@@ -7,11 +7,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from .._internal import native_remap
-from .._internal.inputs import coerce_point_array
+from .._internal.inputs import _restore_domain, coerce_point_array
 from .._internal.validation import (
     require_bool_tuple,
     require_nonnegative_finite_real,
     require_ordered_bounds,
+    require_unmasked,
 )
 
 
@@ -67,6 +68,7 @@ class RectangularCell:
     def lattice_vectors(self) -> tuple[np.ndarray, np.ndarray]:
         """Return lattice vectors ``(a, b)`` in Cartesian coordinates."""
 
+        _check_domain(self)
         (xmin, xmax), (ymin, ymax) = self.bounds
         a = np.array([xmax - xmin, 0.0], dtype=np.float64)
         b = np.array([0.0, ymax - ymin], dtype=np.float64)
@@ -105,6 +107,20 @@ class RectangularCell:
 
         pts, expose, epsilon = native_remap.validate_remap_inputs(
             points, dim=2, return_shifts=return_shifts, eps=eps)
+        _check_domain(self)
         primary, shifts = native_remap.remap_rectangular(
             pts, self.bounds, self.periodic, epsilon)
         return native_remap.materialize_remap(primary, shifts, expose)
+
+
+def _check_domain(domain):
+    """Check recovered fields before reading coordinates or periodicity."""
+    if isinstance(domain, (Box, RectangularCell)):
+        require_unmasked(domain.bounds, name='domain.bounds')
+        if isinstance(domain, RectangularCell):
+            require_unmasked(domain.periodic, name='domain.periodic')
+
+
+# Python 3.10 installs default state hooks during dataclass decoration.
+Box.__setstate__ = _restore_domain
+RectangularCell.__setstate__ = _restore_domain

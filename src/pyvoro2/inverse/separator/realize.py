@@ -8,17 +8,21 @@ from typing import Any, Literal, Sequence
 
 import numpy as np
 
-from ..._internal.inputs import coerce_point_array
 from ..._internal.validation import (
     require_bool,
     require_index,
     require_nonnegative_finite_real,
     require_nonnegative_index,
+    require_optional_nonnegative_finite_real,
     require_string_choice,
     require_string_tuple,
+    unmasked_view,
 )
+from ._availability import _check_fields
 from ._diagnostics import _immutable_array
+from .types import _restore_fields
 from .constraints import (
+    _separator_points,
     _external_id_label,
     _validated_ids_array,
     SeparatorObservations,
@@ -43,6 +47,7 @@ from ._identity import (
     _hide_reconstruction,
     _observation_identity,
     _originating_observations,
+    _require_complete_observations,
     _require_intact_observations,
     _require_observation_association,
     _row_ids,
@@ -109,9 +114,13 @@ class UnaccountedRealizedPair:
     realized_shifts: tuple[ShiftTuple, ...]
     boundary_measure: float | None = None
 
+    def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
+
     def _to_record(self, ids: np.ndarray | None) -> dict[str, object]:
         """Return a record using IDs already validated by the caller."""
 
+        _check_fields(self)
         i = require_nonnegative_index(self.site_i, name='site_i')
         j = require_nonnegative_index(self.site_j, name='site_j')
         measure = self.boundary_measure
@@ -166,6 +175,9 @@ class RequestedImageMatchView:
     realized_shifts: tuple[tuple[ShiftTuple, ...], ...]
     unrealized_observation_indices: tuple[int, ...]
 
+    def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
+
 
 @dataclass(frozen=True, slots=True)
 class RealizedGeometryView:
@@ -180,6 +192,7 @@ class RealizedGeometryView:
     warnings: tuple[str, ...]
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True, skip=('cells',))
         object.__setattr__(
             self,
             'warnings',
@@ -210,6 +223,9 @@ class _RealizationInit:
 def _realization(diagnostics, observations, radii_id):
     # The measure column can contain structural NaNs. Compare its binary64
     # representation separately from the finite, JSON-native geometry.
+    _check_fields(diagnostics, skip=('cells',))
+    for pair in diagnostics.unaccounted_pairs:
+        _check_fields(pair)
     column = diagnostics.boundary_measure
     if column is not None and (
         column.dtype != np.float64 or column.shape != (observations.n_constraints,)
@@ -234,6 +250,10 @@ def _realization(diagnostics, observations, radii_id):
     if source is None or radii_id is None:
         raise ValueError('realization requires a bound source and backend radii')
     tessellation = diagnostics.tessellation_diagnostics
+    if tessellation is not None:
+        _check_fields(tessellation)
+        for issue in tessellation.issues:
+            _check_fields(issue)
     return _Realization(
         _observation_identity(observations).fingerprint, source.fingerprint,
         radii_id, geometry, None if tessellation is None else astuple(tessellation),
@@ -278,6 +298,7 @@ class RealizedPairDiagnostics(_RealizationBound):
         _originating_observations_init: SeparatorObservations | None,
         _realization_init: _Realization | None,
     ) -> None:
+        _check_fields(self, initializing=True, skip=('cells',))
         object.__setattr__(self, '_realization', _realization_init)
         object.__setattr__(
             self,
@@ -292,6 +313,7 @@ class RealizedPairDiagnostics(_RealizationBound):
             if value is not None:
                 object.__setattr__(self, name, _immutable_array(value))
         if _originating_observations_init is not None:
+            _require_complete_observations(_originating_observations_init)
             _bind_originating_observations(
                 self,
                 _originating_observations_init,
@@ -448,6 +470,9 @@ def _realized_pair_diagnostics_setstate(
     diagnostics.__post_init__(originating, evidence)
 
 
+UnaccountedRealizedPair.__setstate__ = _restore_fields
+RequestedImageMatchView.__setstate__ = _restore_fields
+RealizedGeometryView.__setstate__ = _restore_fields
 RealizedPairDiagnostics.__getstate__ = _realized_pair_diagnostics_getstate
 RealizedPairDiagnostics.__setstate__ = _realized_pair_diagnostics_setstate
 
@@ -500,14 +525,15 @@ def match_realized_pairs(
         return_tessellation_diagnostics,
         name='return_tessellation_diagnostics',
     )
-    raw_points = np.asarray(points, dtype=object)
-    if raw_points.ndim != 2 or raw_points.shape[1] <= 0:
-        raise ValueError('points must have shape (n, d) with d >= 1')
-    pts = coerce_point_array(
-        raw_points,
-        name='points',
-        dim=int(raw_points.shape[1]),
+    pts = _separator_points(points)
+    # First use can permanently bind a direct observation set. Inspect the
+    # caller's operands here, leaving power conversion to Forward.
+    weights = unmasked_view(weights, name='weights')
+    radii = unmasked_view(radii, name='radii')
+    contact_tol = require_optional_nonnegative_finite_real(
+        contact_tol, name='contact_tol',
     )
+    _require_complete_observations(constraints)
     if pts.shape[0] != constraints.n_points:
         raise ValueError('points do not match the resolved constraint set')
     if constraints.dim != pts.shape[1]:

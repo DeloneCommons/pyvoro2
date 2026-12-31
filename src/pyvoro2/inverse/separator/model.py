@@ -21,6 +21,7 @@ from ..._internal.validation import (
     require_finite_real,
     require_nonnegative_finite_real,
     require_positive_finite_real,
+    require_unmasked,
 )
 from ._diagnostics import _immutable_array
 from ._identity import (
@@ -33,7 +34,7 @@ from ._identity import (
     _require_observation_association,
 )
 from .constraints import (
-    SeparatorObservations, _canonical_space, _require_unmasked, _SpaceInput,
+    SeparatorObservations, _canonical_space, _SpaceInput,
 )
 
 
@@ -51,9 +52,9 @@ def _is_sequence(value: object) -> bool:
 def _numeric_parameter(value: _Values, name: str) -> float | np.ndarray:
     if not _is_sequence(value):
         return require_finite_real(value, name=name)
-    _require_unmasked(value, name=name)
     # An empty typed array still declares its element category.
     if isinstance(value, np.ndarray) and value.dtype.kind not in 'iufO':
+        require_unmasked(value, name=name)
         raise ValueError(f'{name} must contain only real numeric values')
     return _immutable_array(coerce_finite_1d_array(value, name=name))
 
@@ -61,8 +62,9 @@ def _numeric_parameter(value: _Values, name: str) -> float | np.ndarray:
 def _space(value, name: str, *, rowwise: bool = False):
     if value is None:
         return None
-    _require_unmasked(value, name=name)
-    if rowwise and _is_sequence(value):
+    vector = rowwise and _is_sequence(value)
+    value = require_unmasked(value, name=name)
+    if vector:
         if isinstance(value, np.ndarray) and (
             value.ndim != 1 or value.dtype.kind not in 'UOT'
         ):
@@ -74,10 +76,10 @@ def _space(value, name: str, *, rowwise: bool = False):
 
 
 def _boolean_vector(value, *, name: str, length: int | None = None) -> np.ndarray:
-    _require_unmasked(value, name=name)
     # Preserve mixed Python categories and accept an empty sequence without
     # inferring a float dtype. Typed arrays still have to declare Booleans.
     if not isinstance(value, np.ndarray):
+        value = require_unmasked(value, name=name)
         value = np.asarray(value, dtype=object)
     return require_bool_mask(value, name=name, length=length)
 
@@ -352,7 +354,6 @@ class L2Regularization:
         object.__setattr__(self, 'strength', strength)
         ref = self.reference
         if ref is not None:
-            _require_unmasked(ref, name='L2Regularization.reference')
             arr = coerce_finite_1d_array(
                 ref,
                 name='L2Regularization.reference',
@@ -412,6 +413,7 @@ class FitModel(_ObservationBoundResult):
             raise ValueError(
                 'FitModel.regularization must be an L2Regularization instance'
             )
+        self._check_parameters()
         reg = self.regularization
         if reg.reference is not None:
             # Own an immutable snapshot, even if the caller unlocks the
@@ -423,6 +425,15 @@ class FitModel(_ObservationBoundResult):
                 object.__setattr__(self, 'regularization', reg)
         if _observations is not None:
             self._resolve(_observations)
+
+    def _check_parameters(self) -> None:
+        # A recovered term can bypass its constructor. Check full parameters
+        # before selecting rows or interpreting a scalar applicability flag.
+        terms = (self.mismatch, self.feasible, *self.penalties, self.regularization)
+        for term in terms:
+            if term is not None:
+                for f in fields(term):
+                    require_unmasked(getattr(term, f.name), name=f.name)
 
     def bind(self, obs: SeparatorObservations) -> FitModel:
         """Resolve inherited units and bind row parameters to this exact source.
@@ -438,6 +449,7 @@ class FitModel(_ObservationBoundResult):
         if owner is not None:
             _require_intact_observations(owner)
             if owner is obs:
+                self._check_parameters()
                 return self
             _require_observation_association(owner, obs, context='FitModel')
         # Reconstruction calls _resolve, which checks the supplied rows and
@@ -494,6 +506,7 @@ class FitModel(_ObservationBoundResult):
         """Select in local row order. Select again from the owner for re-entry."""
         obs = _originating_observations(self, context='FitModel')
         _require_intact_observations(obs)
+        self._check_parameters()
         mask = _boolean_vector(mask, name='mask', length=obs.n_constraints)
         selected = obs.subset(mask)
 
@@ -522,10 +535,12 @@ def _row_vectors(term) -> dict[str, np.ndarray]:
 
 def _scalar_model(model: FitModel | None, measurement: str) -> FitModel:
     """Check capabilities before resolution, solver work or v4 export."""
+    require_unmasked(measurement, name='measurement')
     if model is None:
         return FitModel()
     if not isinstance(model, FitModel):
         raise ValueError('model must be a FitModel')
+    model._check_parameters()
     if model._observations is None and model._has_vectors():
         raise ValueError('observation vectors require explicit FitModel.bind(obs)')
     if not model._scalar_source_terms(measurement):

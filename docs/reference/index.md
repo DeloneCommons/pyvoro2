@@ -29,6 +29,29 @@ own return contracts.
 | Provisional models, realization and reports; experimental active-set loop | `import pyvoro2.inverse.separator as separator` | [Advanced separator API](inverse/separator.md) |
 | Planar edge properties and visualization | `pyvoro2.edge_properties`, `pyvoro2.viz2d` | [Edge properties](edge_properties.md), [visualization](viz2d.md) |
 
+## Missing NumPy entries
+
+A masked entry in a scientific input raises a `ValueError` naming the field.
+This includes `np.ma.masked`, masked scalars, masked rows inside sequences and
+entries in object arrays. For example, a masked query coordinate has no
+owner. Supply complete coordinates before calling `locate`. If you remove a
+mask yourself, the original missing entries can no longer be detected.
+
+This rule applies to coordinates, domains, IDs, radii, weights and separator
+data, including supplied arguments that a calculation would otherwise ignore.
+An array with `np.ma.nomask` or an all-false mask follows the ordinary type,
+shape and range rules. An empty array contains no missing entries. Boolean
+row selections, zero confidence and optional `None` values keep their
+documented meanings.
+
+When editing cells or plotting, the checks cover the fields used by the
+operation. A missing entry leaves existing annotations and drawings intact.
+Cell validators keep their diagnostic channels. A masked raw area or volume
+produces `INVALID_CELL_MEASURE`. A missing entry in a checked normalized map
+produces `INVALID_NORMALIZED_REPRESENTATION`. Basic validation returns the
+diagnostics and strict validation raises `TessellationError` or
+`NormalizationError`, respectively.
+
 ## Reference groups
 
 - **3D API — `pyvoro2`**: [domains](domains.md), [operations](api.md),

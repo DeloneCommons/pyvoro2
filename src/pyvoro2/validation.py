@@ -14,20 +14,25 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import zip_longest
 import sys
 from typing import Any, Literal
+
+import numpy as np
 
 from .domains import Box, OrthorhombicCell, PeriodicCell
 from ._internal.spatial.domain_utils import is_periodic_domain
 from ._internal.tessellation_diagnostics import diagnostics_ok
 from ._internal.normalization import (
-    normalized_boundary_records, reciprocal_boundary_records,
+    normalized_boundary_records, normalized_count, reciprocal_boundary_records,
 )
 from ._internal.validation import (
+    iter_unmasked,
     require_bool,
     require_nonnegative_index,
     require_string,
     require_string_choice,
+    unmasked_view,
 )
 from .normalize import NormalizedVertices, NormalizedTopology
 
@@ -122,6 +127,46 @@ def _iter_face_vertex_indices(face: dict[str, Any]) -> list[int]:
     return [int(x) for x in idx]
 
 
+def _incidence_edges(edges):
+    if isinstance(edges, (np.ma.MaskedArray, memoryview)):
+        edges = unmasked_view(edges, name='cell.edges')
+    for pair in edges:
+        # A pair may itself be a one-shot iterator reusing a scalar buffer.
+        yield tuple(k.copy() if isinstance(k, np.ndarray) else k
+                    for k in iter_unmasked(pair, name='cell.edges'))
+
+
+def _incidence_maps(cells):
+    """Read the separate local edge map once, inside representation validation."""
+    vertex_to_cells = {}
+    edge_to_cells = {}
+    absent = object()
+    for cell in cells:
+        empty = cell.get('empty', False)
+        if not empty:
+            cid = int(cell['id'])
+            gids, shifts = cell['vertex_global_id'], cell['vertex_shift']
+            for gid, shift in zip(gids, shifts):
+                image = (cid, tuple(-int(x) for x in shift))
+                vertex_to_cells.setdefault(int(gid), set()).add(image)
+        # Check both streams to exhaustion, including supplied maps on empty
+        # cells. Only aligned entries of nonempty cells contribute incidence.
+        edges, ids = cell.get('edges'), cell.get('edge_global_id')
+        pairs = () if empty and edges is None else _incidence_edges(edges)
+        edge_ids = () if empty and ids is None else iter_unmasked(
+            ids, name='cell.edge_global_id',
+        )
+        for pair, eid in zip_longest(pairs, edge_ids, fillvalue=absent):
+            if empty or pair is absent or eid is absent:
+                continue
+            # The canonical edge starts at the least (gid, image) endpoint.
+            a, b = pair
+            anchor = min((int(gids[k]), _as_shift(shifts[k])) for k in (a, b))[1]
+            image = (cid, tuple(-x for x in anchor))
+            edge_to_cells.setdefault(int(eid), set()).add(image)
+    return vertex_to_cells, edge_to_cells
+
+
 def validate_normalized_topology(
     normalized: NormalizedVertices | NormalizedTopology,
     domain: Domain,
@@ -198,15 +243,15 @@ def validate_normalized_topology(
     )
     example_probe_limit = max(max_examples, 1)
 
-    cells = list(normalized.cells)
-    n_cells = len(cells)
-    n_global_vertices = int(normalized.global_vertices.shape[0])
+    cells = normalized.cells
+    n_cells = normalized_count(cells)
+    n_global_vertices = normalized_count(normalized.global_vertices)
 
     n_global_edges: int | None = None
     n_global_faces: int | None = None
     if isinstance(normalized, NormalizedTopology):
-        n_global_edges = len(normalized.global_edges)
-        n_global_faces = len(normalized.global_faces)
+        n_global_edges = normalized_count(normalized.global_edges)
+        n_global_faces = normalized_count(normalized.global_faces)
 
     periodic = bool(is_periodic_domain(domain))
     fully_periodic = bool(_fully_periodic(domain))
@@ -215,9 +260,14 @@ def validate_normalized_topology(
 
     issues: list[NormalizationIssue] = []
     representation_valid = True
+    incidence = None
     try:
         records = normalized_boundary_records(normalized, domain, 3)
         has_wall_faces = any(record['wall'] for record in records)
+        # Face correspondence does not consume the separate edge map.
+        if (check_incidence and fully_periodic and not has_wall_faces
+                and isinstance(normalized, NormalizedTopology)):
+            incidence = _incidence_maps(cells)
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         representation_valid = False
         records = []
@@ -278,27 +328,11 @@ def validate_normalized_topology(
     # ------------------------------------------------------------------
     # Check 3: incidence sanity (fully periodic domains)
     # ------------------------------------------------------------------
-    incidence_checked = (check_incidence and fully_periodic and not has_wall_faces
-                         and isinstance(normalized, NormalizedTopology)
-                         and representation_valid)
+    incidence_checked = incidence is not None
     n_vertices_low = 0 if incidence_checked else None
     n_edges_low = 0 if incidence_checked else None
-    if incidence_checked:
-        vertex_to_cells = {}
-        edge_to_cells = {}
-        for cell in cells:
-            cid = int(cell['id'])
-            if cell.get('empty', False):
-                continue
-            gids, shifts = cell['vertex_global_id'], cell['vertex_shift']
-            for gid, shift in zip(gids, shifts):
-                image = (cid, tuple(-int(x) for x in shift))
-                vertex_to_cells.setdefault(int(gid), set()).add(image)
-            for (a, b), eid in zip(cell['edges'], cell['edge_global_id']):
-                # The canonical edge starts at the least (gid, image) endpoint.
-                anchor = min((int(gids[k]), _as_shift(shifts[k])) for k in (a, b))[1]
-                image = (cid, tuple(-x for x in anchor))
-                edge_to_cells.setdefault(int(eid), set()).add(image)
+    if incidence is not None:
+        vertex_to_cells, edge_to_cells = incidence
 
         v_warn, v_err = 4, 3
         e_warn, e_err = 3, 2
@@ -391,7 +425,7 @@ def validate_normalized_topology(
             cid = int(c.get('id', -1))
             if cid < 0 or bool(c.get('empty', False)):
                 continue
-            faces = c.get('faces') or []
+            faces = c['faces']
             face_cycles: list[list[int]] = []
             for f in faces:
                 idx = _iter_face_vertex_indices(f)

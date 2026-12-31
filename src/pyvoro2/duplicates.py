@@ -21,7 +21,7 @@ import warnings
 
 import numpy as np
 
-from .domains import Box, OrthorhombicCell, PeriodicCell
+from .domains import Box, OrthorhombicCell, PeriodicCell, _check_domain
 from ._internal.spatial.domain_geometry import geometry3d
 from ._internal.duplicate_scanning import scan_close_pairs
 from ._internal.inputs import coerce_point_array
@@ -133,6 +133,7 @@ def duplicate_check(
     )
 
     pts = coerce_point_array(points, name='points', dim=3)
+    _check_domain(domain)
     n = int(pts.shape[0])
     if n <= 1:
         return tuple()

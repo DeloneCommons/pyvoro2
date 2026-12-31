@@ -435,20 +435,22 @@ def project_contacts(cells, contacts):
     Join bound original occurrences, never the exposed list order. Structured
     results and subsequent derivation do not call this compatibility projector.
     """
-    from .boundary_association import BoundaryAssociation, unpack_cells
+    from .boundary_association import (
+        BoundaryAssociation, boundary_records, unpack_cells,
+    )
 
     cells, _ = unpack_cells(cells, contacts)
     association = BoundaryAssociation(contacts)
     kind = 'edges' if contacts.dimension == 2 else 'faces'
+    pending = []
     for cell in cells:
-        rows = [(boundary, association.resolve(cell, boundary)[1])
-                for boundary in cell.get(kind, ())]
-        if rows:
-            cell['_contacts'] = contacts
-        for boundary, row in rows:
+        for boundary in boundary_records(cell, kind):
+            _, row = association.resolve(cell, boundary)
             if row is None:
                 raise ValueError('cannot project detached boundary attribution')
-            boundary['attribution'] = row
-            boundary['adjacent_cell'] = (row.native_label if row.wall else
-                                         row.adjacent_cell)
-            boundary['adjacent_shift'] = row.anchor_shift
+            pending.append((cell, boundary, row))
+    for cell, boundary, row in pending:
+        cell['_contacts'] = contacts
+        boundary['attribution'] = row
+        boundary['adjacent_cell'] = row.native_label if row.wall else row.adjacent_cell
+        boundary['adjacent_shift'] = row.anchor_shift

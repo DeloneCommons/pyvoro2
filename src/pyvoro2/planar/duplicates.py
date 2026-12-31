@@ -24,7 +24,7 @@ from .._internal.validation import (
     require_positive_index,
     require_string_choice,
 )
-from .domains import Box, RectangularCell
+from .domains import Box, RectangularCell, _check_domain
 
 Domain2D = Box | RectangularCell
 
@@ -55,6 +55,7 @@ def duplicate_check(
     )
 
     pts = coerce_point_array(points, name='points', dim=2)
+    _check_domain(domain)
     n = int(pts.shape[0])
     if n <= 1:
         return tuple()

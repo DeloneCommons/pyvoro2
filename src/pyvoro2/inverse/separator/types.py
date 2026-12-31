@@ -17,8 +17,10 @@ from ..._internal.validation import (
     require_optional_string,
     require_string,
     require_string_tuple,
+    require_unmasked,
 )
 from ._availability import (
+    _check_fields,
     _DiagnosticInit,
     _DiagnosticOwner,
     _projection_reduce,
@@ -44,6 +46,7 @@ from ._identity import (
     _ObservationBindingInit,
     _hide_reconstruction,
     _originating_observations,
+    _require_complete_observations,
     _require_intact_observations,
     _require_observation_association,
     _row_ids,
@@ -66,6 +69,19 @@ def _readonly_array(
     return arr
 
 
+def _restore_fields(owner, state):
+    """Re-enter validation for plain frozen slots, honoring older defaults."""
+    owner.__init__(**{f.name: v for f, v in zip(fields(owner), state)})
+
+
+def _own_float_arrays(owner):
+    """Copy the named columns of bounds and predictions, including infinities."""
+    for f in fields(owner):
+        value = getattr(owner, f.name)
+        value = require_unmasked(value, name=f.name)
+        object.__setattr__(owner, f.name, _readonly_array(value, dtype=np.float64))
+
+
 @dataclass(frozen=True, slots=True)
 class ConstraintGraphDiagnostics:
     """Connectivity summary for a graph induced by constraint rows."""
@@ -76,6 +92,9 @@ class ConstraintGraphDiagnostics:
     isolated_points: tuple[int, ...]
     connected_components: tuple[tuple[int, ...], ...]
     fully_connected: bool
+
+    def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
 
     @property
     def n_components(self) -> int:
@@ -106,6 +125,7 @@ class ConnectivityDiagnostics:
     messages: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'gauge_policy',
@@ -141,6 +161,7 @@ class AlgebraicEdgeDiagnostics(_DiagnosticOwner):
     __reduce__ = _projection_reduce
 
     def __post_init__(self, _diagnostics_init):
+        _check_fields(self, initializing=True)
         self._bind_diagnostics(_diagnostics_init)
 
 
@@ -159,26 +180,7 @@ class PowerFitBounds:
     difference_upper: np.ndarray | None
 
     def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            'measurement_lower',
-            _readonly_array(self.measurement_lower, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'measurement_upper',
-            _readonly_array(self.measurement_upper, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'difference_lower',
-            _readonly_array(self.difference_lower, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'difference_upper',
-            _readonly_array(self.difference_upper, dtype=np.float64),
-        )
+        _own_float_arrays(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,26 +191,7 @@ class PowerFitPredictions:
     measurement: np.ndarray
 
     def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            'difference',
-            _readonly_array(self.difference, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'fraction',
-            _readonly_array(self.fraction, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'position',
-            _readonly_array(self.position, dtype=np.float64),
-        )
-        object.__setattr__(
-            self,
-            'measurement',
-            _readonly_array(self.measurement, dtype=np.float64),
-        )
+        _own_float_arrays(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +215,7 @@ class PowerFitObjectiveBreakdown:
     hard_max_tolerance: float
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'penalty_terms',
@@ -265,6 +249,7 @@ class HardConstraintConflictTerm:
     bound_value: float
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'relation',
@@ -274,6 +259,7 @@ class HardConstraintConflictTerm:
     def _to_record(self, ids: np.ndarray | None) -> dict[str, object]:
         """Return a record using IDs already validated by the caller."""
 
+        _check_fields(self)
         i = require_nonnegative_index(self.site_i, name='conflict site_i')
         j = require_nonnegative_index(self.site_j, name='conflict site_j')
         return {
@@ -311,6 +297,9 @@ class HardConstraintConflict:
     message: str
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
+        for term in self.terms:
+            _check_fields(term)
         object.__setattr__(
             self,
             'message',
@@ -320,6 +309,7 @@ class HardConstraintConflict:
     def _check_observations(self, observations: SeparatorObservations) -> None:
         """Check fit-local references before converting to external IDs."""
 
+        _check_fields(self)
         for node in (*self.component_nodes, *self.cycle_nodes):
             require_nonnegative_index(
                 node, name='conflict node', maximum=observations.n_points - 1,
@@ -337,6 +327,7 @@ class HardConstraintConflict:
 
     @property
     def constraint_indices(self) -> tuple[int, ...]:
+        require_unmasked(self.terms, name='terms')
         return tuple(sorted({
             require_nonnegative_index(
                 term.constraint_index, name='conflict constraint_index',
@@ -350,6 +341,7 @@ class HardConstraintConflict:
         ids: Sequence[int | np.integer] | np.ndarray | None = None,
     ) -> tuple[dict[str, object], ...]:
         ids_array = None if ids is None else _validated_ids_array(ids)
+        _check_fields(self)
         return tuple(term._to_record(ids_array) for term in self.terms)
 
 
@@ -369,6 +361,7 @@ class SeparatorFitStateView:
     global_representation_shift: float | None
 
     def __post_init__(self):
+        _check_fields(self, initializing=True)
         for name in ('mathematical_weights', 'backend_radii'):
             value = getattr(self, name)
             if value is not None:
@@ -405,6 +398,7 @@ class SeparatorIdentificationView:
     connectivity: ConnectivityDiagnostics | None
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'component_alignment_policy',
@@ -444,6 +438,7 @@ class SeparatorObservationView(_DiagnosticOwner):
     __reduce__ = _projection_reduce
 
     def __post_init__(self, _diagnostics_init):
+        _check_fields(self, initializing=True)
         object.__setattr__(self, 'measurement', _canonical_space(self.measurement))
         self._bind_diagnostics(_diagnostics_init, view=True)
         if _diagnostics_init is not None:
@@ -510,6 +505,7 @@ class SeparatorSolverTerminationView:
     warnings: tuple[str, ...]
 
     def __post_init__(self) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'status',
@@ -587,6 +583,7 @@ class SeparatorFitResult(_DiagnosticOwner):
         _originating_observations_init: SeparatorObservations | None,
         _diagnostics_init: _Diagnostics | None,
     ) -> None:
+        _check_fields(self, initializing=True)
         object.__setattr__(
             self,
             'status',
@@ -621,6 +618,10 @@ class SeparatorFitResult(_DiagnosticOwner):
             require_nonnegative_index(self.n_iter, name='n_iter', maximum=sys.maxsize),
         )
         if _originating_observations_init is not None:
+            _require_complete_observations(_originating_observations_init)
+            for record in (self.connectivity, self.objective_breakdown, self.conflict):
+                if record is not None:
+                    _check_fields(record)
             object.__setattr__(
                 self,
                 '_originating_observations',
@@ -715,7 +716,9 @@ class SeparatorFitResult(_DiagnosticOwner):
                 connectivity=None,
             )
 
+        _check_fields(connectivity)
         effective = connectivity.effective_graph
+        _check_fields(effective)
         has_relative_offsets = effective.n_components > 1
         return SeparatorIdentificationView(
             global_geometric_gauge_identified_by_data=False,
@@ -757,6 +760,7 @@ class SeparatorFitResult(_DiagnosticOwner):
         _require_intact_observations(originating)
         if observations is not originating:
             _require_intact_observations(observations)
+        _check_fields(self)
         if self.measurement != originating.measurement:
             raise ValueError(
                 'fit result measurement does not match its originating '
@@ -933,5 +937,14 @@ def _separator_fit_result_setstate(
 
 # Python 3.10's frozen/slotted dataclass decorator replaces state hooks declared
 # in the class body. Install these after decoration on every supported version.
+ConstraintGraphDiagnostics.__setstate__ = _restore_fields
+ConnectivityDiagnostics.__setstate__ = _restore_fields
+PowerFitObjectiveBreakdown.__setstate__ = _restore_fields
+HardConstraintConflictTerm.__setstate__ = _restore_fields
+HardConstraintConflict.__setstate__ = _restore_fields
+SeparatorIdentificationView.__setstate__ = _restore_fields
+SeparatorSolverTerminationView.__setstate__ = _restore_fields
+PowerFitBounds.__setstate__ = _restore_fields
+PowerFitPredictions.__setstate__ = _restore_fields
 SeparatorFitResult.__getstate__ = _separator_fit_result_getstate
 SeparatorFitResult.__setstate__ = _separator_fit_result_setstate

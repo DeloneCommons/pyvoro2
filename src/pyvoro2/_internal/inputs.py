@@ -23,6 +23,7 @@ from .validation import (
     require_positive_finite_real,
     require_positive_index,
     require_string_choice,
+    require_unmasked,
 )
 
 
@@ -108,6 +109,7 @@ def coerce_external_id_array(
 ) -> np.ndarray:
     """Return exact, non-negative, unique signed-int64 external IDs."""
 
+    ids = require_unmasked(ids, name=name)
     try:
         ids_arr = np.asarray(ids, dtype=object)
     except (TypeError, ValueError):
@@ -200,6 +202,7 @@ def coerce_native_block_parameters(
     if blocks is None:
         return None, block_size_value
 
+    blocks = require_unmasked(blocks, name='blocks')
     try:
         items = tuple(blocks)
     except TypeError:
@@ -334,3 +337,8 @@ def validate_duplicate_options(
             maximum=sys.maxsize,
         ),
     )
+
+
+def _restore_domain(domain, state):
+    """Re-enter the public domain constructor for frozen slotted state."""
+    domain.__init__(*state)

@@ -8,7 +8,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from ._availability import _require_same
+from ._availability import _check_fields, _require_same
 from ._diagnostics import _Diagnostics, _FIT_SUMMARIES, _immutable_array, _REASON
 from ._identity import (
     _fingerprint_payload,
@@ -106,6 +106,8 @@ def _acceptance(state, trace=None):
                        state.history, state.path_summary)
     fit = state.fit
     objective = fit.objective_breakdown
+    if objective is not None:
+        _check_fields(objective)
     counters = ()
     if state.diagnostics is not None:
         counters = tuple(
@@ -153,6 +155,7 @@ def _trace(mask, marginal, history, summary):
         chain = sha256()
         previous = None
         for iteration, row in enumerate(history, start=1):
+            _check_fields(row)
             step = row._evidence
             if not isinstance(step, _Step) or row.iteration != iteration:
                 raise ValueError('missing or misplaced active history step')
@@ -168,6 +171,8 @@ def _trace(mask, marginal, history, summary):
         if previous is not None and previous != _mask_id(mask):
             raise ValueError('active history does not end at the accepted mask')
         sequence = chain.digest()
+    if summary is not None:
+        _check_fields(summary)
     path = None if summary is None else tuple(
         getattr(summary, f.name) for f in fields(summary)
     )

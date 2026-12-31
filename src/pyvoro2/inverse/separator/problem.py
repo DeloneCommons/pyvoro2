@@ -21,11 +21,14 @@ from ..._internal.validation import (
     require_optional_string,
     require_string,
     require_string_tuple,
+    require_unmasked,
+    unmasked_view,
 )
 from ..._internal.weight_transforms import (
     validate_weight_representation_options,
     weights_to_radii,
 )
+from ._availability import _check_fields
 from ._diagnostics import (
     _Diagnostics,
     _EDGE_COLUMNS,
@@ -58,7 +61,10 @@ from ._numerics import (
 )
 from ._quadratic import _gauge_mean
 from .constraints import SeparatorObservations
-from ._identity import _bind_originating_observations, _originating_observations
+from ._identity import (
+    _bind_originating_observations, _originating_observations,
+    _require_complete_observations,
+)
 from .model import (
     _scalar_model,
     ExponentialBoundaryPenalty,
@@ -211,6 +217,11 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
     hard_conflict: HardConstraintConflict | None
 
     def __post_init__(self) -> None:
+        for name in ('constraints', 'bounds', 'connectivity', 'hard_conflict'):
+            value = getattr(self, name)
+            if isinstance(value, np.ma.MaskedArray):
+                require_unmasked(value, name=name)
+        require_unmasked(self.constraints.n_points, name='n_points')
         m = int(self.constraints.n_constraints)
         n = int(self.constraints.n_points)
         # R1/R2 deliberately support finite source data whose scaled derived
@@ -291,21 +302,30 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
                 _, _, warnings = _hard_precheck(self._hard_rows)
                 object.__setattr__(self, '_precheck_warnings', warnings)
 
+    def _check_operands(self) -> None:
+        """Check recovered fields before candidate evaluation or projection."""
+        _require_complete_observations(self.constraints)
+        _check_fields(self)
+        _check_fields(self.bounds)
+        self.model._check_parameters()
+
     @property
     def measurement(self) -> str:
+        require_unmasked(self.constraints.measurement, name='measurement')
         return self.constraints.measurement
 
     @property
     def measurement_target(self) -> np.ndarray:
-        target = (
-            self.constraints.target_fraction
-            if self.constraints.measurement == 'fraction'
-            else self.constraints.target_position
+        name = (
+            'target_fraction' if self.measurement == 'fraction' else 'target_position'
         )
+        target = getattr(self.constraints, name)
+        require_unmasked(target, name=name)
         return np.asarray(target, dtype=np.float64)
 
     @property
     def confidence(self) -> np.ndarray:
+        require_unmasked(self.constraints.confidence, name='confidence')
         return np.asarray(self.constraints.confidence, dtype=np.float64)
 
     @property
@@ -317,6 +337,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         derived positive-confidence mask is newly allocated.
         """
 
+        self._check_operands()
         informative_mask = _readonly_array(
             self.constraints.confidence > 0.0,
             dtype=bool,
@@ -347,6 +368,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         equation.
         """
 
+        graph = self.observation_graph
         if not isinstance(self.model.mismatch, SquaredLoss):
             raise ValueError(
                 'quadratic_operator is available only for SquaredLoss models'
@@ -358,7 +380,6 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
                 'does not represent the full objective'
             )
 
-        graph = self.observation_graph
         rows = _quadratic_row_data(
             self.alpha,
             self.beta,
@@ -406,6 +427,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
 
     @property
     def suggested_anchor_indices(self) -> tuple[int, ...]:
+        self._check_operands()
         components = self._model_coupling_components()
         if (
             float(self.regularization_strength) > 0.0
@@ -495,8 +517,10 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
     problem_fields = fields(problem)
     if len(state) not in (len(problem_fields), len(problem_fields) + 1):
         raise ValueError('invalid SeparatorFitProblem reconstruction state')
+    # Legacy field-only states can contain derived infinities. Check masks
+    # before rebuilding hard rows, without treating those columns as sources.
     for field, value in zip(problem_fields, state):
-        object.__setattr__(problem, field.name, value)
+        object.__setattr__(problem, field.name, unmasked_view(value, name=field.name))
     _scalar_model(problem.model, problem.measurement).bind(problem.constraints)
     object.__setattr__(problem, '_hard_rows', _restore_hard_rows(problem))
     warnings = state[-1] if len(state) > len(problem_fields) else ()
@@ -510,6 +534,7 @@ SeparatorFitProblem.__setstate__ = _problem_setstate
 
 def _restore_hard_rows(problem: SeparatorFitProblem) -> _HardRows | None:
     """Rebuild private state from the current public scalar operands."""
+    _check_fields(problem.bounds)
     lower = problem.bounds.measurement_lower
     upper = problem.bounds.measurement_upper
     m = problem.constraints.n_constraints
@@ -738,6 +763,7 @@ def _validated_weight_vector(
     problem: SeparatorFitProblem,
     weights: np.ndarray,
 ) -> np.ndarray:
+    problem._check_operands()
     return coerce_finite_vector(
         weights,
         name='weights',

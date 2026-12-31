@@ -23,7 +23,7 @@ from ._internal.complex_input import ComplexIssue, Refusal, established
 from ._internal.contact_geometry import area_vector, observed_measure, sub, vector
 from ._internal.native_evidence import ContactCapture, _ArraySnapshot
 from ._internal.validation import (
-    INT64_MAX, INT64_MIN, _as_original_array, require_index,
+    INT64_MAX, INT64_MIN, _as_original_array, require_index, require_unmasked,
 )
 
 
@@ -236,6 +236,8 @@ class ObservedComplex:
 
     def _lookup(self, rank, key):
         data = self._store
+        if isinstance(key, np.ma.MaskedArray):
+            require_unmasked(key, name='occurrence')
         key = tuple(require_index(k, name='occurrence') for k in key)
         i, member = data.layers[rank].index[key]
         return self._image(rank, i, member.potential)

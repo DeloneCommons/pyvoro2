@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Iterable, Protocol
 
+from ._internal.validation import iter_unmasked, require_unmasked, unmasked_view
 from .result import TessellationResult
 
 if TYPE_CHECKING:  # pragma: no cover - import only for annotations
@@ -46,42 +47,64 @@ def plot_tessellation(
         if cells.dimension != 2 or not cells.has_boundaries:
             raise ValueError('plotting requires a 2D result with return_geometry=True')
         cells = cells.to_cells()
-    if ax is None:
-        fig, ax = plt.subplots()
-    else:
-        fig = ax.figure
-
-    if domain is not None and hasattr(domain, 'bounds'):
+    require_unmasked(show_sites, name='show_sites')
+    require_unmasked(annotate_ids, name='annotate_ids')
+    bounds = unmasked_view(getattr(domain, 'bounds', None), name='domain.bounds')
+    outline = None
+    if bounds is not None:
         try:
-            (xmin, xmax), (ymin, ymax) = domain.bounds
+            (xmin, xmax), (ymin, ymax) = bounds
         except (TypeError, ValueError):  # pragma: no cover - defensive
             pass
         else:
-            ax.plot(
-                [xmin, xmax, xmax, xmin, xmin],
-                [ymin, ymin, ymax, ymax, ymin],
-            )
+            xmin, xmax, ymin, ymax = map(float, (xmin, xmax, ymin, ymax))
+            outline = ([xmin, xmax, xmax, xmin, xmin], [ymin, ymin, ymax, ymax, ymin])
 
-    for cell in cells:
-        vertices = cell.get('vertices') or []
-        edges = cell.get('edges') or []
-        if vertices and edges:
-            for edge in edges:
-                vids = edge.get('vertices', ())
+    # Each producer can reuse its buffers as soon as we ask for the next item.
+    # Stage only independent drawing values, in the original command order.
+    pending = []
+    for cell in iter_unmasked(cells, name='cells'):
+        site = cell.get('site') if show_sites or annotate_ids else None
+        label = None
+        if site is not None:
+            site = unmasked_view(site, name='cell.site')
+            site = float(site[0]), float(site[1])
+            if annotate_ids:
+                label = str(require_unmasked(cell.get('id', '?'), name='cell.id'))
+
+        vertices = unmasked_view(cell.get('vertices'), name='cell.vertices')
+        edges = cell.get('edges')
+        segments = []
+        if edges is not None:
+            for edge in iter_unmasked(edges, name='cell.edges'):
+                if vertices is None:
+                    continue
+                vids = unmasked_view(edge.get('vertices', ()), name='edge.vertices')
                 if len(vids) != 2:
                     continue
                 i, j = int(vids[0]), int(vids[1])
                 if i < 0 or j < 0 or i >= len(vertices) or j >= len(vertices):
                     continue
-                vi = vertices[i]
-                vj = vertices[j]
-                ax.plot([vi[0], vj[0]], [vi[1], vj[1]])
+                vi, vj = vertices[i], vertices[j]
+                segments.append(([float(vi[0]), float(vj[0])],
+                                 [float(vi[1]), float(vj[1])]))
+        pending.append((segments, site, label))
 
-        site = cell.get('site')
+    if ax is None:
+        fig, ax = plt.subplots()
+    else:
+        fig = ax.figure
+
+    if outline is not None:
+        ax.plot(*outline)
+
+    for segments, site, label in pending:
+        for x, y in segments:
+            ax.plot(x, y)
         if site is not None and show_sites:
-            ax.plot([float(site[0])], [float(site[1])], marker='o', linestyle='None')
-        if site is not None and annotate_ids:
-            ax.text(float(site[0]), float(site[1]), str(cell.get('id', '?')))
+            ax.plot([site[0]], [site[1]], marker='o', linestyle='None')
+        if label is not None:
+            ax.text(*site, label)
 
     ax.set_aspect('equal', adjustable='box')
     return fig, ax

@@ -8,12 +8,12 @@ from typing import Literal, Sequence
 
 import numpy as np
 
-from ..._internal.inputs import coerce_point_array
 from ..._internal.validation import (
     require_nonnegative_index,
     require_positive_finite_real,
     require_positive_index,
     require_string_choice,
+    require_unmasked,
 )
 from ..._internal.weight_transforms import validate_weight_representation_options
 
@@ -56,8 +56,8 @@ from ._quadratic import (
     solve_quadratic_component,
 )
 from .constraints import (
+    _separator_points,
     _canonical_space,
-    _require_unmasked,
     _SpaceInput,
     DomainAny,
     SeparatorObservations,
@@ -366,14 +366,7 @@ def fit_weights_from_separators(
         weight_shift,
     )
 
-    raw_points = np.asarray(points, dtype=object)
-    if raw_points.ndim != 2 or raw_points.shape[1] <= 0:
-        raise ValueError('points must have shape (n, d) with d >= 1')
-    pts = coerce_point_array(
-        raw_points,
-        name='points',
-        dim=int(raw_points.shape[1]),
-    )
+    pts = _separator_points(points)
 
     source_unit = (
         constraints.measurement
@@ -381,8 +374,10 @@ def fit_weights_from_separators(
     )
     model = _scalar_model(model, source_unit)
     if isinstance(constraints, SeparatorObservations):
-        _require_unmasked(confidence, name='confidence')
+        require_unmasked(ids, name='ids')
+        require_unmasked(confidence, name='confidence')
         resolved = constraints
+        require_unmasked(resolved.n_points, name='n_points')
         if resolved.n_points != pts.shape[0]:
             raise ValueError('resolved constraints do not match the number of points')
         if resolved.dim != pts.shape[1]:

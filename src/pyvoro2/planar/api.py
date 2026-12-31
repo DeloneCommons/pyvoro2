@@ -43,6 +43,7 @@ from .._internal.validation import (
     require_positive_finite_real,
     require_positive_index,
     require_string_choice,
+    require_unmasked,
 )
 from ..result import (
     TessellationResult, _build_tessellation_result, _local_contacts,
@@ -781,6 +782,8 @@ def locate(
         if radii is None:
             raise ValueError('radii is required for mode="power"')
         rr = coerce_nonnegative_vector(radii, name='radii', n=n)
+    elif radii is not None:
+        require_unmasked(radii, name='radii')
     geom = geometry2d(domain)
     bounds = geom.native_bounds
     prepared = prepare_generators(
@@ -953,6 +956,10 @@ def ghost_cells(
             n=m,
             length_name='m',
         )
+    else:
+        # Standard queries ignore complete radius arguments.
+        require_unmasked(radii, name='radii')
+        require_unmasked(ghost_radius, name='ghost_radius')
     geom = geometry2d(domain)
     bounds = geom.native_bounds
     prepared = prepare_generators(

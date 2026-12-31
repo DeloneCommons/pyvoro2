@@ -13,7 +13,7 @@ from typing import TypeAlias
 
 import numpy as np
 
-from ...domains import Box, OrthorhombicCell, PeriodicCell
+from ...domains import Box, OrthorhombicCell, PeriodicCell, _check_domain
 
 
 Domain: TypeAlias = Box | OrthorhombicCell | PeriodicCell
@@ -22,6 +22,7 @@ Domain: TypeAlias = Box | OrthorhombicCell | PeriodicCell
 def is_periodic_domain(domain: Domain) -> bool:
     """Return True if *any* periodic boundary condition is active."""
 
+    _check_domain(domain)
     if isinstance(domain, PeriodicCell):
         return True
     if isinstance(domain, OrthorhombicCell):

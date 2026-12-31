@@ -9,6 +9,8 @@ from typing import Any, Iterable, Literal, Mapping, MutableMapping, Sequence
 
 import numpy as np
 
+from .validation import require_unmasked
+
 
 Severity = Literal['info', 'warning', 'error']
 
@@ -19,6 +21,7 @@ class MeasureValidation:
 
     value: float | None
     issue_codes: tuple[str, ...] = ()
+    masked: bool = False
 
     @property
     def valid(self) -> bool:
@@ -33,6 +36,15 @@ class ExpectedIdClassification:
     hidden_ids: tuple[int, ...]
     issue_code: str | None
     severity: Severity | None
+
+
+def cell_identity(cell: Mapping[str, Any]) -> tuple[int, bool]:
+    """Check both operands before integer or truth conversion."""
+    cid = cell.get('id', -1)
+    empty = cell.get('empty', False)
+    require_unmasked(cid, name='cell.id')
+    require_unmasked(empty, name='cell.empty')
+    return int(cid), bool(empty)
 
 
 def validate_cell_measure(
@@ -56,6 +68,12 @@ def validate_cell_measure(
         )
         or not isinstance(value, (Real, np.integer, np.floating))
     ):
+        # Keep the existing diagnostic channel for invalid measures, but do
+        # not commit annotations when the input contains a missing entry.
+        try:
+            require_unmasked(value, name=field)
+        except ValueError:
+            return MeasureValidation(None, ('INVALID_CELL_MEASURE',), masked=True)
         return MeasureValidation(None, ('INVALID_CELL_MEASURE',))
 
     try:
@@ -138,9 +156,18 @@ def reset_owned_annotations(
 def observed_contact_diagnostics(contacts, *, required, requested, cells,
                                  boundary_key, mark):
     """Consume G1a evidence without a second matcher or size-based omissions."""
+    available = contacts is not None and 'reciprocal' in contacts.products
+    if mark and not (requested and available):
+        from .boundary_association import boundary_records
+        pending = [boundary for cell in cells
+                   for boundary in boundary_records(cell, boundary_key)]
+        reset_owned_annotations(
+            pending,
+            fields=('orphan', 'reciprocal_missing', 'reciprocal_mismatch'),
+        )
     if not requested:
         return False, False, 0, 0, 0, True, ()
-    if contacts is None or 'reciprocal' not in contacts.products:
+    if not available:
         issue = ('CONTACTS_UNAVAILABLE', reciprocity_issue_severity(
             required=required, missing_shifts=True),
             'Reciprocal attribution is unavailable; request contacts="reciprocal"')
@@ -179,20 +206,22 @@ def observed_contact_diagnostics(contacts, *, required, requested, cells,
 
 def mark_contact_findings(cells, contacts, boundary_key):
     """Mark the selected reciprocal findings on editable boundary records."""
-    from .boundary_association import BoundaryAssociation
+    from .boundary_association import BoundaryAssociation, boundary_records
     association = BoundaryAssociation(contacts)
+    pending = []
     for cell in cells:
-        for boundary in cell.get(boundary_key, ()):
+        for boundary in boundary_records(cell, boundary_key):
             _, row = association.resolve(cell, boundary)
             if row is None:
                 raise ValueError('diagnostic marking requires attached attribution')
-            if row.wall is not None:
-                # Fresh exports have not passed through the analyzer's reset.
-                boundary.update(orphan=False, reciprocal_missing=False,
-                                reciprocal_mismatch=False)
-            else:
-                boundary['reciprocal_missing'] = row.reciprocal is None
-                boundary['orphan'] = 'missing_counterpart' in row.issues
-                boundary['reciprocal_mismatch'] = (
-                    'incompatible_counterpart' in row.issues
-                )
+            pending.append((boundary, row))
+
+    # Resolution also checks the last projected identity. Do not clear even
+    # one old flag until all consumed projections agree with the table.
+    for boundary, row in pending:
+        internal = row.wall is None
+        boundary['reciprocal_missing'] = internal and row.reciprocal is None
+        boundary['orphan'] = internal and 'missing_counterpart' in row.issues
+        boundary['reciprocal_mismatch'] = (
+            internal and 'incompatible_counterpart' in row.issues
+        )

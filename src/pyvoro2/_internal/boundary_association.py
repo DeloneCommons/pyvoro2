@@ -7,6 +7,15 @@ import numpy as np
 
 from ..contacts import ContactBoundary
 from .cell_output import diagnostic_rows, reported_geometry
+from .validation import require_unmasked, unmasked_sequence
+
+
+def boundary_records(cell, key):
+    """Check the collection itself without walking through record metadata."""
+    records = cell.get(key)
+    if records is None:
+        return ()
+    return unmasked_sequence(records, name=f'cell.{key}')
 
 
 def _integer(value):
@@ -29,8 +38,14 @@ def _identity_annotation(value, *, shift=False):
 def unpack_cells(cells, contacts=None, *, domain=None, require_source=False,
                  editing=False, aggregate=False):
     """Select same-operation evidence and enforce the editing boundary."""
+    from ..domains import _check_domain as check_spatial_domain
+    from ..planar.domains import _check_domain as check_planar_domain
     from ..result import TessellationResult
 
+    # Check before equality can skip identical objects or compare masked arrays.
+    check_planar_domain(domain)
+    check_spatial_domain(domain)
+    require_unmasked(contacts, name='contacts')
     structured = isinstance(cells, TessellationResult)
     has_source = structured
     if structured:
@@ -52,6 +67,10 @@ def unpack_cells(cells, contacts=None, *, domain=None, require_source=False,
             raise ValueError('contacts disagree with normalized attribution')
         contacts = contacts if contacts is not None else cells._contacts
         cells = cells.cells
+    if not isinstance(cells, (Sequence, np.ndarray)):
+        cells = tuple(cells)
+    if isinstance(cells, np.ma.MaskedArray):
+        require_unmasked(cells, name='cells')
     for cell_index, cell in enumerate(cells):
         if not isinstance(cell, dict):
             raise ValueError(f'cells[{cell_index}] must be a dict')
@@ -107,6 +126,8 @@ class BoundaryAssociation:
                     'boundary attribution is foreign to its owner or table')
             return None, None
         evidence = capture.evidence
+        require_unmasked(occurrence, name='boundary.occurrence')
+        require_unmasked(cell.get('id'), name='cell.id')
         try:
             if not isinstance(occurrence, tuple) or len(occurrence) != 2:
                 raise ValueError
@@ -157,6 +178,7 @@ class BoundaryAssociation:
                                            else projected.adjacent_cell),
                             adjacent_shift=projected.anchor_shift)
         for key, value in expected.items():
+            require_unmasked(boundary.get(key), name=f'boundary.{key}')
             try:
                 raw = _identity_annotation(boundary.get(key),
                                            shift=key == 'adjacent_shift')
