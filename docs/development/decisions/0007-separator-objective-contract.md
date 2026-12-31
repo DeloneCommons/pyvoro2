@@ -629,6 +629,22 @@ space before centering and taking the dual norm. Use the same reduction
 of \(\rho G_S^\mathsf{T}u_S\) for the dual tolerance. Each hard predicate
 remains independent. A general ADMM stop gives no quadratic gap guarantee.
 
+For both scalar and mixed fits, compare the residual norm and both
+tolerance terms at a common binary exponent. This also applies to the
+primal check on the outgoing weights. Keep the complete affine residual.
+Apply \(\rho\) to the scaled norms of the two incidence sums. An unsafe
+difference, product or partial sum requires rebuilding the affected sites
+from their incident slopes and the original \(y,y^{\rm prev}\) or \(u\).
+
+Cancellation can hide the rounding errors of individual products. Bound
+the norm error using the largest sum of absolute contributions at a site
+times \(\sqrt{n}\) before cancellation. Centering cannot increase the
+Euclidean error. If rounding could change a decision, compare the exact
+binary64 inputs, including both signed sums for the dual test. With
+squared residual norm \(X\) and squared absolute and relative terms
+\(A,B\), accept exactly when \(X\le A+B\) or
+\((X-A-B)^2\le4AB\). The error bound only selects the arithmetic.
+
 ### Final weight checks (development clarification for [#192](https://github.com/DeloneCommons/pyvoro2/issues/192))
 
 ADMM requires both primal/dual convergence and the hard-row predicate on

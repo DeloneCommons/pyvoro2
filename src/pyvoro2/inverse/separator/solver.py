@@ -18,6 +18,7 @@ from ..._internal.validation import (
 )
 from ..._internal.weight_transforms import validate_weight_representation_options
 
+from ._admm_stopping import _dual_converged, _primal_converged
 from ._objective import (
     _active_scalar_penalties,
     _hard_row_status,
@@ -27,9 +28,6 @@ from ._objective import (
 from ._numerics import (
     _stable_affine_difference,
     _stable_affine_residual,
-    _stable_incidence_accumulate,
-    _stable_norm,
-    _stable_product,
     _stable_product_scalar,
     _stable_ratio_product,
     _stable_scaled_difference,
@@ -1007,40 +1005,6 @@ def _admm_weight_system(
     )
 
 
-def _primal_converged(
-    blocks: tuple[slice | np.ndarray, ...],
-    predicted: np.ndarray, auxiliary: np.ndarray, residual: np.ndarray,
-    tol_abs: float, tol_rel: float,
-) -> bool:
-    """Require the affine residual test in each nonempty measurement unit."""
-    for block in blocks:
-        norm = _stable_norm(residual[block])
-        tolerance = np.sqrt(residual[block].size) * tol_abs + tol_rel * max(
-            _stable_norm(predicted[block]), _stable_norm(auxiliary[block]),
-        )
-        if not (np.isfinite(norm) and norm <= tolerance):
-            return False
-    return True
-
-
-def _dual_norms(
-    coordinates: _AdmmCoordinates, n_sites: int, rho: float,
-    y: np.ndarray, previous: np.ndarray, u: np.ndarray,
-) -> tuple[float, float]:
-    """Combine the two units at each site before centering and taking norms."""
-    def centered_norm(values: np.ndarray) -> float:
-        sites = _stable_incidence_accumulate(
-            n_sites, coordinates.i, coordinates.j, values,
-        )
-        mean = _stable_sum_scalar(*sites.tolist()) / n_sites
-        return _stable_norm(_stable_scaled_difference(sites, mean, 1.0))
-
-    return (
-        centered_norm(_stable_scaled_difference(y, previous, rho, coordinates.alpha)),
-        centered_norm(_stable_product(rho, coordinates.alpha, u)),
-    )
-
-
 def _solve_component_admm(
     coordinates: _AdmmCoordinates,
     w0: np.ndarray,
@@ -1172,10 +1136,11 @@ def _solve_component_admm(
             ):
                 raise _NumericalFailure('ADMM iterates became non-finite')
 
-            s_norm, dual_norm = _dual_norms(coordinates, n_c, rho, y, y_prev, u)
-            eps_dual = np.sqrt(n_c) * tol_abs + tol_rel * dual_norm
+            dual = _dual_converged(
+                coordinates, n_c, rho, y, y_prev, u, tol_abs, tol_rel,
+            )
             primal, hard_satisfied = primal_checks(predicted_y, y, r)
-            if primal and s_norm <= eps_dual and hard_satisfied:
+            if primal and dual and hard_satisfied:
                 completed_iterations = iteration
                 converged = True
                 break

@@ -12,6 +12,7 @@ import pytest
 import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
 from pyvoro2.inverse.separator import problem, solver
+from pyvoro2.inverse.separator._admm_stopping import _dual_norms
 from pyvoro2.inverse.separator._identity import _row_ids
 
 
@@ -240,7 +241,8 @@ def test_primal_blocks_and_dual_sum_in_weight_space():
     for step, dual, expected in (
         (plus, minus, [math.sqrt(2), 0.]), (minus, plus, [0., math.sqrt(2)]),
     ):
-        result = solver._dual_norms(c, 2, 2., previous+step, previous, dual)
+        norms = _dual_norms(c, 2, 2., previous+step, previous, dual)
+        result = [math.ldexp(t.value, t.exponent) for t in norms]
         np.testing.assert_allclose(result, expected, rtol=1.e-15, atol=0.)
 
 

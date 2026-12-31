@@ -221,6 +221,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Prevent premature ADMM convergence in separator fits when a norm or
+  tolerance overflows, or when rounded edge products hide a nonzero
+  dual residual (#224). The stopping tolerances are unchanged.
+
 - Preserve the zero contrast of equal separator weights when the fractional
   slope overflows (#230). At these extreme separations, evaluation with
   unequal weights can still raise `OverflowError`.
