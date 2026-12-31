@@ -91,7 +91,7 @@ absent from the maps needs no anchor evidence.
 With `return_cells=True`, `realized.cells` and `realized.geometry.cells` share
 the same list of mutable raw cell dictionaries. Later analyses of those cells
 see your edits. Editing or replacing the cells does not revalidate them against
-the fit or update the matched boundary measures, stored diagnostics or v4 report.
+the fit or update the matched boundary measures, stored diagnostics or v5 report.
 Make a deep copy before editing if you need to keep the original geometry.
 
 If only another image is realized, `boundary_measure` (when requested) uses the
@@ -165,7 +165,7 @@ from the original specification. Repeated pairs and periodic images keep
 their separate rows. No model term changes the source targets, confidence
 or residuals at fixed weights.
 
-Each bind, problem build or fixed fit checks the observations afresh.
+Each bind, problem build, fixed fit or active solve checks the observations afresh.
 If the model belongs to a distinct but equivalent observation set, both
 sets are checked. The fit uses the supplied observations, including their
 warnings and any first source binding.
@@ -194,32 +194,40 @@ penalty order without rescaling. `L2Regularization` has one scalar strength
 and an optional site reference of shape `(n_points,)`. This reference
 alone never requires explicit binding.
 
-**Current solve and export limits.** The fixed fit, active fit and
-`build_power_fit_problem` accept the existing scalar model in the source
-measurement, with `applicable=True`. Scalar Huber and boundary penalties
-retain their original interfaces. Vector values, omitted hard conditions
-and different term units are staged for squared loss and soft intervals.
-Binding is the public entry point for these specifications. Mixed fitting
-remains internal. Report v4 covers only the supported scalar calls.
+The problem builder, fixed and active fits, trial results and v5 reports
+support one `SquaredLoss`, at most one `Interval` or `FixedValue` and an
+ordered sequence of `SoftIntervalPenalty` terms. Scalar `HuberLoss`,
+`ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` remain limited
+to scalar source-space models with all hard conditions applicable.
 
-Internally, a bound squared loss takes its target from the corresponding
-canonical observation column. Its working coefficients use the same maps
-as the hard conditions below. Confidence is unchanged. The observation
-graph keeps one column per fit row. Predictions, raw residuals, RMS and
-edge diagnostics in the result continue to describe the source measurement.
+`SeparatorFitProblem.loss_space` selects the working map and `loss_target`
+the corresponding canonical observation column. `alpha`, `beta`, `z_obs`
+and `edge_weight` on the problem refer to this loss. The normal operator,
+right-hand side, warm start and objective use the loss unit. See
+`predict_loss(weights)`. For the source use `measurement_target`,
+`predict_measurement(weights)` and `edge_diagnostics(weights)`.
+Confidence, observation graph columns, raw residuals, RMS and active
+history retain their source interpretation.
 
-The internal fixed ADMM solver shares one auxiliary value across enabled
+Each `SeparatorFitResult.model` is bound to the rows of that fit,
+including on empty selections, conflicts or numerical failures.
+`SelfConsistentPowerFitResult.model` is bound to every candidate.
+`result.active_mask` selects observations and all row vectors together
+for `result.fit.model`. The site axis stays in caller order throughout.
+
+ADMM shares one auxiliary value across enabled
 terms on the same row in the same unit. For two images measured in fractions,
 a position loss and hard bounds in fractions on the first image and in
 positions on the second give three coordinates. Each site still has a single
 L2 term. The solver checks primal convergence separately in each unit,
 combines dual contributions at the sites and rechecks every hard condition
-on the returned weights.
+on the returned weights. ADMM stopping on a constrained component gives
+no quadratic gap certificate. Unconstrained squared-plus-L2 components
+retain their own final objective-gap check.
 
 ### Hard conditions on selected rows
 
-The scalar solver shares its hard-row preparation with the internal
-mixed-unit checks. After validation, only applicable rows enter hard
+After validation, only applicable rows enter hard
 arithmetic. Each row uses both endpoints in the same unit. For
 `z = w[i] - w[j]` the working map is `beta + alpha * z`, evaluated
 with the affine safeguards on the two weights.
@@ -241,9 +249,33 @@ the rounded test using the original bounds. It combines the necessary
 difference bounds in one graph. An empty hard selection contributes no
 bounds or edges.
 
-A witness names the selected fit's local row index. Its observation
-record gives the original `row_id` and `input_index`. Missing directions
-can limit the proof, and a missing proof leaves feasibility undecided.
+`problem.bounds` is a compact `PowerFitBounds`. For compact entry `k`,
+`constraint_indices[k]` is the fit-local row, `spaces[k]` its unit and
+`row_ids[k]` the stable original row ID. `measurement_lower` and
+`measurement_upper` give the original bounds in that unit.
+`difference_lower` and `difference_upper` are nominal translations of
+accepted endpoints. They need not enclose every contrast accepted after
+rounding. A conflict uses separate conservative bounds and identifies
+the participating local rows. Its report terms include `row_id` and
+`space`. A missing witness leaves feasibility undecided.
+
+`problem.objective_breakdown(weights)` and `fit.objective` on a weighted
+result expose `hard_constraints_satisfied` and two additional diagnostics.
+
+- `hard_by_space` contains one `HardConstraintSummary` per present unit,
+  fraction first, with `space`, `satisfied`, `max_violation` and
+  `max_tolerance`. With one unit, `hard_max_violation` and
+  `hard_max_tolerance` retain those values. With two units they are `None`.
+  With no applicable rows both are zero and the tuple is empty.
+- `hard_worst_row` is a `HardConstraintWorstRow` with `constraint_index`,
+  `row_id`, `space`, `violation` and `tolerance`. It maximizes the ratio
+  of each raw gap to that row's own tolerance, comparing without forming
+  an overflowing binary64 quotient. An exact tie, even all zero gaps,
+  selects the first applicable row in fit order. No applicable row gives
+  `None`. The original rounded predicate decides acceptance.
+
+With no weights the entire objective is absent. See the
+[worked trial](../../guide/inverse/separator-fitting.md#reading-a-hard-constraint-result).
 
 ## Layered result access
 
@@ -475,8 +507,8 @@ positive L2 strength, the exported normal matrix can be singular.
 `fit_weights_from_separators(...)` separates numerical method from linear
 backend. `solver='direct'` is the default certified quadratic solve;
 `solver='admm'` executes ADMM whenever a component solve is required and is
-required for Huber mismatch, hard restrictions, or positive-strength scalar
-penalties.
+required for Huber mismatch, applicable hard restrictions or enabled
+positive-strength penalties.
 `linear_backend='dense'` uses NumPy without importing SciPy, while
 `linear_backend='sparse'` explicitly requires SciPy. There is no site-count
 backend switch. `SeparatorFitResult` and `solver_termination` report `solver`
@@ -583,7 +615,7 @@ Fit, realized-pair, and active-set reports retain the kinds
 {
   "schema": {
     "name": "pyvoro2.inverse.separator.report",
-    "version": 4
+    "version": 5
   },
   "producer": {
     "name": "pyvoro2",
@@ -614,7 +646,31 @@ fingerprint, caller-order point rows, exact domain record, and IDs. Bound
 comes from the result or diagnostic's authoritative origin, never from an
 arbitrary same-length supplied object.
 
-Version 4 applies unconditionally to all three kinds and to nested reports.
+Version 5 applies to ordinary, empty, failed and nested reports.
+`use_ids` records the label mode. A geometry-only report has no model.
+Fixed and active reports have `model` and `model_fingerprint`. The latter
+is a consistency check on the canonical snapshot, separate from v1 row
+identity. An active report adds the full Boolean `active_mask`. Its
+nested fit reports the projection of all terms onto that selection,
+including when final weights or history are absent.
+
+| Model field | Meaning |
+|---|---|
+| `source_fingerprint`, `observation_fingerprint`, `measurement`, `row_ids` | Exact source binding or null, ordered set and canonical source unit |
+| `site_i`, `site_j`, `delta`, `distance2`, `target`, `confidence` | Zero-based endpoint indices in both label modes, ordered connectors and source columns |
+| `mismatch` | `kind`, resolved `space`, working `alpha`, `beta` and loss `target` arrays, plus Huber `delta` where applicable |
+| `feasible` | Null, or `kind`, `space`, `applicable` and either `value` or `lower` and `upper` on the row axis |
+| `penalties` | Ordered terms, including repeats and disabled terms. Soft intervals carry scalar `space` and row arrays for `lower`, `upper` and `strength`. Scalar boundary penalties include `margin` and `tau` or `epsilon`. |
+| `sites` | `index` in caller order, `ids` in correspondence or null, and `regularization` |
+
+`kind` uses the constructor name. Hard and soft interval records, including
+fixed values, retain original scalar expansions in `broadcast`, even on an
+empty row axis. The regularization record holds `kind`, `scalar_strength`,
+its constant length-`n_points` array `strength` and `reference`, either null
+or the full site vector. Nonuniform strength is invalid. The public
+`L2Regularization.strength` remains scalar.
+
+
 The schema name and v1 identity construction are unchanged. Existing files
 are not rewritten. In reports and `to_records(...)` a numerical absence
 becomes a JSON null with a local `unavailable_diagnostics` map. An owner
@@ -624,6 +680,7 @@ from that owner to its own null. The only value is
 
 | Owner | Example local pointer |
 |---|---|
+| Model owner | `/model/mismatch/alpha/0` |
 | Fit report, including a nested fit | `/edge_diagnostics/residual/1`, `/edge_diagnostics/mae`, `/summary/max_residual` |
 | Fit record | `/algebraic_residual`, `/residual` |
 | Active report | `/summary/rms_residual_all` |
@@ -634,10 +691,15 @@ Array indices use the owner's zero-based order. Nested fit indices are local
 to the selected subset. Use `row_id` for joins. Independent records retain
 their reasons when extracted. Parents omit child paths. A missing boundary
 measure or a value dependent on absent weights is a structural null without
-a range reason. See [the v4 example](../../guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
+a range reason. See [the v5 example](../../guide/inverse/separator-fitting.md#migrating-a-reader-to-v5).
 
 Bound results validate their scientific fields before projection. A plain
-dictionary can establish structural consistency only. Both JSON writers
+dictionary can establish internal consistency only. Both writers reconstruct
+row identities, validate terms and broadcasts, check per-unit diagnostics
+against the reported weights, and compare the selected model to the candidate
+projection. A consistent rewrite of the entire payload cannot be authenticated
+from JSON alone. [Replay](../../guide/inverse/separator-fitting.md#replay-a-model-on-its-observations)
+requires the matching source data. Both JSON writers
 check repeated fields, identifiers, local paths and finite numeric types
 before output. Isolated records retain their own sign and shift checks.
 Conflict row numbers are local indices, even in external ID mode.

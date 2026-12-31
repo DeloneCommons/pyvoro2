@@ -937,11 +937,21 @@ explicitly unsupported rather than filled with misleading placeholders.
 
 ADR 0014 fixes the two-layer observation model used by those results: every row
 and ordered observation set has stable source-independent identity, while exact
-points/domain/ID source binding is optional, monotonic provenance. The v4
+points/domain/ID source binding is optional, monotonic provenance. The v5
 `pyvoro2.inverse.separator.report` schema preserves v1 observation identity
 for `power_weight_fit`, `realized_pair_diagnostics` and
 `self_consistent_power_fit`, including nested reports. Each numerical null
 has a local JSON Pointer reason. Structural absence has no numerical reason.
+
+A bound `FitModel` keeps row parameters in observation order and the
+regularization reference in site order. The active loop projects every mask
+from the full owner and calls the same resolved fixed solver for each
+selection and for the final refit. The selected problem supplies its loss
+map to the operator and its per-row maps to the hard checks. Source
+measurements remain the basis of raw and algebraic diagnostics. Result
+ownership ties the exact model to the fit even on failure. Both observation
+and site axes survive in reports, including the candidate model and
+verified nested selection on active reports.
 
 ADR 0015 makes active-set final state atomic. Outer termination and final-inner-
 fit status are distinct. Final realization/diagnostic layers are present only

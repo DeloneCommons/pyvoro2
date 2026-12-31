@@ -11,9 +11,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 - Separator observations and term spaces accept `"f"` and `"p"` as
   shorthand for `"fraction"` and `"position"` (#224). `FitModel.bind(obs)`
   checks units and row parameters against the ordered observations.
-  Equal hard endpoints specify an equality. Solves and exports still
-  require scalar terms in the source unit with all hard rows applicable.
-  Row identities and v4 reports retain canonical units.
+  Fixed and active fits now support a squared loss in one unit, row-wise
+  hard units and applicability, and ordered soft intervals with row-wise
+  parameters. Equal hard endpoints specify an equality. Inspect
+  `problem.loss_target`, `fit.objective.hard_by_space` and
+  `fit.objective.hard_worst_row` alongside source-space diagnostics.
+  See the [two-image example](docs/guide/inverse/separator-fitting.md#fit-two-images-of-one-pair).
 
 - Typed local cells, original directed faces and planar edges, stored generator
   anchors and preparation shifts (#198). Measure local geometry without
@@ -41,34 +44,27 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Changed
 
-- Internal fixed-observation ADMM fits share one coordinate per enabled
-  row and unit (#224). Fraction and position residuals pass separate primal
-  tests. Hard conditions retain their own units through the final weight
-  check. Public fixed and active solves and v4 exports remain scalar.
+- **Separator report migration (#217, #224).** Fixed, realized, active
+  and nested reports now use v5. Fixed and active reports retain the exact
+  model and site axis. Active reports include the candidate model, final
+  mask and selected model even when the last fit fails. Keep v4 files
+  with their reader. Rerun with the original observations and model to
+  [produce and replay v5](docs/guide/inverse/separator-fitting.md#migrating-a-reader-to-v5).
+  Observation identities stay at v1. Numerical nulls have local
+  `unavailable_diagnostics` entries. Structural nulls have no range reason.
+  Both JSON writers validate repeated values, model parameters, nested
+  selections, row identities and availability before writing.
 
-- Internal fixed fits use the chosen squared-loss unit for the objective,
-  normal operator and solvers (#224). Source diagnostics keep their original
-  unit. Each unconstrained squared-plus-L2 component requires its own final
-  objective-gap certificate. Public solve and export limits are unchanged.
+- Fixed and active ADMM fits share one coordinate per enabled row and
+  unit (#224). The solver checks primal residuals by unit and combines
+  dual contributions at the sites. Each active selection, including the
+  final refit, uses the original row parameters. The method must support
+  every candidate. Only selected applicable hard conditions participate
+  in contradiction checks. Unconstrained squared-plus-L2 components
+  retain their final objective-gap certificate.
 
-- Avoid rebuilding the same separator observation identity during binding
-  and problem assembly in one fit (#224). Each new call still checks the
-  source and ordered rows of every distinct observation set.
-
-- Separator hard conditions now use each applicable row's own endpoints
-  and working unit for projection, contradiction checks and final validation
-  (#224). An empty fixed fit has no hard bounds. The active-set solver
-  checks the chosen method against all candidates before the first fit,
-  even when the initial active mask is empty. Mixed-unit checks remain
-  internal. Public fits and problem exports retain the scalar limits above.
-
-- **Separator report migration (#217).** All fixed, realized, active and
-  nested reports now use v4. Observation identities stay at v1. A numerical
-  null has a local `unavailable_diagnostics` entry. Structural nulls keep
-  their previous meaning. Both JSON writers check repeated summaries,
-  single-row availability, signs, local references and isolated records
-  before writing. Observation records reject stale row IDs. A validation
-  error leaves an existing destination intact. See the [migration example](docs/guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
+- Each new separator fit checks the source and ordered rows of each
+  distinct observation set once during binding and assembly (#224).
 
 - **Observed-complex measurements (#205).** Shared edges, faces and cells
   now use the same lifted mean vertices. Use `edge.centroid` for the former

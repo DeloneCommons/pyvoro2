@@ -25,7 +25,7 @@ redesigned in the next remediation workstream.
 
 ## Decision
 
-For row \(r\), define the measurement-space residual
+For row \(r\), define the residual in the unit of the term
 
 \[
 e_r(w)=\beta_r+\alpha_r(w_{i_r}-w_{j_r})-y_r^{\mathrm{obs}}.
@@ -33,6 +33,26 @@ e_r(w)=\beta_r+\alpha_r(w_{i_r}-w_{j_r})-y_r^{\mathrm{obs}}.
 
 Row confidence \(c_r\) multiplies only the mismatch loss. It does not multiply
 scalar penalties or hard restrictions.
+
+For [#224](https://github.com/DeloneCommons/pyvoro2/issues/224), use the
+canonical target \(y_r^{\mathrm{obs}}\) in the chosen loss unit for
+the mismatch, quadratic operator, right-hand side and warm start. Raw
+and algebraic diagnostics keep the source unit and source target. The
+working slope and offset pair for fractions is
+\((0.5/\mathrm{distance2},0.5)\), and for positions it is
+\((0.5/\mathrm{distance},\mathrm{distance}/2)\).
+Use the stored operands for each map independently.
+
+The extended family has one squared-loss unit, at most one interval
+or fixed value with one unit per hard row, and ordered soft interval
+penalties with one unit per term. Bind row parameters to the ordered
+observations before selection. Validate every entry, including disabled
+ones. Zero confidence, false applicability and zero penalty strength
+disable only their respective contributions before arithmetic. Hard
+endpoints may coincide. Soft widths must be positive. Huber mismatch
+and exponential and reciprocal penalties require scalar source-space
+terms and full hard applicability. L2 has one scalar strength and one
+optional site reference, independent of the number of enabled coordinates.
 
 ### Mismatch and L2 normalization
 
@@ -187,7 +207,7 @@ certificate as a direct candidate. Supported numerical warm-start failure
 remains nonfatal, while missing SciPy after explicit sparse selection is not
 swallowed.
 
-For the bound fixed model in [#224](https://github.com/DeloneCommons/pyvoro2/issues/224),
+For fixed and selected active models in [#224](https://github.com/DeloneCommons/pyvoro2/issues/224),
 the quadratic inputs are the canonical target in the chosen loss space,
 its working slope and offset, and the original confidence. Source predictions
 and residual diagnostics retain the observation unit. After selection, apply
@@ -529,12 +549,21 @@ The inequalities telescope to the impossible \(0\le\sum c<0\).
 
 If an edge or recovery invariant was unsupported and no proof succeeded,
 include one nonfatal warning in the fit. Ordinary ambiguity stays silent.
-The conflict terms preserve row indices and site labels in strict JSON, including v4.
+Keep the fit-local indices, units and original row IDs alongside the
+compact applicable bounds. Include all selected applicable hard rows
+in one graph across units. Conflict terms in v5 preserve local indices,
+row IDs, units, site labels and conservative bounds.
 
-`hard_max_violation` remains the maximum raw \(v_r\);
-`hard_max_tolerance` is the maximum tolerance actually used, or zero when no
-hard-bound row exists. Solver convergence tolerances are separate and remain
-configurable as before.
+Report the joint predicate and both raw maxima for each present unit.
+The scalar `hard_max_violation` and `hard_max_tolerance` retain these
+values for a single unit, are zero with no applicable rows, and are
+absent across units. The worst applicable row maximizes \(v_r/t_r\)
+with its own tolerance. Compare rounded finite diagnostics as exact
+ratios. For overflowing gaps, use the underlying operands for ranking.
+Retain the first applicable fit-local row on an exact tie, even for
+zero violations throughout. There is no evaluated worst row without
+weights or applicable conditions. Ranking never changes the predicate.
+Solver convergence tolerances are separate.
 
 ### Finite results and warm starts
 
@@ -599,7 +628,7 @@ The direct ADMM warm start is optional acceleration. Its supported
 linear-algebra failure falls back to the existing reference or zero
 initialization; unrelated exceptions are not swallowed.
 
-### Internal fixed-observation ADMM ([#224](https://github.com/DeloneCommons/pyvoro2/issues/224))
+### ADMM on a fixed selection ([#224](https://github.com/DeloneCommons/pyvoro2/issues/224))
 
 After selection, each enabled pair of local observation and unit has one
 coordinate. A row can therefore have zero, one or two coordinates. With

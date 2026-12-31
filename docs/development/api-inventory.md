@@ -1163,7 +1163,14 @@ keyword-only `space=None`. Both hard terms also accept keyword-only
 `applicable=True`. Exact inputs `"f"` and `"p"` expand to `"fraction"`
 and `"position"` for `measurement` and `space`. `FitModel.bind(obs)`
 validates [row parameters and term spaces](../reference/inverse/separator.md#binding-model-terms).
-Solves and exports retain the scalar source-space contract.
+Fixed and active fits, problems, trial results and reports support these
+terms with squared loss. Huber and boundary penalties remain scalar in the
+source unit. `SeparatorFitProblem` exposes `loss_space`, `loss_target` and
+`predict_loss` alongside source measurements. `PowerFitBounds` maps
+applicable rows by `constraint_indices`, `spaces` and `row_ids`.
+`PowerFitObjectiveBreakdown` adds `hard_by_space` and `hard_worst_row`
+using `HardConstraintSummary` and `HardConstraintWorstRow`. Both fit result
+types expose the bound `model` they evaluated.
 
 The public row-only chain
 
@@ -1246,7 +1253,7 @@ not evidence that the removed `pyvoro2.powerfit` package survives, and R9 does
 not cosmetically rename them.
 
 Separator reports use the frozen schema name
-`pyvoro2.inverse.separator.report`, schema version `4`, and these retained
+`pyvoro2.inverse.separator.report`, schema version `5`, and these retained
 report kinds:
 
 ```text
@@ -1255,14 +1262,18 @@ realized_pair_diagnostics
 self_consistent_power_fit
 ```
 
-The v4 switch includes ordinary and nested reports. Identity payloads
+The v5 switch includes ordinary and nested reports. The `model` snapshot
+and its `model_fingerprint` belong to fixed and active reports. An active
+report preserves all candidate rows, the final `active_mask` and the nested
+selected model on the same site axis. All reports declare `use_ids`.
+Identity payloads
 remain v1. A numerical null is paired with `out_of_binary64_range` at its
 local JSON Pointer in the owning report or row's `unavailable_diagnostics`
 map. Empty maps are omitted. Historical files retain their original format.
 Both JSON writers check local references, repeated fields and numerical
 implications before output. Active reconstruction checks the recorded
 path, counters, source and backend radii without a new public identifier.
-See the [reader migration](../guide/inverse/separator-fitting.md#migrating-a-reader-to-v4).
+See the [reader migration](../guide/inverse/separator-fitting.md#migrating-a-reader-to-v5).
 
 Report payloads are strict JSON-native round trips. Row-aligned records carry
 stable row IDs and explicit bound/unbound provenance. Active results expose

@@ -34,7 +34,7 @@ add a public tolerance or schema field, or make another dependency mandatory.
 
 ### Objective, arithmetic authority, and private ownership
 
-For each measurement coordinate, solve
+For each enabled observation and unit coordinate, solve
 
 \[
 F(y)=c\,\ell(y-y^{\mathrm{obs}})
@@ -48,6 +48,14 @@ zero-strength convention is inherited unchanged from ADR 0007. The proximal
 quadratic makes the continuous objective strongly convex and coercive, so each
 valid equality, finite, one-sided, or unbounded domain has one unique
 continuous minimizer.
+
+Under [#224](https://github.com/DeloneCommons/pyvoro2/issues/224), include
+the mismatch only on its chosen unit coordinate, with the corresponding
+canonical target. Include positive-strength penalties in declared order
+on their own unit coordinates and the accepted interval only on its
+applicable coordinate. A row can have two independent scalar updates.
+The common weight step counts site regularization once. The existing
+scalar certificates and work limits apply to each update.
 
 Every binary64 input denotes its exact real dyadic value. Complete ADR 0007
 source expressions are evaluated before derived intermediates are rounded. In
