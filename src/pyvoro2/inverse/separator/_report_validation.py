@@ -324,6 +324,12 @@ def _loss_map(report, local):
 def _objective(report, local, problem):
     """Re-evaluate the reported model at the outgoing weights, without a solve."""
     data = report['objective_breakdown']
+    summary = report['summary']
+    success = summary['is_optimal'] or summary['converged']
+    if success:
+        # A zero contrast can give a finite trial cost even at an infinite slope.
+        enabled = problem.confidence > 0.
+        _require(np.all(np.isfinite(problem.alpha[enabled])), 'active loss slope')
     evaluated = problem.objective_breakdown(report['weights'])
     for name in ('total', 'mismatch', 'regularization', 'penalties_total'):
         _require(data[name] == getattr(evaluated, name), name)
@@ -332,7 +338,7 @@ def _objective(report, local, problem):
     groups, worst = evaluated.hard_by_space, evaluated.hard_worst_row
     passed = evaluated.hard_constraints_satisfied
     _require(data['hard_constraints_satisfied'] is passed, 'hard_constraints_satisfied')
-    if report['summary']['is_optimal'] or report['summary']['converged']:
+    if success:
         _require(passed and problem.hard_feasible, 'hard success')
 
     def check(value, actual, path):

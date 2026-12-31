@@ -222,3 +222,56 @@ def test_external_weighted_trial_can_inspect_a_conflict_but_cannot_be_a_refit(
     _roundtrip(fit, tmp_path)
     _reject(dict(result.to_report(), fit=fit, model=fit['model'],
                  model_fingerprint=fit['model_fingerprint']), tmp_path)
+
+
+@pytest.mark.parametrize('unit,target', [('f', .5), ('p', 2.**-531)])
+def test_zero_cost_trial_cannot_claim_success_on_an_infinite_loss_slope(
+    unit, target, tmp_path,
+):
+    obs = sep.resolve_separator_observations(
+        [[0., 0.], [2.**-530, 0.]], [(0, 1, target)], measurement=unit,
+    )
+    problem = sep.build_power_fit_problem(obs, model=sep.FitModel(
+        sep.SquaredLoss(space='f'),
+    ))
+    trial = sep.build_power_fit_result(
+        problem, [0., 0.], status='trial', converged=False,
+    )
+    report = trial.to_report(obs)
+    assert report['objective_breakdown']['total'] == 0.
+    assert report['model']['mismatch']['alpha'] == [None]
+    key = '/model/mismatch/alpha/0'
+    assert report['unavailable_diagnostics'][key] == 'out_of_binary64_range'
+    _roundtrip(report, tmp_path)
+
+    for status, converged in (('optimal', False), ('trial', True), ('held_out', True)):
+        with pytest.raises(ValueError, match='active loss slope'):
+            sep.build_power_fit_result(problem, [0., 0.], status=status,
+                                       converged=converged)
+        with pytest.raises(ValueError, match='active loss slope'):
+            replace(trial, status=status, converged=converged).to_report(obs)
+        _reject(_with_status(report, status, converged), tmp_path)
+
+
+@pytest.mark.parametrize('loss,confidence', [('f', 0.), ('p', 1.)])
+def test_success_uses_only_positive_confidence_working_slopes(
+    loss, confidence, tmp_path,
+):
+    # Keep one ordinary active row beside the extreme midpoint.
+    obs = sep.resolve_separator_observations(
+        [[0., 0.], [2.**-530, 0.], [1., 0.]], [(0, 1, .5), (0, 2, .5)],
+        confidence=[confidence, 1.],
+    )
+    problem = sep.build_power_fit_problem(obs, model=sep.FitModel(
+        sep.SquaredLoss(space=loss),
+    ))
+    fit = sep.build_power_fit_result(problem, np.zeros(3))
+    report = fit.to_report(obs)
+    assert fit.is_optimal and fit.converged
+    assert report['edge_diagnostics']['alpha'][0] is None
+    missing = report['unavailable_diagnostics']
+    assert missing['/edge_diagnostics/alpha/0'] == 'out_of_binary64_range'
+    assert ('/model/mismatch/alpha/0' in missing) is (loss == 'f')
+    expected = None if loss == 'f' else 2.**529
+    assert report['model']['mismatch']['alpha'][0] == expected
+    _roundtrip(report, tmp_path)

@@ -591,14 +591,14 @@ cycle recovery adds one warning when no contradiction is proved.
 the row tolerance. These differences may differ from conflict terms.
 Imposing them exactly in an external optimizer can exclude valid vectors.
 
-For `status='optimal'` or
-`converged=True`, every applicable final prediction must pass its hard bounds
-and the reported soft objective must be finite. `build_power_fit_result`
-rejects invalid success claims with `ValueError` for either value of
-`canonicalize_gauge`. Use a non-optimal status and `converged=False` for
-inspection. A required gauge change that invalidates a completed solve gives
-`numerical_failure`. A rejected optional active alignment retains the
-successful unaligned refit with a warning.
+For `status='optimal'` or `converged=True`, every positive-confidence
+loss row must have a finite working slope, every applicable final prediction
+must pass its hard bounds and the reported soft objective must be finite.
+`build_power_fit_result` rejects invalid success claims with `ValueError`
+for either value of `canonicalize_gauge`. Use a non-optimal status and
+`converged=False` for inspection. A required gauge change that invalidates
+a completed solve gives `numerical_failure`. A rejected optional active
+alignment retains the successful unaligned refit with a warning.
 See the
 [separator-fitting guide](../../guide/inverse/separator-fitting.md#step-2-define-the-fitting-model)
 and
@@ -720,7 +720,10 @@ can use custom statuses to inspect even a contradictory model.
 Plain JSON can establish internal consistency only. For example, reversing
 the points can contradict retained connectors. A consistent translation
 of the entire source may preserve them. Only the original source can
-authenticate which points were used.
+authenticate which points were used. For edited dictionaries, neither
+writer recomputes the original signed diagnostics or derives radii from
+weights and shift. Edits that preserve the checked relationships can go
+undetected.
 [Replay](../../guide/inverse/separator-fitting.md#replay-a-model-on-its-observations)
 requires those matching data. Isolated records retain their own sign and shift checks.
 Conflict row numbers are local indices, even in external ID mode.
