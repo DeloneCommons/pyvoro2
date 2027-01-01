@@ -644,6 +644,25 @@ def test_boundary_parameters_validate_before_binding_and_filtering(cls):
 
 
 @pytest.mark.parametrize('cls', BOUNDARIES)
+@pytest.mark.parametrize('field, value', [
+    ('lower', [.125]), ('upper', np.array([1., 1.])), ('strength', [0., 0.]),
+    ('margin', [.125]), ('space', 'p'), ('space', None),
+    ('lower', np.ma.array([0., .125], mask=[False, True])),
+    ('upper', np.array([1., np.nan])), ('strength', np.array([0., True], object)),
+])
+def test_recovered_boundary_fields_checked_before_empty_selection(cls, field, value):
+    obs = _observations()
+    model = sep.FitModel(penalties=[cls(strength=0., space='p')]).bind(obs)
+    # A recovered object can bypass the constructor. Even convertible inputs
+    # like a raw list or alias cannot serve as stored values on a bound term.
+    object.__setattr__(model.penalties[0], field, value)
+    with pytest.raises(ValueError):
+        model.bind(obs)
+    with pytest.raises(ValueError):
+        model._select([False, False])
+
+
+@pytest.mark.parametrize('cls', BOUNDARIES)
 def test_exact_boundary_width_even_for_disabled_rows(cls):
     lo, hi, margin = 1., 1. + 2.**-51, 2.**-52
     too_big = math.nextafter(margin, math.inf)

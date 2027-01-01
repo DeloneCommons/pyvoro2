@@ -339,6 +339,21 @@ def _set_boundary_rows(
     object.__setattr__(term, 'margin', margin)
 
 
+def _check_boundary_storage(term, checked, *, bound: bool) -> None:
+    """The term used for selection must itself have the validated representation."""
+    for item in fields(term):
+        stored = getattr(term, item.name)
+        expected = getattr(checked, item.name)
+        if isinstance(expected, np.ndarray):
+            # Only immutable, contiguous binary64 storage can be reused as is.
+            valid = (type(stored) is np.ndarray
+                     and _immutable_array(stored, dtype=np.float64) is stored)
+        else:
+            valid = type(stored) is type(expected) and stored == expected
+        if not valid or (bound and stored is None):
+            raise ValueError(f'invalid stored {type(term).__name__}.{item.name}')
+
+
 class _SiteBuffer(bytes):
     """Distinguish a resolved site vector from a caller's convertible input."""
 
@@ -585,11 +600,16 @@ class FitModel(_ObservationBoundResult):
             raise ValueError('FitModel.bind requires SeparatorObservations')
         # A recovered term can have bypassed its validating constructor.
         # Validate before dropping any rows, including disabled entries.
+        owner = self._observations
         terms = (self.mismatch, self.feasible, *self.penalties, self.regularization)
         for term in terms:
-            if term is not None:
-                replace(term)
-        owner = self._observations
+            if term is None:
+                continue
+            checked = replace(term)
+            if isinstance(term, (
+                ExponentialBoundaryPenalty, ReciprocalBoundaryPenalty,
+            )):
+                _check_boundary_storage(term, checked, bound=owner is not None)
         if owner is not None:
             _require_intact_observations(owner)
             if owner is obs:
