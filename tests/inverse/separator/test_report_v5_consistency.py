@@ -60,7 +60,12 @@ def _active(term, *, full, limit=2000):
     )
 
 
-def test_identification_uses_the_model_even_at_zero_cost(tmp_path):
+@pytest.mark.parametrize('anchored_strength, free_strength', [
+    (1., 0.), ([1., 0., 1.], [1., 0., 0.]),
+])
+def test_identification_uses_the_model_even_at_zero_cost(
+    anchored_strength, free_strength, tmp_path,
+):
     points = [(0., 0.), (1., 0.), (2., 0.)]
     box = pv.planar.Box(((-1., 3.), (-1., 1.)))
     obs = sep.resolve_separator_observations(points, [(0, 1, .5)], domain=box)
@@ -75,18 +80,19 @@ def test_identification_uses_the_model_even_at_zero_cost(tmp_path):
         )
         return fit.to_report(obs), active.to_report()
 
-    for report in reports(0., 'none'):
+    for report in reports(free_strength, 'none'):
         assert report['connectivity'] is None
         _roundtrip(report, tmp_path)
 
-    anchored, free = reports(1.), reports(0.)
+    anchored, free = reports(anchored_strength), reports(free_strength)
     # Scalar controls generated on dev at d577773 (#246).
-    assert anchored[0]['model_fingerprint'] == (
-        'sha256:355a5daa31afa36ffa4bb8a31ebca4d37f55256067f54db02e343e9d36275b9f'
-    )
-    assert free[0]['model_fingerprint'] == (
-        'sha256:19de5ea484a8daf69350eb9dbc810597cc027cec53ea43fdb1727d2f84326016'
-    )
+    if isinstance(anchored_strength, float):
+        assert anchored[0]['model_fingerprint'] == (
+            'sha256:355a5daa31afa36ffa4bb8a31ebca4d37f55256067f54db02e343e9d36275b9f'
+        )
+        assert free[0]['model_fingerprint'] == (
+            'sha256:19de5ea484a8daf69350eb9dbc810597cc027cec53ea43fdb1727d2f84326016'
+        )
     for first, second in zip(anchored, free):
         _roundtrip(first, tmp_path)
         _roundtrip(second, tmp_path)
@@ -96,9 +102,10 @@ def test_identification_uses_the_model_even_at_zero_cost(tmp_path):
         assert a['fit_records'] == b['fit_records']
         # Replace both snapshots, leaving only the identification stale.
         edited = deepcopy(first)
-        for owner, other in [(edited, second)] + (
-            [(edited['fit'], b)] if 'fit' in edited else []
-        ):
+        owners = [(edited, second)]
+        if 'fit' in edited:
+            owners.append((edited['fit'], b))
+        for owner, other in owners:
             assert owner['connectivity'][flag] is True
             assert other['connectivity'][flag] is False
             for name in ('model', 'model_fingerprint'):

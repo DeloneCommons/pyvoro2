@@ -21,7 +21,7 @@ from ._identity import (
 )
 from .constraints import SeparatorObservations
 from .model import (
-    _require_scalar_l2,
+    _check_site_storage,
     ExponentialBoundaryPenalty,
     FitModel,
     FixedValue,
@@ -58,12 +58,14 @@ def _term_record(term, measurement, size):
 
 
 def _snapshot(model):
-    _require_scalar_l2(model)
     obs = _originating_observations(model, context='report model')
     source = _source_identity(obs)
     n, m = obs.n_points, obs.n_constraints
     loss = _measurement_geometry(obs, _loss_space(obs, model))
     reg = model.regularization
+    _check_site_storage(reg, n)
+    # Preserve the input form even on a constant or empty site axis.
+    scalar = reg.strength if isinstance(reg.strength, float) else None
     mismatch = _term_record(model.mismatch, obs.measurement, m)
     mismatch.update(
         target=loss.target.tolist(),
@@ -94,8 +96,8 @@ def _snapshot(model):
             'ids': None if obs.ids is None else obs.ids.tolist(),
             'regularization': {
                 'kind': 'L2Regularization',
-                'scalar_strength': reg.strength,
-                'strength': [reg.strength] * n,
+                'scalar_strength': scalar,
+                'strength': reg.strength.tolist() if scalar is None else [scalar] * n,
                 'reference': None if reg.reference is None else reg.reference.tolist(),
             },
         },
@@ -174,6 +176,7 @@ def _verified_model(report, domain) -> FitModel:
     data = report['model']
     obs = _read_rows(report, domain)
     regularization = data['sites']['regularization']
+    scalar = regularization['scalar_strength']
     hard = data['feasible']
     model = FitModel(
         _read_term(data['mismatch'], (SquaredLoss, HuberLoss)),
@@ -182,7 +185,8 @@ def _verified_model(report, domain) -> FitModel:
             SoftIntervalPenalty, ExponentialBoundaryPenalty, ReciprocalBoundaryPenalty,
         )) for p in data['penalties']),
         regularization=L2Regularization(
-            regularization['scalar_strength'], regularization['reference'],
+            regularization['strength'] if scalar is None else scalar,
+            regularization['reference'],
         ),
     ).bind(obs)
     expected = _snapshot(model)

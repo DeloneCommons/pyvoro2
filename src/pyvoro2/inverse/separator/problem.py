@@ -65,12 +65,10 @@ from ._identity import (
 )
 from .model import (
     _ModelState,
-    _SiteL2,
     _check_site_state,
     _free_components,
     _model_parameters,
     _model_specification,
-    _require_scalar_l2,
     _row_vectors,
     _site_fields,
     _site_strengths,
@@ -78,6 +76,7 @@ from .model import (
     FitModel,
     FixedValue,
     HuberLoss,
+    L2Regularization,
     ReciprocalBoundaryPenalty,
     ScalarPenalty,
     SoftIntervalPenalty,
@@ -206,6 +205,10 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
     ``measurement``, ``measurement_target`` and ``edge_diagnostics`` refer to
     the original observations. Each applicable hard row uses its own unit.
 
+    ``regularization_strength`` retains the scalar or site vector supplied
+    to the model. ``regularization_reference`` is always a site vector,
+    filled with zeros when the model's reference is ``None``.
+
     ``offset_identifying_constraint_mask`` is the historical public name for
     the row mask used to decompose the numerical problem.  It includes rows
     touched by hard restrictions or positive-strength penalties because those
@@ -225,7 +228,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
     beta: np.ndarray
     z_obs: np.ndarray
     edge_weight: np.ndarray
-    regularization_strength: float
+    regularization_strength: float | np.ndarray
     regularization_reference: np.ndarray
     offset_identifying_constraint_mask: np.ndarray
     bounds: PowerFitBounds
@@ -262,9 +265,10 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             derived_vector(self.edge_weight, name='edge_weight', n=m),
             dtype=np.float64,
         )
-        reg = getattr(self.model, 'regularization', None)
+        if not isinstance(self.model, FitModel):
+            raise ValueError('model must be a FitModel')
         sites = _site_fields(
-            reg if isinstance(reg, _SiteL2) else None,
+            self.model.regularization,
             self.regularization_strength, self.regularization_reference, n,
         )
         offset_mask = require_bool_mask(
@@ -295,7 +299,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         if not from_builder:
             _restore_problem(self)
 
-    def _set_sites(self, sites: _SiteL2) -> None:
+    def _set_sites(self, sites: L2Regularization) -> None:
         object.__setattr__(self, '_sites', sites)
         object.__setattr__(self, 'regularization_strength', sites.strength)
         object.__setattr__(self, 'regularization_reference', sites.reference)
@@ -309,7 +313,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         self._check_sites()
 
     def _check_sites(self) -> None:
-        self._sites.check(
+        self._sites._check_projection(
             self.regularization_strength, self.regularization_reference,
             self.constraints.n_points,
         )
@@ -560,7 +564,9 @@ def _restore_problem(problem: SeparatorFitProblem) -> None:
     if not isinstance(problem.model, FitModel):
         raise ValueError('model must be a FitModel')
     spec = _model_specification(problem.model)
-    rebuilt = _assemble_power_fit_problem(spec.bind(problem.constraints))
+    rebuilt = _assemble_power_fit_problem(
+        spec.bind(problem.constraints), specification=spec,
+    )
     for f in fields(problem):
         name = f.name
         if name in ('constraints', 'model'):
@@ -574,6 +580,7 @@ def _restore_problem(problem: SeparatorFitProblem) -> None:
             _require_same(name, getattr(problem, name), getattr(rebuilt, name))
         # Restore immutable storage as well as the derived values.
         object.__setattr__(problem, name, getattr(rebuilt, name))
+    object.__setattr__(problem, 'model', rebuilt.model)
     for slot in _HardPrecheckDiagnostics.__slots__:
         object.__setattr__(problem, slot, getattr(rebuilt, slot))
 
@@ -611,7 +618,7 @@ def build_power_fit_problem(
     """
 
     # Keep an implicitly bound scalar specification reusable on another
-    # source. An explicitly bound model retains its original association.
+    # source. A strength vector or explicit binding retains its association.
     specification = _model_specification(model)
     return _assemble_power_fit_problem(
         specification.bind(constraints), specification=specification,
@@ -652,7 +659,7 @@ def _assemble_power_fit_problem(
         problem = SeparatorFitProblem(
             constraints=constraints,
             model=(
-                model if specification is None or isinstance(reg, _SiteL2)
+                model if specification is None or isinstance(reg.strength, np.ndarray)
                 else specification
             ),
             alpha=alpha,
@@ -694,35 +701,11 @@ def build_power_fit_result(
 
     An optimal or converged request requires no proven hard conflict,
     satisfaction of every hard row by the outgoing weights, and a finite
-    reported soft objective. To inspect a violating candidate, pass a
-    non-optimal status and ``converged=False``.
+    reported soft objective. This evaluates the supplied candidate without
+    certifying a solver's objective gap. To inspect a trial, pass
+    ``status='trial'`` and ``converged=False``.
     """
 
-    _require_scalar_l2(problem.model)
-    return _build_power_fit_result(
-        problem, weights, solver=solver, linear_backend=linear_backend,
-        status=status, status_detail=status_detail, converged=converged,
-        n_iter=n_iter, warnings=warnings, canonicalize_gauge=canonicalize_gauge,
-        r_min=r_min, weight_shift=weight_shift,
-    )
-
-
-def _build_power_fit_result(
-    problem: SeparatorFitProblem,
-    weights: np.ndarray,
-    *,
-    solver: str,
-    linear_backend: str | None,
-    status: str,
-    status_detail: str | None = None,
-    converged: bool,
-    n_iter: int,
-    warnings: tuple[str, ...],
-    canonicalize_gauge: bool,
-    r_min: float,
-    weight_shift: float | None,
-) -> SeparatorFitResult:
-    """Validate the outgoing vector and bind the actual resolved model."""
     solver = require_string(solver, name='solver')
     linear_backend = require_optional_string(
         linear_backend,

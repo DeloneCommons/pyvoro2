@@ -129,6 +129,7 @@ def test_missing_selection_never_discards_a_row(select_model, mask):
     ('SoftIntervalPenalty.lower', lambda x: sep.SoftIntervalPenalty(x, 1., 0.)),
     ('SoftIntervalPenalty.upper', lambda x: sep.SoftIntervalPenalty(0., x, 0.)),
     ('SoftIntervalPenalty.strength', lambda x: sep.SoftIntervalPenalty(0., 1., x)),
+    ('L2Regularization.strength', lambda x: sep.L2Regularization(x)),
     ('L2Regularization.reference', lambda x: sep.L2Regularization(0., x)),
 ])
 @pytest.mark.parametrize('hidden', [.25, np.nan])

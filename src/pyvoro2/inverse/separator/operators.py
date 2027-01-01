@@ -13,7 +13,8 @@ from ..._internal.validation import require_string, require_unmasked
 from ._availability import _check_fields
 from ._identity import _hide_reconstruction
 from .model import (
-    _SiteL2, _check_site_state, _free_components, _site_fields, _site_strengths,
+    L2Regularization, _check_site_state, _free_components, _site_fields,
+    _site_strengths,
 )
 from ._numerics import (
     _can_multiply,
@@ -525,6 +526,8 @@ class SeparatorQuadraticOperatorView(_SiteOrigin):
     feasibility, and the unconstrained normal equation need not hold at a
     constrained optimum.
 
+    For site strengths ``s`` (expanding a scalar), L2 adds ``diag(s)`` to
+    the normal matrix and ``s * regularization_reference`` to the RHS.
     Explicit matrices sum each entry exactly from confidence and the stored
     slope, then round once to binary64. Standalone graphs without confidence
     use the supplied ``rho`` instead. A failed conversion identifies the first
@@ -534,12 +537,12 @@ class SeparatorQuadraticOperatorView(_SiteOrigin):
     observation_graph: SeparatorObservationGraphView
     observation_rhs: np.ndarray
     regularized_normal_rhs: np.ndarray
-    regularization_strength: float
+    regularization_strength: float | np.ndarray
     regularization_reference: np.ndarray
     bounds: PowerFitBounds
     has_hard_constraints: bool
     _: KW_ONLY
-    _site_init: InitVar[_SiteL2 | None] = _SiteInit()
+    _site_init: InitVar[L2Regularization | None] = _SiteInit()
 
     def __post_init__(self, _site_init) -> None:
         _check_fields(self, initializing=True)
@@ -558,7 +561,7 @@ class SeparatorQuadraticOperatorView(_SiteOrigin):
         object.__setattr__(self, '_site_origin', sites)
 
     def _check_sites(self) -> None:
-        self._site_origin.check(
+        self._site_origin._check_projection(
             self.regularization_strength, self.regularization_reference,
             self.observation_graph.n_sites,
         )
@@ -590,7 +593,10 @@ class SeparatorQuadraticOperatorView(_SiteOrigin):
 
     @property
     def regularized_normal_nullity(self) -> int:
-        """Nullity after adding the configured L2 regularization."""
+        """Number of informative components without an anchor, including isolates.
+
+        This mathematical nullity can differ from that of a rounded matrix.
+        """
 
         return len(_free_components(
             self.observation_graph.informative_components, self._strengths,
@@ -627,7 +633,7 @@ class SeparatorQuadraticOperatorView(_SiteOrigin):
         return _matvec(self.observation_graph, vector, None)
 
     def regularized_normal_matvec(self, vector: np.ndarray) -> np.ndarray:
-        """Apply ``A = L_obs + regularization_strength * I``.
+        """Apply ``A = L_obs + diag(s)`` for the expanded site strengths.
 
         Include the diagonal in each site sum before final range rounding.
         The regularization reference contributes only to the right-hand side.
@@ -691,7 +697,7 @@ def _operator_getstate(op):
 
 
 def _operator_setstate(op, state):
-    # Older field-only operators are scalar and have no model evidence.
+    # Field-only states enter the same validation as standalone operators.
     n = len(fields(op))
     if len(state) not in (n, n + 1):
         raise ValueError('invalid quadratic operator state')
