@@ -195,6 +195,131 @@ def test_staged_zero_and_unrepresentable_zero(backend):
         _solve(p, backend)
 
 
+def _zero_chain(n, m, target):
+    return ([(1, 0, target)] * (m-n+2)
+            + [(k, k+1, .5) for k in range(1, n-1)])
+
+
+def test_fully_anchored_reference_despite_rounded_residual(backend):
+    rows = _zero_chain(17, 16, .05)
+    ref = np.array([1.] + [.1]*16)
+    assert F(1, 2) + (_q(.1) - 1) / 2 == _q(.05)
+    assert .5 + .5*(.1-1.) - .05 == -2.**-56
+    fit = sep.fit_weights_from_separators(
+        [(k, 0.) for k in range(17)], rows, confidence=[4.]*16,
+        solver='direct', linear_backend=backend,
+        model=sep.FitModel(regularization=sep.L2Regularization(1., ref)),
+    )
+    assert fit.is_optimal and fit.objective_breakdown.total == 0.
+    np.testing.assert_array_equal(fit.weights, ref)
+    for strength in (np.ones(17), np.arange(1., 18.)):
+        p = _problem(strength, ref, rows)
+        np.testing.assert_array_equal(_solve(p, backend), fit.weights)
+
+
+def test_full_reference_requires_exact_residual_sign():
+    # The residual is ETA/2. Its interval contains zero and its square vanishes.
+    source = quad._quadratic_source(
+        [0], [1], [ETA], [.5], [.5], [4.], [.5, 0.], 1.,
+    )
+    assert quad._quadratic_objective(source, source.reference) == 0.
+    assert quad._zero_objective_candidate(source) is None
+
+
+@pytest.mark.parametrize('n, m', [(16, 15), (17, 16), (2, 256), (2, 257)])
+def test_partial_zero_requires_complete_endpoint(backend, n, m):
+    delta = (_q(.1) - _q(.5)) / _q(.5)
+    assert 1 + delta == _q(.2) and 1 + float(delta) != .2
+    assert .5 + .5*(.2-1.) - .1 == -2.**-55
+    p = _problem([1.] + [0.]*(n-1), [1.] + [-M]*(n-1), _zero_chain(n, m, .1))
+    expected = np.array([1.] + [.2]*(n-1))
+    result = solver._solve_direct_weights(p, backend=backend)
+    np.testing.assert_array_equal(result, expected)
+    supplied = expected.copy()
+    supplied[1:] = 1 + float(delta)
+    with pytest.raises(ERROR):
+        quad.certify_quadratic_component_candidate(
+            *_args(p), supplied, backend=backend, allow_recovery=False,
+        )
+    np.testing.assert_array_equal(supplied[1:], 1 + float(delta))
+
+
+def test_zero_between_seeded_regions_and_on_cycles(backend):
+    rows = _zero_chain(17, 16, .1) + [(16, 1, .5), (0, 1, -M)]
+    ref = [1.] + [-M]*15 + [.2]
+    lam = [1.] + [0.]*15 + [.5]
+    for order in (np.arange(17), np.arange(16, -1, -1)):
+        p = _problem(
+            np.array(lam)[order], np.array(ref)[order], rows,
+            points=[(k, 0.) for k in order], ids=order, index_mode='id',
+            confidence=[4.]*17 + [0.],
+        )
+        result = solver._solve_direct_weights(p, backend=backend)
+        np.testing.assert_array_equal(result[order], [1.] + [.2]*16)
+    # A spanning forest alone cannot prove agreement on the other edges.
+    for bad in (
+        _problem(lam, [*ref[:-1], math.nextafter(.2, 1.)], rows[:-1]),
+        _problem(lam, ref, rows[:-1] + [(1, 0, math.nextafter(.1, 1.))]),
+        _problem(lam, ref, rows[:-2] + [(16, 1, math.nextafter(.5, 1.))]),
+    ):
+        source = quad._quadratic_source(*_args(bad))
+        assert quad._zero_objective_candidate(source, recover=True) is None
+
+
+def test_inconsistent_rows_can_have_certified_positive_minimum(backend):
+    rows = [(1, 0, math.nextafter(.1, y)) for y in (0., 1.)]
+    p = _problem([1., 0.], [1., -M], rows)
+    assert _oracle(p, [0, 1])[1] == 4*_q(math.ulp(.1))**2
+    np.testing.assert_array_equal(_solve(p, backend), [1., .2])
+
+
+@pytest.mark.parametrize('n, m', [(256, 4096), (257, 4096), (2, 4097)])
+def test_known_reference_is_not_a_graph_search(n, m):
+    i, j, y = zip(*_zero_chain(n, m, .05), (0, 1, -M))
+    a = np.full(m+1, .5)
+    ref = np.array([1.] + [.1]*(n-1))
+    ref.setflags(write=False)
+    args = (i, j, a, a, y, [4.]*m + [0.], ref)
+    full = quad._quadratic_source(*args, 1.)
+    candidate = quad._zero_objective_candidate(full)
+    np.testing.assert_array_equal(candidate, ref)
+    assert not np.shares_memory(candidate, ref)
+    partial = quad._quadratic_source(*args, [1.] + [0.]*(n-1))
+    recovered = quad._zero_objective_candidate(partial, recover=True)
+    if n == 256 and m == 4096:
+        np.testing.assert_array_equal(recovered, ref)
+    else:
+        assert recovered is None
+
+
+def test_zero_propagation_checks_the_range_of_the_endpoint():
+    def recover(target):
+        source = quad._quadratic_source(
+            [0], [1], [.5], [0.], [target], [1.], [M, 0.], [1., 0.],
+        )
+        return quad._zero_objective_candidate(source, recover=True)
+
+    # Walk i to j. A difference of 2*M is valid, an endpoint of 3*M is not.
+    np.testing.assert_array_equal(recover(M), [M, -M])
+    assert recover(-M) is None
+
+
+def test_exact_zero_after_design_loss(backend):
+    # Force recovery independently of factorization. The active midpoints
+    # have equal endpoints but their slopes cannot share a binary64 scale.
+    i, j, y = zip(*_zero_chain(17, 16, .1))
+    a = [.5, M, ETA] + [.5]*13
+    args = (i, j, a, [.5]*16, y, [4.]*16, [1.] + [-M]*16, [1.] + [0.]*16)
+    with pytest.raises(ERROR, match='coefficient range'):
+        quad._prepare_quadratic(*args)
+    result = quad.solve_quadratic_component(*args, backend=backend)
+    np.testing.assert_array_equal(result, [1.] + [.2]*16)
+    # The same failed design must stay failed for a nonrepresentable endpoint.
+    a[0] = .32
+    with pytest.raises(ERROR, match='coefficient range'):
+        quad.solve_quadratic_component(*args, backend=backend)
+
+
 @pytest.mark.parametrize('order', [[0, 1, 2], [2, 0, 1], [1, 2, 0]])
 @pytest.mark.parametrize('reverse', [True, False])
 def test_partial_endpoints(backend, order, reverse):

@@ -319,91 +319,108 @@ def _tree_gap_certified(source: _QuadraticSource, weights: np.ndarray) -> bool:
     return (bound << 43) <= (source.n_sites * energy << guard)
 
 
-def _zero_objective_candidate(source: _QuadraticSource) -> np.ndarray | None:
-    """Return a representable zero-objective candidate when one is cheap.
+def _zero_forest(source: _QuadraticSource) -> Iterator[tuple[int, int, int]]:
+    """Yield (known site, new site, source row) in propagation order."""
+    adjacency: list[list[tuple[int, int]]] = [[] for _ in range(source.n_sites)]
+    for row, (i, j) in enumerate(zip(source.I.tolist(), source.J.tolist())):
+        adjacency[i].append((j, row))
+        adjacency[j].append((i, row))
 
-    Only candidates with zero rounded residuals reach the exact sign check.
-    The site and row limits bound the cost of the graph search.
-    """
+    # Reserve every anchor before traversing any edge. Only an unseeded
+    # component needs a free root, at its first site as before.
+    anchored = source.site_strengths > 0
+    seen = np.zeros(source.n_sites, dtype=bool)
+    for root in source.enabled.tolist() + list(range(source.n_sites)):
+        if seen[root]:
+            continue
+        seen[root] = True
+        stack = [root]
+        while stack:
+            site = stack.pop()
+            for neighbor, row in adjacency[site]:
+                if seen[neighbor] or anchored[neighbor]:
+                    continue
+                seen[neighbor] = True
+                stack.append(neighbor)
+                yield site, neighbor, row
 
-    n_sites = source.n_sites
-    if n_sites > _ZERO_CANDIDATE_MAX_SITES or source.I.size > _ZERO_CANDIDATE_MAX_ROWS:
+
+def _propagate_zero(
+    source: _QuadraticSource, *, exact: bool,
+) -> np.ndarray | None:
+    """Extend anchor values or a free gauge within the graph search budget."""
+    if (
+        source.n_sites > _ZERO_CANDIDATE_MAX_SITES
+        or source.I.size > _ZERO_CANDIDATE_MAX_ROWS
+    ):
         return None
 
-    I_active, J_active = source.I, source.J
-    alpha_active, beta_active, target_active = source.alpha, source.beta, source.target
-    if source.enabled.size == n_sites:
-        candidate = source.reference.copy()
-    else:
-        differences = _stable_ratio_difference(
-            target_active,
-            beta_active,
-            alpha_active,
-        )
+    differences = None
+    if not exact:
+        differences = _stable_ratio_difference(source.target, source.beta, source.alpha)
         if not np.all(np.isfinite(differences)):
             return None
-        adjacency: list[list[tuple[int, float]]] = [
-            [] for _ in range(n_sites)
-        ]
-        for site_i, site_j, difference in zip(
-            I_active.tolist(),
-            J_active.tolist(),
-            differences.tolist(),
-        ):
-            adjacency[site_i].append((site_j, -difference))
-            adjacency[site_j].append((site_i, difference))
 
-        candidate = np.zeros(n_sites, dtype=np.float64)
-        seen = np.zeros(n_sites, dtype=bool)
-        # Propagate from an actual anchor before considering any free root.
-        candidate[source.enabled] = source.reference[source.enabled]
-        for root in source.enabled.tolist() + list(range(n_sites)):
-            if seen[root]:
-                continue
-            seen[root] = True
-            stack = [root]
-            while stack:
-                site = stack.pop()
-                value = float(candidate[site])
-                for neighbor, increment in adjacency[site]:
-                    if seen[neighbor]:
-                        continue
-                    proposed = _stable_sum_scalar(value, increment)
-                    if not math.isfinite(proposed):
-                        return None
-                    candidate[neighbor] = proposed
-                    seen[neighbor] = True
-                    stack.append(neighbor)
+    candidate = np.zeros(source.n_sites)
+    candidate[source.enabled] = source.reference[source.enabled]
+    for site, neighbor, row in _zero_forest(source):
+        value = float(candidate[site])
+        sign = 1 if neighbor == source.I[row] else -1
+        if differences is None:
+            # The difference (target - beta) / alpha need not fit binary64.
+            # Round-trip only the complete new coordinate.
+            delta = _fraction(source.target[row]) - _fraction(source.beta[row])
+            endpoint = _fraction(value) + sign * delta / _fraction(source.alpha[row])
+            try:
+                proposed = float(endpoint)
+            except OverflowError:
+                return None
+            if not math.isfinite(proposed) or _fraction(proposed) != endpoint:
+                return None
+        else:
+            proposed = _stable_sum_scalar(value, sign * float(differences[row]))
+            if not math.isfinite(proposed):
+                return None
+        candidate[neighbor] = proposed
 
-    if not np.array_equal(candidate[source.enabled], source.reference[source.enabled]):
-        return None
-    if I_active.size == 0:
-        return candidate
-
-    # A cheap rounded check rejects the overwhelmingly common nonzero case.
-    # Only an apparently exact candidate reaches the authoritative exact-sign
-    # classifier below.
-    with np.errstate(over='ignore', under='ignore', invalid='ignore'):
-        rounded_residual = (
-            beta_active
-            + alpha_active
-            * (candidate[I_active] - candidate[J_active])
-            - target_active
-        )
-    if not np.all(rounded_residual == 0.0):
-        return None
-
-    signs = _stable_sum_products_sign(
-        (
-            (beta_active,),
-            (alpha_active, candidate[I_active]),
-            (-1.0, alpha_active, candidate[J_active]),
-            (-1.0, target_active),
-        )
-    )
-    if np.any(signs != 0):
-        return None
+    if not exact:
+        # A rounded residual can miss an exact zero. Use this prefilter
+        # only to skip the cheap floating trial on ordinary nonzero inputs.
+        with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+            residual = (
+                source.beta + source.alpha * (candidate[source.I] - candidate[source.J])
+                - source.target
+            )
+        if np.any(residual != 0.0):
+            return None
     return candidate
+
+
+def _zero_objective_candidate(
+    source: _QuadraticSource, *, recover: bool = False,
+) -> np.ndarray | None:
+    """Prove zero at the reference or try a bounded graph search."""
+    if source.enabled.size == source.n_sites:
+        # A zero must equal the reference. Reject it early only when
+        # an outward-rounded residual interval excludes zero.
+        candidate = source.reference
+        for start in range(0, source.I.size, _ENERGY_BLOCK_SIZE):
+            rows = slice(start, start + _ENERGY_BLOCK_SIZE)
+            with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+                lo, hi = _residual_bounds(
+                    source.beta[rows], source.alpha[rows],
+                    candidate[source.I[rows]], candidate[source.J[rows]],
+                    source.target[rows],
+                )
+            if np.any((lo > 0) | (hi < 0)):
+                return None
+    else:
+        candidate = _propagate_zero(source, exact=recover)
+        if candidate is None:
+            return None
+
+    # Include every anchor and row, even across trees and on parallel edges.
+    return candidate.copy() if _is_exact_zero_objective(source, candidate) else None
 
 
 def _is_exact_zero_objective(
@@ -2583,6 +2600,23 @@ def solve_quadratic_component(
     source = _quadratic_source(
         I, J, alpha, beta, target, confidence, reference, lambda_regularize,
     )
+    try:
+        return _solve_quadratic_source(source, backend, required_mean)
+    except (QuadraticNumericalError, FloatingPointError, OverflowError):
+        # Only partial anchors need a second search. Preserve the original
+        # numerical failure unless an exact source zero is proved.
+        if 0 < source.enabled.size < source.n_sites and required_mean is None:
+            zero = _zero_objective_candidate(source, recover=True)
+            if zero is not None:
+                return zero
+        raise
+
+
+def _solve_quadratic_source(
+    source: _QuadraticSource,
+    backend: Literal['dense', 'sparse'],
+    required_mean: float | None,
+) -> np.ndarray:
     zero_candidate = _zero_objective_candidate(source)
     if zero_candidate is not None and required_mean is None:
         return zero_candidate

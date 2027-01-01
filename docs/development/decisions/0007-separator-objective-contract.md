@@ -834,10 +834,30 @@ without another replacement. Refuse an unproved component independently
 of every other component's cost.
 
 The graph proof uses linear storage and a heap for tree selection. It has
-no dense site matrix or scalar gradient work cutoff. The zero-candidate
-search stops above 256 sites or 4096 active rows. These limits affect
-available recovery work only. The scalar proof below remains in use for
-uniform strengths and free components.
+no dense site matrix or scalar gradient work cutoff. The scalar proof below
+remains in use for uniform strengths and free components.
+
+**Attainable zeros.** When every site has positive strength, including
+scalar positive L2, the reference is the only possible zero. Checking this
+known vector is linear in the input size and needs no search or factorization.
+An outward residual interval excluding zero can rule it out early. A nonzero
+rounded residual alone cannot. For example, with exact binary64 operands
+\(1/2+(0.1-1)/2=0.05\). Verify all active rows exactly before returning
+a copy of the reference.
+
+Searching for missing coordinates is limited to 256 sites and 4096 active
+rows. A cheap floating trial can miss a zero. If ordinary direct generation
+fails with partial anchors, seed every enabled site with its reference.
+For each newly reached site compute the entire endpoint as a rational,
+\(w_i=w_j+(y-\beta)/\alpha\) or the reverse. Only the endpoint must round
+trip exactly through finite binary64. For example, \(1+(0.1-0.5)/0.5\)
+is exactly binary64 \(0.2\) although the difference alone needs more
+precision. Each new site requires at most one such calculation. Check the
+final vector against every enabled anchor and every active row, including
+parallel edges, cycles and links between seeded regions. If this proof
+fails, retain the original numerical failure. The search limits affect
+recovery only. Neither this search nor the reference check changes C1
+for a supplied candidate.
 
 #### Proof for the scaled quadratic
 
