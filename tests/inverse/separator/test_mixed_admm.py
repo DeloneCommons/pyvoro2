@@ -59,14 +59,27 @@ def _images(
     def order(a, b):
         return [b, a] if reverse else [a, b]
 
+    if variant == 'boundary':
+        confidence = (1., 27/32)
     obs = sep.resolve_separator_observations(
         POINTS, order(*ROWS), domain=BOX, measurement='f',
         confidence=order(*confidence),
     )
     lo, hi = (1.25, 1.30) if variant == 'conflict' else (1.05, 1.20)
     penalties = ()
+    strength = .05 if variant == 'l2' else 0.
     if variant == 'soft':
         penalties = (sep.SoftIntervalPenalty(1.15, 1.25, order(0., 4.), space='p'),)
+    if variant == 'boundary':
+        strength = [1/16, 3/16]  # Stays in site order, even with two observations.
+        penalties = (
+            sep.ExponentialBoundaryPenalty(
+                order(0., 1.), order(.5, 1.5), 1/8, order(1/32, 0.), 1/8, space='f',
+            ),
+            sep.ReciprocalBoundaryPenalty(
+                order(0., .5), order(1., 1.25), 1/4, order(0., 3/2048), 1/16, space='p',
+            ),
+        )
     model = sep.FitModel(
         mismatch=sep.SquaredLoss(space='p'),
         feasible=sep.Interval(
@@ -74,7 +87,7 @@ def _images(
             applicable=order(*applicable),
         ),
         penalties=penalties,
-        regularization=sep.L2Regularization(.05 if variant == 'l2' else 0.),
+        regularization=sep.L2Regularization(strength),
     ).bind(obs)
     return obs, model
 
@@ -157,6 +170,109 @@ def test_two_image_fixed_solve(backend, variant, ideal, reverse):
     assert report['model']['row_ids'] == list(row_ids)
     assert report['objective_breakdown']['hard_max_violation'] is None
     assert report['model']['mismatch']['target'] == obs.target_position.tolist()
+
+
+TIGHT = dict(admm_abs_tol=1.e-10, admm_rel_tol=1.e-10, connectivity_check='diagnose')
+
+
+def _check_boundary_costs(parts, expected, tolerance):
+    assert parts.hard_constraints_satisfied
+    assert [row.space for row in parts.hard_by_space] == ['fraction', 'position']
+    assert all(row.satisfied and row.max_violation == 0. for row in parts.hard_by_space)
+    names, costs = zip(*parts.penalty_terms)
+    assert names == ('ExponentialBoundaryPenalty', 'ReciprocalBoundaryPenalty')
+    np.testing.assert_allclose(
+        [parts.mismatch, *costs, parts.regularization], expected,
+        atol=tolerance, rtol=0.,
+    )
+    assert parts.total == pytest.approx(math.fsum(expected), abs=tolerance, rel=0.)
+
+
+def test_boundary_minimum_and_trial_on_two_images(backend):
+    obs, owner = _images('boundary')
+    built = _build(owner)
+    c = _coordinates(built)
+    assert list(zip(c.fit_rows, c.position)) == [(0, False), (0, True), (1, True)]
+    np.testing.assert_array_equal(c.alpha, [1/8, 1/4, 1/6])
+    np.testing.assert_array_equal(c.confidence, [0., 1., 27/32])
+    np.testing.assert_array_equal(c.target, [0., .5, .75])
+    np.testing.assert_array_equal(c.bounds.coordinates, [0, 2])
+    groups = [(rows.tolist(), [p.kind for p in spec.objective.penalties])
+              for rows, spec in c.groups]
+    assert groups == [([0], ['exponential']), ([2], ['reciprocal'])]
+    # Eliminating the offset gives w=(3z/4,-z/4), R=3z^2/128. At z=-2
+    # the four slopes are (15, 0, 9, -24)/256, with both bounds slack.
+    optimum = [75/1024, 1/(16*math.e), 3/256, 3/32]
+    weights = [-1.5, .5]
+    _check_boundary_costs(built.objective_breakdown(weights), optimum, 2.e-15)
+    fit = _solve(owner, backend, **TIGHT)
+    assert fit.is_optimal and fit.linear_backend == backend
+    # Allow for the 1e-10 residual tests, inverse slopes up to 8 and
+    # contrast curvature >= 17/128 from mismatch and the reduced L2 alone.
+    np.testing.assert_allclose(fit.weights, weights, rtol=0., atol=5.e-9)
+    _check_boundary_costs(fit.objective, optimum, 1.e-9)
+    assert fit.objective.total == pytest.approx(183/1024 + 1/(16*math.e), abs=2.e-15)
+    assert fit.measurement == 'fraction' and fit.hard_feasible and fit.conflict is None
+    np.testing.assert_array_equal(fit.target, [.25, .25])
+    np.testing.assert_array_equal(fit.used_shifts, obs.shifts)
+    np.testing.assert_array_equal(fit.observation_view(obs).confidence, [1., 27/32])
+    np.testing.assert_allclose(fit.predicted, [.25, 7/18], rtol=0., atol=1.e-9)
+    np.testing.assert_allclose(fit.residuals, [0., 5/36], rtol=0., atol=1.e-9)
+    assert _row_ids(fit.model._observations) == _row_ids(obs)
+    trial = sep.build_power_fit_result(
+        built, [-27/16, 9/16], status='trial', converged=False,
+        canonicalize_gauge=False,
+    )
+    _check_boundary_costs(trial.objective, [
+        251/4096, (math.exp(-3/4) + math.exp(-5/4))/32, 3/512, 243/2048,
+    ], 2.e-15)
+
+
+def _bisect(derivative, lo, hi):
+    assert derivative(lo) < 0. < derivative(hi)
+    for _ in range(60):
+        middle = (lo + hi)/2
+        if derivative(middle) < 0.:
+            lo = middle
+        else:
+            hi = middle
+    return (lo + hi)/2
+
+
+def test_each_boundary_moves_the_solution(backend):
+    _, owner = _images('boundary')
+    exponential, reciprocal = owner.penalties
+
+    def derivative(z):
+        # Throughout this bracket the B upper distance lies between
+        # epsilon and margin. Only the A exponential interval moves.
+        u = z + 2 + 1/4
+        return (
+            (.5 + z/4)/4 + (27/32)*(.75 + z/6)/6 + 3*z/64
+            + (math.exp(u-1) - math.exp(-u-1))/32
+            + (3/2048)/(6*(-1/4-z/6)**2)
+        )
+
+    root = _bisect(derivative, -2.1, -2.)
+    assert root == pytest.approx(-2.020093976540578, rel=0., abs=1.e-15)
+    moved = replace(exponential, lower=[-1/32, 1.], upper=[15/32, 1.5])
+    disabled = replace(reciprocal, strength=[0., 0.])
+    for terms, z in (((moved, reciprocal), root), ((exponential, disabled), -9/5)):
+        fit = _solve(replace(owner, penalties=terms), backend, **TIGHT)
+        assert fit.is_optimal and fit.objective.hard_constraints_satisfied
+        np.testing.assert_allclose(fit.weights, [3*z/4, -z/4], rtol=0., atol=5.e-9)
+        assert _admitted(1.05, fit.predicted_position[1], 1.20)
+
+
+def test_permuting_boundary_rows_keeps_site_order():
+    original = _solve(_images('boundary')[1], **TIGHT)
+    permuted = _solve(_images('boundary', reverse=True)[1], **TIGHT)
+    assert original.is_optimal and permuted.is_optimal
+    np.testing.assert_array_equal(permuted.model.regularization.strength, [1/16, 3/16])
+    np.testing.assert_allclose(permuted.weights, original.weights, rtol=0., atol=1.e-12)
+    np.testing.assert_allclose(permuted.residuals, original.residuals[::-1],
+                               rtol=0., atol=1.e-12)
+    np.testing.assert_array_equal(permuted.used_shifts, original.used_shifts[::-1])
 
 
 def test_weight_step_data_seed_and_one_site_regularizer(monkeypatch, backend):
@@ -297,6 +413,71 @@ def test_local_penalty_specs_and_repeated_dynamic_keys(distinct, monkeypatch):
         assert not batches and len(singles) == 2*distinct
     else:
         assert batches == [distinct, distinct]
+
+
+def test_boundary_groups_use_ordered_terms_and_separate_caches(monkeypatch):
+    # Identical dynamic inputs across three parameter sets. Two permit
+    # array certificates, the third also contains a reciprocal term.
+    inputs = [k/100 for k in range(8)] + [0., .01]
+    v = np.repeat(inputs, 3)
+    obs = sep.resolve_separator_observations(
+        [(0., 0.), (2., 0.)], [(0, 1, 0.)]*len(v),
+    )
+    lower = [0., 1/16, 0.]*len(inputs)
+    strength = [0., 0., 1/1024]*len(inputs)
+    exp = sep.ExponentialBoundaryPenalty(lower, 1., 1/8, 1/16, 1/4, space='p')
+    soft = sep.SoftIntervalPenalty(.25, .5, .5, space='position')
+    rec = sep.ReciprocalBoundaryPenalty(0., 1., .25, strength, 1/16, space='p')
+    owner = sep.FitModel(
+        sep.SquaredLoss(space='p'), penalties=(exp, soft, rec, exp),
+    ).bind(obs)
+    built = _build(owner)
+    c = _coordinates(built)
+    np.testing.assert_array_equal(c.fit_rows, np.arange(len(v)))
+    assert c.position.all() and len(c.groups) == 3
+    for k, (indices, spec) in enumerate(c.groups):
+        np.testing.assert_array_equal(indices, np.arange(k, len(v), 3))
+        kinds = [p.kind for p in spec.objective.penalties]
+        middle = ['soft', 'reciprocal'] if k == 2 else ['soft']
+        assert kinds == ['exponential', *middle, 'exponential']
+    # One common position on every row. Count the interleaved copies
+    # independently of the group order and the row's unit conversion.
+    t = 3/16
+    parts = built.objective_breakdown([4*(t-1), 0.])
+    e = sum(math.exp(4*(a+.125-t)) + math.exp(4*(t-.875)) for a in lower)/16
+    np.testing.assert_allclose(
+        [value for _, value in parts.penalty_terms],
+        [e, len(v)*(.25-t)**2/2, sum(strength)*(1/t-4), e], rtol=2.e-15, atol=0.,
+    )
+    batch = solver._solve_scalar_prox_batch_ordinary
+    scalar = solver._solve_scalar_prox_coordinate
+    batches, reciprocal_calls = [], []
+
+    def observe_batch(**kwargs):
+        outcome = batch(**kwargs)
+        batches.append(len(set(kwargs['v'][outcome.certified])))
+        return outcome
+
+    def observe_scalar(**kwargs):
+        if any(p.kind == 'reciprocal' for p in kwargs['spec'].objective.penalties):
+            reciprocal_calls.append(kwargs['v'])
+        return scalar(**kwargs)
+
+    monkeypatch.setattr(solver, '_solve_scalar_prox_batch_ordinary', observe_batch)
+    monkeypatch.setattr(solver, '_solve_scalar_prox_coordinate', observe_scalar)
+    y = solver._prox_measurement_objective(
+        v, c.target, c.confidence, model=owner, rho=1., y_lo=None, y_hi=None,
+        coordinates=c,
+    )
+    assert batches == [8, 8] and reciprocal_calls == inputs[:8]
+    for actual, x, a, s in zip(y, v, lower, strength):
+        # All roots are strictly between epsilon and margin. The soft
+        # lower bound is active and both copies of the exponential count.
+        def slope(t):
+            return (2*t - x + (t-.25) - s/t**2
+                    + (math.exp(4*(t-.875)) - math.exp(4*(a+.125-t)))/2)
+
+        assert actual == pytest.approx(_bisect(slope, 1/16, .25), rel=0., abs=1.e-15)
 
 
 @pytest.mark.parametrize('confidence', [(0., 0.), (1., 1.)])
@@ -441,7 +622,7 @@ def test_noncontiguous_bounds_across_components_and_local_axes(backend):
 
 
 @pytest.mark.parametrize('lam', [0., .125])
-@pytest.mark.parametrize('kind', ['hard', 'soft'])
+@pytest.mark.parametrize('kind', ['hard', 'soft', 'reciprocal'])
 def test_nondata_bridge_joins_the_weight_system_only(backend, monkeypatch, lam, kind):
     points = [(0., 0.), (2., 0.), (4., 0.), (6., 0.)]
     obs = sep.resolve_separator_observations(
@@ -449,6 +630,10 @@ def test_nondata_bridge_joins_the_weight_system_only(backend, monkeypatch, lam, 
     )
     if kind == 'hard':
         extra = dict(feasible=sep.Interval(.4, .6, applicable=[False, True, False]))
+    elif kind == 'reciprocal':
+        extra = dict(penalties=(sep.ReciprocalBoundaryPenalty(
+            0., 1., .25, [0., 1., 0.], 1/8,
+        ),))
     else:
         extra = dict(penalties=(sep.SoftIntervalPenalty(.4, .6, [0., 1., 0.]),))
     reference = [0., 2., 2., 4.]
@@ -463,6 +648,11 @@ def test_nondata_bridge_joins_the_weight_system_only(backend, monkeypatch, lam, 
     np.testing.assert_array_equal(c.position, [True, False, True])
     np.testing.assert_array_equal(c.confidence, [1., 0., 1.])
     assert built.evaluate_objective(reference) == 0.
+    if kind == 'reciprocal':
+        with pytest.raises(ValueError, match='penalties'):
+            _ = built.quadratic_operator
+        with pytest.raises(ValueError, match="solver='admm'"):
+            _solve(owner, backend, solver='direct')
     seeds = []
     solve = solver._solve_component_direct
 
@@ -548,6 +738,33 @@ def test_positive_scalar_strength_expands_to_no_rows_only_on_empty_axis(term):
         )
 
 
+@pytest.mark.parametrize('cls', [
+    sep.ExponentialBoundaryPenalty, sep.ReciprocalBoundaryPenalty,
+])
+def test_extreme_boundary_is_omitted_before_arithmetic_or_fails_honestly(cls):
+    obs, _ = _images(confidence=(1., 0.))
+    maximum = float(np.finfo(float).max)
+    term = cls([maximum/2, -1.], [maximum, 3.], .25, [0., 1/32], .125, space='p')
+    owner = sep.FitModel(penalties=(term,)).bind(obs)
+    built = _build(owner)
+    c = _coordinates(built)
+    np.testing.assert_array_equal(c.position, [False, True])
+    assert _solve(owner).is_optimal
+    expected = 0.
+    if cls is sep.ExponentialBoundaryPenalty:
+        expected = (math.exp(-18) + math.exp(-10))/32
+    cost = built.objective_breakdown([0., 0.]).penalties_total
+    assert cost == pytest.approx(expected, rel=2.e-15, abs=0.)
+    enabled = replace(owner, penalties=(replace(term, strength=[1., 1/32]),))
+    invalid = _build(enabled)
+    assert invalid.evaluate_objective([0., 0.]) == math.inf
+    with pytest.raises(ValueError, match='finite'):
+        sep.build_power_fit_result(invalid, [0., 0.])
+    failure = _solve(enabled)
+    assert failure.status == 'numerical_failure'
+    assert failure.weights is failure.radii is failure.objective is None
+
+
 @pytest.mark.parametrize('lam', [0., .125])
 def test_disabled_and_empty_fixed_fits_keep_exact_isolated_references(lam, backend):
     obs = sep.resolve_separator_observations(
@@ -601,8 +818,9 @@ def test_mixed_equality_and_all_hard_only(backend, kind, confidence):
     assert _admitted(values[1], 1.5 + (1./6)*z, values[1])
 
 
-def test_last_accepted_position_and_its_successor_on_final_weights():
-    _, owner = _images()
+@pytest.mark.parametrize('variant', ['hard', 'boundary'])
+def test_last_accepted_position_and_its_successor_on_final_weights(variant):
+    _, owner = _images(variant)
     built = _build(owner)
     c = _coordinates(built)
     accepted = 1.200000000001017
@@ -658,7 +876,12 @@ def test_diagonal_position_rounding_is_visible_to_its_own_hard_and_soft_terms():
     )
     model = sep.FitModel(
         feasible=sep.FixedValue(0., space='p'),
-        penalties=(sep.SoftIntervalPenalty(-1., 0., 2., space='p'),),
+        penalties=(
+            sep.SoftIntervalPenalty(-1., 0., 2., space='p'),
+            sep.ExponentialBoundaryPenalty(0., [1.], 2.**-13, 1., 2.**-13, space='p'),
+            sep.ReciprocalBoundaryPenalty(0., 1., 2.**-12, [2.**-13], 2.**-13,
+                                          space='p'),
+        ),
     ).bind(obs)
     built = _build(model)
     c = _coordinates(built)
@@ -668,19 +891,23 @@ def test_diagonal_position_rounding_is_visible_to_its_own_hard_and_soft_terms():
     )
     assert trial.objective.mismatch == 0. and trial.predicted_fraction[0] == 0.
     assert trial.predicted_position[0] == 2.**-13
-    assert trial.objective.penalties_total == 2.**-25
+    assert [cost for _, cost in trial.objective.penalty_terms] == [2.**-25, 1., .5]
     assert not trial.objective.hard_constraints_satisfied
 
 
 @pytest.mark.parametrize('length', [2., 3.])
-def test_pure_c1_beside_genuinely_mixed_component(length, backend):
+@pytest.mark.parametrize('penalized', [False, True])
+def test_pure_c1_beside_genuinely_mixed_component(length, penalized, backend):
     obs = sep.resolve_separator_observations(
         [(0., 0.), (length, 0.), (0., 1.), (2., 1.)],
         [(0, 1, .25), (2, 3, .25)],
     )
+    hard = sep.Interval(.2, .3, space=['p', 'f'], applicable=[False, True])
+    penalty = sep.ReciprocalBoundaryPenalty(strength=[0., 1.])
     model = sep.FitModel(
         sep.SquaredLoss(space='p'),
-        feasible=sep.Interval(.2, .3, space=['p', 'f'], applicable=[False, True]),
+        feasible=None if penalized else hard,
+        penalties=(penalty,) if penalized else (),
     ).bind(obs)
     built = _build(model)
     pure, mixed = solver._fit_components(built)
@@ -839,7 +1066,14 @@ def test_shortcuts_and_cache_include_accepted_bounds_and_each_parameter():
     np.testing.assert_array_equal(y[c.position], 0.)
 
 
-def test_late_prox_failure_identifies_coordinate_and_local_fit_row(monkeypatch):
+@pytest.mark.parametrize('penalty', [
+    sep.SoftIntervalPenalty(.2, .3, 1.),
+    sep.ExponentialBoundaryPenalty(.2, .3),
+    sep.ReciprocalBoundaryPenalty(.2, .3, margin=.025),
+])
+def test_late_prox_failure_identifies_coordinate_and_local_fit_row(
+    monkeypatch, penalty,
+):
     from pyvoro2.inverse.separator._scalar_prox import _ScalarProxFailure
 
     obs = sep.resolve_separator_observations(
@@ -848,7 +1082,7 @@ def test_late_prox_failure_identifies_coordinate_and_local_fit_row(monkeypatch):
     owner = sep.FitModel(
         sep.SquaredLoss(space='p'),
         feasible=sep.Interval(.1, .9, applicable=[False, False, True, False, True]),
-        penalties=(sep.SoftIntervalPenalty(.2, .3, [0., 0., 0., 0., 1.], space='p'),),
+        penalties=(replace(penalty, strength=[0., 0., 0., 0., 1.], space='p'),),
     ).bind(obs)
     _, selected = owner._select([False, True, True, False, True])
     original = solver._solve_scalar_prox_coordinate
@@ -865,6 +1099,7 @@ def test_late_prox_failure_identifies_coordinate_and_local_fit_row(monkeypatch):
     monkeypatch.setattr(solver, '_solve_scalar_prox_coordinate', interrupted)
     fit = _solve(selected)
     assert fit.status == 'numerical_failure' and fit.n_iter == 1
+    assert fit.weights is fit.radii is fit.objective is None
     assert 'observation row 2' in fit.status_detail
     assert 'component-local row 1' in fit.status_detail
     assert 'position coordinate 3' in fit.status_detail

@@ -174,6 +174,22 @@ def test_bind_rechecks_recovered_strength_even_on_a_zero_confidence_row(penalty)
         model.bind(obs)
 
 
+@pytest.mark.parametrize('cls', [
+    sep.ExponentialBoundaryPenalty, sep.ReciprocalBoundaryPenalty,
+])
+def test_minimum_boundary_strength_still_couples_without_confidence(cls):
+    obs = _observations([0., 0.])
+    term = cls(strength=[-0., ABOVE_HALF])
+    assert np.signbit(term.strength[0]) and term.strength[1] == MINIMUM
+    model = sep.FitModel(penalties=[term]).bind(obs)
+    built = sep.build_power_fit_problem(obs, model=model)
+    assert built.offset_identifying_constraint_mask.tolist() == [False, True]
+    with pytest.raises(ValueError, match='penalties'):
+        _ = built.quadratic_operator
+    with pytest.raises(ValueError, match="solver='admm'"):
+        sep.fit_weights_from_separators(POINTS, obs, model=model)
+
+
 def test_ordinary_parameters_and_redundant_confidence_keep_their_policy():
     assert sep.SoftIntervalPenalty(-TINY, 1., 0.).lower == 0.
     assert sep.SoftIntervalPenalty([TINY], 1., 0.).lower.tolist() == [0.]
