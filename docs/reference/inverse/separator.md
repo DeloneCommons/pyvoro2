@@ -193,15 +193,22 @@ width and nonnegative strength. `applicable` accepts only Booleans.
 Checks include disabled rows. Binding owns immutable vectors and preserves
 penalty order without rescaling.
 
+Zero `confidence` disables the row's mismatch. Zero `strength` disables
+the corresponding contribution from `L2Regularization`, `SoftIntervalPenalty`,
+`ExponentialBoundaryPenalty` or `ReciprocalBoundaryPenalty`. These coefficients
+must be finite and nonnegative. Before selection, a nonzero input that rounds
+to `0.0` or `-0.0` in binary64 raises `ValueError`. Both signs of exact zero
+are valid, including zeros already rounded by the caller. A positive input
+that rounds to a finite nonzero value stays enabled, even at the smallest
+positive binary64 value (`2**-1074`).
+
 `L2Regularization(strength=0.0, reference=None)` takes a finite nonnegative
 real scalar or a finite nonnegative vector of shape `(n_points,)`. The
 optional reference is a finite real vector of that same shape. Both vectors
 follow **point order** and need no explicit `bind(obs)` on their own.
 The constructor checks all entries, including disabled references, before
 any constant-vector optimization. It rejects Boolean, string, complex and
-masked entries, zero-dimensional arrays and row or column matrices. Nonzero
-vector strengths that convert to either signed zero are invalid. The
-smallest positive binary64 strength remains an anchor.
+masked entries, zero-dimensional arrays and row or column matrices.
 
 The first available site count determines the exact required length, even
 for an empty observation set or selection. Only a scalar broadcasts.

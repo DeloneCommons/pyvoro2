@@ -230,6 +230,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Separator observations now reject nonzero `confidence` entries that round
+  to either signed zero in binary64 (#248). The same check applies to
+  `strength` in `L2Regularization`, `SoftIntervalPenalty`,
+  `ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty`. Exact zeros
+  and the smallest positive binary64 value remain valid.
+
 - Both separator JSON writers reject stale offset-identification flags,
   even when changing a zero-cost L2 anchor leaves weights and residuals
   unchanged. Active reports use the actual final selection (#242).

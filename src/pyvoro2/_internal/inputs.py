@@ -46,13 +46,14 @@ def coerce_finite_vector(
     *,
     name: str,
     n: int,
+    preserve_nonzero: bool = False,
 ) -> np.ndarray:
     """Return a finite real float64 vector with shape ``(n,)``."""
 
     arr = _as_original_array(values, name=name)
     if arr.shape != (n,):
         raise ValueError(f'{name} must have shape (n,)')
-    return _finite_float64_array(arr, name=name)
+    return _finite_float64_array(arr, name=name, preserve_nonzero=preserve_nonzero)
 
 
 def coerce_real_vector(
@@ -78,13 +79,14 @@ def coerce_finite_1d_array(
     values: Sequence[float] | np.ndarray,
     *,
     name: str,
+    preserve_nonzero: bool = False,
 ) -> np.ndarray:
     """Return a finite real float64 array with shape ``(n,)``."""
 
     arr = _as_original_array(values, name=name)
     if arr.ndim != 1:
         raise ValueError(f'{name} must be 1D')
-    return _finite_float64_array(arr, name=name)
+    return _finite_float64_array(arr, name=name, preserve_nonzero=preserve_nonzero)
 
 
 def coerce_finite_matrix(

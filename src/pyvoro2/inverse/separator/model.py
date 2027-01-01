@@ -52,14 +52,18 @@ def _is_sequence(value: object) -> bool:
     )
 
 
-def _numeric_parameter(value: _Values, name: str) -> float | np.ndarray:
+def _numeric_parameter(
+    value: _Values, name: str, *, preserve_nonzero: bool = False,
+) -> float | np.ndarray:
     if not _is_sequence(value):
-        return require_finite_real(value, name=name)
+        return require_finite_real(value, name=name, preserve_nonzero=preserve_nonzero)
     # An empty typed array still declares its element category.
     if isinstance(value, np.ndarray) and value.dtype.kind not in 'iufO':
         require_unmasked(value, name=name)
         raise ValueError(f'{name} must contain only real numeric values')
-    return _immutable_array(coerce_finite_1d_array(value, name=name))
+    return _immutable_array(coerce_finite_1d_array(
+        value, name=name, preserve_nonzero=preserve_nonzero,
+    ))
 
 
 def _space(value, name: str, *, rowwise: bool = False):
@@ -222,7 +226,9 @@ class SoftIntervalPenalty(ScalarPenalty):
     def __post_init__(self) -> None:
         name = 'SoftIntervalPenalty'
         lo, hi = _interval(self.lower, self.upper, name=name, strict=True)
-        strength = _numeric_parameter(self.strength, f'{name}.strength')
+        strength = _numeric_parameter(
+            self.strength, f'{name}.strength', preserve_nonzero=True,
+        )
         if np.any(strength < 0):
             raise ValueError(f'{name}.strength must be non-negative')
         object.__setattr__(self, 'lower', lo)
@@ -262,6 +268,7 @@ class ExponentialBoundaryPenalty(ScalarPenalty):
         strength_value = require_nonnegative_finite_real(
             self.strength,
             name='ExponentialBoundaryPenalty.strength',
+            preserve_nonzero=True,
         )
         tau_value = require_positive_finite_real(
             self.tau,
@@ -315,6 +322,7 @@ class ReciprocalBoundaryPenalty(ScalarPenalty):
         strength = require_nonnegative_finite_real(
             self.strength,
             name='ReciprocalBoundaryPenalty.strength',
+            preserve_nonzero=True,
         )
         epsilon = require_positive_finite_real(
             self.epsilon,
@@ -398,10 +406,9 @@ def _site_vector(value, *, name: str, preserve_nonzero: bool = True) -> np.ndarr
             raise ValueError(f'{name} must contain only finite values')
     else:
         original = _as_original_array(value, name=name)
-        vector = _finite_float64_array(original, name=name)
-        # Conversion to either signed zero can silently remove an anchor.
-        if preserve_nonzero and any(x != 0 for x in original[vector == 0.]):
-            raise ValueError(f'{name} contains a nonzero value rounded to zero')
+        vector = _finite_float64_array(
+            original, name=name, preserve_nonzero=preserve_nonzero,
+        )
     if vector.ndim != 1:
         raise ValueError(f'{name} must be a site vector of shape (n,)')
     return np.frombuffer(_SiteBuffer(vector), dtype=np.float64)
@@ -411,7 +418,7 @@ def _site_strength(
     value, *, name: str = 'regularization_strength',
 ) -> float | np.ndarray:
     if not _is_sequence(value):
-        return require_nonnegative_finite_real(value, name=name)
+        return require_nonnegative_finite_real(value, name=name, preserve_nonzero=True)
     vector = _site_vector(value, name=name)
     if np.any(vector < 0.):
         raise ValueError(f'{name} must be nonnegative')
