@@ -123,7 +123,7 @@ policy or prior, not information recovered from the disconnected observations.
 
 ## Noisy observations and the Laplacian estimator
 
-Let \(\lambda_r\ge 0\) be the confidence assigned to observation \(r\). The
+Let \(c_r\ge 0\) be the confidence assigned to observation \(r\). The
 quadratic estimator minimizes mismatch in one loss unit. In the following
 system \(y_r^{\mathrm{obs}}\) is the target in that unit, with corresponding
 slope and offset. The source measurement is the default. Changing the loss
@@ -131,16 +131,16 @@ unit keeps the original confidence and can change the optimum.
 
 \[
 \min_w \frac12\sum_r
-\lambda_r\left(y_r^{\mathrm{obs}}-
+c_r\left(y_r^{\mathrm{obs}}-
 \beta_r-\alpha_r(w_{i_r}-w_{j_r})\right)^2.
 \]
 
 Define
 
 \[
-\rho_r=\lambda_r\alpha_r^2,
+\rho_r=c_r\alpha_r^2,
 \qquad
-q_r=\lambda_r\alpha_r(y_r^{\mathrm{obs}}-\beta_r),
+q_r=c_r\alpha_r(y_r^{\mathrm{obs}}-\beta_r),
 \qquad R=\operatorname{diag}(\rho_r).
 \]
 
@@ -160,7 +160,7 @@ Lw=Bq,
 
 The equality \(q=Rz^{\mathrm{obs}}\) is algebraically valid, but numerical
 implementations construct \(q_r\) directly. An implied difference may overflow
-even when \(\lambda_r\alpha_r(y_r^{\mathrm{obs}}-\beta_r)\) is finite, so
+even when \(c_r\alpha_r(y_r^{\mathrm{obs}}-\beta_r)\) is finite, so
 `z_obs` is diagnostic data rather than a required normal-equation
 intermediate.
 
@@ -185,37 +185,54 @@ Subtracting two displayed differences can erase \(g_r\). For example, with
 unit separation, a fraction target of one and weights \(1,2^{-55}\), both
 differences round to one while \(g_r=2^{-55}\).
 
-The weighted sum \(\sum_r\lambda_r e_r^2\) uses the original confidence.
-Rounding \(\sqrt{\lambda_r}\) first can change a range decision. For \(n\)
+The weighted sum \(\sum_rc_r e_r^2\) uses the original confidence.
+Rounding \(\sqrt{c_r}\) first can change a range decision. For \(n\)
 rows and largest finite binary64 value \(M\), the weighted norm is in range
 through \(M^2\) for the sum, its RMSE through \(nM^2\). The same principle
 applies to the unweighted RMS of each error and the mean of \(|g_r|\).
 A row outside the range can still contribute to a finite mean. In particular
 \(2M-1\) and zero have a mean absolute error of \(M-1/2\).
 
-With L2 strength \(\lambda\ge 0\) and reference
-\(w^{\mathrm{ref}}\), add
+For reference power weights \(w^{\mathrm{ref}}\) and nonnegative site
+strengths \(\lambda_i\), add the site energy
 
 \[
-\frac{\lambda}{2}\lVert w-w^{\mathrm{ref}}\rVert_2^2
+\frac12\sum_{i:\lambda_i>0}\lambda_i(w_i-w_i^{\mathrm{ref}})^2.
 \]
 
-under the one-half objective convention used above. The regularized normal
-system is
+Each site contributes once, regardless of the number of incident
+observations or periodic images. A scalar strength gives the same
+coefficient to all sites. An omitted reference means zero in the energy.
+With \(\Lambda=\operatorname{diag}(\lambda_i)\), the normal system becomes
 
 \[
-Aw=b,
-\qquad
-A=L+\lambda I,
-\qquad
-b=Bq+\lambda w^{\mathrm{ref}}.
+Aw=b,\qquad A=L+\Lambda,\qquad b=Bq+\Lambda w^{\mathrm{ref}}.
 \]
 
-The one-half factors are part of the reported objective contract; they are not
-only a normal-equation convenience. Positive L2 regularization removes the
-component-constant null directions from \(A\), but it does not connect the
-observation graph or turn prior-selected component offsets into information
-identified by the separator data.
+For any vector \(x\), the quadratic form \(x^\mathsf{T}Ax\) is the
+sum of the edge terms \(\rho_r(x_{i_r}-x_{j_r})^2\) and the site terms
+\(\lambda_i x_i^2\). All are nonnegative. A null vector must therefore
+be constant on each positive-confidence component and zero throughout
+any component with a positive site strength. The nullity counts the
+unanchored components, including isolated sites. This argument concerns
+the mathematical matrix. A small diagonal contribution can disappear
+on conversion to a rounded matrix.
+
+Within a coupled block, fix the differences by writing \(w_i=u_i+t\).
+When at least one strength is positive, minimizing over \(t\) gives
+
+\[
+t^\star=\frac{\sum_{i:\lambda_i>0}\lambda_i(w_i^{\mathrm{ref}}-u_i)}
+                {\sum_{i:\lambda_i>0}\lambda_i}.
+\]
+
+A single anchor fixes only the common offset. Several anchors can change
+the fitted differences. For example, two positive strengths and zero
+references give a minimum cost of
+\(\lambda_1\lambda_2(w_1-w_2)^2/[2(\lambda_1+\lambda_2)]\) at fixed
+contrast. Prior information adds no observation edges. For disconnected
+data, a positive strength in every informative component suffices to
+determine all relative offsets in the quadratic objective.
 
 ## Robust losses and regularization
 
@@ -255,12 +272,10 @@ and
 \]
 
 Thus a Huber model with every residual in the quadratic branch is exactly the
-squared-loss model. L2 regularization is
-\(\frac{\lambda}{2}\lVert w-w^{\mathrm{ref}}\rVert_2^2\), with gradient
-\(\lambda(w-w^{\mathrm{ref}})\) and Hessian contribution \(\lambda I\).
-A reference with \(\lambda=0\) contributes nothing to the objective, although
-the documented output alignment policy may use it to choose otherwise
-unidentified component offsets.
+squared-loss model. The site energy has gradient
+\(\Lambda(w-w^{\mathrm{ref}})\) and Hessian contribution \(\Lambda\).
+A zero-strength reference contributes nothing to the objective. It can
+still help choose the representative of an unanchored block.
 
 Evaluation preserves the same formulas at extreme binary64 scales. A
 zero-confidence row returns exact zeros before its residual is formed.
@@ -268,10 +283,10 @@ Positive confidence is applied in a scale-safe order before squaring. In
 particular, the quadratic scale uses
 \(\sqrt{c_r}\sqrt{1/2}\), rather than first halving \(c_r\), so the minimum
 positive binary64 confidence remains effective. Huber evaluates only the
-active branch. Zero L2 strength likewise returns zero before subtracting the
-reference; positive L2 scales differences before a stable sum-of-squares
-reduction. These rules preserve finite weighted values without clipping
-genuinely non-representable results.
+active branch. Omit a disabled site before subtracting the reference.
+Scale the remaining differences before a stable sum-of-squares reduction.
+These rules preserve finite weighted values without clipping genuinely
+non-representable results.
 
 The residual is evaluated directly as the complete affine combination
 \(\beta+\alpha w_i-\alpha w_j-y^{\mathrm{obs}}\). It is not reconstructed by
@@ -372,9 +387,9 @@ model. For one component, its observation rows are
 =\sqrt{c_r}(y_r^{\mathrm{obs}}-\beta_r),
 \]
 
-and positive L2 adds the rows
-\(\sqrt{\lambda}I w=\sqrt{\lambda}w^{\mathrm{ref}}\). The direct
-augmented solve avoids explicitly squaring its condition number.
+and each positive strength adds a row
+\(\sqrt{\lambda_i}w_i=\sqrt{\lambda_i}w_i^{\mathrm{ref}}\).
+The direct augmented solve avoids explicitly squaring its condition number.
 
 The implementation applies exact power-of-two scales to the component variables
 and objective rows before assembling the design. It also keeps the high and low
@@ -389,11 +404,13 @@ For an unregularized component, the internal gauge fixes the site with the
 largest scaled weighted degree and solves the remaining contrasts. The result is
 then shifted uniformly to the documented public gauge. This preserves the
 separator in exact arithmetic. Rounding the shifted weights or evaluating
-their affine prediction can change the binary64 result. Positive L2 removes
-the gauge mathematically. The implementation centers variables around the
-reference mean while retaining all site coordinates and the full
-\(\sqrt{\lambda}I\) block. It does not change one or two selected coordinates
-after solving in order to force an exact floating-point component sum.
+their affine prediction can change the binary64 result.
+
+With a single anchor, one can set that site's weight to its reference
+and solve for the contrasts. With several anchors, center the variables
+using the enabled references. Recover the minimizing translation for the
+computed contrasts before testing the actual rounded values. A small
+objective gap by itself can leave a large offset error for weak anchors.
 
 The augmented design remains the authoritative representation. For ordinary
 components with a conservative design-condition bound comfortably below the
@@ -418,8 +435,8 @@ Consider an unconstrained squared-loss component with \(n\) sites and
 optional L2 regularization. Let \(F(w)\) be its exact half-weighted sum
 of squares, including L2, evaluated on the returned binary64 weights
 and stored binary64 coefficients. Let \(F^\star\) denote the continuous
-minimum. The number of free coordinates \(p\) is \(n-1\) at zero L2
-strength and \(n\) otherwise. After scale reversal, gauge restoration
+minimum. The dimension \(p\) modulo free offsets is \(n-1\) without
+an anchor and \(n\) otherwise. After scale reversal, gauge restoration
 and any replacement or alignment, success requires proof that
 
 \[
@@ -428,20 +445,33 @@ and any replacement or alignment, success requires proof that
 
 Rounding individual contributions can inflate even a normal total.
 Conversely, a positive energy can round to zero. At exact zero, every
-positive-confidence affine residual must vanish and, under positive L2,
-every coordinate must equal its reference. For positive energy one can
+positive-confidence affine residual must vanish and every site of positive
+strength must equal its reference. For positive energy one can
 bound the right side from below by enclosing each source residual,
 taking the smallest magnitude in the enclosure and rounding each
 nonnegative contribution and its reduction downward.
 
-Positive L2 supplies the singular-value lower bound from its scaled
-\(\sqrt{\lambda}I\) block. Without L2, root a maximum-bottleneck spanning tree
-at the gauge anchor. The path structure of its inverse reduced incidence gives
-the conservative bound
-\(\sigma_{\min}\geq 1/\lVert T^{-1}\rVert_F\). The same proved identity/tree
-lower bound is used for normal, dense augmented, sparse augmented, and final
-quadratic ADMM candidates; dense SVD information remains a rank and condition
-diagnostic. Write \(f(x)=2^{-2D}F(w)\) in the scaled coordinates \(x\),
+With nonuniform strengths, a lower bound based only on the smallest
+positive strength can miss directions concentrated on unanchored sites.
+For an anchored component with Hessian \(A\), connect each positive-strength
+site to a fixed ground node with edge weight \(\lambda_i\). Retain a
+spanning tree and let \(T\) be its grounded Laplacian. Dropping nonnegative
+edge energies gives \(0\prec T\preceq A\). Thus for \(g=\nabla F(w)\),
+
+\[
+2(F-F^\star)=g^\mathsf{T}A^{-1}g\le g^\mathsf{T}T^{-1}g.
+\]
+
+The right side is a sum over tree edges. Each term is the square of the
+gradient sum below that edge divided by its weight. This gives a bound
+directly from source operands without forming a dense inverse.
+
+For uniform positive strength \(\lambda\), the scaled
+\(\sqrt{\lambda}I\) block gives a singular-value lower bound. Without L2,
+root a maximum-bottleneck spanning tree at the gauge anchor. The path
+structure of its inverse reduced incidence \(P^{-1}\) gives the bound
+\(\sigma_{\min}\geq 1/\lVert P^{-1}\rVert_F\).
+Write \(f(x)=2^{-2D}F(w)\) in the scaled coordinates \(x\),
 where each residual row has been multiplied by \(2^{-D}\). Combining the
 curvature bound with a bound on the scaled gradient gives
 \[
@@ -450,7 +480,7 @@ f(x)-f(x^\star)\leq
      {2\sigma_{\min}^2}.
 \]
 Both the gradient and the singular value must refer to the same scaled
-source problem. With positive L2, the strength itself bounds the unscaled
+source problem. A uniform positive strength bounds the unscaled
 curvature. Without L2, the tree bound must account for rounding the row
 coefficients. The gradient upper bound starts with binary64 intervals,
 can use supported wider arithmetic and may finally use a bounded exact
@@ -747,13 +777,17 @@ the exact inner theory. The hysteretic outer loop is a practical,
 realization-aware algorithm with inspectable path diagnostics; it is not claimed
 to be globally convergent for every candidate set.
 
-After the final active set is refitted, component-offset alignment is applied
-only to zero-L2 gauge components and only when exact binary64-input checks show
-that all component weight differences are unchanged. A successful refit must
-also retain a finite soft objective and satisfy every active hard row on the
-rounded predictions. Otherwise the unaligned refit is retained. Positive L2
-fixes the component means as part of the objective, so aligning such a fit to
-a previous iterate would change the optimization problem and is not performed.
+On each selection, the coupling graph includes positive-confidence
+observations, applicable hard rows and enabled soft penalties even at
+zero cost. One positive site strength protects the entire coupled block
+from optional alignment. A free block may follow a previous iterate only
+if every weight difference survives the translation exactly. After the
+final refit, require a finite soft objective and satisfaction of every
+active hard condition on the rounded predictions for a successful fit.
+If alignment would invalidate the refit, keep its unaligned weights.
+Every purely quadratic component retains the gap requirement above,
+including one that became pure after dropping a row. A general constrained
+ADMM component has no such gap guarantee.
 
 Let \(A\) be the final selected indices and \(C\) the full candidate set.
 At the accepted refit weights \(w^*\), the inner measurement RMS uses

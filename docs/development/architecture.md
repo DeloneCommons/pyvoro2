@@ -870,15 +870,15 @@ rows and periodic parallel observations are not collapsed. Zero-confidence
 rows remain columns but have zero effective weight and do not connect the
 informative graph.
 
-Public L2 strength is scalar. For evaluation and operator inspection,
-resolve it on the full point axis. The private site term for
-[#242](https://github.com/DeloneCommons/pyvoro2/issues/242) exercises
-the same arithmetic with nonuniform strengths. Model selection retains both
-site arrays, even when the observation and point counts coincide. Exclude
-zero strengths before evaluating displacements. Add each positive diagonal
-inside the complete site sum for a product and before rounding a matrix
-entry. The right-hand side retains its separate row, incidence and reference
-rounding stages.
+For [#242](https://github.com/DeloneCommons/pyvoro2/issues/242), the
+public `L2Regularization` term owns the scalar or site strength and the
+optional reference. Squared-loss fits support both strength forms. Validate
+the full site axis before taking a scalar path for a uniform block. The
+problem and operator share immutable site storage. Check projections and
+array layouts on reconstruction. Exclude zero strengths before evaluating
+displacements. Add each positive diagonal inside the complete site sum for
+a product and before rounding a matrix entry. The right-hand side retains
+its separate row, incidence and reference rounding stages.
 
 Count free modes on the positive-confidence graph. Each component with no
 positive anchor contributes one, including an isolated site. The rounded
@@ -886,10 +886,12 @@ matrix can lose an anchor. Gauge shifts and anchor suggestions instead use
 the full coupling graph so a hard restriction or an enabled penalty can
 keep two blocks together without proving uniqueness.
 
-Vector strengths remain outside solves, result packaging and v5. In
-particular, the smallest positive strength need not bound curvature from
-below when only some sites are anchored. Certification must use the source
-operands, independent of the rounded matrix and right-hand side.
+Direct generation and ADMM use each component's site strengths and
+references in the same local order. A positive strength protects the whole
+coupled component from optional alignment. With partial anchoring the
+smallest positive strength need not bound curvature from below. Certify
+each pure quadratic component on the final weights using the source
+operands, independently of the rounded matrix and right-hand side.
 
 The quadratic view is conservative: it is available for `SquaredLoss` with
 optional L2 regularization and no enabled positive-strength penalties.
@@ -964,15 +966,19 @@ for `power_weight_fit`, `realized_pair_diagnostics` and
 `self_consistent_power_fit`, including nested reports. Each numerical null
 has a local JSON Pointer reason. Structural absence has no numerical reason.
 
-A bound `FitModel` keeps row parameters in observation order and the
-regularization reference in site order. The active loop projects every mask
-from the full owner and calls the same resolved fixed solver for each
-selection and for the final refit. The selected problem supplies its loss
-map to the operator and its per-row maps to the hard checks. Source
+A bound `FitModel` keeps row parameters in observation order and both
+site vectors in point order, even when the axis lengths coincide. The
+active loop projects every mask from the full model and uses the same
+fixed solver for each selection and the final refit. The selected
+problem supplies its loss map to the operator and its per-row maps
+to the hard checks. Source
 measurements remain the basis of raw and algebraic diagnostics. Result
 ownership ties the exact model to the fit even on failure. Both observation
 and site axes survive in reports, including the candidate model and
-verified nested selection on active reports.
+verified nested selection on active reports. A structural null in
+`model.sites.regularization.scalar_strength` preserves vector input even
+when it is constant. The v5 writers reconstruct the public model, verify
+its fingerprint and check identification on the actual fitted rows.
 
 ADR 0015 makes active-set final state atomic. Outer termination and final-inner-
 fit status are distinct. Final realization/diagnostic layers are present only
