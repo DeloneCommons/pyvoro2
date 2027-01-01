@@ -201,7 +201,7 @@ def _fit_components(problem: SeparatorFitProblem) -> Iterator[_FitComponent]:
     if hard is not None:
         compact[hard.indices] = np.arange(hard.indices.size)
     penalties = np.zeros(obs.n_constraints, dtype=bool)
-    for enabled in _penalty_activity(problem.model):
+    for enabled in _penalty_activity(problem._resolved_model):
         penalties |= enabled
     squared = isinstance(problem.model.mismatch, SquaredLoss)
     for sites, group in zip(nodes, groups):
@@ -356,15 +356,15 @@ def fit_weights_from_separators(
 
     Bind observation vectors with ``model.bind(observations)`` before fitting.
     L2 strengths and references alone need no explicit binding. A strength
-    vector belongs to the squared-loss family with optional hard conditions
-    and soft intervals. Squared loss uses one unit across all observations.
-    Hard conditions and ordered soft intervals may use other units. Returned
-    residuals keep the source measurement unit.
+    vector belongs to the squared-loss family. Squared loss uses one unit
+    across all observations. Hard conditions and ordered penalties may use
+    other units. Returned residuals keep the source measurement unit.
 
     ``solver='direct'`` solves a purely quadratic model directly.
     ``solver='admm'`` executes ADMM whenever a component solve is required and
-    is required for Huber mismatch, positive-strength penalties or applicable
-    hard restrictions.  A no-work fit reports ``solver='none'`` and
+    is required for Huber mismatch, positive-strength penalty rows or applicable
+    hard restrictions. A scalar penalty on zero rows requires no work.
+    A no-work fit reports ``solver='none'`` and
     ``linear_backend=None``.  ``linear_backend`` selects dense NumPy or
     explicitly requested sparse SciPy linear algebra without size-based
     switching.  Zero-strength penalties are absent and do not force ADMM.
@@ -983,7 +983,7 @@ def _admm_coordinates(
     problem: SeparatorFitProblem, component: _FitComponent,
 ) -> _AdmmCoordinates:
     """Join data, applicable hard rows and enabled penalties by local row and unit."""
-    obs, model = problem.constraints, problem.model
+    obs, model = problem.constraints, problem._resolved_model
     rows = component.rows
     # Columns 0 and 1 are fraction and position. Omit a contribution before
     # arithmetic, even if a different term needs this row in the same unit.
@@ -997,8 +997,7 @@ def _admm_coordinates(
         enabled[hard_rows, hard_units] = True
     blocks: list[_PenaltyBlock] = []
     for penalty in model.penalties:
-        space = getattr(penalty, 'space', None) or obs.measurement
-        unit = int(space == 'position')
+        unit = int(penalty.space == 'position')
         for indices, term in _penalty_blocks(penalty, rows):
             enabled[indices, unit] = True
             blocks.append((indices, unit, term))

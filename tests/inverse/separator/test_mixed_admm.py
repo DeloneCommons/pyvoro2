@@ -514,6 +514,40 @@ def test_penalty_only_coordinate_sums_terms_and_keeps_source_order(backend):
     assert fit.objective.total == pytest.approx(.378, abs=1.e-9)
 
 
+@pytest.mark.parametrize('term', [
+    sep.SoftIntervalPenalty(0., 1., 1.), sep.ExponentialBoundaryPenalty(),
+    sep.ReciprocalBoundaryPenalty(),
+])
+def test_positive_scalar_strength_expands_to_no_rows_only_on_empty_axis(term):
+    full, _ = _images(confidence=(0., 0.))
+    empty = full.subset([False, False])
+    spec = sep.FitModel(
+        penalties=(term,), regularization=sep.L2Regularization(.5, [7., 9.]),
+    )
+    vector = replace(spec, penalties=(replace(term, strength=[]),))
+    for model in (spec, spec.bind(empty), vector.bind(empty)):
+        built = sep.build_power_fit_problem(empty, model=model)
+        assert built.model is model
+        assert built.quadratic_operator.normal_equations_characterize_fit
+        for method in ('direct', 'admm'):
+            fit = sep.fit_weights_from_separators(
+                POINTS, empty, model=model, solver=method, connectivity_check='none',
+            )
+            assert fit.is_optimal and fit.objective.total == 0.
+            assert fit.objective.penalty_terms == ((type(term).__name__, 0.),)
+            assert (fit.solver, fit.linear_backend, fit.n_iter) == ('none', None, 0)
+            np.testing.assert_array_equal(fit.weights, [7., 9.])
+    # The same reusable specification still couples nonempty rows at c=0.
+    with pytest.raises(ValueError, match='penalties'):
+        _ = sep.build_power_fit_problem(full, model=spec).quadratic_operator
+    with pytest.raises(ValueError, match="solver='admm'"):
+        sep.fit_weights_from_separators(POINTS, full, model=spec)
+    with pytest.raises(ValueError, match="fit_solver='admm'"):
+        sep.solve_self_consistent_power_weights(
+            POINTS, full, domain=BOX, model=spec, active0=[False, False],
+        )
+
+
 @pytest.mark.parametrize('lam', [0., .125])
 def test_disabled_and_empty_fixed_fits_keep_exact_isolated_references(lam, backend):
     obs = sep.resolve_separator_observations(
