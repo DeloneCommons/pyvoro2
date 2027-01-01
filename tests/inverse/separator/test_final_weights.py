@@ -473,7 +473,7 @@ def test_unrelated_result_error_propagates_after_solve(monkeypatch):
     def fail(*args, **kwargs):
         raise ValueError('unrelated result error')
 
-    monkeypatch.setattr(solver, 'build_power_fit_result', fail)
+    monkeypatch.setattr(solver, '_build_power_fit_result', fail)
     with pytest.raises(ValueError, match='unrelated result error'):
         sep.fit_weights_from_separators(POINTS, [(0, 1, .5)])
 

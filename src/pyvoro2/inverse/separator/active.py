@@ -63,7 +63,7 @@ from .constraints import (
     SeparatorObservations,
     resolve_separator_observations,
 )
-from .model import FitModel, _model_parameters, _model_specification
+from .model import FitModel, _model_parameters, _model_specification, _require_scalar_l2
 from ._quadratic import _require_scipy_sparse
 from .realize import (
     _bind_realization,
@@ -1479,6 +1479,7 @@ def solve_self_consistent_power_weights(
         require_unmasked(options, name='options')
 
     model = _model_specification(model)
+    _require_scalar_l2(model)
     if isinstance(constraints, SeparatorObservations):
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')

@@ -21,6 +21,7 @@ from typing import Iterator, Literal, Sequence
 
 import numpy as np
 
+from ..._internal.validation import require_unmasked
 from ._numerics import (
     _ldexp,
     _finite_product_exponents,
@@ -217,7 +218,7 @@ def _round_translated_weights(
 def _recover_uniform_offset(
     unknown: np.ndarray, reference: np.ndarray, exponent: int,
 ) -> np.ndarray:
-    """Remove any fitted mean bias before rounding the direct candidate."""
+    """Remove fitted mean bias before rounding a direct or ADMM weight vector."""
     # Uniform positive strengths cancel. Extract all 53-bit significands
     # together, then reverse scaling and accumulate in unbounded integers.
     mantissa, power = np.frexp(unknown)
@@ -675,7 +676,6 @@ def _scaled_difference_parts(
 class _PreparedQuadratic(_QuadraticSource):
     anchor: int
     sqrt_strength: np.ndarray
-    reference_mean: float
     variable_exponent: int
     design_exponent: int
     observation_coefficient: np.ndarray
@@ -959,9 +959,8 @@ class _PreparedQuadratic(_QuadraticSource):
             ),
         )
 
-    def weights_from_unknown(
-        self, unknown: np.ndarray, *, direct: bool = False,
-    ) -> np.ndarray:
+    def weights_from_unknown(self, unknown: np.ndarray) -> np.ndarray:
+        """Recover the minimizing offset before any use of the fitted weights."""
         scaled = np.asarray(unknown, dtype=np.float64)
         if not np.all(np.isfinite(scaled)):
             raise QuadraticNumericalError(
@@ -977,7 +976,7 @@ class _PreparedQuadratic(_QuadraticSource):
                 contrasts, self.lambda_regularize, self.reference,
                 exponent=self.variable_exponent,
             )
-        if direct and self.full_design:
+        if self.full_design:
             return _recover_uniform_offset(
                 scaled, self.reference, self.variable_exponent,
             )
@@ -989,18 +988,12 @@ class _PreparedQuadratic(_QuadraticSource):
             raise QuadraticNumericalError(
                 'quadratic optimum is outside the binary64 weight range'
             )
-        if self.full_design:
-            weights = _stable_sum(
-                np.asarray(contrast_values, dtype=np.float64),
-                self.reference_mean,
-            )
-        else:
-            weights = np.zeros(self.n_sites, dtype=np.float64)
-            free = np.arange(self.n_sites, dtype=np.int64) != self.anchor
-            weights[free] = contrast_values
-            # Preserve the historical public gauge (site zero equals zero)
-            # even though the numerical solve anchors the strongest site.
-            weights = _stable_scaled_difference(weights, weights[0], 1.0)
+        weights = np.zeros(self.n_sites, dtype=np.float64)
+        free = np.arange(self.n_sites, dtype=np.int64) != self.anchor
+        weights[free] = contrast_values
+        # Preserve the public site-zero gauge even though the numerical
+        # solve anchors the strongest site.
+        weights = _stable_scaled_difference(weights, weights[0], 1.0)
         if not np.all(np.isfinite(weights)):
             raise QuadraticNumericalError(
                 'quadratic optimum is outside the binary64 weight range'
@@ -1303,7 +1296,6 @@ def _prepare_design(
         reference=source.reference,
         lambda_regularize=source.lambda_regularize,
         enabled=source.enabled,
-        reference_mean=reference_mean,
         variable_exponent=variable_exponent,
         design_exponent=design_exponent,
         observation_coefficient=np.asarray(
@@ -2367,6 +2359,22 @@ def _gap_certified(
     )
 
 
+def _checked_candidate(
+    prepared: _QuadraticSource, weights: np.ndarray,
+) -> np.ndarray:
+    """Reject invalid inputs before attempting a proof or a replacement."""
+    candidate = np.asarray(require_unmasked(weights, name='weights'), dtype=np.float64)
+    if candidate.shape != (prepared.n_sites,) or not np.all(np.isfinite(candidate)):
+        raise QuadraticNumericalError(
+            'quadratic solve produced non-finite weights or invalid shape'
+        )
+    if not math.isfinite(_quadratic_objective(prepared, candidate)):
+        raise QuadraticNumericalError(
+            'quadratic solution has a non-finite authoritative objective'
+        )
+    return candidate
+
+
 def _certify(
     prepared: _QuadraticSource,
     factor: _LeastSquaresFactor | None,
@@ -2377,16 +2385,7 @@ def _certify(
 ) -> np.ndarray:
     """Certify the source objective on these exact public binary64 values."""
 
-    candidate = np.asarray(weights, dtype=np.float64)
-    if candidate.shape != (prepared.n_sites,) or not np.all(np.isfinite(candidate)):
-        raise QuadraticNumericalError(
-            'quadratic solve produced non-finite weights or invalid shape'
-        )
-    if not math.isfinite(_quadratic_objective(prepared, candidate)):
-        raise QuadraticNumericalError(
-            'quadratic solution has a non-finite authoritative objective'
-        )
-
+    candidate = _checked_candidate(prepared, weights)
     if isinstance(prepared.lambda_regularize, np.ndarray):
         if _tree_gap_certified(prepared, candidate):
             return candidate
@@ -2477,7 +2476,7 @@ class QuadraticWeightSystem:
         target_hint: np.ndarray,
         row_strength: np.ndarray,
         reference: np.ndarray,
-        lambda_regularize: float,
+        lambda_regularize: float | np.ndarray,
         *,
         backend: Literal['dense', 'sparse'] = 'dense',
         rhs_hints: Sequence[np.ndarray] = (),
@@ -2512,7 +2511,7 @@ def _solve_prepared_quadratic(
 
     try:
         unknown = _solve_rhs_parts(factor, prepared.rhs_parts)
-        weights = prepared.weights_from_unknown(unknown, direct=True)
+        weights = prepared.weights_from_unknown(unknown)
     except (QuadraticNumericalError, FloatingPointError, OverflowError) as exc:
         if isinstance(factor, _NormalEquationFactor):
             raise
@@ -2690,23 +2689,36 @@ def certify_quadratic_component_candidate(
     source = _quadratic_source(
         I, J, alpha, beta, target, confidence, reference, lambda_regularize,
     )
-    if isinstance(source.lambda_regularize, np.ndarray):
-        # The tree proof has no dependence on the rounded design, its
-        # representability or any factor metadata.
-        return _certify(source, None, weights, allow_recovery=allow_recovery)
-    prepared = _prepare_design(source)
-    if not prepared.enabled.size and prepared.anchor != 0:
-        # Final public certification uses one factor-independent gauge-fixed
-        # design.  Site zero is the documented connected-component output
-        # gauge and is independent of the candidate-generation backend.
-        prepared = replace(prepared, anchor=0)
-    return _certify(
-        prepared,
-        _CertificationFactor(prepared),
-        np.asarray(weights, dtype=np.float64),
-        allow_recovery=allow_recovery,
-        required_mean=required_mean,
-    )
+    try:
+        if isinstance(source.lambda_regularize, np.ndarray):
+            # The tree proof is independent of the rounded design.
+            return _certify(source, None, weights, allow_recovery=allow_recovery)
+        prepared = _prepare_design(source)
+        if not prepared.enabled.size and prepared.anchor != 0:
+            # Final certification uses the public site-zero gauge.
+            prepared = replace(prepared, anchor=0)
+        return _certify(
+            prepared, _CertificationFactor(prepared), weights,
+            allow_recovery=allow_recovery, required_mean=required_mean,
+        )
+    except QuadraticNumericalError:
+        # A scale failure in the auxiliary certification design cannot
+        # invalidate an exact proof on the supplied binary64 values.
+        current = _checked_candidate(source, weights)
+        if _is_exact_zero_objective(source, current):
+            return current
+        # A converged ADMM iterate may miss an attainable zero by one bit.
+        # Search only on the original loss rows, never on a weight-step RHS.
+        if not allow_recovery:
+            raise
+        zero = _zero_objective_candidate(source, recover=True)
+        if zero is None:
+            raise
+        if required_mean is not None:
+            zero = _shift_to_required_mean(zero, required_mean)
+            if not _is_exact_zero_objective(source, zero):
+                raise
+        return _checked_candidate(source, zero)
 
 
 __all__ = [
