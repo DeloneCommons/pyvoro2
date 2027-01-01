@@ -44,14 +44,23 @@ working slope and offset pair for fractions is
 Use the stored operands for each map independently.
 
 The extended family has one squared-loss unit, at most one interval
-or fixed value with one unit per hard row, and ordered soft interval
-penalties with one unit per term. Bind row parameters to the ordered
+or fixed value with one unit per hard row, and ordered penalties with
+one unit per term. Bind row parameters to the ordered
 observations before selection. Validate every entry, including disabled
 ones. Zero confidence, false applicability and zero penalty strength
 disable only their respective contributions before arithmetic. Hard
-endpoints may coincide. Soft widths must be positive. Huber mismatch
-and exponential and reciprocal penalties require scalar source-space
-terms, full hard applicability and scalar L2 strength.
+endpoints may coincide. Penalty widths must be positive. Huber mismatch
+requires scalar source-space terms, full hard applicability and scalar
+L2 strength. A site reference vector remains valid.
+
+Under [#253](https://github.com/DeloneCommons/pyvoro2/issues/253), include
+exponential and reciprocal penalties in the squared-loss family alongside
+soft intervals. Mix and repeat terms in declaration order. Each endpoint
+and strength independently takes a scalar or a vector in observation
+order. A penalty inherits the source measurement unless given its own
+`space`. Keep `margin`, `tau` and `epsilon` scalar. Use all supplied
+parameters without rescaling. Evaluate the complete affine expression
+in the penalty's unit directly from the stored map.
 
 Under [#242](https://github.com/DeloneCommons/pyvoro2/issues/242), the
 squared-loss family accepts a scalar or a vector of nonnegative L2 strengths.
@@ -318,6 +327,13 @@ change the selected derivative.
 
 ### Existing scalar-penalty strengths
 
+On each row, let \(a,b\) denote the endpoints, \(m\) the margin and
+\(s\) the strength of the term being evaluated. Both boundary penalties
+require \(a<b\), \(2m\le b-a\) and \(s\ge0\). Check overlap on the exact
+values of the binary64 inputs, including for disabled rows and for scalar
+endpoints with an empty strength vector. The exponential requires
+\(m\ge0\) and \(\tau>0\).
+
 `SoftIntervalPenalty` retains the value
 
 \[
@@ -400,11 +416,17 @@ clipped to the largest finite float.
 
 ### Zero strength
 
-A scalar penalty with strength zero is mathematically absent. Its value and
+A penalty with strength zero on a row is absent on that row. Its value and
 derivatives are exactly zero without evaluating exponentials, reciprocals, or
 other branch expressions. It does not force ADMM, hide the quadratic operator,
 couple observation components, or change the fitted solution. Reports may
 retain an exactly zero named component.
+
+Conversely, an enabled penalty still couples its endpoints on a flat
+zero-cost branch, even at zero confidence. For all three penalties,
+a scalar strength on an empty observation axis expands to zero rows.
+The [solver rules](0008-separator-solver-and-linear-backend.md) apply
+to the actual observations.
 
 ### Hard-bound tolerance and reporting
 

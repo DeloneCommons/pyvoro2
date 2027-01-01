@@ -236,6 +236,15 @@ null explicitly so scalar zero survives replay. Independently, `reference`
 is null when omitted or a full site vector, including disabled entries.
 Both nulls are structural.
 
+For [#253](https://github.com/DeloneCommons/pyvoro2/issues/253), keep
+the v5 keys for exponential and reciprocal boundary terms. Each of
+`lower`, `upper` and `strength` independently records a JSON number
+for scalar input or a row array for vector input. A constant vector
+remains an array. A zero-row selection preserves scalars and selects
+`[]` from each vector. Keep one resolved `space` and scalar `margin`
+and `tau` or `epsilon`. Replay the saved unit. Hard and soft interval
+records retain their existing `broadcast` entries.
+
 The full candidate and selected models keep identical complete site
 parameters and input forms. Scalar snapshots and fingerprints are unchanged.
 A constant vector and its matching scalar have different model fingerprints

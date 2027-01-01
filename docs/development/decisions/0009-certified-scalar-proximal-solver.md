@@ -57,6 +57,13 @@ applicable coordinate. A row can have two independent scalar updates.
 The common weight step counts site regularization once. The existing
 scalar certificates and work limits apply to each update.
 
+For [#253](https://github.com/DeloneCommons/pyvoro2/issues/253), resolve
+each enabled boundary term to scalar parameters on its local row and
+unit before compilation. Share a compiled penalty list only for identical
+ordered sequences, including repeats and shape parameters. Exclude
+disabled terms before evaluation. The same array eligibility, scalar
+fallback and cache rules below apply to these groups.
+
 Every binary64 input denotes its exact real dyadic value. Complete ADR 0007
 source expressions are evaluated before derived intermediates are rounded. In
 particular, exponential boundaries use `lower + margin - y` and

@@ -1164,9 +1164,8 @@ keyword-only `space=None`. Both hard terms also accept keyword-only
 and `"position"` for `measurement` and `space`. `FitModel.bind(obs)`
 validates [row parameters and term spaces](../reference/inverse/separator.md#binding-model-terms).
 Fixed and active fits, problems, trial results and reports support these
-terms with squared loss. Huber and boundary penalties remain scalar in the
-source unit. `SeparatorFitProblem` exposes `loss_space`, `loss_target` and
-`predict_loss` alongside source measurements. `PowerFitBounds` maps
+terms with squared loss. `SeparatorFitProblem` exposes `loss_space`,
+`loss_target` and `predict_loss` alongside source measurements. `PowerFitBounds` maps
 applicable rows by `constraint_indices`, `spaces` and `row_ids`.
 `PowerFitObjectiveBreakdown` adds `hard_by_space` and `hard_worst_row`
 using `HardConstraintSummary` and `HardConstraintWorstRow`. Both fit result
@@ -1180,6 +1179,13 @@ require no explicit `bind(obs)`. Observation vectors still require it.
 `SeparatorFitProblem` and `SeparatorQuadraticOperatorView` expose
 `regularization_strength` as `float | np.ndarray` and share the full
 resolved reference vector. See the [worked example](../guide/inverse/separator-fitting.md#fit-two-images-of-one-pair).
+
+Under [#253](https://github.com/DeloneCommons/pyvoro2/issues/253),
+`ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` retain their
+five positional parameters and defaults and add keyword-only `space=None`.
+Squared-loss models accept independent row vectors for `lower`, `upper`
+and `strength` and one unit per penalty. Huber models still require scalar
+source-space terms, full hard applicability and scalar L2 strength.
 
 The public row-only chain
 
