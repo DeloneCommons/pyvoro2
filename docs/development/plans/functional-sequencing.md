@@ -866,6 +866,28 @@ limitations. The realization-aware facade may become a stable callable
 interface only after its final-state and contact-status semantics are reliable;
 a stable API does **not** promise universal active-set convergence.
 
+### Separator validation backlog
+
+**Deferred · Low priority.** Revisit these checks during the separator API
+and report review. Both cases were reproduced on
+[`f6a233ab`](https://github.com/DeloneCommons/pyvoro2/commit/f6a233abacec4d89e09c89b65f4314aa863daa1d).
+In both examples the original problem supplies a consistent operator and
+the solver exports the correct graph.
+
+- **Operator reconstruction** ([#249](https://github.com/DeloneCommons/pyvoro2/issues/249)).
+  A view built from individual fields can pair a new L2 reference with the
+  old `regularized_normal_rhs`. An external solver can then use the wrong
+  right-hand side. A `deepcopy` or pickle round trip can also leave both
+  right-hand-side arrays writable. After changing the model, rebuild the
+  problem and use its [`quadratic_operator`](../../reference/inverse/separator.md#problem-owned-graph-and-quadratic-views).
+- **Edited v5 reports** ([#250](https://github.com/DeloneCommons/pyvoro2/issues/250)).
+  Both [JSON writers](../../reference/inverse/separator.md#report-schema-and-source-provenance)
+  recheck the offset-identification flags but can accept inconsistent
+  `fully_connected` or `n_components` values. For example, an edited
+  `effective_graph` can claim connectivity while listing an isolated site
+  and a separate pair. Regenerate the report from the original result
+  before relying on its connectivity summary.
+
 ## Validation, compatibility and stop conditions
 
 - Preserve scientific correctness and scope; before v0.9.0 publication use
@@ -950,6 +972,7 @@ records the current disposition.
 | 2026-12-10 | Revision 0.10: record P3 independent acceptance at `9fd17c19`, tree `fa7bd6b6`, integration at `3cfbb945` through #184 and closure of #181 and the selected shared-contact performance campaign. G1b-D0 admission research is complete; select established-input G1b first with a common initial 2D/3D architecture and a clean future native-provider boundary. Prefer separately scoped native lineage after G1b and before realization-heavy inverse development, preserving I0/I1 independence. Public result, metric and failure-policy choices and both production implementation scopes remain unapproved; no release scope or milestone. |
 | 2026-12-10 | Revision 0.11 recorded approval of the bounded result lifecycle/public API and consumer correction under #186 before G1b. Independent acceptance was pending at that revision. G1b, native lineage, performance and release boundaries were unchanged. |
 | 2026-12-13 | Revision 0.12 records lifecycle acceptance and integration through #187, the published G1b-D0 evidence, the established-input G1b contract under ADR 0029 and deferred #188 reassessment after G1b acceptance. Preserve #182 sequencing and inverse independence. No implementation or release scope is activated. |
+| 2027-01-01 | Recorded two [deferred separator checks](#separator-validation-backlog) from the review of [#247](https://github.com/DeloneCommons/pyvoro2/pull/247). Revision 0.12 sequencing and release scope remain unchanged. |
 
 Package 2 closure: [PR #175](https://github.com/DeloneCommons/pyvoro2/pull/175)
 received independent acceptance at `9029ac86` and was integrated into `dev` as
