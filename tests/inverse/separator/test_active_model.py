@@ -531,7 +531,11 @@ def test_disabled_terms_keep_direct_and_empty_selection_owns_sites(backend):
     points, box, obs, model = _images()
     model = replace(
         model, feasible=replace(model.feasible, applicable=False),
-        penalties=[sep.SoftIntervalPenalty(0., 1., [0., 0.])],
+        penalties=(
+            sep.SoftIntervalPenalty(0., 1., [0., 0.]),
+            sep.ExponentialBoundaryPenalty([0., .5], 2., strength=0., space='p'),
+            sep.ReciprocalBoundaryPenalty(strength=[0., -0.]),
+        ),
         regularization=sep.L2Regularization(0., [.125, -.125]),
     )
     result = sep.solve_self_consistent_power_weights(
@@ -546,6 +550,8 @@ def test_disabled_terms_keep_direct_and_empty_selection_owns_sites(backend):
         empty = restored.fit.model
         assert empty._observations.n_constraints == 0
         assert empty.penalties[0].strength.size == empty.feasible.space.size == 0
+        assert empty.penalties[1].lower.size == empty.penalties[2].strength.size == 0
+        assert empty.penalties[1].strength == 0.
         assert empty.regularization.reference.tolist() == [.125, -.125]
         report = restored.to_report()
         assert report['active_mask'] == [False, False]

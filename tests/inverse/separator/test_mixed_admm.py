@@ -442,15 +442,18 @@ def test_local_penalty_specs_and_repeated_dynamic_keys(distinct, monkeypatch):
         assert batches == [distinct, distinct]
 
 
-def test_boundary_groups_use_ordered_terms_and_separate_caches(monkeypatch):
-    # Identical dynamic inputs across three parameter sets. Two permit
-    # array certificates, the third also contains a reciprocal term.
+@pytest.mark.parametrize('distinct', [False, True])
+def test_boundary_groups_use_ordered_terms_and_separate_caches(monkeypatch, distinct):
+    # Repeat the same inputs with three shared parameter sets or one
+    # distinct set per row. Every third row includes a reciprocal term.
     inputs = [k/100 for k in range(8)] + [0., .01]
     v = np.repeat(inputs, 3)
     obs = sep.resolve_separator_observations(
         [(0., 0.), (2., 0.)], [(0, 1, 0.)]*len(v),
     )
     lower = [0., 1/16, 0.]*len(inputs)
+    if distinct:
+        lower = [a + (k//3)/1024 for k, a in enumerate(lower)]
     strength = [0., 0., 1/1024]*len(inputs)
     exp = sep.ExponentialBoundaryPenalty(lower, 1., 1/8, 1/16, 1/4, space='p')
     soft = sep.SoftIntervalPenalty(.25, .5, .5, space='position')
@@ -461,11 +464,12 @@ def test_boundary_groups_use_ordered_terms_and_separate_caches(monkeypatch):
     built = _build(owner)
     c = _coordinates(built)
     np.testing.assert_array_equal(c.fit_rows, np.arange(len(v)))
-    assert c.position.all() and len(c.groups) == 3
+    assert c.position.all() and len(c.groups) == (len(v) if distinct else 3)
     for k, (indices, spec) in enumerate(c.groups):
-        np.testing.assert_array_equal(indices, np.arange(k, len(v), 3))
+        expected = [k] if distinct else np.arange(k, len(v), 3)
+        np.testing.assert_array_equal(indices, expected)
         kinds = [p.kind for p in spec.objective.penalties]
-        middle = ['soft', 'reciprocal'] if k == 2 else ['soft']
+        middle = ['soft', 'reciprocal'] if k % 3 == 2 else ['soft']
         assert kinds == ['exponential', *middle, 'exponential']
     # One common position on every row. Count the interleaved copies
     # independently of the group order and the row's unit conversion.
@@ -496,7 +500,10 @@ def test_boundary_groups_use_ordered_terms_and_separate_caches(monkeypatch):
         v, c.target, c.confidence, model=owner, rho=1., y_lo=None, y_hi=None,
         coordinates=c,
     )
-    assert batches == [8, 8] and reciprocal_calls == inputs[:8]
+    if distinct:
+        assert not batches and reciprocal_calls == inputs
+    else:
+        assert batches == [8, 8] and reciprocal_calls == inputs[:8]
     for actual, x, a, s in zip(y, v, lower, strength):
         # All roots are strictly between epsilon and margin. The soft
         # lower bound is active and both copies of the exponential count.
@@ -792,6 +799,26 @@ def test_extreme_boundary_is_omitted_before_arithmetic_or_fails_honestly(cls):
     assert failure.weights is failure.radii is failure.objective is None
 
 
+def test_disabled_boundaries_restore_the_operator_with_hard_rows_still_separate():
+    _, owner = _images('boundary')
+    disabled = tuple(replace(p, strength=[0., -0.]) for p in owner.penalties)
+    constrained = replace(owner, penalties=disabled)
+    problem = _build(constrained)
+    assert problem.bounds.row_ids == _row_ids(owner._observations)
+    assert not problem.quadratic_operator.normal_equations_characterize_fit
+    with pytest.raises(ValueError, match="solver='admm'"):
+        _solve(constrained, solver='direct')
+
+    free = replace(constrained, feasible=None)
+    assert _build(free).quadratic_operator.normal_equations_characterize_fit
+    fit = _solve(free, solver='direct')
+    control = _solve(replace(free, penalties=()), solver='direct')
+    assert fit.is_optimal and control.is_optimal
+    assert fit.solver == 'direct' and fit.objective.penalties_total == 0.
+    np.testing.assert_array_equal(fit.weights, control.weights)
+    assert fit.objective.total == control.objective.total
+
+
 @pytest.mark.parametrize('lam', [0., .125])
 def test_disabled_and_empty_fixed_fits_keep_exact_isolated_references(lam, backend):
     obs = sep.resolve_separator_observations(
@@ -800,7 +827,11 @@ def test_disabled_and_empty_fixed_fits_keep_exact_isolated_references(lam, backe
     model = sep.FitModel(
         sep.SquaredLoss(space='f'),
         feasible=sep.FixedValue([1.e308], space=['p'], applicable=[False]),
-        penalties=(sep.SoftIntervalPenalty(1.e307, 1.e308, [0.]),),
+        penalties=(
+            sep.SoftIntervalPenalty(1.e307, 1.e308, [0.]),
+            sep.ExponentialBoundaryPenalty([1.e307], 1.e308, strength=[0.]),
+            sep.ReciprocalBoundaryPenalty(1.e307, [1.e308], strength=0., space='p'),
+        ),
         regularization=sep.L2Regularization(lam, [7., 9.]),
     ).bind(obs)
     _, empty = model._select([False])
@@ -814,7 +845,9 @@ def test_disabled_and_empty_fixed_fits_keep_exact_isolated_references(lam, backe
             assert fit.is_optimal and fit.objective.total == 0.
             assert (fit.solver, fit.linear_backend, fit.n_iter) == ('none', None, 0)
             np.testing.assert_array_equal(fit.weights, [7., 9.])
-            assert fit.objective.penalty_terms == (('SoftIntervalPenalty', 0.),)
+            assert fit.objective.penalty_terms == tuple(
+                (type(p).__name__, 0.) for p in model.penalties
+            )
             saved = fit.to_report(owner._observations)['model']
             assert saved['sites']['regularization']['reference'] == [7., 9.]
             assert saved['feasible']['applicable'] == owner.feasible.applicable.tolist()

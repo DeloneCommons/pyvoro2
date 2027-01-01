@@ -661,6 +661,14 @@ def test_active_owners_must_agree_even_at_zero_cost_or_without_weights(
         # Valid in isolation. Selection must still preserve form and order.
         _roundtrip(nested, tmp_path)
         _reject(changed, tmp_path)
+    reordered = copy.deepcopy(report)
+    nested = reordered['fit']
+    nested['model']['penalties'].reverse()
+    if not conflict:
+        nested['objective_breakdown']['penalty_terms'].reverse()
+    _refresh(nested)
+    _roundtrip(nested, tmp_path)
+    _reject(reordered, tmp_path)
     for nested in (False, True):
         for key, value in (('scalar_strength', 1.), ('reference', None),
                            ('strength', [.5, 1.])):
