@@ -212,6 +212,7 @@ class SeparatorObservations(_ObservationIdentityStorage):
                 self.confidence,
                 name='SeparatorObservations.confidence',
                 n=m,
+                preserve_nonzero=True,
             ),
             dtype=np.float64,
         )
@@ -560,7 +561,9 @@ def resolve_separator_observations(
     if confidence is None:
         omega = np.ones(m, dtype=np.float64)
     else:
-        omega = coerce_finite_vector(confidence, name='confidence', n=m)
+        omega = coerce_finite_vector(
+            confidence, name='confidence', n=m, preserve_nonzero=True,
+        )
         if np.any(omega < 0):
             raise ValueError('confidence must be non-negative')
 

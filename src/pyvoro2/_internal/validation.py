@@ -238,7 +238,15 @@ def _require_real_scalar_kind(value: object, *, name: str) -> object:
     return value
 
 
-def require_finite_real(value: object, *, name: str) -> float:
+def _require_exact_zero(value: object, *, name: str) -> None:
+    """Check a converted zero against the original real, without narrowing it."""
+    if value != 0:
+        raise ValueError(f'{name} contains a nonzero value rounded to zero')
+
+
+def require_finite_real(
+    value: object, *, name: str, preserve_nonzero: bool = False,
+) -> float:
     """Return a finite float from a non-Boolean real numeric scalar."""
 
     real_value = _require_real_scalar_kind(value, name=name)
@@ -248,6 +256,8 @@ def require_finite_real(value: object, *, name: str) -> float:
         raise ValueError(f'{name} must be finite real numeric scalar') from None
     if not np.isfinite(result):
         raise ValueError(f'{name} must be finite real numeric scalar')
+    if preserve_nonzero and result == 0.0:
+        _require_exact_zero(real_value, name=name)
     return result
 
 
@@ -260,10 +270,12 @@ def require_positive_finite_real(value: object, *, name: str) -> float:
     return result
 
 
-def require_nonnegative_finite_real(value: object, *, name: str) -> float:
+def require_nonnegative_finite_real(
+    value: object, *, name: str, preserve_nonzero: bool = False,
+) -> float:
     """Return a non-negative finite real scalar."""
 
-    result = require_finite_real(value, name=name)
+    result = require_finite_real(value, name=name, preserve_nonzero=preserve_nonzero)
     if result < 0.0:
         raise ValueError(f'{name} must be a non-negative finite real scalar')
     return result
@@ -559,10 +571,15 @@ def _real_float64_array(arr: np.ndarray, *, name: str) -> np.ndarray:
     return result
 
 
-def _finite_float64_array(arr: np.ndarray, *, name: str) -> np.ndarray:
+def _finite_float64_array(
+    arr: np.ndarray, *, name: str, preserve_nonzero: bool = False,
+) -> np.ndarray:
     result = _real_float64_array(arr, name=name)
     if not np.all(np.isfinite(result)):
         raise ValueError(f'{name} must contain only finite values')
+    if preserve_nonzero:
+        for value in arr[result == 0.0]:
+            _require_exact_zero(value, name=name)
     return result
 
 
