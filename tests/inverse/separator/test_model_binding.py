@@ -494,6 +494,8 @@ def test_only_a_scalar_broadcasts(m, parameter):
     (sep.FitModel(penalties=[sep.SoftIntervalPenalty(0., 1., [0., 0.])]), True),
     (sep.FitModel(penalties=[sep.SoftIntervalPenalty([0., 0.], 1., 1.)]), True),
     (sep.FitModel(penalties=[sep.SoftIntervalPenalty(0., [1., 1.], 1.)]), True),
+    (sep.FitModel(penalties=[sep.ExponentialBoundaryPenalty(lower=[0., .1])]), True),
+    (sep.FitModel(penalties=[sep.ReciprocalBoundaryPenalty(strength=[0., 0.])]), True),
 ])
 def test_solve_and_explicit_vector_binding(spec, vectors, monkeypatch):
     from pyvoro2.inverse.separator import active

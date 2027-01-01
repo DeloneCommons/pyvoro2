@@ -3,6 +3,7 @@
 import copy
 from dataclasses import replace
 import json
+import math
 import pickle
 import sys
 import warnings
@@ -53,7 +54,6 @@ def _term(saved):
             'Interval': sep.Interval, 'FixedValue': sep.FixedValue,
             'SoftIntervalPenalty': sep.SoftIntervalPenalty,
         }[kind](**data)
-    data.pop('space')
     return {
         'ExponentialBoundaryPenalty': sep.ExponentialBoundaryPenalty,
         'ReciprocalBoundaryPenalty': sep.ReciprocalBoundaryPenalty,
@@ -95,6 +95,107 @@ def _replay(report, obs):
                       'edge_diagnostics', 'objective_breakdown'):
             assert trial[field] == report[field]
     return problem
+
+
+def _roundtrip(report, tmp_path):
+    path = tmp_path / 'boundary.json'
+    text = sep.dumps_report_json(report, sort_keys=True)
+    sep.write_report_json(report, path, sort_keys=True)
+    assert path.read_text(encoding='utf-8').rstrip('\n') == text
+    decoded = json.loads(text)
+    assert decoded == report
+    return decoded
+
+
+@pytest.mark.parametrize('cls, strength, shape, expected, fingerprint', [
+    (sep.ExponentialBoundaryPenalty, 1., 2.**-53,
+     [math.exp(1-k/2) for k in (-1, 0, 1, 2)],
+     '6429727966395d045144e7791faf6a50c4fa3b1733c20de0430a814e21270ede'),
+    (sep.ReciprocalBoundaryPenalty, 2.**-54, 2.**-54, [2.5, 1.5, .5, 0.],
+     '3d519b817981b333d1e3603db5fd3753399d6025bf45b326bd7797002526a362'),
+])
+def test_distinct_boundary_energies_at_one_rounded_position(
+    cls, strength, shape, expected, fingerprint, tmp_path,
+):
+    points = [(0., 0.), (2., 0.)]
+    scalar = cls(1., 2., 2.**-53, strength, shape)
+    vector = cls([1.], [2.], 2.**-53, [strength], shape, space='p')
+    for measurement, target, term in (('p', 1., scalar), ('f', .5, vector)):
+        obs = sep.resolve_separator_observations(
+            points, [(0, 1, target)], measurement=measurement,
+        )
+        model = sep.FitModel(penalties=[term])
+        if term is vector:
+            model = model.bind(obs)
+        problem = sep.build_power_fit_problem(obs, model=model)
+        for k, cost in zip((-1, 0, 1, 2), expected):
+            # Position is exactly 1 + k*2^-54, including hits at epsilon
+            # and margin. Rounding the position first loses every difference.
+            weights = [k*2.**-52, 0.]
+            trial = sep.build_power_fit_result(
+                problem, weights, status='trial', converged=False,
+                canonicalize_gauge=False,
+            )
+            assert trial.predicted_position.tolist() == [1.]
+            assert trial.residuals.tolist() == [target*k*2.**-54]
+            assert trial.objective.penalties_total == pytest.approx(
+                cost, rel=2.e-15, abs=0.,
+            )
+            report = _roundtrip(trial.to_report(obs), tmp_path)
+            if term is scalar:
+                # Scalar position snapshots from dev at bfab36f.
+                assert report['model_fingerprint'] == 'sha256:' + fingerprint
+            assert report['model']['penalties'][0]['space'] == 'position'
+            row, = report['fit_records']
+            assert row['predicted'] == target and row['residual'] == target*k*2.**-54
+            saved, = report['objective_breakdown']['penalty_terms']
+            assert saved['name'] == cls.__name__
+            assert saved['value'] == trial.objective.penalties_total
+            assert _replay(report, obs).objective_breakdown(weights) == trial.objective
+
+
+@pytest.mark.parametrize('cls', [
+    sep.ExponentialBoundaryPenalty, sep.ReciprocalBoundaryPenalty,
+])
+@pytest.mark.parametrize('m', [0, 1, 2])
+def test_boundary_fields_keep_independent_forms_and_v1_identity(cls, m, tmp_path):
+    obs = _observations(ROWS[:m], allow_empty=True)
+    terms = [cls(0., 1., .25, 1/32, .125, space='position')]
+    for name in ('lower', 'upper', 'strength'):
+        terms.append(replace(terms[-1], **{name: [getattr(terms[0], name)] * m}))
+    fingerprints = set()
+    for k, term in enumerate(terms):
+        bound = sep.FitModel(penalties=(term,)).bind(obs)
+        built = sep.build_power_fit_problem(obs, model=bound)
+        trial = sep.build_power_fit_result(
+            built, [0., 0.], status='trial', converged=False, canonicalize_gauge=False,
+        )
+        report = _roundtrip(trial.to_report(obs, use_ids=True), tmp_path)
+        record, = report['model']['penalties']
+        shape = 'tau' if cls is sep.ExponentialBoundaryPenalty else 'epsilon'
+        assert record == {
+            'kind': cls.__name__, 'space': 'position', 'margin': .25, shape: .125,
+            'lower': [0.]*m if k >= 1 else 0., 'upper': [1.]*m if k >= 2 else 1.,
+            'strength': [1/32]*m if k >= 3 else 1/32,
+        }
+        fingerprints.add(report['model_fingerprint'])
+        if k == 0:
+            control = report
+        assert report['source'] == control['source']
+        assert report['observation_set'] == control['observation_set']
+        assert report['objective_breakdown'] == control['objective_breakdown']
+        _replay(report, obs)
+    assert len(fingerprints) == 4
+    # Scalar and constant vector fits agree too, including a no-work fit.
+    fits = [sep.fit_weights_from_separators(
+        POINTS, obs, model=sep.FitModel(penalties=[term]).bind(obs),
+        solver='admm' if m else 'direct',
+    ) for term in (terms[0], terms[-1])]
+    assert all(f.is_optimal for f in fits)
+    np.testing.assert_array_equal(fits[0].weights, fits[1].weights)
+    assert fits[0].objective == fits[1].objective
+    for fit in fits:
+        _replay(_roundtrip(fit.to_report(obs), tmp_path), obs)
 
 
 def _images(case, obs):
@@ -235,7 +336,10 @@ def test_replay_final_site_model_on_the_actual_3d_selection(case, history):
 
 
 @pytest.mark.parametrize('strength', [.125, [0., .125]])
-def test_replay_noncontiguous_mask_with_distinct_disabled_and_repeated_terms(strength):
+@pytest.mark.parametrize('use_ids', [False, True])
+def test_replay_noncontiguous_mask_with_distinct_disabled_and_repeated_terms(
+    strength, use_ids, tmp_path,
+):
     a, b = ROWS
     obs = _observations(
         [a, a, b, (0, 1, .5, (0, 0)), (1, 0, .75, (2, 0)), b, b],
@@ -243,13 +347,19 @@ def test_replay_noncontiguous_mask_with_distinct_disabled_and_repeated_terms(str
     ).subset([False, True, False, True, True, False, True])
     first = sep.SoftIntervalPenalty(0., [1., .8, .9, 1.], [.5, 1., 0., 0.])
     second = sep.SoftIntervalPenalty(1.15, 1.25, [0., 3., 0., 4.], space='p')
+    exp = sep.ExponentialBoundaryPenalty(
+        [0., 2., .5, 0.], [.5, 3., 1., 1.], .125, [1/32, 1., 1/64, 0.], .125,
+    )
+    rec = sep.ReciprocalBoundaryPenalty(
+        0., [1., 2., 2., 1.25], .25, [0., 3., 0., 3/2048], 1/16, space='p',
+    )
     model = sep.FitModel(
         sep.SquaredLoss(space='p'),
         sep.Interval(
             [.2, -8., 1.4, 1.05], [.3, 4., 1.6, 1.2], space=['f', 'p', 'p', 'p'],
             applicable=[True, False, True, True],
         ),
-        penalties=[second, first, second],
+        penalties=[second, exp, first, rec, second],
         regularization=sep.L2Regularization(strength, [-.875, 1.125]),
     ).bind(obs)
     mask = [True, False, True, True]
@@ -258,20 +368,32 @@ def test_replay_noncontiguous_mask_with_distinct_disabled_and_repeated_terms(str
         options=sep.ActiveSetOptions(max_iter=1, add_after=1, drop_after=1, relax=1.),
     )
     assert result.fit.is_optimal
-    report = json.loads(sep.dumps_report_json(result.to_report(use_ids=True)))
+    report = _roundtrip(result.to_report(use_ids=use_ids), tmp_path)
     assert report['active_mask'] == mask
     assert report['model']['feasible']['applicable'] == [True, False, True, True]
     assert report['fit']['model']['feasible']['applicable'] == [True] * 3
     assert [r['input_index'] for r in report['fit']['constraints']] == [1, 4, 6]
-    assert [p['space'] for p in report['fit']['model']['penalties']] == [
-        'position', 'fraction', 'position',
+    selected = report['fit']['model']['penalties']
+    assert [p['space'] for p in selected] == [
+        'position', 'fraction', 'fraction', 'position', 'position',
     ]
+    assert selected[1]['lower'] == [0., .5, 0.]
+    assert selected[1]['upper'] == [.5, 1., 1.]
+    assert selected[1]['strength'] == [1/32, 1/64, 0.]
+    assert selected[3]['lower'] == 0. and selected[3]['upper'] == [1., 2., 1.25]
+    assert selected[3]['strength'] == [0., 0., 3/2048]
+    assert report['model']['penalties'][1]['lower'] == [0., 2., .5, 0.]
+    assert report['model']['sites'] == report['fit']['model']['sites']
     full, local = _replay(report, obs), _replay(report['fit'], obs.subset(mask))
     for original, rebuilt in ((result.model, full), (result.fit.model, local)):
         before = sep.build_power_fit_problem(rebuilt.constraints, model=original)
         for w in ([0., 0.], result.fit.weights):
             assert before.objective_breakdown(w) == rebuilt.objective_breakdown(w)
     assert local.objective_breakdown(result.fit.weights) == result.fit.objective
+    selected[1]['upper'][-1] = 2.  # A disabled endpoint still belongs to the owner.
+    _refresh(report['fit'])
+    _roundtrip(report['fit'], tmp_path)
+    _reject(report, tmp_path)
 
 
 @pytest.mark.parametrize('measurement', ['f', 'p'])
@@ -351,10 +473,14 @@ def _disabled_pair(*, conflict=False, reverse=False):
 
 
 def _reject(report, tmp_path):
+    new = tmp_path / 'new.json'
     path = tmp_path / 'existing.json'
     path.write_text('leave intact', encoding='utf-8')
     with pytest.raises((ValueError, TypeError)):
         sep.dumps_report_json(report)
+    with pytest.raises((ValueError, TypeError)):
+        sep.write_report_json(report, new)
+    assert not new.exists()
     with pytest.raises((ValueError, TypeError)):
         sep.write_report_json(report, path)
     assert path.read_text(encoding='utf-8') == 'leave intact'
@@ -363,6 +489,48 @@ def _reject(report, tmp_path):
 def _refresh(report):
     # Exercise semantic checks independently of a stale model fingerprint.
     report['model_fingerprint'] = _fingerprint_payload({'model': report['model']})
+
+
+@pytest.mark.parametrize('use_ids', [False, True])
+def test_boundary_edits_checked_against_weights_even_when_rehashed(use_ids, tmp_path):
+    obs = _observations()
+    model = sep.FitModel(penalties=(
+        sep.ExponentialBoundaryPenalty([0., 1.], [.5, 1.5], 1/8, [1/32, 0.], 1/8),
+        sep.ReciprocalBoundaryPenalty(
+            [0., .5], [1., 1.25], .25, [0., 3/2048], 1/16, space='p',
+        ),
+    )).bind(obs)
+    trial = sep.build_power_fit_result(
+        sep.build_power_fit_problem(obs, model=model), [-1.5, .5],
+        status='trial', converged=False, canonicalize_gauge=False,
+    )
+    report = _roundtrip(trial.to_report(obs, use_ids=use_ids), tmp_path)
+    _replay(report, obs)
+    for k, name, value in (
+        (0, 'space', 'position'), (1, 'space', 'fraction'), (0, 'space', 'f'),
+        (1, 'space', ['position']*2), (0, 'lower', [0.]), (1, 'upper', [[1., 1.25]]),
+        (1, 'strength', []), (0, 'margin', [.125]), (1, 'epsilon', [.0625]),
+        (0, 'tau', 0.), (1, 'epsilon', .25), (0, 'broadcast', {}),
+        (0, 'strength', [1/32, False]), (1, 'lower', [None, .5]),
+        (0, 'upper', [.5, 1.125]), (1, 'upper', [.25, 1.25]),
+        (0, 'lower', [-1/32, 1.]), (1, 'upper', [1., 1.375]),
+        (0, 'strength', [1/16, 0.]), (1, 'strength', [0., 0.]),
+    ):
+        changed = copy.deepcopy(report)
+        changed['model']['penalties'][k][name] = value
+        _refresh(changed)
+        _reject(changed, tmp_path)
+    changed = copy.deepcopy(report)
+    changed['model']['penalties'].reverse()
+    _refresh(changed)
+    _reject(changed, tmp_path)
+    # A valid different snapshot can describe the same observable result.
+    # Editing only a disabled endpoint leaves no contradiction after rehash.
+    changed = copy.deepcopy(report)
+    changed['model']['penalties'][0]['upper'][1] = 2.
+    _reject(changed, tmp_path)
+    _refresh(changed)
+    _replay(_roundtrip(changed, tmp_path), obs)
 
 
 @pytest.mark.parametrize('n', [0, 1, 2])
@@ -463,15 +631,36 @@ def test_active_owners_must_agree_even_at_zero_cost_or_without_weights(
     obs = _observations()
     model = replace(
         _images('conflict' if conflict else 'hard', obs),
+        penalties=(
+            sep.ExponentialBoundaryPenalty([0., .25], 2., strength=.25),
+            sep.ReciprocalBoundaryPenalty(0., [2., 3.], strength=[0., 1.], space='p'),
+        ),
         regularization=sep.L2Regularization([1., 1.], [0., 0.]),
     )
     result = sep.solve_self_consistent_power_weights(
         POINTS, obs, domain=BOX, model=model, fit_solver='admm', active0=[False]*2,
         options=sep.ActiveSetOptions(max_iter=1, add_after=1 if conflict else 2),
     )
-    report = result.to_report(use_ids=use_ids)
+    report = _roundtrip(result.to_report(use_ids=use_ids), tmp_path)
     assert report['history'] is None and report['active_mask'] == [conflict]*2
     assert report['fit']['weights'] == (None if conflict else [0., 0.])
+    _replay(report, obs)
+    _replay(_roundtrip(report['fit'], tmp_path), obs.subset(report['active_mask']))
+    first, second = report['fit']['model']['penalties']
+    assert first['strength'] == .25 and first['upper'] == 2.
+    assert first['lower'] == ([0., .25] if conflict else [])
+    assert second['strength'] == ([0., 1.] if conflict else [])
+    for k, field, value in (
+        (0, 'space', 'position'), (1, 'lower', -1.), (1, 'strength', 0.),
+        (0, 'strength', [.25, .25] if conflict else []),
+    ):
+        changed = copy.deepcopy(report)
+        nested = changed['fit']
+        nested['model']['penalties'][k][field] = value
+        _refresh(nested)
+        # Valid in isolation. Selection must still preserve form and order.
+        _roundtrip(nested, tmp_path)
+        _reject(changed, tmp_path)
     for nested in (False, True):
         for key, value in (('scalar_strength', 1.), ('reference', None),
                            ('strength', [.5, 1.])):
@@ -712,6 +901,9 @@ def test_failed_subset_keeps_local_range_evidence_in_both_model_owners(
     model = sep.FitModel(feasible=sep.FixedValue(
         [0., .5, .25, .25], applicable=[False, False, True, True],
         space=['p', 'f', 'f', 'p'],
+    ), penalties=(
+        sep.ExponentialBoundaryPenalty(strength=[1., 0., 0., 0.], space='p'),
+        sep.ReciprocalBoundaryPenalty(strength=[0., 0., 1., 0.]),
     ), regularization=sep.L2Regularization(strength)).bind(obs)
     mask = [False, True, True, True]
     result = sep.solve_self_consistent_power_weights(

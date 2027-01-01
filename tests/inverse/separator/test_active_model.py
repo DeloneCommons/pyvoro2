@@ -223,6 +223,9 @@ def test_boundary_terms_return_from_full_owner_after_empty_fit(backend):
     assert fit.objective.regularization == pytest.approx(.8, abs=1.e-8)
     assert fit.objective.penalties_total == pytest.approx(math.exp(-3)/16, abs=1.e-14)
     assert [p.strength.tolist() for p in fit.model.penalties] == [[1/32, 0.], [0., 1.]]
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    assert report['model'] == report['fit']['model']
+    assert report['fit'] == fit.to_report(obs)
 
 
 def test_nonfinite_boundary_on_refit_discards_the_earlier_geometry():
@@ -247,6 +250,11 @@ def test_nonfinite_boundary_on_refit_discards_the_earlier_geometry():
         result.tessellation_diagnostics, result.rms_residual_all,
         result.max_residual_all,
     ))
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    assert report['fit'] == fit.to_report(obs)
+    assert report['fit']['weights'] is report['fit']['radii'] is None
+    assert report['diagnostics'] is report['realized'] is None
+    assert report['tessellation_diagnostics'] is None
 
 
 def _copies(value):

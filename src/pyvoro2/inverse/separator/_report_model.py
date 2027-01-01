@@ -36,20 +36,19 @@ from .problem import _loss_space, _measurement_geometry
 
 
 def _term_record(term, measurement, size):
-    """Expand only row parameters, retaining broadcasts even at size zero."""
+    """Keep scalar boundary fields as numbers, including at size zero."""
     record = {'kind': type(term).__name__}
     broadcast = {}
     for item in fields(term):
         name = item.name
         value = getattr(term, name)
-        if isinstance(term, (Interval, FixedValue)) or (
+        if isinstance(value, np.ndarray):
+            value = value.tolist()
+        elif isinstance(term, (Interval, FixedValue)) or (
             isinstance(term, SoftIntervalPenalty) and name != 'space'
         ):
-            if isinstance(value, np.ndarray):
-                value = value.tolist()
-            else:
-                broadcast[name] = value
-                value = [value] * size
+            broadcast[name] = value
+            value = [value] * size
         record[name] = value
     record.setdefault('space', measurement)
     if isinstance(term, (Interval, FixedValue, SoftIntervalPenalty)):

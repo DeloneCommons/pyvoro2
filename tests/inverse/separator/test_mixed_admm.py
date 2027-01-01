@@ -295,6 +295,11 @@ def test_boundary_refit_when_both_images_enter_on_last_step(backend):
     np.testing.assert_array_equal(result.diagnostics.residuals, fit.residuals)
     assert fit.objective.total == pytest.approx(183/1024 + 1/(16*math.e), abs=2.e-15)
     assert _row_ids(fit.model._observations) == _row_ids(obs)
+    report = result.to_report()
+    assert report['fit'] == fit.to_report(obs)
+    assert report['fit']['model'] == report['model']
+    assert report['history'][0]['n_active_fit'] == 0
+    assert report['active_mask'] == [True, True]
 
 
 def test_weight_step_data_seed_and_one_site_regularizer(monkeypatch, backend):
