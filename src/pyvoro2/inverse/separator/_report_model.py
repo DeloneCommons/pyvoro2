@@ -21,6 +21,7 @@ from ._identity import (
 )
 from .constraints import SeparatorObservations
 from .model import (
+    _require_scalar_l2,
     ExponentialBoundaryPenalty,
     FitModel,
     FixedValue,
@@ -57,6 +58,7 @@ def _term_record(term, measurement, size):
 
 
 def _snapshot(model):
+    _require_scalar_l2(model)
     obs = _originating_observations(model, context='report model')
     source = _source_identity(obs)
     n, m = obs.n_points, obs.n_constraints

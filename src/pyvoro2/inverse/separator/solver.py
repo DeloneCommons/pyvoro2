@@ -65,6 +65,7 @@ from .constraints import (
 from ._identity import _bind_fitting_source, _bind_originating_observations
 from .model import (
     FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _model_specification,
+    _require_scalar_l2,
 )
 from .problem import (
     _align_component_mean,
@@ -441,6 +442,7 @@ def _check_solver_compatibility(
     name: str = 'solver',
 ) -> bool:
     """Check capabilities without assembling or testing any hard bounds."""
+    _require_scalar_l2(model)
     has_hard = (
         model.feasible is not None and model._observations.n_constraints > 0
         and bool(np.any(model.feasible.applicable))

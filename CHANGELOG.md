@@ -217,6 +217,11 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Protect the separator problem's L2 reference against writes through
+  NumPy `setflags`, including through a quadratic operator or after
+  copying or unpickling. Such writes could change the objective and
+  normal right-hand side while leaving the model unchanged (#242).
+
 - Both separator JSON writers reject v5 reports whose signed diagnostics,
   summaries or range markers contradict the observations and reported
   weights, including inactive candidates. They also check every backend

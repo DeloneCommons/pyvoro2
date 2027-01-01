@@ -193,7 +193,10 @@ width and nonnegative strength. `applicable` accepts only Booleans.
 Checks include disabled rows. Binding owns immutable vectors and preserves
 penalty order without rescaling. `L2Regularization` has one scalar strength
 and an optional site reference of shape `(n_points,)`. This reference
-alone never requires explicit binding.
+alone never requires explicit binding. The resolved problem and its
+quadratic operator share an immutable `regularization_reference` array
+in point order. When the reference is omitted, this array contains zeros
+and the model retains `reference=None`.
 
 The problem builder, fixed and active fits, trial results and v5 reports
 support one `SquaredLoss`, at most one `Interval` or `FixedValue` and an
