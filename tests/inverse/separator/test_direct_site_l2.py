@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import pyvoro2 as pv
+from pyvoro2 import planar
 from pyvoro2.inverse import separator as sep
 from pyvoro2.inverse.separator import _quadratic as quad, solver
 from pyvoro2.inverse.separator.model import _SiteL2
@@ -326,6 +327,106 @@ def test_constant_site_terms_use_scalar_path(backend, lam, rows):
         return
     actual = _solve(p, backend, [[0, 1], [2]] if rows else [[0], [1], [2]])
     np.testing.assert_array_equal(actual, scalar.weights)
+
+
+@pytest.mark.parametrize('lam', [1e-17, ETA])
+def test_uniform_translation_before_direct_certification(lam):
+    p = _problem([lam, lam], [1., 3.], [(0, 1, .5), (0, 1, .75)])
+    prepared = quad._prepare_quadratic(*_args(p))
+    # Exactly the right contrast, but a common bias of one. C1 alone
+    # legitimately accepts that bias for either weak anchor strength.
+    biased = np.array([3.125, 2.875])
+    energy, minimum, _, _ = _oracle(p, [0, 1])
+    cost = energy(list(map(_q, biased)))
+    assert 0 < (cost - minimum)*2**42 < cost
+    checked = quad.certify_quadratic_component_candidate(
+        *_args(p), biased, backend='dense', allow_recovery=False,
+    )
+    np.testing.assert_array_equal(checked, [3.125, 2.875])
+
+    class BiasedFactor(quad._CertificationFactor):
+        def solve(self, rhs):
+            return np.ldexp(biased - 2., -prepared.variable_exponent)
+
+    assert not np.any(prepared.rhs_parts[1])
+    w = quad._solve_prepared_quadratic(prepared, BiasedFactor(prepared))
+    np.testing.assert_array_equal(_check(p, w), [2.125, 1.875])
+
+
+@pytest.mark.parametrize('unknown, ref, exponent', [
+    ([M, M], [-M, -M], 2),  # Both the unscaled values and the shift overflow.
+    ([M, M], [1., 3.], 0),  # Rounding the shift first would erase the mean.
+    ([1., 1., 1.], [M, 1., -M], 0),
+    ([ETA, -ETA], [ETA, ETA], -1),  # Unscaling first loses half an ulp.
+])
+def test_uniform_offset_rounds_only_final_coordinates(unknown, ref, exponent):
+    u = [_q(x) * F(2)**exponent for x in unknown]
+    shift = (sum(map(_q, ref)) - sum(u)) / len(u)
+    expected = [float(x + shift) for x in u]
+    w = quad._recover_uniform_offset(np.array(unknown), np.array(ref), exponent)
+    np.testing.assert_array_equal(w, expected)
+
+
+def test_uniform_translation_must_recheck_rounded_contrast():
+    p = _problem([ETA]*2, [2.**55]*2, [(0, 1, .5), (0, 1, .75)])
+    prepared = quad._prepare_quadratic(*_args(p))
+    before = np.array([.125, -.125])
+    np.testing.assert_array_equal(quad.certify_quadratic_component_candidate(
+        *_args(p), before, backend='dense', allow_recovery=False,
+    ), before)
+
+    class ContrastFactor(quad._CertificationFactor):
+        def solve(self, rhs):
+            return np.ldexp(before, -prepared.variable_exponent)
+
+    # Translation to 2**55 rounds both coordinates to the same value.
+    # The excellent proof for the input cannot cover the lost contrast.
+    with pytest.raises(ERROR):
+        quad._solve_prepared_quadratic(prepared, ContrastFactor(prepared))
+
+
+@pytest.mark.parametrize('lam', [1e-17, ETA])
+@pytest.mark.parametrize('order', [[0, 1, 2], [2, 1, 0]])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_uniform_local_block_and_cell_boundary(backend, lam, order, reverse):
+    points = [(i, 0.) for i in order]
+    left, middle, isolate = map(order.index, range(3))
+    rows = [(left, middle, y) for y in (.5, .75)]
+    if reverse:
+        rows.reverse()
+    ref = np.array([1., 3., 2.])[order]
+    scalar = sep.fit_weights_from_separators(
+        points, rows, confidence=[4., 4.], solver='direct', linear_backend=backend,
+        model=sep.FitModel(regularization=sep.L2Regularization(lam, ref)),
+    )
+    for strength in ([lam]*3, [lam, lam, 1.]):
+        p = _problem(np.array(strength)[order], ref, rows, points=points)
+        if not scalar.is_optimal:
+            # Only the existing singular sparse KKT or strict dense projection
+            # failures can prevent generation. Ordinary dense must succeed.
+            assert scalar.status == 'numerical_failure'
+            if backend == 'sparse':
+                assert 'singular' in scalar.status_detail
+            else:
+                assert lam == ETA and np.geterr()['under'] == 'raise'
+                assert 'underflow' in scalar.status_detail
+            with pytest.raises(ERROR):
+                solver._solve_direct_weights(p, backend=backend)
+            continue
+        w = _solve(p, backend, [[left, middle], [isolate]])
+        np.testing.assert_array_equal(w, scalar.weights)
+        np.testing.assert_allclose(w[[left, middle]], [2.125, 1.875],
+                                   rtol=0., atol=1e-13)
+        assert w[isolate] == 2.
+    if scalar.is_optimal:
+        box = planar.Box(((-1., 3.), (-1., 1.)))
+        result = planar.compute(
+            points, domain=box, mode='power', weights=scalar.weights,
+        )
+        cell = next(c for c in result.to_cells() if c['id'] == middle)
+        xs = [v[0] for v in cell['vertices']]
+        np.testing.assert_allclose([min(xs), max(xs)], [.625, 1.4375],
+                                   rtol=0., atol=1e-13)
 
 
 def test_terms_and_validation_precede_shortcuts(backend):

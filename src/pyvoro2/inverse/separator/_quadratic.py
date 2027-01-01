@@ -203,6 +203,38 @@ def _integer(value: float, bits: int) -> int:
     return numerator << (bits + 1 - denominator.bit_length())
 
 
+def _round_translated_weights(
+    u: list[int], scale: int, total: int, numerator: int,
+) -> np.ndarray:
+    """Round (total * u + numerator) / total on a grid of spacing 2**-scale."""
+    denominator = total << scale
+    try:
+        return np.array([(total * x + numerator) / denominator for x in u])
+    except OverflowError as exc:
+        raise QuadraticNumericalError('anchored weight exceeds binary64 range') from exc
+
+
+def _recover_uniform_offset(
+    unknown: np.ndarray, reference: np.ndarray, exponent: int,
+) -> np.ndarray:
+    """Remove any fitted mean bias before rounding the direct candidate."""
+    # Uniform positive strengths cancel. Extract all 53-bit significands
+    # together, then reverse scaling and accumulate in unbounded integers.
+    mantissa, power = np.frexp(unknown)
+    ref_mantissa, ref_power = np.frexp(reference)
+    power += exponent
+    scale = max(0, 53 - min(int(power.min()), int(ref_power.min())))
+
+    def integers(parts, powers):
+        significands = (parts * 2.**53).astype(np.int64)
+        shifts = powers + (scale - 53)
+        return (x << k for x, k in zip(significands.tolist(), shifts.tolist()))
+
+    u = list(integers(mantissa, power))
+    numerator = sum(integers(ref_mantissa, ref_power)) - sum(u)
+    return _round_translated_weights(u, scale, len(u), numerator)
+
+
 def _recover_offset(
     contrasts: np.ndarray, strengths: np.ndarray, reference: np.ndarray,
     *, exponent: int = 0,
@@ -222,11 +254,7 @@ def _recover_offset(
         strength = _integer(factor, bits)
         total += strength
         numerator += strength * (_integer(reference[i], scale) - u[i])
-    denominator = total << scale
-    try:
-        weights = np.array([(total * x + numerator) / denominator for x in u])
-    except OverflowError as exc:
-        raise QuadraticNumericalError('anchored weight exceeds binary64 range') from exc
+    weights = _round_translated_weights(u, scale, total, numerator)
     if sites.size == 1:
         weights[sites] = reference[sites]
     return weights
@@ -914,7 +942,9 @@ class _PreparedQuadratic(_QuadraticSource):
             ),
         )
 
-    def weights_from_unknown(self, unknown: np.ndarray) -> np.ndarray:
+    def weights_from_unknown(
+        self, unknown: np.ndarray, *, direct: bool = False,
+    ) -> np.ndarray:
         scaled = np.asarray(unknown, dtype=np.float64)
         if not np.all(np.isfinite(scaled)):
             raise QuadraticNumericalError(
@@ -929,6 +959,10 @@ class _PreparedQuadratic(_QuadraticSource):
             return _recover_offset(
                 contrasts, self.lambda_regularize, self.reference,
                 exponent=self.variable_exponent,
+            )
+        if direct and self.full_design:
+            return _recover_uniform_offset(
+                scaled, self.reference, self.variable_exponent,
             )
         contrast_values = _power_scaled_product(
             self.variable_exponent,
@@ -2461,7 +2495,7 @@ def _solve_prepared_quadratic(
 
     try:
         unknown = _solve_rhs_parts(factor, prepared.rhs_parts)
-        weights = prepared.weights_from_unknown(unknown)
+        weights = prepared.weights_from_unknown(unknown, direct=True)
     except (QuadraticNumericalError, FloatingPointError, OverflowError) as exc:
         if isinstance(factor, _NormalEquationFactor):
             raise

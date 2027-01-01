@@ -176,14 +176,29 @@ component rather than silently removed from the objective.
 Without positive L2, the internal solve fixes the site with the largest scaled
 weighted degree and solves the remaining site contrasts. This gauge choice
 reduces avoidable forward error on multiscale graphs; one final uniform shift
-restores the documented public component gauge. With positive L2, variables are
-centered around the reference mean but all site degrees of freedom are retained;
-the augmented \(\sqrt{\lambda}I\) rows therefore represent both contrast and
-mean directions directly. The implementation does not alter selected
-coordinates to force an exact floating-point reference sum. The forward
-objective-gap certificate below covers the mean direction as well as the
-contrasts. If rounding prevents certification, the solver returns the
-existing structured ``numerical_failure`` status.
+restores the documented public component gauge.
+
+For uniform positive L2 the design centers all site variables around the
+reference mean and retains the \(\sqrt{\lambda}I\) rows. A weak regularizer
+can leave a large common bias in the computed unknowns even when the
+continuous objective gap satisfies C1. Translating one disconnected component
+can move its boundaries with other components. For the direct candidate,
+including an optional direct warm start, recover the minimizing translation
+for the computed contrasts \(u\) before certification. The common positive
+strength cancels exactly, giving
+
+\[
+w_i = u_i + \frac{\sum_j r_j - \sum_j u_j}{n}.
+\]
+
+Extract binary significands and include the power-of-two scale reversal
+in the integer exponents. Accumulate both sums on a common dyadic grid and
+round each final coordinate once, even if the shift alone would overflow.
+No coordinate is singled out to force an exact floating-point sum.
+Rounding can change contrasts, so certify the actual returned values in
+all directions, including the mean. This recovery applies to direct
+generation only. The required ADMM weight step and the check of an
+externally supplied candidate retain their existing semantics.
 
 The augmented design is the authoritative numerical representation. For an
 ordinary component whose conservative design-condition bound is below one half
@@ -771,7 +786,7 @@ right-hand side generate candidates. A lost positive coefficient or nonzero
 right-hand side invalidates that design. A failed guarded normal solve can
 retry the augmented system on the same backend.
 
-For nonuniform strengths, recover the minimizing translation for the generated
+For any anchored block, recover the minimizing translation for the generated
 contrasts \(u\) before certification. With \(S=\sum_i\lambda_i\) and
 \(N=\sum_i\lambda_i(r_i-u_i)\), round each \((S u_i+N)/S\) directly.
 Integer arithmetic includes the power-of-two scale reversal so neither the
@@ -779,7 +794,8 @@ contrasts nor the shift need fit in binary64 separately. In particular a sole
 anchor returns its exact reference, however small its strength. A small gap
 alone would not guarantee this offset.
 
-Use the original binary64 loss operands as exact numbers. For row
+For the nonuniform certificate, use the original binary64 loss operands as
+exact numbers. For row
 \(e=b+a(w_i-w_j)-y\), accumulate \(ce^2\) in \(2F\), add \(cae\)
 and \(-cae\) to the two gradient entries, and assign curvature \(ca^2\)
 to its edge. Each enabled site contributes \(\lambda_i(w_i-r_i)^2\)
