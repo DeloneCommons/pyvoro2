@@ -110,9 +110,10 @@ class ConnectivityDiagnostics:
     ``effective_graph`` and ``active_effective_graph`` are the informative
     observation graphs induced only by positive-confidence rows.  The
     historical ``unconstrained_points`` field remains candidate-graph based.
-    ``offsets_identified_in_objective`` conservatively reports complete
-    relative-offset determination by informative data or positive L2
-    regularization; arbitrary penalties and hard restrictions do not set it.
+    ``offsets_identified_in_objective`` reports a connected informative graph
+    or at least one positive L2 strength per informative component, including
+    isolates. Active fits use the final selection. Other penalties and hard
+    restrictions do not set this flag.
     """
 
     unconstrained_points: tuple[int, ...]
@@ -467,10 +468,9 @@ class SeparatorIdentificationView:
     exactly when that graph is connected.  Hard restrictions and scalar
     penalties may constrain offsets but are not separator-observation data.
 
-    ``component_offsets_selected_by_objective`` is conservative: it is true
-    only when otherwise free informative-component offsets are guaranteed to
-    be selected by a supported additional objective, currently positive L2
-    regularization.  Exact hard equalities are not summarized by this view.
+    ``component_offsets_selected_by_objective`` is true for disconnected
+    informative data with a positive L2 strength in every component,
+    including isolates. Exact hard equalities are not summarized by this view.
     """
 
     global_geometric_gauge_identified_by_data: bool

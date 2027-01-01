@@ -224,9 +224,23 @@ Record the source and observation fingerprints, ordered row IDs, source
 columns, site indices, connector geometry, working loss map and target,
 applicability, resolved units and every ordered term. Keep disabled terms
 and scalar broadcasts, including on an empty row axis. On the site axis
-preserve input indices and IDs, scalar L2 strength and the equal constant
-vector, and the optional reference even at zero strength. Unequal site
-strengths are invalid. See the [schema reference](../../reference/inverse/separator.md#report-schema-and-source-provenance).
+preserve input indices and exact IDs.
+
+[#242](https://github.com/DeloneCommons/pyvoro2/issues/242) extends the
+development v5 contract at `model.sites.regularization`. Keep `kind` equal
+to `"L2Regularization"`. Always store the full nonnegative site vector in
+`strength`. A numeric `scalar_strength` records scalar input and requires
+exact expansion, including at zero or one site. JSON `null` records vector
+input, including a constant vector and `[]`. Require the key. Test for
+null explicitly so scalar zero survives replay. Independently, `reference`
+is null when omitted or a full site vector, including disabled entries.
+Both nulls are structural.
+
+The full candidate and selected models keep identical complete site
+parameters and input forms. Scalar snapshots and fingerprints are unchanged.
+A constant vector and its matching scalar have different model fingerprints
+and the same v1 source, observation and row identities. A scalar-only v5
+reader may reject vector input. See the [schema reference](../../reference/inverse/separator.md#report-schema-and-source-provenance).
 
 A numerical null requires exactly one local JSON Pointer in the owning
 `unavailable_diagnostics` map, with value `out_of_binary64_range`.
@@ -239,9 +253,18 @@ Validate against the ordered source and evaluated weights before projecting
 a bound result. Once flattened, the writers can check finite JSON, local
 absence reasons, types, row order and model projections. Verify the
 reported connectors against bound points and domain, even on a failed
-fit. Check the hard precheck and evaluate each objective contribution
-and hard diagnostic at any reported weights. A dictionary cannot prove
-which of two internally consistent sources produced a result.
+fit. Reconstruct the public terms and compare the canonical typed snapshot
+and fingerprint. Check the hard precheck and evaluate each objective
+contribution and hard diagnostic at any reported weights. Verify source
+predictions, signed diagnostics and radii at the saved shift.
+
+When connectivity is present, recheck the identification flags as Booleans
+against the verified observations and anchors. An active owner uses its
+actual final mask for selected identification. A nested fit uses its own
+rows. This applies without weights or history and at zero cost. Changing an
+isolate's strength can determine its offset without moving any weight.
+Keep omitted diagnostics valid. A dictionary cannot prove which of two
+internally consistent sources or models produced a result.
 
 The writers reject contradictions supported by the payload. A one-row
 weighted norm and weighted RMSE agree, including availability. An available

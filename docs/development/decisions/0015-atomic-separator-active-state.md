@@ -49,15 +49,15 @@ public state fingerprint, or alternative source identity.
 Bind the full candidate model before the loop. Check the requested method
 against all candidates, including those absent from the initial mask.
 At each fit and the mandatory refit, project the current mask from that
-owner in local order. Site references always follow the complete input
-point order. Build the coupling components and hard contradiction graph
-only for the selected problem. Use that same problem for the fixed solve,
-optional alignment and outgoing candidate checks.
+owner in local order. Site strengths and references always follow the
+complete input point order. Build the coupling components and hard
+contradiction graph only for the selected problem. Use that same problem
+for the fixed solve, optional alignment and outgoing candidate checks.
 
 The fixed result retains its selected model on every exit. The path
 summary binds the full model to the accepted state even without detailed
 history. Reconstruction verifies the selected terms by value, including
-their order, disabled parameters and site reference. A history step keeps
+their order, disabled parameters and both site fields. A history step keeps
 only a compact association with the full model. A selected fit cannot
 be substituted from a different model with equal weights and cost.
 A positive-strength penalty still couples its endpoints at zero cost.
@@ -65,13 +65,17 @@ Switching back to a purely quadratic component restores the required
 final objective-gap check. A zero-L2 alignment must preserve exact
 contrasts throughout each coupled component.
 
-### Internal site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242), step 3B)
+### Site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242))
 
-The private squared-loss path uses the same loop and accepted state.
-Keep both strength and reference in complete point order through every
-selection, including the empty mask. Bind both to the full and selected
-models even if the refit fails. Public solves, external trials and v5
-reports still require scalar L2.
+Use the same loop and accepted state with scalar or vector L2 strength
+in the squared-loss family. Strengths and references alone need no explicit
+`bind(obs)`. Check the source, exact IDs and both site vectors before the first
+fit. Keep the complete site parameters through every selection, including
+the empty mask and later re-entry. Verify the full and nested models in
+[v5 reports](0014-separator-observation-and-source-identity.md) against the
+actual final selection even when the refit fails or history is absent.
+A constant vector keeps its form. An omitted reference remains distinct
+from an explicit vector of zeros.
 
 Recompute both graphs on the fitted mask. Positive-confidence data
 identify relative offsets when connected. With disconnected data, L2

@@ -64,10 +64,10 @@ their documented positive, non-negative, or signed ranges. Validation happens
 before casting or solver work.
 
 Resolved observations own read-only C-contiguous copies of their numerical and
-mask data. Numeric model scalars are canonical built-in floats,
-`L2Regularization.reference` is an owned read-only float64 copy even when its
-strength is zero, and `FitModel.penalties` is an owned tuple. Mutating a caller
-array or list after construction therefore does not change these values.
+mask data. Model scalars are built-in floats. Site strengths and references
+use immutable float64 storage, including disabled entries. `FitModel.penalties`
+is an owned tuple. Mutating the original arrays or lists leaves the model
+unchanged.
 
 The repository-owned `examples/chemvoro_workflow.py` script is the canonical
 chemistry-neutral downstream example. It uses only current canonical imports and
@@ -294,10 +294,10 @@ Built-in pieces currently include:
 
 ### Bind a model to a specific set of observations
 
-Scalar models still work without explicit binding. To check a model
-against the source and ordered rows before fitting, use `bind`. The
-returned model belongs to those observations. Reuse the original scalar
-specification to fit another source.
+For a model with scalar observation parameters you can pass the specification
+straight to a fit. A vector of site strengths or references also works this
+way. Use `bind` to check the source, exact site IDs and ordered rows up front.
+The returned model belongs to those observations.
 
 ```python
 from pyvoro2.inverse import separator as sep
@@ -314,12 +314,18 @@ result = sep.fit_weights_from_separators(sites, obs, model=bound, solver="admm")
 ```
 
 Omitted units inherit the source measurement. Equal hard endpoints specify
-a fixed value. The reference always follows site order, even when the
-number of sites equals the number of observations.
+a fixed value. Use `.bind(obs)` whenever a hard or soft parameter is a row
+vector. Its shape must be exactly `(m,)` in the local order of the `m`
+observations, even with zero rows. For an active fit, bind to all candidates.
 
-Use `.bind(obs)` whenever a hard or soft parameter is a row vector.
-Its shape must be exactly `(m,)` in the local order of the `m` observations,
-even with zero rows. A site reference alone needs no explicit binding.
+`L2Regularization(strength=0., reference=None)` accepts one nonnegative
+strength for all sites. With squared loss and optional hard conditions and
+soft intervals, you can instead supply a nonnegative strength for each
+site. Both site vectors have shape `(n_points,)` in **point order**, even
+when `m == n_points`. Reorder them with the points. Selecting, dropping or
+repeating observations leaves them intact. Use finite real entries, even
+for a reference whose strength is zero. A one-element list never broadcasts.
+
 Use one squared-loss unit for the fit, one unit per hard row and one unit
 per soft interval term. The order of soft terms matters for replay.
 See the [binding reference](../../reference/inverse/separator.md#binding-model-terms)
@@ -362,18 +368,76 @@ np.testing.assert_allclose(fit.weights[0] - fit.weights[1], -12/5, atol=1e-8)
 np.testing.assert_allclose(fit.objective.total, 53/800, atol=1e-8)
 print(problem.measurement_target, problem.loss_target)  # [.25, .25] and [.5, .75]
 print(fit.residuals)  # fraction residuals, approximately [-.05, .116667]
-image_report = fit.to_report(obs)
-image_obs = obs
 ```
 
 For `z = w[0] - w[1]` the two hard predictions are `0.5 + z/8` and
 `1.5 + z/6`. The ideal intersection is `[-12/5, -9/5]`. Minimizing half
 the sum of squared position errors gives `-36/13` without hard conditions
-and `-12/5` with both. Keep both hard rows and add only
-`SoftIntervalPenalty(1.15, 1.25, strength=[0., 4.], space="p")` to obtain
-the ideal `-172/75`. Adding only `L2Regularization(.05, [0., 0.])` to the
-hard model gives weights `[-90/83, 90/83]`. L2 is counted once per site.
-These are ideal optima. ADMM has separate iteration and hard tolerances.
+and `-12/5` with both. Adding only
+`SoftIntervalPenalty(1.15, 1.25, strength=[0., 4.], space="p")` gives the
+ideal `-172/75`. Adding only `L2Regularization(.05, [0., 0.])` to the
+hard model gives weights `[-90/83, 90/83]`.
+
+#### Trust the second site's reference more
+
+Keep the same two images and hard bounds, without any extra penalty.
+Give the second site three times the strength of the first.
+
+```python
+reg = sep.L2Regularization(strength=[1/30, 1/10], reference=[0., 0.])
+site_model = sep.FitModel(
+    sep.SquaredLoss(space="p"),
+    feasible=sep.Interval([.20, 1.05], [.30, 1.20], space=["f", "p"]),
+    regularization=reg,
+).bind(obs)
+settings = dict(admm_rho=4., admm_abs_tol=1.e-10, admm_rel_tol=1.e-10,
+                admm_max_iter=500)
+fit = sep.fit_weights_from_separators(
+    points, obs, domain=box, model=site_model, solver="admm", **settings,
+)
+if fit.status != "optimal" or fit.objective is None:
+    raise RuntimeError(f"fit stopped with {fit.status}")
+assert fit.objective.hard_constraints_satisfied
+a, b = fit.weights
+np.testing.assert_allclose(
+    [a, b, a - b, fit.objective.total],
+    [-135/83, 45/83, -180/83, 359/2656], rtol=0., atol=1.e-8,
+)
+image_report = fit.to_report(obs)
+image_obs = obs
+```
+
+For fixed `z` the least L2 cost occurs at `(3*z/4, -z/4)`. Add that
+cost, `z**2 / 80`, once to the position loss
+`((.5 + z/4)**2 + (.75 + z/6)**2)/2`. Counting it for both images
+would move the optimum to `-9/5`. The `1e-8` comparison allows for
+iteration errors of order `1e-10` amplified by inverse slopes up to eight.
+Each hard condition still has to pass its own test at the returned weights,
+in its original unit.
+
+| Strengths | Reference | Ideal weights | Total | Example `admm_rho` |
+|---|---|---|---|---|
+| `[1, 0]` | `[3, -7]` | `(3, 27/5)` | `53/800` | `4.` |
+| `[1, 3]` | `[0, 0]` | `(-27/20, 9/20)` | `527/400` | `16.` |
+| `[3, 1]` | `[0, 0]` | `(-9/20, 27/20)` | `527/400` | `16.` |
+
+**Choosing the iteration parameter for these examples.** The weaker pair
+also works at the default settings. `admm_rho` controls the iterations.
+Changing it leaves the model, graph edge weights `rho` and hard predicate
+unchanged. The two stronger pairs can stall at the boundary with the
+default or with `4.`. In one run at `4.` the second position stayed at
+`1.2000000000010171`, about `1.33e-16` beyond the allowed tolerance.
+Increasing the budget alone left `status="max_iter"`. With the example
+tolerances, `16.` converged for both strong pairs but took 186 iterations
+on the weaker pair versus 63 at `4.`. Counts can vary by build.
+
+Check `fit.status` and, whenever an objective is available,
+`fit.objective.hard_constraints_satisfied`. An exhausted fit may retain
+an inspectable iterate. `hard_feasible` only reports the precheck.
+For an active fit, pass `fit_admm_rho` and inspect `result.fit` separately
+from `result.termination`.
+
+#### Add both images to an empty selection
 
 To disable only the first hard condition, pass `applicable=[False, True]`
 to the interval before binding. Both rows still contribute loss. To choose
@@ -388,19 +452,24 @@ def from_empty(bound):
     return sep.solve_self_consistent_power_weights(
         points, obs, domain=box, model=bound, active0=np.zeros(2, dtype=bool),
         fit_solver="admm", options=options, return_history=True,
+        fit_admm_rho=4., fit_admm_abs_tol=1.e-10, fit_admm_rel_tol=1.e-10,
+        fit_admm_max_iter=500,
     )
 
-active = from_empty(model)
+active = from_empty(site_model)
 step, = active.history
 assert (step.n_active_fit, step.n_realized, step.n_active) == (0, 2, 2)
 assert step.rms_residual_all == .25  # equal weights, measured in fractions
 assert active.termination == "max_outer_iter" and active.fit.is_optimal
 assert active.active_mask.tolist() == [True, True]
+assert active.fit.objective.hard_constraints_satisfied
+np.testing.assert_allclose(active.fit.weights, [-135/83, 45/83], rtol=0., atol=1.e-8)
 assert active.rms_residual_all < .1  # fresh two-row refit
 
 conflicting = sep.FitModel(
     sep.SquaredLoss(space="p"),
     feasible=sep.Interval([.20, 1.25], [.30, 1.30], space=["f", "p"]),
+    regularization=reg,
 ).bind(obs)
 failed = from_empty(conflicting)
 failure_report = failed.to_report()
@@ -435,16 +504,20 @@ $$
 \end{cases}
 $$
 
-Row confidence multiplies only the mismatch loss. `L2Regularization` contributes
+Row confidence multiplies only the mismatch loss. For site strengths
+$\lambda_i$ and reference power weights $r_i$, `L2Regularization` adds
 
 $$
-\frac{\lambda}{2}\lVert w-w^{\mathrm{ref}}\rVert_2^2,
+R(w) = \frac{1}{2}\sum_{i:\lambda_i>0}\lambda_i(w_i-r_i)^2.
 $$
 
-so its gradient is $\lambda(w-w^{\mathrm{ref}})$ and its Hessian contribution
-is $\lambda I$. A reference with `strength=0` contributes nothing to the
-objective; the existing output-alignment policy may still use it to choose
-otherwise unidentified component offsets.
+A scalar supplies the same $\lambda_i$ everywhere. `reference=None`
+means $r_i=0$ in the energy. Evaluate this term once per site on the
+mathematical weights, before shifting them for conversion to radii.
+Skip disabled terms before subtracting or squaring, even for an extreme
+reference. A reference can still choose the representative of a free
+component. With $\Lambda=\operatorname{diag}(\lambda_i)$, the gradient is
+$\Lambda(w-r)$ and the Hessian is $\Lambda$.
 
 `SoftIntervalPenalty(a, b, s)` contributes
 
@@ -543,19 +616,21 @@ iterative method, including for a purely quadratic model.
 `linear_backend='sparse'` explicitly requires it. Neither route changes backend
 at a site-count threshold.
 
-For squared loss with optional L2 and no hard bounds or active penalties,
-both solvers and both backends certify the **returned weights** after
-alignment and any recovery. In each component, let $F$ be their exact
-objective and $F^*$ the continuous minimum. Success requires
-$0 \le F-F^* \le \max(1,p)\,2^{-43} F$, where $p$ is the number of sites
-minus one at zero L2 strength, or the full site count at positive strength.
-The calculation uses the stored coefficients, targets, confidences and
-reference as exact binary64 inputs.
+For squared loss, both solvers and both backends certify the **returned
+weights** of every component with only mismatch and optional L2. This
+applies after alignment and recovery, including beside constrained components
+and when dropping a term restores a purely quadratic component. It does
+not extend to general ADMM components. Let $F$ be the exact component
+objective and $F^*$ its continuous minimum. Success requires
+$0 \le F-F^* \le \max(1,p)\,2^{-43} F$. Here $p$ is the component's
+site count if any site has positive strength, or one less otherwise.
+The check uses stored binary64 coefficients, targets, confidences,
+strengths and references as exact inputs.
 
 Read `fit.objective_breakdown.total` as a rounded diagnostic. Even a normal
 total can contain rounded subnormal terms, and a tiny positive energy can
 round to zero. At exact zero, every positive-confidence residual must
-vanish and, with positive L2, the weights must equal the reference. If the
+vanish and every positive-strength site must match its reference. If the
 solver cannot prove the bound after recovery, expect
 `status='numerical_failure'`, `converged=False` and no weights or objective
 breakdown. Rounding an exact minimizer can still leave too large a gap.
@@ -674,11 +749,12 @@ not identify one common additive constant. The informative observation graph
 contains only positive-confidence separator rows. Its connected components are
 reported by `effective_observation_components`, and
 `relative_component_offsets_identified_by_data` is true exactly when this graph
-is connected. A positive L2 regularization term guarantees selection of
-otherwise free component offsets and is reported by
-`component_offsets_selected_by_objective`. Other supported penalties are
-not classified as selecting offsets because they may have flat regions or zero
-strength.
+is connected. For disconnected data, `component_offsets_selected_by_objective`
+is true only if **every** informative component, including every isolate, has
+at least one positive site strength. One anchor fixes the common offset of its
+own component. Other supported penalties may have flat regions. The
+connectivity field `offsets_identified_in_objective` is true for connected
+data or when every informative component is anchored.
 
 `identification.unconstrained_sites` reports sites isolated in that informative
 graph. This can differ from the compatibility diagnostic
@@ -924,20 +1000,23 @@ ambiguity: each informative component can be shifted independently without
 changing its observed separator equations, but relative shifts between
 components can change the complete realized tessellation.
 
-The current solver therefore chooses and reports a component-alignment policy:
+For solving, connect sites through positive-confidence rows, applicable hard
+conditions and enabled penalties, even at zero current cost. These coupled
+blocks can be larger than the informative components. A positive strength
+anywhere protects its whole block from optional alignment. For fixed
+differences $w_i=u_i+t$, the optimal common shift of an anchored block is
 
-- the numerical decomposition follows a model-coupling mask that includes
-  positive-confidence rows and rows touched by hard restrictions or
-  positive-strength penalties;
-- without positive regularization or a supplied reference, disconnected
-  model-coupling components are centered to mean zero;
-- if a zero-strength regularization reference is supplied, disconnected
-  model-coupling components are aligned to the reference mean;
-- positive L2 regularization selects weights relative to its zero or supplied
-  reference;
-- `connectivity_check='none'|'diagnose'|'warn'|'raise'` controls whether the
-  observationally unidentified component offsets are reported, warned about,
-  or raised.
+$$
+t^* = \frac{\sum_{i:\lambda_i>0}\lambda_i(r_i-u_i)}
+           {\sum_{i:\lambda_i>0}\lambda_i}.
+$$
+
+With one anchor the solver can set that site's weight directly to its
+reference. Several anchors can change the differences and the diagram.
+If the coupling graph is disconnected, each free block uses the mean of
+its own reference entries, or zero without a reference. This rule still
+applies when exactly one block is free. `connectivity_check` controls
+diagnostics about the informative graph.
 
 In a standalone fit, a site isolated in the model-coupling graph gets its
 reference entry exactly, or zero without a reference. This applies even at
@@ -969,9 +1048,9 @@ fit returned zero for an isolated site with a nonzero reference at zero
 strength, recompute its geometry with the corrected offset.
 
 The experimental active-set wrapper carries offsets from one iterate to the
-next only for zero-L2 gauge components. Alignment requires an exact check
-that all within-component weight differences are unchanged. Positive L2
-fixes the offsets and disables alignment.
+next only for currently free coupled blocks. Alignment requires an exact
+check that all within-block weight differences are unchanged. A hard
+bridge therefore prevents the two sides from moving independently.
 
 Each outer step converts the relaxed weights to radii. If an optional
 alignment makes that conversion fail, the solver warns and repeats the
@@ -1076,12 +1155,12 @@ L_{\mathrm{obs}}=B\operatorname{diag}(\rho)B^\mathsf{T},
 b_{\mathrm{obs}}=Bq,
 $$
 
-and, for L2 strength $\lambda$ and reference $w^{\mathrm{ref}}$,
+and, with the site diagonal $\Lambda=\operatorname{diag}(\lambda_i)$,
 
 $$
-A=L_{\mathrm{obs}}+\lambda I,
+A=L_{\mathrm{obs}}+\Lambda,
 \qquad
-b=b_{\mathrm{obs}}+\lambda w^{\mathrm{ref}}.
+b=b_{\mathrm{obs}}+\Lambda r.
 $$
 
 There is no extra factor of two. Zero-confidence rows stay in `B` and in all
@@ -1133,13 +1212,11 @@ matrix entry before multiplication. The [operator reference](../../reference/inv
 describes the range limits and the reduced guarantee for standalone graphs
 that have only the supplied `rho`.
 
-Without positive L2 regularization, the observation-Laplacian nullity is the
-number of informative components, including isolated sites. One common null
-direction is global geometric gauge; additional component constants are
-unidentified offsets that can affect the complete realized diagram. Positive
-L2 regularization removes those null directions from `A`, but it does not make
-the separator observations themselves connected or observationally identify
-the offsets.
+The observation-Laplacian nullity counts informative components, including
+isolated sites. The nullity of `A` counts only those components without
+a positive site strength. L2 adds no observation edges. Complete removal
+of the observation nullspace means the original nullity was positive and
+the new one is zero.
 
 These null directions describe the mathematical operators. Rounding each
 entry of a dense or sparse matrix can change its nullspace or definiteness.
@@ -1447,6 +1524,17 @@ Read the full candidate `model`, final `active_mask` and selected
 `fit.model` even when there is no history or final geometry. Geometry-only
 reports have no model. `use_ids` specifies how to read site labels in records.
 The model always carries both the site index axis and its ID correspondence.
+In `model.sites.regularization`, `strength` always lists every site.
+The required `scalar_strength` is a number for scalar input, including
+`0.0`, and JSON `null` for vector input, including constant vectors and
+`[]`. The separate `reference` is either `null` or a full vector. Both
+nulls are structural and carry no `unavailable_diagnostics` entry.
+
+This extends the development v5 contract. Existing scalar snapshots and
+fingerprints are unchanged. A scalar-only v5 reader may reject a vector
+payload. Do not infer input form from equal entries. A scalar and a
+constant vector can give the same weights but have different model
+fingerprints. Their source, observation and row identities stay the same.
 For mixed hard conditions read `hard_by_space` and `hard_worst_row`.
 An aggregate without a common unit is structurally null.
 
@@ -1619,17 +1707,26 @@ def replay_squared(report, observations):
         return constructor(**parameters)
 
     reg = data["sites"]["regularization"]
+    scalar = reg["scalar_strength"]
+    strength = reg["strength"] if scalar is None else scalar
     bound = sep.FitModel(
         sep.SquaredLoss(space=data["mismatch"]["space"]),
         feasible=interval(data["feasible"]),
         penalties=tuple(interval(term) for term in data["penalties"]),
-        regularization=sep.L2Regularization(reg["scalar_strength"], reg["reference"]),
+        regularization=sep.L2Regularization(strength, reg["reference"]),
     ).bind(observations)
     problem = sep.build_power_fit_problem(observations, model=bound)
+    weights = report.get("weights")
     check = sep.build_power_fit_result(
-        problem, np.zeros(observations.n_points), status="trial", converged=False,
-    ).to_report(observations)
-    for key in ("source", "observation_set", "model", "model_fingerprint"):
+        problem, np.zeros(observations.n_points) if weights is None else weights,
+        status="trial", converged=False, canonicalize_gauge=False,
+        weight_shift=report.get("weight_shift"),
+    ).to_report(observations, use_ids=report["use_ids"])
+    keys = ["source", "observation_set", "model", "model_fingerprint"]
+    if weights is not None:
+        keys += ["weights", "radii", "objective_breakdown", "fit_records",
+                 "edge_diagnostics"]
+    for key in keys:
         if check[key] != report[key]:
             raise ValueError(f"mismatched {key}")
     return problem
@@ -1638,7 +1735,7 @@ saved = json.loads(sep.dumps_report_json(image_report))
 restored = replay_squared(saved, image_obs)
 points_again = np.array(saved["source"]["points"])
 repeat = sep.fit_weights_from_separators(
-    points_again, image_obs, model=restored.model, solver="admm",
+    points_again, image_obs, model=restored.model, solver="admm", **settings,
 )
 assert repeat.is_optimal
 assert restored.objective_breakdown(repeat.weights) == repeat.objective
@@ -1648,6 +1745,12 @@ selected = image_obs.subset(failure_report["active_mask"])
 nested = replay_squared(failure_report["fit"], selected)
 assert nested.bounds.row_ids == tuple(failure_report["fit"]["model"]["row_ids"])
 ```
+
+The trial evaluates saved weights without realigning them or claiming
+solver convergence. When a report has no weights of its own, the zero trial
+checks only the model and its identities. For active fits use the nested
+report to check the final weighted state. The writers check consistency,
+but a coherent alternative dictionary cannot authenticate its own origin.
 
 For scalar source-space models, use `HuberLoss(delta)` or construct
 `ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` from their

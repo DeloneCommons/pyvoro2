@@ -1172,6 +1172,15 @@ applicable rows by `constraint_indices`, `spaces` and `row_ids`.
 using `HardConstraintSummary` and `HardConstraintWorstRow`. Both fit result
 types expose the bound `model` they evaluated.
 
+Under [#242](https://github.com/DeloneCommons/pyvoro2/issues/242),
+`L2Regularization(strength=0.0, reference=None)` accepts a nonnegative
+scalar or, with the squared-loss terms above, a nonnegative site vector.
+Both site vectors use exact shape `(n_points,)` in point order and alone
+require no explicit `bind(obs)`. Observation vectors still require it.
+`SeparatorFitProblem` and `SeparatorQuadraticOperatorView` expose
+`regularization_strength` as `float | np.ndarray` and share the full
+resolved reference vector. See the [worked example](../guide/inverse/separator-fitting.md#fit-two-images-of-one-pair).
+
 The public row-only chain
 
 ```text
@@ -1266,9 +1275,13 @@ The v5 switch includes ordinary and nested reports. The `model` snapshot
 and its `model_fingerprint` belong to fixed and active reports. An active
 report preserves all candidate rows, the final `active_mask` and the nested
 selected model on the same site axis. All reports declare `use_ids`.
-Identity payloads
-remain v1. A numerical null is paired with `out_of_binary64_range` at its
-local JSON Pointer in the owning report or row's `unavailable_diagnostics`
+In `model.sites.regularization` store the full `strength` array. A required
+`scalar_strength` records a number for scalar input and a structural null
+for a vector. Keep null `reference` separate from a vector of zeros.
+The input form participates in the model fingerprint. Source, observation
+and row identities remain v1. A numerical null is paired with
+`out_of_binary64_range` at its local JSON Pointer in the owning
+report or row's `unavailable_diagnostics`
 map. Empty maps are omitted. Historical files retain their original format.
 Both JSON writers check local references, repeated fields and numerical
 implications before output. Active reconstruction checks the recorded
@@ -1613,10 +1626,10 @@ measurement unit. For
 `e = beta + alpha * (w_i - w_j) - target`, squared loss is
 `0.5 * e**2`; Huber loss is `0.5 * e**2` for `abs(e) <= delta` and
 `delta * (abs(e) - 0.5 * delta)` otherwise. Confidence multiplies only
-mismatch. L2 is
-`0.5 * strength * ||weights - reference||**2`, so the normal system remains
-`A = L_obs + strength * I` and
-`b = b_obs + strength * reference`.
+mismatch. For expanded site strengths `s`, sum
+`0.5 * s[i] * (weights[i] - reference[i])**2` over positive entries only.
+The normal system uses `A = L_obs + diag(s)` and
+`b = b_obs + s * reference`. An absent reference means zero in the energy.
 
 Soft-interval and exponential strengths retain their existing meanings.
 For reciprocal inward distance `d`, the contribution is zero for
@@ -1660,8 +1673,8 @@ objective evaluation, or radius construction. Finite observation source
 coordinates must also yield finite representable connector differences,
 squared distances, distances, and measurement conversions. Model and option
 scalars are stored as built-in Python values.
-`SeparatorObservations`, `L2Regularization.reference`, and directly retained
-problem arrays own C-contiguous read-only copies; `FitModel.penalties` owns a
+`SeparatorObservations`, both `L2Regularization` vectors and directly retained
+problem arrays own C-contiguous read-only copies. `FitModel.penalties` owns a
 tuple. The documented wider non-negative separator external-ID range remains
 unchanged. These adoption rules change invalid-input rejection only, not the
 R1/R2 objective, backend selection, solver defaults, active-set mathematics,
@@ -1876,8 +1889,8 @@ The following are API even when no dedicated Python class represents them:
   constrain their predicted values but remain separate from data
   identification;
 - row confidence multiplies only separator mismatch; squared mismatch and the
-  Huber quadratic branch are `0.5 * residual**2`, while L2 regularization is
-  `0.5 * strength * ||weights - reference||**2`;
+  Huber quadratic branch are `0.5 * residual**2`. L2 contributes
+  `0.5 * s[i] * (weights[i] - reference[i])**2` once per positive-strength site.
 - zero-strength scalar penalties do not affect objective values, coupling,
   backend selection, or quadratic-operator availability;
 - `hard_max_violation` and `hard_max_tolerance` are raw maxima for one
