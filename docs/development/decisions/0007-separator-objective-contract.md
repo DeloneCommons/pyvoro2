@@ -51,8 +51,10 @@ ones. Zero confidence, false applicability and zero penalty strength
 disable only their respective contributions before arithmetic. Hard
 endpoints may coincide. Soft widths must be positive. Huber mismatch
 and exponential and reciprocal penalties require scalar source-space
-terms and full hard applicability. L2 has one scalar strength and one
-optional site reference, independent of the number of enabled coordinates.
+terms and full hard applicability. Public L2 has one scalar strength and
+one optional site reference, independent of the number of enabled
+coordinates. The internal squared-loss implementation also supports a
+strength per site under [#242](https://github.com/DeloneCommons/pyvoro2/issues/242).
 
 ### Mismatch and L2 normalization
 
@@ -182,10 +184,10 @@ For uniform positive L2 the design centers all site variables around the
 reference mean and retains the \(\sqrt{\lambda}I\) rows. A weak regularizer
 can leave a large common bias in the computed unknowns even when the
 continuous objective gap satisfies C1. Translating one disconnected component
-can move its boundaries with other components. For the direct candidate,
-including an optional direct warm start, recover the minimizing translation
-for the computed contrasts \(u\) before certification. The common positive
-strength cancels exactly, giving
+can move its boundaries with other components. Recover the minimizing
+translation for the computed contrasts \(u\) in direct generation,
+including an optional warm start, and in every ADMM weight step.
+The common positive strength cancels exactly, giving
 
 \[
 w_i = u_i + \frac{\sum_j r_j - \sum_j u_j}{n}.
@@ -196,9 +198,15 @@ in the integer exponents. Accumulate both sums on a common dyadic grid and
 round each final coordinate once, even if the shift alone would overflow.
 No coordinate is singled out to force an exact floating-point sum.
 Rounding can change contrasts, so certify the actual returned values in
-all directions, including the mean. This recovery applies to direct
-generation only. The required ADMM weight step and the check of an
-externally supplied candidate retain their existing semantics.
+all directions, including the mean. This corrects scalar ADMM under
+[#242](https://github.com/DeloneCommons/pyvoro2/issues/242). Adding the
+reference mean to a biased solution of the centered system could leave
+an incorrect offset even after an accurate warm start. With unit-spaced
+sites, targets \(0.5,0.75\) between the first two, confidences \(4,4\),
+references \(1,3,2\) and strength \(2^{-1074}\), the rounded solution
+is \(2.125,1.875,2\). The right boundary of the middle cell is at
+\(1.4375\). A bias of \(b\) on the first two sites moves it by \(b/2\).
+Checking a supplied candidate never silently recenters anchored weights.
 
 The augmented design is the authoritative numerical representation. For an
 ordinary component whose conservative design-condition bound is below one half
@@ -234,7 +242,7 @@ the component being certified. A general ADMM stop carries no such gap bound.
 Successful quadratic output is certified after scale reversal and public gauge
 canonicalization under the universal rule below. Floating objective underflow
 is not proof of zero. Exact-zero acceptance checks every positive-confidence
-affine residual exactly and, with positive L2, every coordinate against its
+affine residual exactly and every positively weighted site against its
 reference. Every other candidate must pass a conservative forward
 objective-gap upper bound. Bounded exact-input helpers may improve a candidate
 or establish a tighter gradient bound, but their absence never weakens the
@@ -639,9 +647,9 @@ Each masked infinity or unavailable scalar needs evidence for its own
 expression, source, order and evaluated weights. Missing state has no such
 reason. Availability alone never changes a solver result.
 
-The direct ADMM warm start is optional acceleration. Its supported
-linear-algebra failure falls back to the existing reference or zero
-initialization; unrelated exceptions are not swallowed.
+The direct ADMM warm start is optional acceleration. On a supported
+linear-algebra failure, seed enabled sites at their references and the
+others at zero. Missing requested SciPy and unrelated exceptions propagate.
 
 ### ADMM on a fixed selection ([#224](https://github.com/DeloneCommons/pyvoro2/issues/224))
 
@@ -651,12 +659,26 @@ coordinate. A row can therefore have zero, one or two coordinates. With
 weight step solves
 
 \[
-(\rho G^\mathsf{T}G+\lambda I)w
-=\rho G^\mathsf{T}(y-\beta-u)+\lambda w_0 .
+(\rho G^\mathsf{T}G+\Lambda)w
+=\rho G^\mathsf{T}(y-\beta-u)+\Lambda w_0 .
 \]
 
-The optional seed uses only positive-confidence data and site L2. The
-weight step includes every coordinate. At \(v=g+u\), combine the local
+For [#242](https://github.com/DeloneCommons/pyvoro2/issues/242) step 3A,
+use \(\Lambda=\operatorname{diag}(\lambda_i)\) and reference \(w_0\)
+in the site order of each full coupled component. A scalar expands
+uniformly. The optional direct start sees only positive-confidence loss
+rows and site L2. With any anchors, each data component, including every
+isolate, needs an anchor for that solve. Without anchors a single gauge
+requires connected data. Skip the optional solve when it would leave
+additional free directions.
+
+The required weight step includes every enabled coordinate, even for
+a hard-only row or a flat penalty. Reuse one scaled augmented factor
+for the changing split right-hand sides. Include each positive site
+term once, with the sole-anchor elimination and offset recovery below.
+Use the reconstructed weights for prediction, proximal input, residuals,
+dual updates and stopping. A failed required step is a numerical failure.
+At \(v=g+u\), combine the local
 mismatch (zero weight when absent), all enabled same-unit penalties in
 order and \(\rho(y-v)^2/2\). Project onto the accepted hard interval when
 present, then update \(u\gets u+g-y\).
@@ -856,8 +878,15 @@ precision. Each new site requires at most one such calculation. Check the
 final vector against every enabled anchor and every active row, including
 parallel edges, cycles and links between seeded regions. If this proof
 fails, retain the original numerical failure. The search limits affect
-recovery only. Neither this search nor the reference check changes C1
-for a supplied candidate.
+recovery only.
+
+Step 3A also applies this zero test when final C1 cannot certify a valid
+converged pure ADMM iterate and replacement is permitted. Use the original
+loss rows and site terms. Prove the replacement and recheck any further
+gauge change without another replacement. This does not rescue invalid
+inputs, failure of a required ADMM step, exhaustion, or a component with
+an applicable hard row or enabled penalty. Checking a supplied candidate
+with recovery disabled leaves it unchanged.
 
 #### Proof for the scaled quadratic
 

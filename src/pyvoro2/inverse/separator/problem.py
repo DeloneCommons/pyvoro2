@@ -699,6 +699,30 @@ def build_power_fit_result(
     """
 
     _require_scalar_l2(problem.model)
+    return _build_power_fit_result(
+        problem, weights, solver=solver, linear_backend=linear_backend,
+        status=status, status_detail=status_detail, converged=converged,
+        n_iter=n_iter, warnings=warnings, canonicalize_gauge=canonicalize_gauge,
+        r_min=r_min, weight_shift=weight_shift,
+    )
+
+
+def _build_power_fit_result(
+    problem: SeparatorFitProblem,
+    weights: np.ndarray,
+    *,
+    solver: str,
+    linear_backend: str | None,
+    status: str,
+    status_detail: str | None = None,
+    converged: bool,
+    n_iter: int,
+    warnings: tuple[str, ...],
+    canonicalize_gauge: bool,
+    r_min: float,
+    weight_shift: float | None,
+) -> SeparatorFitResult:
+    """Validate the outgoing vector and bind the actual resolved model."""
     solver = require_string(solver, name='solver')
     linear_backend = require_optional_string(
         linear_backend,

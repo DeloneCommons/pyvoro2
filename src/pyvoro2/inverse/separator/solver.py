@@ -65,12 +65,12 @@ from .constraints import (
 from ._identity import _bind_fitting_source, _bind_originating_observations
 from .model import (
     FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _model_specification,
-    _require_scalar_l2,
+    _free_components, _require_scalar_l2, _site_strengths,
 )
 from .problem import (
     _align_component_mean,
     _assemble_power_fit_problem,
-    build_power_fit_result,
+    _build_power_fit_result,
     _compute_edge_diagnostics,
     _connected_components,
     _FitGaugeError,
@@ -453,6 +453,7 @@ def fit_weights_from_separators(
     pts = _separator_points(points)
 
     model = _model_specification(model)
+    _require_scalar_l2(model)
     if isinstance(constraints, SeparatorObservations):
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
@@ -502,7 +503,6 @@ def _check_solver_compatibility(
     name: str = 'solver',
 ) -> bool:
     """Check capabilities without assembling or testing any hard bounds."""
-    _require_scalar_l2(model)
     has_hard = (
         model.feasible is not None and model._observations.n_constraints > 0
         and bool(np.any(model.feasible.applicable))
@@ -530,6 +530,9 @@ def _fit_power_weights_resolved(
     admm_rel_tol: float,
     connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'],
 ) -> SeparatorFitResult:
+    """Shared fixed solve on an assembled problem, including private site terms."""
+    problem._check_operands()
+    _require_working_geometry(problem)
     solver = require_string_choice(
         solver,
         name='solver',
@@ -569,7 +572,8 @@ def _fit_power_weights_resolved(
     m = int(constraints.n_constraints)
     warnings_list = list(constraints.warnings)
     _check_solver_compatibility(model, solver)
-    lam = float(problem.regularization_strength)
+    if linear_backend == 'sparse':
+        _require_scipy_sparse()
     reference = (
         None
         if problem.model.regularization.reference is None
@@ -617,7 +621,7 @@ def _fit_power_weights_resolved(
         return result
 
     if m == 0:
-        if lam > 0.0:
+        if np.any(problem.regularization_strength):
             weights = problem.regularization_reference.copy()
             warnings_list.append(
                 'empty constraint set; using the regularization-only solution'
@@ -634,7 +638,7 @@ def _fit_power_weights_resolved(
                 'empty constraint set; returning the mean-zero gauge solution'
             )
         try:
-            result = build_power_fit_result(
+            result = _build_power_fit_result(
                 problem,
                 weights,
                 solver='none',
@@ -698,7 +702,7 @@ def _fit_power_weights_resolved(
                     w_c, iters, conv = _solve_component_admm(
                         coordinates, w0_c,
                         model=model,
-                        lambda_regularize=lam,
+                        lambda_regularize=component.strength,
                         backend=linear_backend,
                         required_mean=component.required_mean,
                         rho=admm_rho,
@@ -726,7 +730,7 @@ def _fit_power_weights_resolved(
                     backend=linear_backend,
                     components_already_certified=False,
                 )
-        result = build_power_fit_result(
+        result = _build_power_fit_result(
             problem,
             weights,
             solver=solver if solver_ran else 'none',
@@ -867,21 +871,29 @@ def _admm_warm_start_weights(
     confidence: np.ndarray,
     w0: np.ndarray,
     *,
-    lambda_regularize: float,
+    lambda_regularize: float | np.ndarray,
     backend: Literal['dense', 'sparse'],
 ) -> np.ndarray:
     """Return an optional direct warm start or the safe reference/zero seed."""
 
     n_c = w0.size
-    lam = float(lambda_regularize)
+    strengths = _site_strengths(lambda_regularize, n_c)
+    anchored = strengths > 0.
     data = confidence > 0.0
-    if np.any(data) and (
-        lam > 0.0 or len(_connected_components(n_c, I[data], J[data])) == 1
-    ):
+    # Hard and soft bridges disappear from the optional data system.
+    # A single gauge suffices only for one connected, wholly free block.
+    eligible = np.any(data)
+    if eligible and not np.all(anchored):
+        components = _connected_components(n_c, I[data], J[data])
+        eligible = (
+            not _free_components(components, strengths) if np.any(anchored)
+            else len(components) == 1
+        )
+    if eligible:
         try:
             return _solve_component_direct(
                 I[data], J[data], alpha[data], beta[data],
-                target[data], confidence[data], w0, lam,
+                target[data], confidence[data], w0, lambda_regularize,
                 backend=backend,
             )
         except (
@@ -894,9 +906,8 @@ def _admm_warm_start_weights(
             # The warm start is acceleration only.  Its supported
             # linear-algebra failure must not prevent ADMM from continuing.
             pass
-    if lam > 0.0:
-        return np.asarray(w0, dtype=np.float64).copy()
-    return np.zeros(n_c, dtype=np.float64)
+    # A disabled reference can be arbitrarily far from the working scale.
+    return np.where(anchored, w0, 0.)
 
 
 def _mismatch_component_objective(
@@ -908,7 +919,7 @@ def _mismatch_component_objective(
     I: np.ndarray,
     J: np.ndarray,
     reference: np.ndarray,
-    lambda_regularize: float,
+    lambda_regularize: float | np.ndarray,
     mismatch: SquaredLoss | HuberLoss,
 ) -> float:
     """Return the authoritative local mismatch-plus-L2 objective."""
@@ -1050,10 +1061,11 @@ def _admm_coordinates(
 
 
 def _admm_weight_system(
-    coordinates: _AdmmCoordinates, reference: np.ndarray, lam: float, rho: float,
+    coordinates: _AdmmCoordinates, reference: np.ndarray, lam: float | np.ndarray,
+    rho: float,
     backend: Literal['dense', 'sparse'],
 ) -> QuadraticWeightSystem:
-    """Factor rho G.T G + lambda I once, including hard-only and soft-only rows."""
+    """Factor rho G.T G + diag(lam) once, including hard- and soft-only rows."""
     c = coordinates
     # A missing mismatch gives no data-based scale hint. The accepted
     # endpoints are separate hints for the corresponding hard coordinates.
@@ -1072,7 +1084,7 @@ def _solve_component_admm(
     w0: np.ndarray,
     *,
     model: FitModel,
-    lambda_regularize: float,
+    lambda_regularize: float | np.ndarray,
     backend: Literal['dense', 'sparse'],
     required_mean: float | None,
     rho: float,
@@ -1086,9 +1098,13 @@ def _solve_component_admm(
     target, confidence = coordinates.target, coordinates.confidence
     bounds = coordinates.bounds
     n_c, m_c = w0.size, I.size
-    lam = float(lambda_regularize)
     prox_lower, prox_upper = (None, None) if bounds is None else bounds.projection
-    weight_system = _admm_weight_system(coordinates, w0, lam, rho, backend)
+    weight_system = _admm_weight_system(
+        coordinates, w0, lambda_regularize, rho, backend,
+    )
+    # Use the same validated local scalar or vector on both paths.
+    lam = weight_system.prepared.lambda_regularize
+    anchored = bool(weight_system.prepared.enabled.size)
 
     w = _admm_warm_start_weights(
         I,
@@ -1219,13 +1235,13 @@ def _solve_component_admm(
             terminal_iterate = np.array_equal(w, best_huber_w)
             retained_objective = best_huber_objective
             w = best_huber_w
-        if lam == 0.0:
+        if not anchored:
             w = _stable_scaled_difference(w, w[0], 1.0)
             if required_mean is not None:
                 w = _shift_to_required_mean(w, required_mean)
 
         # Pure squared fits have their own final certificate and recovery.
-        if converged and lam == 0.0 and not pure:
+        if converged and not anchored and not pure:
             if terminal_iterate:
                 # The dual test uses unchanged auxiliary state. Re-evaluate
                 # the full affine residual, including cancellation against y.
