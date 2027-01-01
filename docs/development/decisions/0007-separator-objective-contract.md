@@ -753,6 +753,76 @@ the exact optimum's coordinatewise rounding does not establish discrete
 binary64 optimality for a coupled quadratic Hessian and cannot replace the
 continuous-objective certificate.
 
+#### Internal direct solve with site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242), step 2)
+
+This extends the proof for pure quadratic components of a resolved problem.
+Public fits and reports still require scalar strength. The full model determines
+coupling and purity. Within a pure block only positive-confidence rows enter
+the data graph. Slice both site arrays in point order and omit zero-strength
+terms before arithmetic. Constant vectors use the scalar route after validation.
+
+With no anchors, keep the connected site-zero gauge or, for a disconnected
+problem, align each free block to its reference mean (zero by default). Isolates
+keep their references. A sole anchor fixes only translation, so eliminate its
+coordinate and solve for contrasts relative to it. For several anchors, stack
+one row per enabled site with coefficient \(\sqrt{\lambda_i}\) in its own
+column. Center using enabled references only. The scaled design and split
+right-hand side generate candidates. A lost positive coefficient or nonzero
+right-hand side invalidates that design. A failed guarded normal solve can
+retry the augmented system on the same backend.
+
+For nonuniform strengths, recover the minimizing translation for the generated
+contrasts \(u\) before certification. With \(S=\sum_i\lambda_i\) and
+\(N=\sum_i\lambda_i(r_i-u_i)\), round each \((S u_i+N)/S\) directly.
+Integer arithmetic includes the power-of-two scale reversal so neither the
+contrasts nor the shift need fit in binary64 separately. In particular a sole
+anchor returns its exact reference, however small its strength. A small gap
+alone would not guarantee this offset.
+
+Use the original binary64 loss operands as exact numbers. For row
+\(e=b+a(w_i-w_j)-y\), accumulate \(ce^2\) in \(2F\), add \(cae\)
+and \(-cae\) to the two gradient entries, and assign curvature \(ca^2\)
+to its edge. Each enabled site contributes \(\lambda_i(w_i-r_i)^2\)
+and \(\lambda_i(w_i-r_i)\) to energy and gradient respectively. Connect
+it to a fixed ground vertex with curvature \(\lambda_i\). Parallel edges
+can sum curvatures after accounting for every individual residual.
+
+The smallest positive strength bounds curvature only if **every** site is
+anchored. Instead take a maximum spanning tree rooted at ground. Dropping
+other edges subtracts positive semidefinite terms from the source Hessian
+\(H\). The grounded tree Hessian \(T\) is positive definite, hence
+\(H^{-1}\preceq T^{-1}\). Summing gradients over each child subtree
+\(C_e\) gives the unique flow across its parent edge by conservation.
+With edge curvature \(h_e\) this gives
+
+\[
+2(F-F^\star)=g^\mathsf{T}H^{-1}g
+\le g^\mathsf{T}T^{-1}g
+=\sum_e\frac{(\sum_{i\in C_e}g_i)^2}{h_e}.
+\]
+
+When a sole anchor matches exactly, the total gradient crossing its ground
+edge is zero. Rooting at that site omits a zero term. Keep \(p=n\) even
+then. Only a genuinely free component uses \(p=n-1\).
+
+Choose a power of two \(Q\) clearing the binary denominators. Accumulate
+\(J=2FQ^5\), \(G=gQ^4\), and \(B_e=h_e Q^3\) as integers. Sum
+\(V=\sum_e\lceil 2^{96}(\sum_{i\in C_e}G_i)^2/B_e\rceil\) in
+postorder, rounding **up** at each division. The scale cancels in
+\(2^{43}V\le p J 2^{96}\). Exact zero gradient suffices immediately.
+At zero energy all enabled squares vanish exactly. Also require finite
+reported values. A loose bound is inconclusive. The tiny rational solve
+(at most 16 sites and 256 active rows) can prove the actual gap or propose
+a rounded optimum, which must itself pass. Recheck any changed alignment
+without another replacement. Refuse an unproved component independently
+of every other component's cost.
+
+The graph proof uses linear storage and a heap for tree selection. It has
+no dense site matrix or scalar gradient work cutoff. The zero-candidate
+search stops above 256 sites or 4096 active rows. These limits affect
+available recovery work only. The scalar proof below remains in use for
+uniform strengths and free components.
+
 #### Proof for the scaled quadratic
 
 Let \(D\) and \(v\) be the design and variable exponents. In scaled

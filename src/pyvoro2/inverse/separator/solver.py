@@ -81,6 +81,7 @@ from .problem import (
     _penalty_blocks,
     _project_hard_bounds,
     _requires_admm,
+    _require_working_geometry,
     _soft_objective_is_finite,
     _working_coefficients,
     SeparatorFitProblem,
@@ -180,13 +181,14 @@ class _FitComponent:
     hard_indices: np.ndarray
     pure: bool
     required_mean: float | None
+    strength: float | np.ndarray
 
 
 def _fit_components(problem: SeparatorFitProblem) -> Iterator[_FitComponent]:
     """Partition enabled rows once. Singletons already hold their references."""
     obs = problem.constraints
     nodes = problem._model_coupling_components()
-    align = problem.regularization_strength == 0.0 and len(nodes) > 1
+    strength = problem.regularization_strength
     owner = np.empty(obs.n_points, dtype=np.intp)
     groups: list[list[int]] = [[] for _ in nodes]
     for k, sites in enumerate(nodes):
@@ -210,7 +212,8 @@ def _fit_components(problem: SeparatorFitProblem) -> Iterator[_FitComponent]:
         hard_indices = compact[rows]
         hard_indices = hard_indices[hard_indices >= 0]
         required_mean = None
-        if align:
+        local = strength[indices] if isinstance(strength, np.ndarray) else strength
+        if len(nodes) > 1 and not np.any(local):
             required_mean = _gauge_mean(problem.regularization_reference[indices])
         yield _FitComponent(
             indices, rows,
@@ -218,7 +221,7 @@ def _fit_components(problem: SeparatorFitProblem) -> Iterator[_FitComponent]:
             np.searchsorted(indices, obs.j[rows]),
             hard_indices,
             squared and not hard_indices.size and not np.any(penalties[rows]),
-            required_mean,
+            required_mean, local,
         )
 
 
@@ -277,7 +280,7 @@ def _certify_final_quadratic_weights(
             certified = certify_quadratic_component_candidate(
                 component.i, component.j, problem.alpha[rows], problem.beta[rows],
                 target[rows], confidence[rows], reference[sites],
-                problem.regularization_strength, final, backend=backend,
+                component.strength, final, backend=backend,
                 allow_recovery=allow_recovery, required_mean=component.required_mean,
             )
             if np.array_equal(certified, final):
@@ -289,6 +292,63 @@ def _certify_final_quadratic_weights(
             final = align(certified)
         candidate[sites] = final
     return candidate
+
+
+@dataclass(slots=True)
+class _DirectWork:
+    """Track attempted and completed components across numerical failures."""
+
+    started: bool = False
+    completed: bool = False
+
+    def solve(
+        self, problem: SeparatorFitProblem, backend: Literal['dense', 'sparse'],
+    ) -> np.ndarray:
+        # Isolates (including empty fits) keep their reference or zero.
+        weights = problem.regularization_reference.copy()
+        components = []
+        target = problem.loss_target
+        for component in _fit_components(problem):
+            if not component.pure:
+                raise ValueError('direct solve requires pure quadratic components')
+            self.started = True
+            sites, rows = component.sites, component.rows
+            values = _solve_component_direct(
+                component.i, component.j, problem.alpha[rows], problem.beta[rows],
+                target[rows], problem.confidence[rows],
+                problem.regularization_reference[sites], component.strength,
+                backend=backend, required_mean=component.required_mean,
+            )
+            if not np.all(np.isfinite(values)):
+                raise QuadraticNumericalError('component returned non-finite weights')
+            weights[sites] = values
+            self.completed = True
+            components.append(component)
+        return _certify_final_quadratic_weights(
+            problem, weights, components, backend=backend,
+            components_already_certified=True,
+        )
+
+
+def _solve_direct_weights(
+    problem: SeparatorFitProblem, *, backend: Literal['dense', 'sparse'] = 'dense',
+) -> np.ndarray:
+    """Internal fixed quadratic entry without result or report construction."""
+    problem._check_operands()
+    _require_working_geometry(problem)
+    require_string_choice(backend, name='backend', choices=('dense', 'sparse'))
+    if backend == 'sparse':
+        _require_scipy_sparse()
+    model = problem._resolved_model
+    if _requires_admm(model, has_hard_constraints=problem._hard_rows is not None):
+        raise ValueError('direct solve requires a pure quadratic problem')
+    try:
+        weights = _DirectWork().solve(problem, backend)
+        if not _soft_objective_is_finite(problem.objective_breakdown(weights)):
+            raise QuadraticNumericalError('solver produced a non-finite soft objective')
+        return weights
+    except (np.linalg.LinAlgError, ArithmeticError, _FitGaugeError) as exc:
+        raise QuadraticNumericalError(str(exc)) from exc
 
 
 def fit_weights_from_separators(
@@ -603,15 +663,11 @@ def _fit_power_weights_resolved(
             return _bind_originating_observations(result, constraints)
         return result
 
-    # Multisite solves overwrite their entries. Isolated sites keep their
-    # exact reference (zero by default), including at zero L2 strength.
-    weights = problem.regularization_reference.copy()
     converged_all = True
     status_detail = None
     n_iter_max = 0
     solver_ran = False
     pure_components: list[_FitComponent] = []
-    loss_target = problem.loss_target
 
     def record_admm_work(steps: int, *, exhausted: bool) -> None:
         nonlocal n_iter_max, converged_all, status_detail
@@ -622,20 +678,21 @@ def _fit_power_weights_resolved(
             warnings_list.append(status_detail)
 
     try:
-        for component in _fit_components(problem):
-            if component.pure:
-                pure_components.append(component)
-            idx_nodes, rows = component.sites, component.rows
-            w0_c = problem.regularization_reference[idx_nodes]
-            solver_ran = True
-            if solver == 'direct':
-                w_c = _solve_component_direct(
-                    component.i, component.j, problem.alpha[rows], problem.beta[rows],
-                    loss_target[rows], constraints.confidence[rows], w0_c, lam,
-                    backend=linear_backend,
-                    required_mean=component.required_mean,
-                )
-            else:
+        if solver == 'direct':
+            work = _DirectWork()
+            try:
+                weights = work.solve(problem, linear_backend)
+            finally:
+                solver_ran = work.started
+                n_iter_max = int(work.completed)
+        else:
+            weights = problem.regularization_reference.copy()
+            for component in _fit_components(problem):
+                if component.pure:
+                    pure_components.append(component)
+                idx_nodes = component.sites
+                w0_c = problem.regularization_reference[idx_nodes]
+                solver_ran = True
                 coordinates = _admm_coordinates(problem, component)
                 try:
                     w_c, iters, conv = _solve_component_admm(
@@ -654,24 +711,21 @@ def _fit_power_weights_resolved(
                     record_admm_work(exc.n_iter, exhausted=exc.exhausted)
                     raise
                 record_admm_work(iters, exhausted=not conv)
-            if not np.all(np.isfinite(w_c)):
-                raise _NumericalFailure(
-                    'component solver returned non-finite weights'
+                if not np.all(np.isfinite(w_c)):
+                    raise _NumericalFailure(
+                        'component solver returned non-finite weights'
+                    )
+                weights[idx_nodes] = w_c
+            if not np.all(np.isfinite(weights)):
+                raise _NumericalFailure('assembled weight vector is non-finite')
+            if converged_all and pure_components:
+                weights = _certify_final_quadratic_weights(
+                    problem,
+                    weights,
+                    pure_components,
+                    backend=linear_backend,
+                    components_already_certified=False,
                 )
-            weights[idx_nodes] = w_c
-            if solver == 'direct':
-                n_iter_max = 1
-
-        if not np.all(np.isfinite(weights)):
-            raise _NumericalFailure('assembled weight vector is non-finite')
-        if converged_all and pure_components:
-            weights = _certify_final_quadratic_weights(
-                problem,
-                weights,
-                pure_components,
-                backend=linear_backend,
-                components_already_certified=(solver == 'direct'),
-            )
         result = build_power_fit_result(
             problem,
             weights,
@@ -733,7 +787,7 @@ def _solve_component_direct(
     target: np.ndarray,
     confidence: np.ndarray,
     w0: np.ndarray,
-    lambda_regularize: float,
+    lambda_regularize: float | np.ndarray,
     *,
     backend: Literal['dense', 'sparse'],
     required_mean: float | None = None,

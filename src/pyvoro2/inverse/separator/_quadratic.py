@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+import heapq
 import math
 from typing import Iterator, Literal, Sequence
 
@@ -25,7 +26,6 @@ from ._numerics import (
     _finite_product_exponents,
     _power_scaled_product,
     _stable_product,
-    _stable_product_scalar,
     _stable_ratio_difference,
     _stable_ratio_product_scalar,
     _stable_scaled_difference,
@@ -37,7 +37,7 @@ from ._numerics import (
     _two_sum,
 )
 from ._objective import _l2_value, _mismatch_values_from_affine
-from .model import SquaredLoss
+from .model import SquaredLoss, _site_strengths
 
 
 _FLOAT_EPS = np.finfo(np.float64).eps
@@ -138,38 +138,174 @@ def _gauge_mean(values: np.ndarray) -> float:
     return _component_mean(values)
 
 
-def _zero_objective_candidate(
-    n_sites: int,
-    I: np.ndarray,
-    J: np.ndarray,
-    alpha: np.ndarray,
-    beta: np.ndarray,
-    target: np.ndarray,
-    confidence: np.ndarray,
-    reference: np.ndarray,
-    lambda_regularize: float,
-) -> np.ndarray | None:
+@dataclass(frozen=True, slots=True)
+class _QuadraticSource:
+    """Active loss rows and the independent site axis before any scaling."""
+
+    n_sites: int
+    I: np.ndarray
+    J: np.ndarray
+    alpha: np.ndarray
+    beta: np.ndarray
+    target: np.ndarray
+    strength: np.ndarray
+    reference: np.ndarray
+    lambda_regularize: float | np.ndarray
+    enabled: np.ndarray
+
+    @property
+    def site_strengths(self) -> np.ndarray:
+        return np.broadcast_to(self.lambda_regularize, (self.n_sites,))
+
+    @property
+    def relative_limit(self) -> Fraction:
+        dimension = self.n_sites if self.enabled.size else self.n_sites - 1
+        return Fraction(max(1, dimension), 2**43)
+
+
+def _rooted_tree(size, root, edges, anchors):
+    """Yield a maximum spanning tree in child-before-parent order (Prim)."""
+    adjacency = [[] for _ in range(size)]
+    # Break ties in input order, as in the scalar stable Kruskal ordering.
+    for index, (i, j, weight) in enumerate(edges):
+        adjacency[i].append((-weight, index, i, j))
+        adjacency[j].append((-weight, index, j, i))
+    # Every ground edge is incident on the initial root.
+    for i, weight in anchors:
+        adjacency[root].append((-weight, -1, root, i))
+    seen = {root}
+    frontier = adjacency[root]
+    heapq.heapify(frontier)
+    order = []
+    while frontier and len(seen) < size:
+        negative, _, parent, site = heapq.heappop(frontier)
+        if site in seen:
+            continue
+        seen.add(site)
+        order.append((site, parent, -negative))
+        for edge in adjacency[site]:
+            if edge[3] not in seen:
+                heapq.heappush(frontier, edge)
+    if len(seen) != size:
+        raise QuadraticNumericalError('quadratic spanning-tree bound is disconnected')
+    return reversed(order)
+
+
+def _dyadic_bits(*arrays: np.ndarray) -> int:
+    """Smallest k such that 2**k clears all binary denominators."""
+    return max(
+        float(x).as_integer_ratio()[1].bit_length() for a in arrays for x in a
+    ) - 1
+
+
+def _integer(value: float, bits: int) -> int:
+    numerator, denominator = float(value).as_integer_ratio()
+    return numerator << (bits + 1 - denominator.bit_length())
+
+
+def _recover_offset(
+    contrasts: np.ndarray, strengths: np.ndarray, reference: np.ndarray,
+    *, exponent: int = 0,
+) -> np.ndarray:
+    """Round the final coordinates once, even if the common shift overflows."""
+    sites = np.flatnonzero(strengths)
+    if not sites.size:
+        raise QuadraticNumericalError('weighted offset requires an anchor')
+    # The single nonzero coefficient cancels exactly, even when subnormal.
+    factors = strengths[sites] if sites.size > 1 else np.ones(1)
+    bits = _dyadic_bits(contrasts, factors, reference[sites])
+    # Include the exact power-of-two reversal, without forming large contrasts.
+    scale = bits + max(0, -exponent)
+    u = [_integer(x, scale + exponent) for x in contrasts]
+    total = numerator = 0
+    for i, factor in zip(sites, factors):
+        strength = _integer(factor, bits)
+        total += strength
+        numerator += strength * (_integer(reference[i], scale) - u[i])
+    denominator = total << scale
+    try:
+        weights = np.array([(total * x + numerator) / denominator for x in u])
+    except OverflowError as exc:
+        raise QuadraticNumericalError('anchored weight exceeds binary64 range') from exc
+    if sites.size == 1:
+        weights[sites] = reference[sites]
+    return weights
+
+
+def _tree_gap_certified(source: _QuadraticSource, weights: np.ndarray) -> bool:
+    """Bound the full continuous gap on the exact grounded source graph."""
+    sites = source.enabled
+    strengths = source.site_strengths
+    size, root = source.n_sites + 1, source.n_sites
+    if sites.size == 1 and weights[sites[0]] == source.reference[sites[0]]:
+        # The sole ground edge carries exactly zero total gradient. Contract
+        # it before choosing the denominator, retaining the anchored limit.
+        size, root = source.n_sites, int(sites[0])
+        sites = sites[:0]
+    bits = _dyadic_bits(
+        weights, source.alpha, source.beta, source.target, source.strength,
+        strengths[sites], source.reference[sites],
+    )
+    # Q = 2**bits. Accumulate 2F Q**5, g Q**4 and edge curvatures Q**3.
+    w = [_integer(x, bits) for x in weights]
+    gradient = [0] * size
+    energy = 0
+    edges = {}
+    for i, j, a, b, y, c in zip(
+        source.I.tolist(), source.J.tolist(), source.alpha, source.beta,
+        source.target, source.strength,
+    ):
+        slope = _integer(a, bits)
+        confidence = _integer(c, bits)
+        residual = ((_integer(b, bits) - _integer(y, bits)) << bits) + (
+            slope * (w[i] - w[j])
+        )
+        energy += confidence * residual**2
+        value = confidence * slope * residual
+        gradient[i] += value
+        gradient[j] -= value
+        pair = (i, j) if i < j else (j, i)
+        edges[pair] = edges.get(pair, 0) + confidence * slope**2
+
+    anchors = []
+    for i in sites.tolist():
+        curvature = _integer(strengths[i], bits) << (2 * bits)
+        displacement = w[i] - _integer(source.reference[i], bits)
+        energy += curvature * displacement**2
+        gradient[i] += curvature * displacement
+        anchors.append((i, curvature))
+
+    # Zero energy here proves every enabled square vanished exactly.
+    if not any(gradient):
+        return True
+    tree = _rooted_tree(
+        size, root,
+        ((i, j, h) for (i, j), h in edges.items()), anchors,
+    )
+    guard = 96
+    bound = 0
+    for site, parent, curvature in tree:
+        # Round each nonnegative term upward on a common integer grid.
+        bound += ((gradient[site]**2 << guard) + curvature - 1) // curvature
+        gradient[parent] += gradient[site]
+    return (bound << 43) <= (source.n_sites * energy << guard)
+
+
+def _zero_objective_candidate(source: _QuadraticSource) -> np.ndarray | None:
     """Return a representable zero-objective candidate when one is cheap.
 
-    The ordinary rejection path is entirely vectorized.  Exact sign tests are
-    reserved for a candidate whose rounded affine residuals are already all
-    zero, so large inconsistent systems never enter per-row rational work.
+    Only candidates with zero rounded residuals reach the exact sign check.
+    The site and row limits bound the cost of the graph search.
     """
 
-    if n_sites > _ZERO_CANDIDATE_MAX_SITES:
+    n_sites = source.n_sites
+    if n_sites > _ZERO_CANDIDATE_MAX_SITES or source.I.size > _ZERO_CANDIDATE_MAX_ROWS:
         return None
 
-    active = np.asarray(confidence, dtype=np.float64) > 0.0
-    I_active = np.asarray(I, dtype=np.int64)[active]
-    J_active = np.asarray(J, dtype=np.int64)[active]
-    alpha_active = np.asarray(alpha, dtype=np.float64)[active]
-    beta_active = np.asarray(beta, dtype=np.float64)[active]
-    target_active = np.asarray(target, dtype=np.float64)[active]
-    if I_active.size > _ZERO_CANDIDATE_MAX_ROWS:
-        return None
-
-    if float(lambda_regularize) > 0.0:
-        candidate = np.asarray(reference, dtype=np.float64).copy()
+    I_active, J_active = source.I, source.J
+    alpha_active, beta_active, target_active = source.alpha, source.beta, source.target
+    if source.enabled.size == n_sites:
+        candidate = source.reference.copy()
     else:
         differences = _stable_ratio_difference(
             target_active,
@@ -191,7 +327,9 @@ def _zero_objective_candidate(
 
         candidate = np.zeros(n_sites, dtype=np.float64)
         seen = np.zeros(n_sites, dtype=bool)
-        for root in range(n_sites):
+        # Propagate from an actual anchor before considering any free root.
+        candidate[source.enabled] = source.reference[source.enabled]
+        for root in source.enabled.tolist() + list(range(n_sites)):
             if seen[root]:
                 continue
             seen[root] = True
@@ -209,6 +347,8 @@ def _zero_objective_candidate(
                     seen[neighbor] = True
                     stack.append(neighbor)
 
+    if not np.array_equal(candidate[source.enabled], source.reference[source.enabled]):
+        return None
     if I_active.size == 0:
         return candidate
 
@@ -239,15 +379,15 @@ def _zero_objective_candidate(
 
 
 def _is_exact_zero_objective(
-    prepared: _PreparedQuadratic,
+    prepared: _QuadraticSource,
     weights: np.ndarray,
 ) -> bool:
     """Prove that every active source-objective term is exactly zero."""
 
     candidate = np.asarray(weights, dtype=np.float64)
-    if prepared.lambda_regularize > 0.0 and not np.array_equal(
-        candidate,
-        prepared.reference,
+    if not np.array_equal(
+        candidate[prepared.enabled],
+        prepared.reference[prepared.enabled],
     ):
         return False
     if prepared.I.size == 0:
@@ -487,24 +627,14 @@ def _scaled_difference_parts(
 
 
 @dataclass(frozen=True, slots=True)
-class _PreparedQuadratic:
-    n_sites: int
+class _PreparedQuadratic(_QuadraticSource):
     anchor: int
-    I: np.ndarray
-    J: np.ndarray
-    alpha: np.ndarray
-    beta: np.ndarray
-    target: np.ndarray
-    strength: np.ndarray
     sqrt_strength: np.ndarray
-    reference: np.ndarray
-    lambda_regularize: float
-    sqrt_lambda: float
     reference_mean: float
     variable_exponent: int
     design_exponent: int
     observation_coefficient: np.ndarray
-    regularization_coefficient: float
+    regularization_coefficient: np.ndarray
     observation_rhs: np.ndarray
     observation_rhs_low: np.ndarray
     regularization_rhs: np.ndarray
@@ -517,13 +647,15 @@ class _PreparedQuadratic:
         compare=False,
     )
 
+    @property
+    def full_design(self) -> bool:
+        return self.n_unknowns == self.n_sites
+
     def dense_design(self) -> np.ndarray:
-        n_rows = int(self.I.size) + (
-            self.n_sites if self.lambda_regularize > 0.0 else 0
-        )
+        n_rows = int(self.I.size + self.regularization_coefficient.size)
         design = np.zeros((n_rows, self.n_unknowns), dtype=np.float64)
         rows = np.arange(self.I.size, dtype=np.int64)
-        if self.lambda_regularize > 0.0:
+        if self.full_design:
             np.add.at(
                 design,
                 (rows, self.I),
@@ -534,10 +666,8 @@ class _PreparedQuadratic:
                 (rows, self.J),
                 -self.observation_coefficient,
             )
-            design[self.I.size :] = (
-                self.regularization_coefficient
-                * np.eye(self.n_sites, dtype=np.float64)
-            )
+            diagonal = self.I.size + np.arange(self.enabled.size)
+            design[diagonal, self.enabled] = self.regularization_coefficient
             return design
 
         mask_i = self.I != self.anchor
@@ -564,7 +694,7 @@ class _PreparedQuadratic:
 
     def sparse_design(self):
         try:
-            from scipy.sparse import coo_matrix, eye, vstack
+            from scipy.sparse import coo_matrix, vstack
         except ImportError as exc:  # pragma: no cover - exercised by caller
             raise ImportError(
                 "linear_backend='sparse' requires SciPy; install "
@@ -572,7 +702,7 @@ class _PreparedQuadratic:
             ) from exc
 
         row_index = np.arange(self.I.size, dtype=np.int64)
-        if self.lambda_regularize > 0.0:
+        if self.full_design:
             rows = np.concatenate((row_index, row_index))
             columns = np.concatenate((self.I, self.J))
             data = np.concatenate(
@@ -585,9 +715,10 @@ class _PreparedQuadratic:
                 (data, (rows, columns)),
                 shape=(self.I.size, self.n_unknowns),
             ).tocsc()
-            regularization = (
-                self.regularization_coefficient
-                * eye(self.n_sites, format='csc')
+            regularization = coo_matrix(
+                (self.regularization_coefficient,
+                 (np.arange(self.enabled.size), self.enabled)),
+                shape=(self.enabled.size, self.n_sites),
             )
             return vstack(
                 (observation, regularization),
@@ -627,7 +758,7 @@ class _PreparedQuadratic:
     def design_frobenius_square(self) -> float:
         """Return a scale-safe upper bound for the Hessian norm."""
 
-        if self.lambda_regularize > 0.0:
+        if self.full_design:
             row_norm_factor = np.full(
                 self.I.size,
                 math.sqrt(2.0),
@@ -637,11 +768,7 @@ class _PreparedQuadratic:
                 self.observation_coefficient,
                 row_norm_factor,
             )
-            regularization_square = _stable_product_scalar(
-                float(self.n_sites),
-                self.regularization_coefficient,
-                self.regularization_coefficient,
-            )
+            regularization_square = _stable_sum_squares(self.regularization_coefficient)
         else:
             touches_anchor = (self.I == self.anchor) | (self.J == self.anchor)
             row_norm_factor = np.where(
@@ -664,10 +791,10 @@ class _PreparedQuadratic:
 
         if self._singular_lower_cache is not None:
             return self._singular_lower_cache
-        if self.lambda_regularize > 0.0:
-            # Stacking an incidence block above ``mu * I`` gives
+        if self.enabled.size == self.n_sites:
+            # Stacking an incidence block above a positive diagonal gives
             # ``||A x|| >= mu ||x||`` in every direction.
-            lower = abs(self.regularization_coefficient)
+            lower = float(np.min(self.regularization_coefficient))
             if lower > 0.0 and math.isfinite(lower):
                 object.__setattr__(
                     self,
@@ -678,90 +805,25 @@ class _PreparedQuadratic:
             raise QuadraticNumericalError(
                 'scaled design has no certifiable singular-value bound'
             )
-        coefficient = np.abs(self.observation_coefficient)
-        if not np.any(coefficient > 0.0):
-            raise QuadraticNumericalError(
-                'quadratic component has no represented observation curvature'
-            )
-        # A maximum-bottleneck spanning tree avoids weakening the proof with
-        # redundant low-confidence rows.  Root the tree at the fixed anchor.
-        # The inverse of its reduced weighted incidence matrix has entry
-        # ``1 / coefficient[e]`` exactly when edge ``e`` lies on a
-        # root-to-site path, so ``sigma_min >= 1 / ||T^{-1}||_F``.
-        parent = np.arange(self.n_sites, dtype=np.int64)
-        rank = np.zeros(self.n_sites, dtype=np.int8)
-
-        def find(site: int) -> int:
-            root = site
-            while int(parent[root]) != root:
-                root = int(parent[root])
-            while int(parent[site]) != site:
-                next_site = int(parent[site])
-                parent[site] = root
-                site = next_site
-            return root
-
-        bottleneck = math.inf
-        joined = 0
-        tree_edges: list[tuple[int, int, float]] = []
-        for row in np.argsort(-coefficient, kind='stable').tolist():
-            if coefficient[row] == 0.0:
-                break
-            root_i = find(int(self.I[row]))
-            root_j = find(int(self.J[row]))
-            if root_i == root_j:
-                continue
-            if rank[root_i] < rank[root_j]:
-                root_i, root_j = root_j, root_i
-            parent[root_j] = root_i
-            if rank[root_i] == rank[root_j]:
-                rank[root_i] += 1
-            bottleneck = min(bottleneck, float(coefficient[row]))
-            tree_edges.append(
-                (
-                    int(self.I[row]),
-                    int(self.J[row]),
-                    float(coefficient[row]),
-                )
-            )
-            joined += 1
-            if joined == self.n_sites - 1:
-                break
-        if joined != self.n_sites - 1:
-            raise QuadraticNumericalError(
-                'quadratic component is rank deficient after gauge fixing'
-            )
-        adjacency: list[list[tuple[int, float]]] = [
-            [] for _ in range(self.n_sites)
-        ]
-        for site_i, site_j, edge_coefficient in tree_edges:
-            adjacency[site_i].append((site_j, edge_coefficient))
-            adjacency[site_j].append((site_i, edge_coefficient))
-        rooted_parent = np.full(self.n_sites, -1, dtype=np.int64)
-        parent_coefficient = np.ones(self.n_sites, dtype=np.float64)
-        rooted_parent[self.anchor] = self.anchor
-        order = [self.anchor]
-        for site in order:
-            for neighbor, edge_coefficient in adjacency[site]:
-                if rooted_parent[neighbor] != -1:
-                    continue
-                rooted_parent[neighbor] = site
-                parent_coefficient[neighbor] = edge_coefficient
-                order.append(neighbor)
-        if len(order) != self.n_sites:
-            raise QuadraticNumericalError(
-                'quadratic spanning-tree bound is disconnected'
-            )
-        subtree_size = np.ones(self.n_sites, dtype=np.int64)
-        subtree_counts: list[int] = []
-        subtree_coefficients: list[float] = []
-        for site in reversed(order[1:]):
-            parent_site = int(rooted_parent[site])
-            subtree_counts.append(int(subtree_size[site]))
-            subtree_coefficients.append(
-                float(parent_coefficient[site])
-            )
-            subtree_size[parent_site] += subtree_size[site]
+        # For partial anchoring include the ground vertex in the design tree.
+        edges = zip(
+            self.I.tolist(), self.J.tolist(),
+            np.abs(self.observation_coefficient).tolist(),
+        )
+        root = self.n_sites if self.full_design else self.anchor
+        anchors = zip(self.enabled.tolist(), self.regularization_coefficient.tolist())
+        tree = _rooted_tree(
+            self.n_unknowns + 1, root, edges, anchors if self.full_design else (),
+        )
+        # The inverse reduced incidence has one reciprocal per root-path edge.
+        subtree_size = [1] * (self.n_unknowns + 1)
+        subtree_counts = []
+        subtree_coefficients = []
+        for site, parent, coefficient in tree:
+            subtree_counts.append(subtree_size[site])
+            subtree_coefficients.append(coefficient)
+            subtree_size[parent] += subtree_size[site]
+        bottleneck = min(subtree_coefficients)
         with np.errstate(over='ignore', under='ignore', invalid='ignore'):
             ratio_upper = np.nextafter(
                 bottleneck
@@ -843,7 +905,7 @@ class _PreparedQuadratic:
             raise QuadraticNumericalError(
                 'quadratic right-hand-side range exceeds binary64 support'
             )
-        if self.lambda_regularize <= 0.0:
+        if not self.full_design:
             return observation_rhs, observation_rhs_low
         return (
             np.concatenate((observation_rhs, self.regularization_rhs)),
@@ -858,6 +920,16 @@ class _PreparedQuadratic:
             raise QuadraticNumericalError(
                 'least-squares solve produced non-finite scaled weights'
             )
+        if isinstance(self.lambda_regularize, np.ndarray):
+            if not self.full_design:
+                contrasts = np.zeros(self.n_sites)
+                contrasts[np.arange(self.n_sites) != self.anchor] = scaled
+            else:
+                contrasts = scaled
+            return _recover_offset(
+                contrasts, self.lambda_regularize, self.reference,
+                exponent=self.variable_exponent,
+            )
         contrast_values = _power_scaled_product(
             self.variable_exponent,
             scaled,
@@ -866,7 +938,7 @@ class _PreparedQuadratic:
             raise QuadraticNumericalError(
                 'quadratic optimum is outside the binary64 weight range'
             )
-        if self.lambda_regularize > 0.0:
+        if self.full_design:
             weights = _stable_sum(
                 np.asarray(contrast_values, dtype=np.float64),
                 self.reference_mean,
@@ -886,7 +958,7 @@ class _PreparedQuadratic:
 
     @property
     def rhs_parts(self) -> tuple[np.ndarray, np.ndarray]:
-        if self.lambda_regularize > 0.0:
+        if self.full_design:
             return (
                 np.concatenate(
                     (self.observation_rhs, self.regularization_rhs)
@@ -914,10 +986,27 @@ def _prepare_quadratic(
     target: np.ndarray,
     strength: np.ndarray,
     reference: np.ndarray,
-    lambda_regularize: float,
+    lambda_regularize: float | np.ndarray,
     *,
     rhs_hints: Sequence[np.ndarray] = (),
 ) -> _PreparedQuadratic:
+    source = _quadratic_source(
+        I, J, alpha, beta, target, strength, reference, lambda_regularize,
+    )
+    hints = []
+    for hint in rhs_hints:
+        values = np.asarray(hint, dtype=np.float64)
+        if values.shape != np.shape(target):
+            raise QuadraticNumericalError(
+                'quadratic right-hand-side hint has an unexpected shape'
+            )
+        hints.append(values[np.asarray(strength) > 0])
+    return _prepare_design(source, hints)
+
+
+def _quadratic_source(
+    I, J, alpha, beta, target, strength, reference, lambda_regularize,
+) -> _QuadraticSource:
     I_array = np.asarray(I, dtype=np.int64)
     J_array = np.asarray(J, dtype=np.int64)
     alpha_array = np.asarray(alpha, dtype=np.float64)
@@ -937,11 +1026,13 @@ def _prepare_quadratic(
             'quadratic component arrays have inconsistent shapes'
         )
     n_sites = int(reference_array.size)
+    if reference_array.shape != (n_sites,):
+        raise QuadraticNumericalError('quadratic reference must match site axis')
     if n_sites == 0:
         raise QuadraticNumericalError('quadratic component is empty')
-    if np.any(strength_array < 0.0):
+    if np.any(~np.isfinite(strength_array)) or np.any(strength_array < 0.0):
         raise QuadraticNumericalError(
-            'quadratic row strengths must be nonnegative'
+            'quadratic row strengths must be finite and nonnegative'
         )
     active = strength_array > 0.0
     I_active = I_array[active]
@@ -971,14 +1062,27 @@ def _prepare_quadratic(
             'quadratic component contains a zero affine coefficient'
         )
 
-    lam = float(lambda_regularize)
-    if not math.isfinite(lam) or lam < 0.0:
-        raise QuadraticNumericalError(
-            'quadratic L2 strength must be finite and nonnegative'
-        )
-    sqrt_strength = np.sqrt(strength_active)
-    sqrt_lambda = math.sqrt(lam)
-    reference_mean = _component_mean(reference_array) if lam > 0.0 else 0.0
+    strengths = _site_strengths(lambda_regularize, n_sites)
+    lam = float(strengths[0]) if np.all(strengths == strengths[0]) else strengths
+    return _QuadraticSource(
+        n_sites, I_active, J_active, alpha_active, beta_active, target_active,
+        strength_active, reference_array, lam, np.flatnonzero(strengths),
+    )
+
+
+def _prepare_design(
+    source: _QuadraticSource, rhs_hints: Sequence[np.ndarray] = (),
+) -> _PreparedQuadratic:
+    n_sites = source.n_sites
+    I_active, J_active = source.I, source.J
+    alpha_active, beta_active, target_active = source.alpha, source.beta, source.target
+    sqrt_strength = np.sqrt(source.strength)
+    # A sole anchor fixes only translation. Eliminate it before scaling.
+    full = source.enabled.size > 1 or n_sites == source.enabled.size
+    sites = source.enabled if full else source.enabled[:0]
+    reference = source.reference[sites]
+    sqrt_lambda = np.sqrt(source.site_strengths[sites])
+    reference_mean = _component_mean(reference) if full else 0.0
 
     coefficient_valid, coefficient_exponents = _finite_product_exponents(
         sqrt_strength,
@@ -988,29 +1092,19 @@ def _prepare_quadratic(
         max_coefficient_exp = int(
             np.max(coefficient_exponents[coefficient_valid])
         )
-    elif lam > 0.0:
-        max_coefficient_exp = math.frexp(sqrt_lambda)[1]
+    elif full:
+        max_coefficient_exp = math.frexp(float(np.max(sqrt_lambda)))[1]
     else:
         raise QuadraticNumericalError(
             'quadratic component has no positive-curvature rows'
         )
-    if lam > 0.0:
+    if full:
         max_coefficient_exp = max(
-            max_coefficient_exp,
-            math.frexp(sqrt_lambda)[1],
+            max_coefficient_exp, math.frexp(float(np.max(sqrt_lambda)))[1],
         )
 
-    hint_arrays: list[np.ndarray] = []
-    for hint in rhs_hints:
-        hint_array = np.asarray(hint, dtype=np.float64)
-        if hint_array.shape != target_array.shape:
-            raise QuadraticNumericalError(
-                'quadratic right-hand-side hint has an unexpected shape'
-            )
-        hint_arrays.append(hint_array[active])
-
     max_rhs_exp: int | None = None
-    for hint in (target_active, *hint_arrays):
+    for hint in (target_active, *rhs_hints):
         rhs_valid, rhs_exponents = _scaled_difference_exponents(
             hint,
             beta_active,
@@ -1023,9 +1117,9 @@ def _prepare_quadratic(
                 if max_rhs_exp is None
                 else max(max_rhs_exp, candidate_exp)
             )
-    if lam > 0.0:
+    if full:
         rhs_valid, rhs_exponents = _scaled_difference_exponents(
-            reference_array,
+            reference,
             reference_mean,
             sqrt_lambda,
         )
@@ -1050,29 +1144,20 @@ def _prepare_quadratic(
         sqrt_strength,
         alpha_active,
     )
-    regularization_coefficient = (
-        0.0
-        if lam == 0.0
-        else float(
-            _power_scaled_product(
-                coefficient_power,
-                sqrt_lambda,
-            )
-        )
-    )
+    regularization_coefficient = _power_scaled_product(coefficient_power, sqrt_lambda)
     observation_rhs, observation_rhs_low = _scaled_difference_parts(
         target_active,
         beta_active,
         sqrt_strength,
         -design_exponent,
     )
-    if lam == 0.0:
+    if not full:
         regularization_rhs = np.zeros(0, dtype=np.float64)
         regularization_rhs_low = np.zeros(0, dtype=np.float64)
     else:
         regularization_rhs, regularization_rhs_low = (
             _scaled_difference_parts(
-                reference_array,
+                reference,
                 reference_mean,
                 sqrt_lambda,
                 -design_exponent,
@@ -1081,7 +1166,7 @@ def _prepare_quadratic(
 
     if not (
         np.all(np.isfinite(observation_coefficient))
-        and math.isfinite(regularization_coefficient)
+        and np.all(np.isfinite(regularization_coefficient))
         and np.all(np.isfinite(observation_rhs))
         and np.all(np.isfinite(observation_rhs_low))
         and np.all(np.isfinite(regularization_rhs))
@@ -1106,25 +1191,27 @@ def _prepare_quadratic(
         raise QuadraticNumericalError(
             'quadratic right-hand-side range exceeds binary64 support'
         )
-    if lam > 0.0 and regularization_coefficient == 0.0:
+    if np.any(regularization_coefficient == 0.0):
         raise QuadraticNumericalError(
             'L2 curvature is below the supported binary64 design range'
         )
-    if lam > 0.0:
+    if full:
         represented_regularization_rhs = _stable_sum(
             regularization_rhs,
             regularization_rhs_low,
         )
         if np.any(
             (represented_regularization_rhs == 0.0)
-            & (reference_array != reference_mean)
+            & (reference != reference_mean)
         ):
             raise QuadraticNumericalError(
                 'L2 right-hand-side range exceeds binary64 support'
             )
 
-    if lam > 0.0:
+    if full:
         anchor = 0
+    elif source.enabled.size:
+        anchor = int(source.enabled[0])
     else:
         # Gauge fixing is mathematically arbitrary but numerically important.
         # Anchor the site with the largest scaled weighted degree rather than
@@ -1160,11 +1247,11 @@ def _prepare_quadratic(
         alpha=alpha_active,
         beta=beta_active,
         target=target_active,
-        strength=strength_active,
+        strength=source.strength,
         sqrt_strength=sqrt_strength,
-        reference=reference_array,
-        lambda_regularize=lam,
-        sqrt_lambda=sqrt_lambda,
+        reference=source.reference,
+        lambda_regularize=source.lambda_regularize,
+        enabled=source.enabled,
         reference_mean=reference_mean,
         variable_exponent=variable_exponent,
         design_exponent=design_exponent,
@@ -1182,7 +1269,7 @@ def _prepare_quadratic(
         regularization_rhs_low=np.asarray(
             regularization_rhs_low, dtype=np.float64
         ),
-        n_unknowns=(n_sites if lam > 0.0 else max(0, n_sites - 1)),
+        n_unknowns=(n_sites if full else max(0, n_sites - 1)),
     )
 
 
@@ -1429,19 +1516,12 @@ class _NormalEquationFactor(_LeastSquaresFactor):
             raise QuadraticNumericalError(
                 'guarded normal equations lost observation curvature'
             )
-        regularization_curvature = 0.0
-        if prepared.lambda_regularize > 0.0:
-            regularization_curvature = _stable_product_scalar(
-                prepared.regularization_coefficient,
-                prepared.regularization_coefficient,
-            )
-            if (
-                not math.isfinite(regularization_curvature)
-                or regularization_curvature == 0.0
-            ):
-                raise QuadraticNumericalError(
-                    'guarded normal equations lost L2 curvature'
-                )
+        regularization_curvature = _stable_product(
+            prepared.regularization_coefficient, prepared.regularization_coefficient,
+        )
+        if (not np.all(np.isfinite(regularization_curvature))
+                or np.any(regularization_curvature == 0.0)):
+            raise QuadraticNumericalError('guarded normal equations lost L2 curvature')
 
         if backend == 'dense':
             full = np.zeros(
@@ -1452,11 +1532,8 @@ class _NormalEquationFactor(_LeastSquaresFactor):
             np.add.at(full, (prepared.J, prepared.J), curvature)
             np.add.at(full, (prepared.I, prepared.J), -curvature)
             np.add.at(full, (prepared.J, prepared.I), -curvature)
-            if regularization_curvature != 0.0:
-                full.flat[:: prepared.n_sites + 1] += (
-                    regularization_curvature
-                )
-            if prepared.lambda_regularize > 0.0:
+            if prepared.full_design:
+                full[prepared.enabled, prepared.enabled] += regularization_curvature
                 self.matrix = full
             else:
                 free = (
@@ -1472,7 +1549,7 @@ class _NormalEquationFactor(_LeastSquaresFactor):
                 f'unsupported quadratic backend: {backend!r}'
             )
         try:
-            from scipy.sparse import coo_matrix, eye
+            from scipy.sparse import coo_matrix
             from scipy.sparse.linalg import splu
         except ImportError as exc:  # pragma: no cover - caller validates
             raise ImportError(
@@ -1492,15 +1569,14 @@ class _NormalEquationFactor(_LeastSquaresFactor):
             (data, (rows, columns)),
             shape=(prepared.n_sites, prepared.n_sites),
         ).tocsc()
-        if regularization_curvature != 0.0:
-            matrix = matrix + regularization_curvature * eye(
-                prepared.n_sites,
-                format='csc',
-            )
-        elif prepared.n_sites > 1:
-            matrix = matrix[1:, :][:, 1:]
+        if prepared.full_design:
+            matrix = matrix + coo_matrix(
+                (regularization_curvature, (prepared.enabled, prepared.enabled)),
+                shape=matrix.shape,
+            ).tocsc()
         else:
-            matrix = matrix[:0, :0]
+            free = np.arange(prepared.n_sites) != prepared.anchor
+            matrix = matrix[free, :][:, free]
         try:
             self.factor = splu(matrix) if matrix.shape[0] else None
         except RuntimeError as exc:
@@ -1512,11 +1588,7 @@ class _NormalEquationFactor(_LeastSquaresFactor):
     def _normal_rhs(self, rhs: np.ndarray) -> np.ndarray:
         prepared = self.prepared
         rhs_array = np.asarray(rhs, dtype=np.float64)
-        expected_rows = int(prepared.I.size) + (
-            prepared.n_sites
-            if prepared.lambda_regularize > 0.0
-            else 0
-        )
+        expected_rows = prepared.I.size + prepared.regularization_coefficient.size
         if rhs_array.shape != (expected_rows,):
             raise QuadraticNumericalError(
                 'guarded normal-equation RHS has an unexpected shape'
@@ -1545,12 +1617,15 @@ class _NormalEquationFactor(_LeastSquaresFactor):
             raise QuadraticNumericalError(
                 'guarded normal-equation RHS accumulation failed'
             )
-        if prepared.lambda_regularize > 0.0:
+        if prepared.full_design:
             regularization_rhs = _stable_product(
                 prepared.regularization_coefficient,
                 rhs_array[prepared.I.size :],
             )
-            return _stable_sum(full_rhs, regularization_rhs)
+            full_rhs[prepared.enabled] = _stable_sum(
+                full_rhs[prepared.enabled], regularization_rhs,
+            )
+            return full_rhs
         free = (
             np.arange(prepared.n_sites, dtype=np.int64)
             != prepared.anchor
@@ -1630,7 +1705,7 @@ def _make_factor(
 
 
 def _quadratic_objective(
-    prepared: _PreparedQuadratic,
+    prepared: _QuadraticSource,
     weights: np.ndarray,
 ) -> float:
     mismatch = _mismatch_values_from_affine(
@@ -1650,7 +1725,7 @@ def _quadratic_objective(
     return _stable_sum_scalar(*mismatch.tolist(), l2)
 
 
-def _can_use_tiny_exact_oracle(prepared: _PreparedQuadratic) -> bool:
+def _can_use_tiny_exact_oracle(prepared: _QuadraticSource) -> bool:
     """Return whether bounded rational certification is resource-safe."""
 
     return (
@@ -1699,12 +1774,12 @@ def _exact_fraction_solve(
 
 
 def _exact_source_energy(
-    prepared: _PreparedQuadratic,
+    prepared: _QuadraticSource,
     candidate: Sequence[Fraction],
 ) -> Fraction:
     """Evaluate the complete objective only within the exact work budgets."""
 
-    lam = _fraction(prepared.lambda_regularize)
+    strengths = prepared.site_strengths
     value = Fraction(0)
     for row in range(prepared.I.size):
         residual = (
@@ -1722,25 +1797,22 @@ def _exact_source_energy(
             * residual
             * residual
         )
-    if lam > 0:
-        for site in range(prepared.n_sites):
-            displacement = (
-                candidate[site] - _fraction(prepared.reference[site])
-            )
-            value += Fraction(1, 2) * lam * displacement * displacement
+    for site in prepared.enabled:
+        displacement = candidate[site] - _fraction(prepared.reference[site])
+        value += _fraction(strengths[site]) * displacement**2 / 2
     return value
 
 
 def _tiny_exact_objective_gap(
-    prepared: _PreparedQuadratic,
-    weights: np.ndarray,
+    prepared: _QuadraticSource,
+    weights: np.ndarray | None,
     *,
     required_mean: float | None,
 ) -> tuple[Fraction, Fraction, Fraction, np.ndarray | None, Fraction | None]:
     """Evaluate the continuous gap and, if different, a rounded replacement."""
 
     n_sites = prepared.n_sites
-    lam = _fraction(prepared.lambda_regularize)
+    strengths = prepared.site_strengths
     matrix = [
         [Fraction(0) for _ in range(n_sites)]
         for _ in range(n_sites)
@@ -1761,8 +1833,9 @@ def _tiny_exact_objective_gap(
         matrix[site_j][site_i] -= curvature
         rhs[site_i] += row_rhs
         rhs[site_j] -= row_rhs
-    if lam > 0:
-        for site in range(n_sites):
+    if prepared.enabled.size:
+        for site in prepared.enabled:
+            lam = _fraction(strengths[site])
             matrix[site][site] += lam
             rhs[site] += lam * _fraction(prepared.reference[site])
         optimum = _exact_fraction_solve(matrix, rhs)
@@ -1774,6 +1847,13 @@ def _tiny_exact_objective_gap(
             shift = _fraction(required_mean) - exact_mean
             optimum = [value + shift for value in optimum]
 
+    if weights is None:
+        # Generation failed before supplying a candidate. Only the rounded
+        # exact optimum can be proposed, with its own continuous gap check.
+        try:
+            weights = np.array([float(x) for x in optimum])
+        except OverflowError as exc:
+            raise QuadraticNumericalError('exact optimum exceeds binary64') from exc
     candidate_exact = [_fraction(value) for value in weights]
     optimum_objective = _exact_source_energy(prepared, optimum)
     candidate_objective = (
@@ -1804,8 +1884,8 @@ def _tiny_exact_objective_gap(
 
 
 def _exact_certified_candidate(
-    prepared: _PreparedQuadratic,
-    weights: np.ndarray,
+    prepared: _QuadraticSource,
+    weights: np.ndarray | None,
     *,
     relative_limit: Fraction,
     allow_recovery: bool,
@@ -1832,7 +1912,9 @@ def _exact_certified_candidate(
         required_mean=required_mean,
     )
 
-    selected = np.asarray(weights, dtype=np.float64)
+    selected = rounded_weights if weights is None else np.asarray(weights)
+    if selected is None:
+        raise QuadraticNumericalError('quadratic optimum exceeds binary64')
     selected_gap = exact_gap
     selected_objective = exact_candidate_objective
     if (
@@ -1852,6 +1934,10 @@ def _exact_certified_candidate(
             'quadratic optimum cannot be certified at binary64 output '
             'resolution'
         )
+    if selected is rounded_weights and not math.isfinite(
+        _quadratic_objective(prepared, selected)
+    ):
+        raise QuadraticNumericalError('quadratic replacement has non-finite objective')
     return np.asarray(selected, dtype=np.float64)
 
 
@@ -2231,8 +2317,8 @@ def _gap_certified(
 
 
 def _certify(
-    prepared: _PreparedQuadratic,
-    factor: _LeastSquaresFactor,
+    prepared: _QuadraticSource,
+    factor: _LeastSquaresFactor | None,
     weights: np.ndarray,
     *,
     allow_recovery: bool = True,
@@ -2241,15 +2327,26 @@ def _certify(
     """Certify the source objective on these exact public binary64 values."""
 
     candidate = np.asarray(weights, dtype=np.float64)
-    if not np.all(np.isfinite(candidate)):
+    if candidate.shape != (prepared.n_sites,) or not np.all(np.isfinite(candidate)):
         raise QuadraticNumericalError(
-            'quadratic solve produced non-finite weights'
+            'quadratic solve produced non-finite weights or invalid shape'
         )
     if not math.isfinite(_quadratic_objective(prepared, candidate)):
         raise QuadraticNumericalError(
             'quadratic solution has a non-finite authoritative objective'
         )
 
+    if isinstance(prepared.lambda_regularize, np.ndarray):
+        if _tree_gap_certified(prepared, candidate):
+            return candidate
+        if _can_use_tiny_exact_oracle(prepared):
+            return _exact_certified_candidate(
+                prepared, candidate, relative_limit=prepared.relative_limit,
+                allow_recovery=allow_recovery, required_mean=None,
+            )
+        raise QuadraticNumericalError('grounded tree cannot certify quadratic gap')
+
+    assert isinstance(prepared, _PreparedQuadratic) and factor is not None
     blocks = _energy_lower_blocks(prepared, candidate)
     lower = next(blocks, Fraction(0))
     if not lower and _is_exact_zero_objective(prepared, candidate):
@@ -2267,7 +2364,7 @@ def _certify(
             'the factor path has no defensible smallest-singular-value bound'
         )
     singular_square = _source_singular_square(prepared, stored)
-    relative_limit = Fraction(max(1, prepared.n_unknowns), 2**43)
+    relative_limit = prepared.relative_limit
 
     def passes(gradient: float, energy: Fraction) -> bool:
         return _gap_certified(
@@ -2362,8 +2459,13 @@ def _solve_prepared_quadratic(
 ) -> np.ndarray:
     """Solve one prepared system and apply all output certificates."""
 
-    unknown = _solve_rhs_parts(factor, prepared.rhs_parts)
-    weights = prepared.weights_from_unknown(unknown)
+    try:
+        unknown = _solve_rhs_parts(factor, prepared.rhs_parts)
+        weights = prepared.weights_from_unknown(unknown)
+    except (QuadraticNumericalError, FloatingPointError, OverflowError) as exc:
+        if isinstance(factor, _NormalEquationFactor):
+            raise
+        return _recover_failed_design(prepared, exc)
     if required_mean is not None:
         weights = _shift_to_required_mean(weights, required_mean)
     certified = _certify(
@@ -2409,6 +2511,23 @@ def _shift_to_required_mean(
     return shifted
 
 
+def _recover_failed_design(
+    source: _QuadraticSource, error: Exception,
+) -> np.ndarray:
+    """A tiny anchored system can be solved even when scaling or QR/LU fails."""
+    if not (
+        isinstance(source.lambda_regularize, np.ndarray)
+        and _can_use_tiny_exact_oracle(source)
+    ):
+        if isinstance(error, QuadraticNumericalError):
+            raise error
+        raise QuadraticNumericalError(str(error)) from error
+    return _exact_certified_candidate(
+        source, None, relative_limit=source.relative_limit,
+        allow_recovery=True, required_mean=None,
+    )
+
+
 def solve_quadratic_component(
     I: np.ndarray,
     J: np.ndarray,
@@ -2417,7 +2536,7 @@ def solve_quadratic_component(
     target: np.ndarray,
     confidence: np.ndarray,
     reference: np.ndarray,
-    lambda_regularize: float,
+    lambda_regularize: float | np.ndarray,
     *,
     backend: Literal['dense', 'sparse'],
     required_mean: float | None = None,
@@ -2427,62 +2546,30 @@ def solve_quadratic_component(
     if backend == 'sparse':
         _require_scipy_sparse()
 
-    reference_array = np.asarray(reference, dtype=np.float64)
-    n_sites = int(reference_array.size)
-    # Exact zero objectives are complete optimality certificates.  The helper
-    # is bounded before allocating row work, so it remains available for
-    # moderately sized exact multiscale components without affecting the
-    # ordinary large sparse path.
-    zero_candidate = _zero_objective_candidate(
-        n_sites,
-        np.asarray(I, dtype=np.int64),
-        np.asarray(J, dtype=np.int64),
-        np.asarray(alpha, dtype=np.float64),
-        np.asarray(beta, dtype=np.float64),
-        np.asarray(target, dtype=np.float64),
-        np.asarray(confidence, dtype=np.float64),
-        reference_array,
-        float(lambda_regularize),
+    source = _quadratic_source(
+        I, J, alpha, beta, target, confidence, reference, lambda_regularize,
     )
+    zero_candidate = _zero_objective_candidate(source)
+    if zero_candidate is not None and required_mean is None:
+        return zero_candidate
+
+    try:
+        prepared = _prepare_design(source)
+    except QuadraticNumericalError as exc:
+        return _recover_failed_design(source, exc)
     if zero_candidate is not None:
-        if required_mean is None:
-            return zero_candidate
-        zero_candidate = _shift_to_required_mean(
-            zero_candidate,
-            required_mean,
-        )
-        prepared = _prepare_quadratic(
-            I,
-            J,
-            alpha,
-            beta,
-            target,
-            confidence,
-            reference_array,
-            lambda_regularize,
-        )
         return _certify(
             prepared,
             _CertificationFactor(prepared),
-            zero_candidate,
+            _shift_to_required_mean(zero_candidate, required_mean),
             required_mean=required_mean,
         )
 
-    prepared = _prepare_quadratic(
-        I,
-        J,
-        alpha,
-        beta,
-        target,
-        confidence,
-        reference_array,
-        lambda_regularize,
-    )
     try:
         normal_prepared = prepared
         if (
             backend == 'sparse'
-            and prepared.lambda_regularize == 0.0
+            and not prepared.enabled.size
             and prepared.anchor != 0
         ):
             # SuperLU's sparse normal solve is most reproducible in the
@@ -2496,13 +2583,16 @@ def solve_quadratic_component(
                 normal_factor,
                 required_mean=required_mean,
             )
-    except QuadraticNumericalError:
+    except (QuadraticNumericalError, FloatingPointError, OverflowError):
         # Normal equations are only a guarded ordinary-system fast path.  The
         # unsquared augmented system remains authoritative whenever assembly,
         # solving, or source-objective certification is doubtful.
         pass
 
-    factor = _make_factor(prepared, backend)
+    try:
+        factor = _make_factor(prepared, backend)
+    except QuadraticNumericalError as exc:
+        return _recover_failed_design(source, exc)
     return _solve_prepared_quadratic(
         prepared,
         factor,
@@ -2518,7 +2608,7 @@ def certify_quadratic_component_candidate(
     target: np.ndarray,
     confidence: np.ndarray,
     reference: np.ndarray,
-    lambda_regularize: float,
+    lambda_regularize: float | np.ndarray,
     weights: np.ndarray,
     *,
     backend: Literal['dense', 'sparse'],
@@ -2529,17 +2619,15 @@ def certify_quadratic_component_candidate(
 
     if backend == 'sparse':
         _require_scipy_sparse()
-    prepared = _prepare_quadratic(
-        I,
-        J,
-        alpha,
-        beta,
-        target,
-        confidence,
-        np.asarray(reference, dtype=np.float64),
-        lambda_regularize,
+    source = _quadratic_source(
+        I, J, alpha, beta, target, confidence, reference, lambda_regularize,
     )
-    if prepared.lambda_regularize == 0.0 and prepared.anchor != 0:
+    if isinstance(source.lambda_regularize, np.ndarray):
+        # The tree proof has no dependence on the rounded design, its
+        # representability or any factor metadata.
+        return _certify(source, None, weights, allow_recovery=allow_recovery)
+    prepared = _prepare_design(source)
+    if not prepared.enabled.size and prepared.anchor != 0:
         # Final public certification uses one factor-independent gauge-fixed
         # design.  Site zero is the documented connected-component output
         # gauge and is independent of the candidate-generation backend.
