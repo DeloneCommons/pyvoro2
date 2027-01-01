@@ -224,17 +224,7 @@ class SoftIntervalPenalty(ScalarPenalty):
     __reduce__ = _model_reduce
 
     def __post_init__(self) -> None:
-        name = 'SoftIntervalPenalty'
-        lo, hi = _interval(self.lower, self.upper, name=name, strict=True)
-        strength = _numeric_parameter(
-            self.strength, f'{name}.strength', preserve_nonzero=True,
-        )
-        if np.any(strength < 0):
-            raise ValueError(f'{name}.strength must be non-negative')
-        object.__setattr__(self, 'lower', lo)
-        object.__setattr__(self, 'upper', hi)
-        object.__setattr__(self, 'strength', strength)
-        object.__setattr__(self, 'space', _space(self.space, f'{name}.space'))
+        _set_penalty_rows(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,48 +234,34 @@ class ExponentialBoundaryPenalty(ScalarPenalty):
     At scalar value ``y`` it is ``strength`` times
     ``exp((lower + margin - y) / tau)
     + exp((y - (upper - margin)) / tau)``.
+
+    With squared loss, each endpoint and strength can be a scalar or
+    an observation vector. Bind vectors on the complete observations.
+    A zero strength omits that row. The scalar ``space`` defaults to the
+    source measurement. Supply both endpoints, the nonnegative margin
+    and positive tau in that unit. Twice the margin must fit inside
+    every interval.
     """
 
-    lower: float = 0.0
-    upper: float = 1.0
+    lower: _Values = 0.0
+    upper: _Values = 1.0
     margin: float = 0.02
-    strength: float = 1.0
+    strength: _Values = 1.0
     tau: float = 0.01
+    _: KW_ONLY
+    space: _SpaceInput | None = None
+
+    __reduce__ = _model_reduce
 
     def __post_init__(self) -> None:
-        lower_value = require_finite_real(
-            self.lower,
-            name='ExponentialBoundaryPenalty.lower',
+        margin = require_nonnegative_finite_real(
+            self.margin, name='ExponentialBoundaryPenalty.margin',
         )
-        upper_value = require_finite_real(
-            self.upper,
-            name='ExponentialBoundaryPenalty.upper',
+        tau = require_positive_finite_real(
+            self.tau, name='ExponentialBoundaryPenalty.tau',
         )
-        margin_value = require_nonnegative_finite_real(
-            self.margin,
-            name='ExponentialBoundaryPenalty.margin',
-        )
-        strength_value = require_nonnegative_finite_real(
-            self.strength,
-            name='ExponentialBoundaryPenalty.strength',
-            preserve_nonzero=True,
-        )
-        tau_value = require_positive_finite_real(
-            self.tau,
-            name='ExponentialBoundaryPenalty.tau',
-        )
-        if not upper_value > lower_value:
-            raise ValueError('ExponentialBoundaryPenalty requires upper > lower')
-        lower = Fraction.from_float(lower_value)
-        upper = Fraction.from_float(upper_value)
-        margin = Fraction.from_float(margin_value)
-        if lower + margin > upper - margin:
-            raise ValueError('ExponentialBoundaryPenalty margin is too large')
-        object.__setattr__(self, 'lower', lower_value)
-        object.__setattr__(self, 'upper', upper_value)
-        object.__setattr__(self, 'margin', margin_value)
-        object.__setattr__(self, 'strength', strength_value)
-        object.__setattr__(self, 'tau', tau_value)
+        _set_boundary_rows(self, margin)
+        object.__setattr__(self, 'tau', tau)
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,51 +274,69 @@ class ReciprocalBoundaryPenalty(ScalarPenalty):
     Each inward boundary distance uses reciprocal repulsion above ``epsilon``
     and its finite tangent continuation at and below ``epsilon``.  A boundary
     contribution is zero at and beyond ``margin``.
+
+    With squared loss, each endpoint and strength can be a scalar or
+    an observation vector. Bind vectors on the complete observations.
+    A zero strength omits that row. The scalar ``space`` defaults to the
+    source measurement. In that unit require ``0 < epsilon < margin``
+    and ``2 * margin <= upper - lower`` on every row.
     """
 
-    lower: float = 0.0
-    upper: float = 1.0
+    lower: _Values = 0.0
+    upper: _Values = 1.0
     margin: float = 0.05
-    strength: float = 1.0
+    strength: _Values = 1.0
     epsilon: float = 1e-6
+    _: KW_ONLY
+    space: _SpaceInput | None = None
+
+    __reduce__ = _model_reduce
 
     def __post_init__(self) -> None:
-        lower = require_finite_real(
-            self.lower,
-            name='ReciprocalBoundaryPenalty.lower',
-        )
-        upper = require_finite_real(
-            self.upper,
-            name='ReciprocalBoundaryPenalty.upper',
-        )
         margin = require_positive_finite_real(
-            self.margin,
-            name='ReciprocalBoundaryPenalty.margin',
-        )
-        strength = require_nonnegative_finite_real(
-            self.strength,
-            name='ReciprocalBoundaryPenalty.strength',
-            preserve_nonzero=True,
+            self.margin, name='ReciprocalBoundaryPenalty.margin',
         )
         epsilon = require_positive_finite_real(
-            self.epsilon,
-            name='ReciprocalBoundaryPenalty.epsilon',
+            self.epsilon, name='ReciprocalBoundaryPenalty.epsilon',
         )
-        if not upper > lower:
-            raise ValueError('ReciprocalBoundaryPenalty requires upper > lower')
-        if not 0.0 < epsilon < margin:
-            raise ValueError(
-                'ReciprocalBoundaryPenalty requires 0 < epsilon < margin'
-            )
-        if 2 * Fraction.from_float(margin) > (
-            Fraction.from_float(upper) - Fraction.from_float(lower)
-        ):
-            raise ValueError('ReciprocalBoundaryPenalty margin is too large')
-        object.__setattr__(self, 'lower', lower)
-        object.__setattr__(self, 'upper', upper)
-        object.__setattr__(self, 'margin', margin)
-        object.__setattr__(self, 'strength', strength)
+        if epsilon >= margin:
+            raise ValueError('ReciprocalBoundaryPenalty requires 0 < epsilon < margin')
+        _set_boundary_rows(self, margin)
         object.__setattr__(self, 'epsilon', epsilon)
+
+
+def _set_penalty_rows(
+    term: SoftIntervalPenalty | ExponentialBoundaryPenalty | ReciprocalBoundaryPenalty,
+) -> None:
+    name = type(term).__name__
+    space = _space(term.space, f'{name}.space')
+    lo, hi = _interval(term.lower, term.upper, name=name, strict=True)
+    strength = _numeric_parameter(
+        term.strength, f'{name}.strength', preserve_nonzero=True,
+    )
+    if np.any(strength < 0):
+        raise ValueError(f'{name}.strength must be non-negative')
+    object.__setattr__(term, 'lower', lo)
+    object.__setattr__(term, 'upper', hi)
+    object.__setattr__(term, 'strength', strength)
+    object.__setattr__(term, 'space', space)
+
+
+def _set_boundary_rows(
+    term: ExponentialBoundaryPenalty | ReciprocalBoundaryPenalty, margin: float,
+) -> None:
+    _set_penalty_rows(term)
+    name = type(term).__name__
+    if len({v.shape for v in _row_vectors(term).values()}) > 1:
+        raise ValueError(f'{name} vectors must have the same shape')
+    # Broadcast only the endpoints. Scalar bounds still need a width check
+    # when strength is empty. Neither the width nor twice the margin need
+    # fit in binary64, and rounded inner endpoints can hide an overlap.
+    required = 2 * Fraction.from_float(margin)
+    for lower, upper in np.broadcast(term.lower, term.upper):
+        if Fraction(float(upper)) - Fraction(float(lower)) < required:
+            raise ValueError(f'{name} margin is too large')
+    object.__setattr__(term, 'margin', margin)
 
 
 class _SiteBuffer(bytes):
@@ -440,8 +434,8 @@ class L2Regularization:
     """Add ``0.5 * strength[i] * (weights[i] - reference[i])**2`` per site.
 
     A finite nonnegative scalar applies to all sites. With squared loss
-    and optional hard or soft intervals or equalities, strength may also
-    be a nonnegative site vector. Both vectors must be finite and have
+    and any supported conditions and penalties, strength may also be
+    a nonnegative site vector. Both vectors must be finite and have
     shape ``(n_points,)`` in input point order. Neither requires explicit
     observation binding. A constant vector retains its vector form.
 
@@ -526,7 +520,7 @@ class FitModel(_ObservationBoundResult):
       - zero or more extra penalties not multiplied by confidence,
       - optional L2 regularization on the weights.
 
-    A scalar penalty with zero strength is mathematically absent.
+    A zero penalty strength omits just that term on that observation.
     """
 
     mismatch: ScalarMismatch = field(default_factory=SquaredLoss)
@@ -582,9 +576,10 @@ class FitModel(_ObservationBoundResult):
 
         Use the complete candidate set. Observation vectors require explicit
         binding even for one row. L2 strengths and references follow sites.
-        Squared loss, hard intervals or equalities, and ordered soft
-        intervals may use different units. Huber loss and boundary penalties
-        retain their scalar source-space contract.
+        Squared loss, hard intervals or equalities, and ordered penalties
+        may use different units. Each penalty has one unit across rows.
+        Huber loss requires scalar source-space terms, full applicability
+        and scalar L2 strength.
         """
         if not isinstance(obs, SeparatorObservations):
             raise ValueError('FitModel.bind requires SeparatorObservations')
@@ -615,13 +610,11 @@ class FitModel(_ObservationBoundResult):
                     )
         _check_site_storage(self.regularization, obs.n_points)
         # This check also applies to a recovered model already bound to obs.
-        if not self._scalar_source_terms(obs.measurement) and (
-            isinstance(self.mismatch, HuberLoss)
-            or any(not isinstance(p, SoftIntervalPenalty) for p in self.penalties)
+        if isinstance(self.mismatch, HuberLoss) and not self._scalar_source_terms(
+            obs.measurement,
         ):
             raise ValueError(
-                'HuberLoss and boundary penalties require scalar source-space '
-                'terms and scalar L2 strength'
+                'HuberLoss requires scalar source-space terms and scalar L2 strength'
             )
 
     def _resolve(self, obs: SeparatorObservations) -> None:
@@ -679,12 +672,12 @@ class FitModel(_ObservationBoundResult):
         )
 
 
-_SPACE_TERMS = (SquaredLoss, Interval, FixedValue, SoftIntervalPenalty)
+_SPACE_TERMS = (SquaredLoss, Interval, FixedValue, ScalarPenalty)
 
 
 def _row_vectors(term) -> dict[str, np.ndarray]:
     """Only these terms have observation fields. Never visit the site axis."""
-    if not isinstance(term, (Interval, FixedValue, SoftIntervalPenalty)):
+    if not isinstance(term, (Interval, FixedValue, ScalarPenalty)):
         return {}
     return {
         f.name: value for f in fields(term)

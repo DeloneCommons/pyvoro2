@@ -249,15 +249,17 @@ def test_direct_site_fields_preserve_model_and_source(reference):
                 cls(**dict(public, regularization_reference=bad))
 
 
-@pytest.mark.parametrize('term', [
-    dict(mismatch=sep.HuberLoss(.25)),
-    dict(penalties=[sep.ExponentialBoundaryPenalty(strength=0.)]),
-    dict(penalties=[sep.ReciprocalBoundaryPenalty()]),
+@pytest.mark.parametrize('penalties', [
+    (), (sep.ExponentialBoundaryPenalty(strength=0.),),
+    (sep.ReciprocalBoundaryPenalty(),),
 ])
 @pytest.mark.parametrize('strength', [[0., 0.], [1., 1.], [1., 0.]])
-def test_site_vector_cannot_expand_the_scalar_only_families(term, strength):
+def test_site_vector_cannot_expand_huber(penalties, strength):
     obs = sep.resolve_separator_observations(PAIR, ROW)
-    model = sep.FitModel(**term, regularization=sep.L2Regularization(strength))
+    model = sep.FitModel(
+        sep.HuberLoss(.25), penalties=penalties,
+        regularization=sep.L2Regularization(strength),
+    )
     for call in (
         lambda: model.bind(obs),
         lambda: sep.build_power_fit_problem(obs, model=model),

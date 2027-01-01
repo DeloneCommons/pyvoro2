@@ -2,7 +2,9 @@
 
 import copy
 from dataclasses import fields, replace
+from itertools import product
 import json
+import math
 import pickle
 from unittest.mock import patch
 
@@ -18,6 +20,7 @@ from pyvoro2.inverse.separator._identity import _observation_identity, _row_ids
 POINTS = np.array([[.5, 1., 1.], [8.5, 1., 1.]])
 BOX = pv.OrthorhombicCell(((0., 5.), (0., 2.), (0., 2.)), periodic=(True,) * 3)
 ROWS = [(0, 1, .25, (-2, 0, 0)), (0, 1, .25, (-1, 0, 0))]
+BOUNDARIES = (sep.ExponentialBoundaryPenalty, sep.ReciprocalBoundaryPenalty)
 
 
 def _observations(rows=ROWS, **kwargs):
@@ -238,6 +241,8 @@ def test_strict_unit_ingress(bad):
         lambda: sep.Interval(0., 1., space=bad),
         lambda: sep.FixedValue(.25, space=bad),
         lambda: sep.SoftIntervalPenalty(0., 1., 1., space=bad),
+        lambda: sep.ExponentialBoundaryPenalty(space=bad),
+        lambda: sep.ReciprocalBoundaryPenalty(space=bad),
     ):
         with pytest.raises(ValueError, match='measurement|space'):
             call()
@@ -250,11 +255,13 @@ def test_source_measurement_and_term_inheritance_are_independent():
         sep.SquaredLoss(space='f'),
         sep.Interval([.25, 1.], [.25, 2.], space=['f', 'position']),
         [sep.SoftIntervalPenalty(.1, .2, [2., 0.], space=None),
-         sep.SoftIntervalPenalty([0., .25], 1., .125, space='f')],
+         sep.SoftIntervalPenalty([0., .25], 1., .125, space='f'),
+         sep.ExponentialBoundaryPenalty(space=None),
+         sep.ReciprocalBoundaryPenalty(space=np.str_('f'))],
     ).bind(obs)
     assert model.mismatch.space == 'fraction'
     np.testing.assert_array_equal(model.feasible.space, ['fraction', 'position'])
-    assert [p.space for p in model.penalties] == ['position', 'fraction']
+    assert [p.space for p in model.penalties] == ['position', 'fraction'] * 2
     np.testing.assert_array_equal(model.penalties[0].strength, [2., 0.])
     assert model.penalties[1].strength == .125
     changed = replace(model, mismatch=sep.SquaredLoss(), feasible=sep.FixedValue(2.))
@@ -329,7 +336,11 @@ def test_bound_snapshot_reconstruction_and_wrong_sources(clone):
     units = ['f', 'p']
     refs = np.array([-100., 400.])
     reg = sep.L2Regularization(.5, refs)
-    penalties = [sep.SoftIntervalPenalty(-values, values, values)]
+    penalties = [
+        sep.SoftIntervalPenalty(-values, values, values),
+        sep.ExponentialBoundaryPenalty(-values, values, .5, values, .25),
+        sep.ReciprocalBoundaryPenalty(-values, values, .5, values, .25, space='p'),
+    ]
     spec = sep.FitModel(
         feasible=sep.FixedValue(values, applicable=enabled, space=units),
         penalties=penalties, regularization=reg,
@@ -351,10 +362,15 @@ def test_bound_snapshot_reconstruction_and_wrong_sources(clone):
     assert selected.feasible.value.tolist() == [5.]
     assert selected.feasible.applicable.tolist() == [False]
     assert selected.feasible.space.tolist() == ['position']
+    for penalty in selected.penalties:
+        assert penalty.upper.tolist() == penalty.strength.tolist() == [5.]
     for model in (bound, restored):
         np.testing.assert_array_equal(model.feasible.value, [3., 5.])
         np.testing.assert_array_equal(model.regularization.reference, [-100., 400.])
-        np.testing.assert_array_equal(model.penalties[0].lower, [-3., -5.])
+        for penalty in model.penalties:
+            np.testing.assert_array_equal(penalty.lower, [-3., -5.])
+            np.testing.assert_array_equal(penalty.upper, [3., 5.])
+            np.testing.assert_array_equal(penalty.strength, [3., 5.])
         for term in (model.regularization, model.feasible, *model.penalties):
             for field in fields(term):
                 array = getattr(term, field.name)
@@ -381,10 +397,15 @@ def test_bound_snapshot_reconstruction_and_wrong_sources(clone):
 
 @pytest.mark.parametrize('value', [
     True, '2', 1j, np.nan, np.inf, -np.inf, np.array(2.), [[1.]],
-    [False, 1.], [0., 1j], [0., '1.'], [np.nan, 1.], [np.inf, 1.],
+    [False, 1.], [0., 1j], [0., '1.'], [np.nan, 1.], [np.inf, 1.], [0., None],
+    [0., np.ma.masked], np.ma.array([0., 1.], mask=[False, True]),
     np.array([0, 1], dtype='timedelta64[ns]'),
 ])
 def test_finite_real_parameters_even_on_omitted_rows(value):
+    for cls in BOUNDARIES:
+        for name in ('lower', 'upper', 'strength'):
+            with pytest.raises(ValueError, match=name):
+                cls(**(dict(lower=-2., upper=3., strength=0.) | {name: value}))
     for call in (
         lambda: sep.FixedValue(value, applicable=False),
         lambda: sep.Interval(value, 3., applicable=False),
@@ -510,6 +531,8 @@ def test_solve_and_explicit_vector_binding(spec, vectors, monkeypatch):
 @pytest.mark.parametrize('loss, penalties', [
     (sep.SquaredLoss(), ()),
     (sep.HuberLoss(.25), (sep.SoftIntervalPenalty(.1, .8, .25),)),
+    (sep.HuberLoss(.25), (sep.ExponentialBoundaryPenalty(),
+                          sep.ReciprocalBoundaryPenalty())),
     (sep.SquaredLoss(), (sep.ExponentialBoundaryPenalty(),)),
     (sep.SquaredLoss(), (sep.ReciprocalBoundaryPenalty(),)),
 ])
@@ -548,17 +571,80 @@ def test_scalar_calls_with_site_reference_do_not_require_binding(loss, penalties
             )
 
 
-def test_row_parameters_do_not_extend_huber_or_boundary_penalties():
+def test_row_parameters_do_not_extend_huber():
     obs = _observations()
     for model in (
         sep.FitModel(sep.HuberLoss(), sep.FixedValue([0., 1.])),
-        sep.FitModel(sep.SquaredLoss(space='p'),
-                     penalties=[sep.ReciprocalBoundaryPenalty()]),
-        sep.FitModel(feasible=sep.Interval(0., 1., applicable=[True, False]),
-                     penalties=[sep.ExponentialBoundaryPenalty()]),
+        sep.FitModel(sep.HuberLoss(), sep.Interval(0., 1., applicable=False)),
+        sep.FitModel(sep.HuberLoss(), sep.Interval(0., 1., applicable=[True]*2)),
+        sep.FitModel(sep.HuberLoss(), sep.FixedValue(.25, space='p')),
     ):
         with pytest.raises(ValueError, match='scalar'):
             model.bind(obs)
+
+
+@pytest.mark.parametrize('cls', BOUNDARIES)
+@pytest.mark.parametrize('m', [0, 1, 2])
+def test_boundary_fields_broadcast_independently_only_from_scalars(cls, m):
+    obs = _observations(ROWS[:m])
+    fields = dict(lower=0., upper=1., strength=0.)
+    for flags in product((False, True), repeat=3):
+        args = {k: [v]*m if flag else v for (k, v), flag in zip(fields.items(), flags)}
+        spec = sep.FitModel(penalties=(cls(**args),))
+        if any(flags):
+            with pytest.raises(ValueError, match='bind'):
+                sep.build_power_fit_problem(obs, model=spec)
+            with pytest.raises(ValueError, match='scalar'):
+                replace(spec, mismatch=sep.HuberLoss()).bind(obs)
+        term, = spec.bind(obs).penalties
+        assert term.space == 'fraction'
+        for name, value in args.items():
+            saved = getattr(term, name)
+            if isinstance(value, list):
+                assert saved.shape == (m,) and saved.tolist() == value
+            else:
+                assert type(saved) is float and saved == value
+    for name, value in fields.items():
+        term = cls(**{name: [value] * (1 if m != 1 else 2)})
+        with pytest.raises(ValueError, match='shape'):
+            sep.FitModel(penalties=[term]).bind(obs)
+
+
+@pytest.mark.parametrize('cls', BOUNDARIES)
+def test_boundary_parameters_validate_before_binding_and_filtering(cls):
+    for args in (
+        dict(lower=[0., 0.], upper=[1.]), dict(upper=[1.], strength=[]),
+        dict(lower=[0.], strength=[0., 0.]), dict(lower=[0., 1.], strength=0.),
+        dict(lower=0., upper=0., strength=[]), dict(strength=[0., -1.]),
+        dict(space=['p']), dict(margin=[.125]), dict(margin=np.array(.125)),
+    ):
+        with pytest.raises(ValueError):
+            cls(**args)
+    for shape in ([.01], np.array(.01), None, True, 0., -1.):
+        with pytest.raises(ValueError):
+            cls(0., 1., .125, [0.], shape)
+    for space in ('p', 'position'):
+        term = cls(strength=0., space=space)
+        assert term.space == 'position'
+        with pytest.raises(ValueError, match='scalar'):
+            sep.FitModel(sep.HuberLoss(), penalties=[term]).bind(_observations())
+
+
+@pytest.mark.parametrize('cls', BOUNDARIES)
+def test_exact_boundary_width_even_for_disabled_rows(cls):
+    lo, hi, margin = 1., 1. + 2.**-51, 2.**-52
+    too_big = math.nextafter(margin, math.inf)
+    assert lo + too_big == hi - too_big
+    cls(lo, hi, margin, [], 2.**-54)
+    cls([0., lo], hi, margin, [1., 0.], 2.**-54)
+    with pytest.raises(ValueError, match='margin'):
+        cls(lo, hi, too_big, [], 2.**-54)
+    with pytest.raises(ValueError, match='margin'):
+        cls([0., lo], [2., hi], too_big, [1., 0.], 2.**-54)
+    maximum = float(np.finfo(float).max)
+    cls([-maximum], maximum, maximum, 0., 1.)
+    with pytest.raises(ValueError, match='margin'):
+        cls(-maximum, [math.nextafter(maximum, 0.)], maximum, 0., 1.)
 
 
 def test_same_source_residuals_at_fixed_weights_across_term_changes():
