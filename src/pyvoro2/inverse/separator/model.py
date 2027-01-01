@@ -106,6 +106,8 @@ def _restore_model_part(cls, values):
 def _model_reduce(part):
     # Re-enter the validating constructors. NumPy pickle alone would
     # recreate writable arrays and slots alone would lose the row origin.
+    if isinstance(part, (_SiteL2, L2Regularization)):
+        _check_site_storage(part)
     values = {f.name: getattr(part, f.name) for f in fields(part)}
     if isinstance(part, FitModel):
         values['_observations'] = part._observations
@@ -357,6 +359,8 @@ class L2Regularization:
         object.__setattr__(self, 'strength', strength)
         ref = self.reference
         if ref is not None:
+            if _has_site_buffer(ref):
+                _check_site_array(ref, 'regularization_reference')
             arr = coerce_finite_1d_array(
                 ref,
                 name='L2Regularization.reference',
@@ -368,8 +372,60 @@ class L2Regularization:
             )
 
 
+class _SiteBuffer(bytes):
+    """Distinguish a resolved site vector from a caller's convertible input."""
+
+    __slots__ = ()
+
+
+def _has_site_buffer(value) -> bool:
+    return isinstance(value, np.ndarray) and isinstance(value.base, _SiteBuffer)
+
+
+def _check_site_layout(value: np.ndarray, name: str, n: int | None = None) -> None:
+    if value.ndim != 1 or (n is not None and value.shape != (n,)):
+        expected = 'n' if n is None else n
+        raise ValueError(f'{name} must have shape ({expected},)')
+    # NumPy deepcopy can give an empty array a zero stride.
+    empty_copy = not value.size and not _has_site_buffer(value)
+    if (value.dtype != np.float64 or not value.flags.c_contiguous
+            or (not empty_copy and value.strides != (value.itemsize,))):
+        raise ValueError(f'{name} must be a contiguous native float64 vector')
+
+
+def _check_site_state(owner, state) -> None:
+    # Pickle and deepcopy can recreate writable arrays. Check their layout
+    # before the constructors can convert an edited field back to float64.
+    for f, value in zip(fields(owner), state):
+        if f.name in ('regularization_strength', 'regularization_reference'):
+            if isinstance(value, np.ndarray):
+                _check_site_layout(value, f.name)
+
+
+def _check_site_array(value, name: str, n: int | None = None) -> None:
+    # Read-only bytes do not freeze ndarray metadata. Check the header
+    # against the independent buffer length and the owner's point count.
+    if (not _has_site_buffer(value) or value.flags.writeable
+            or value.nbytes != len(value.base)):
+        raise ValueError(f'invalid resolved {name} storage')
+    _check_site_layout(value, name, n)
+
+
+def _check_site_storage(reg, n: int | None = None) -> None:
+    if type(reg.strength) is not float:
+        _check_site_array(reg.strength, 'regularization_strength', n)
+    # The standalone public input still owns a detachable reference.
+    if reg.reference is not None and (
+        n is not None or isinstance(reg, _SiteL2) or _has_site_buffer(reg.reference)
+    ):
+        _check_site_array(reg.reference, 'regularization_reference', n)
+
+
 def _site_vector(value, *, name: str) -> np.ndarray:
     """Keep original categories and signs until binary64 conversion is checked."""
+    if _has_site_buffer(value):
+        _check_site_array(value, name)
+        return value
     if isinstance(value, np.ndarray) and value.dtype.kind not in 'iufO':
         require_unmasked(value, name=name)
         raise ValueError(f'{name} must contain only real numeric values')
@@ -386,7 +442,7 @@ def _site_vector(value, *, name: str) -> np.ndarray:
             raise ValueError(f'{name} contains a nonzero value rounded to zero')
     if vector.ndim != 1:
         raise ValueError(f'{name} must be a site vector of shape (n,)')
-    return _immutable_array(vector)
+    return np.frombuffer(_SiteBuffer(vector), dtype=np.float64)
 
 
 def _site_strength(value) -> float | np.ndarray:
@@ -427,9 +483,16 @@ class _SiteL2:
             reference = _site_vector(self.reference, name='regularization_reference')
             object.__setattr__(self, 'reference', reference)
 
-    def check(self, strength, reference) -> None:
-        _require_same('regularization_strength', strength, self.strength)
-        _require_same('regularization_reference', reference, self.reference)
+    def check(self, strength, reference, n: int) -> None:
+        _check_site_storage(self, n)
+        for name, actual, expected in (
+            ('regularization_strength', strength, self.strength),
+            ('regularization_reference', reference, self.reference),
+        ):
+            if actual is not expected:
+                if isinstance(actual, np.ndarray):
+                    _check_site_array(actual, name, n)
+                _require_same(name, actual, expected)
 
 
 def _site_fields(origin, strength, reference, n: int) -> _SiteL2:
@@ -446,17 +509,12 @@ def _site_fields(origin, strength, reference, n: int) -> _SiteL2:
         raise ValueError('regularization_strength must have shape (n,)')
     if origin is not None:
         if origin.reference is None:
+            _check_site_storage(origin, n)
             _require_same('regularization_strength', sites.strength, origin.strength)
             if np.any(sites.reference != 0.):
                 raise ValueError('inconsistent regularization_reference')
         else:
-            origin.check(sites.strength, sites.reference)
-            # Even a value-preserving edit to recovered state must not
-            # install a writable array as the shared snapshot.
-            for value in (origin.strength, origin.reference):
-                if (isinstance(value, np.ndarray)
-                        and _immutable_array(value) is not value):
-                    raise ValueError('invalid site regularization storage')
+            origin.check(sites.strength, sites.reference, n)
             return origin
     return sites
 
@@ -524,7 +582,7 @@ class FitModel(_ObservationBoundResult):
         if reg.reference is not None:
             # Own an immutable snapshot, even if the caller unlocks the
             # original L2 array. Share it through every row selection.
-            reference = _immutable_array(reg.reference)
+            reference = _site_vector(reg.reference, name='regularization_reference')
             if reference is not reg.reference:
                 reg = replace(reg)
                 object.__setattr__(reg, 'reference', reference)
@@ -540,6 +598,7 @@ class FitModel(_ObservationBoundResult):
             if term is not None:
                 for f in fields(term):
                     require_unmasked(getattr(term, f.name), name=f.name)
+        _check_site_storage(self.regularization)
 
     def bind(self, obs: SeparatorObservations) -> FitModel:
         """Resolve inherited units and bind row parameters to this exact source.
@@ -577,11 +636,7 @@ class FitModel(_ObservationBoundResult):
                         f'{type(term).__name__}.{name} must have shape '
                         f'({obs.n_constraints},) in observation order'
                     )
-        if isinstance(self.regularization, _SiteL2):
-            _site_strengths(self.regularization.strength, obs.n_points)
-        ref = self.regularization.reference
-        if ref is not None and ref.shape != (obs.n_points,):
-            raise ValueError('regularization.reference must have shape (n,)')
+        _check_site_storage(self.regularization, obs.n_points)
         # This check also applies to a recovered model already bound to obs.
         if not self._scalar_source_terms(obs.measurement) and (
             isinstance(self.mismatch, HuberLoss)

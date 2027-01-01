@@ -66,6 +66,7 @@ from ._identity import (
 from .model import (
     _ModelState,
     _SiteL2,
+    _check_site_state,
     _free_components,
     _model_parameters,
     _model_specification,
@@ -305,7 +306,13 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         _check_fields(self)
         _check_fields(self.bounds)
         self.model._check_parameters()
-        self._sites.check(self.regularization_strength, self.regularization_reference)
+        self._check_sites()
+
+    def _check_sites(self) -> None:
+        self._sites.check(
+            self.regularization_strength, self.regularization_reference,
+            self.constraints.n_points,
+        )
 
     @property
     def _strengths(self) -> np.ndarray:
@@ -511,6 +518,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
 
 def _problem_getstate(problem: SeparatorFitProblem) -> list[object]:
     """Keep the site snapshot shared on joint problem/operator recovery."""
+    problem._check_sites()
     state = [getattr(problem, field.name) for field in fields(problem)]
     return state + [problem._precheck_warnings, problem._sites]
 
@@ -520,6 +528,7 @@ def _problem_setstate(problem: SeparatorFitProblem, state: list[object]) -> None
     n = len(problem_fields)
     if len(state) not in (n, n + 1, n + 2):
         raise ValueError('invalid SeparatorFitProblem reconstruction state')
+    _check_site_state(problem, state)
     # Legacy field-only states can contain derived infinities. Check masks
     # before rebuilding hard rows, without treating those columns as sources.
     for item, value in zip(problem_fields, state):

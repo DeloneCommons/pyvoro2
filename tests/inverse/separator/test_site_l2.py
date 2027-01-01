@@ -461,3 +461,109 @@ def test_vector_gates_even_for_constant_or_empty_selections():
     for obj in (scalar, scalar.quadratic_operator):
         with pytest.raises(ValueError, match='regularization_strength'):
             replace(obj, regularization_strength=np.zeros(2))
+
+
+def _edit_header(vector, edit):
+    """NumPy versions differ in which in-place metadata setters they allow."""
+    try:
+        if edit == 'shape':
+            vector.resize((vector.size, 1))
+        else:
+            with warnings.catch_warnings():
+                warnings.filterwarnings('ignore', category=DeprecationWarning,
+                                        message=r'.*(dtype|strides).*')
+                if edit == 'dtype':
+                    vector.dtype = np.int64
+                else:
+                    vector.strides = (0,)
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _check_invalid_sites(p, op, field, weights):
+    for operation in (
+        lambda: p.evaluate_objective(weights),
+        lambda: p.objective_breakdown(weights),
+        lambda: p.quadratic_operator,
+        lambda: op.regularized_normal_matvec([1., 1.]),
+        op.regularized_normal_matrix_dense,
+        lambda: op.regularized_normal_nullity,
+        lambda: op.regularization_removes_observation_nullspace,
+    ):
+        with pytest.raises(ValueError, match=field):
+            operation()
+    for owner in (p, op):
+        for clone in (copy.copy, copy.deepcopy, replace, _pickle):
+            with pytest.raises(ValueError, match=field):
+                clone(owner)
+
+
+@pytest.mark.parametrize('clone', [lambda x: x, copy.deepcopy, _pickle])
+@pytest.mark.parametrize('through_op', [False, True])
+@pytest.mark.parametrize('ref, weights, cost', [
+    (None, [1., 1.], 1.), ([1., 3.], [0., 0.], 5.),
+])
+def test_reference_shape_cannot_broadcast_after_recovery(
+    clone, through_op, ref, weights, cost,
+):
+    obs = sep.resolve_separator_observations(PAIR, ROW, confidence=[4.])
+    model = sep.FitModel(regularization=sep.L2Regularization(1., ref))
+    p = clone(sep.build_power_fit_problem(obs, model=model))
+    op = p.quadratic_operator
+    assert op.regularization_reference is p.regularization_reference
+    r = (op if through_op else p).regularization_reference
+    assert r.reshape(-1, 1).shape == (2, 1)
+    assert p.evaluate_objective(weights) == cost
+    assert sep.build_power_fit_result(p, weights).objective.total == cost
+    if _edit_header(r, 'shape'):
+        _check_invalid_sites(p, op, 'regularization_reference', weights)
+        with pytest.raises(ValueError, match='regularization_reference'):
+            sep.build_power_fit_result(p, weights)
+
+
+@pytest.mark.parametrize('edit', ['dtype', 'strides', 'shape'])
+@pytest.mark.parametrize('field', [
+    'regularization_strength', 'regularization_reference',
+])
+@pytest.mark.parametrize('through_op', [False, True])
+def test_shared_site_header_edits_cannot_change_operator(edit, field, through_op):
+    p = _problem([0., 1.], [1., 3.])
+    op = p.quadratic_operator
+    vector = getattr(op if through_op else p, field)
+    assert getattr(p, field) is getattr(op, field)
+    assert op.regularized_normal_matvec([1., 1.]).tolist() == [0., 1.]
+    assert op.regularized_normal_rhs.tolist() == [0., 3.]
+    assert op.regularized_normal_nullity == 0
+    if _edit_header(vector, edit):
+        _check_invalid_sites(p, op, field, [0., 0.])
+        for owner in (p.model, p.model.regularization):
+            with pytest.raises(ValueError, match=field):
+                pickle.dumps(owner)
+
+
+@pytest.mark.parametrize('clone', [copy.deepcopy, _pickle])
+def test_sparse_export_rejects_reinterpreted_strength(clone):
+    pytest.importorskip('scipy.sparse')
+    p = _problem([0., 1.], [1., 3.])
+    p, op = clone((p, p.quadratic_operator))
+    assert p.regularization_strength is op.regularization_strength
+    if _edit_header(op.regularization_strength, 'dtype'):
+        with pytest.raises(ValueError, match='regularization_strength'):
+            op.regularized_normal_matrix_sparse()
+
+
+@pytest.mark.parametrize('edit', ['dtype', 'strides'])
+def test_zero_reference_cannot_hide_a_header_edit_on_reconstruction(edit):
+    p = sep.build_power_fit_problem(sep.resolve_separator_observations(PAIR, ROW))
+    for owner in (p, p.quadratic_operator):
+        # A detached state has lost the original read-only buffer. Converting
+        # these edited zeros to float64 would give the expected values again.
+        state = copy.deepcopy(owner.__getstate__())
+        index = [f.name for f in fields(owner)].index('regularization_reference')
+        if _edit_header(state[index], edit):
+            with pytest.raises(ValueError, match='regularization_reference'):
+                object.__new__(type(owner)).__setstate__(state)
+    if _edit_header(p.regularization_reference, edit):
+        with pytest.raises(ValueError, match='regularization_reference'):
+            replace(p)

@@ -13,7 +13,7 @@ from ..._internal.validation import require_string, require_unmasked
 from ._availability import _check_fields
 from ._identity import _hide_reconstruction
 from .model import (
-    _SiteL2, _free_components, _site_fields, _site_strengths,
+    _SiteL2, _check_site_state, _free_components, _site_fields, _site_strengths,
 )
 from ._numerics import (
     _can_multiply,
@@ -557,11 +557,15 @@ class SeparatorQuadraticOperatorView(_SiteOrigin):
         object.__setattr__(self, 'regularization_strength', sites.strength)
         object.__setattr__(self, '_site_origin', sites)
 
-    @property
-    def _strengths(self) -> np.ndarray:
+    def _check_sites(self) -> None:
         self._site_origin.check(
             self.regularization_strength, self.regularization_reference,
+            self.observation_graph.n_sites,
         )
+
+    @property
+    def _strengths(self) -> np.ndarray:
+        self._check_sites()
         return _site_strengths(
             self.regularization_strength, self.observation_graph.n_sites,
         )
@@ -682,6 +686,7 @@ class SeparatorQuadraticOperatorView(_SiteOrigin):
 
 
 def _operator_getstate(op):
+    op._check_sites()
     return [getattr(op, f.name) for f in fields(op)] + [op._site_origin]
 
 
@@ -690,6 +695,7 @@ def _operator_setstate(op, state):
     n = len(fields(op))
     if len(state) not in (n, n + 1):
         raise ValueError('invalid quadratic operator state')
+    _check_site_state(op, state)
     op.__init__(*state[:n], _site_init=None if len(state) == n else state[n])
 
 
