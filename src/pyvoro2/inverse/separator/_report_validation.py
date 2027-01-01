@@ -19,7 +19,9 @@ from ._diagnostics import (
 from ._history import _check_path
 from ._report_model import _verified_model
 from .model import _model_parameters
-from .problem import _assemble_power_fit_problem
+from .problem import (
+    _assemble_power_fit_problem, _build_active_set_connectivity_diagnostics,
+)
 from .realize import _require_realization_domain
 from ._identity import (
     _CanonicalDomain,
@@ -432,6 +434,16 @@ def _conflict(report, problem):
     _require(local == sorted(referenced), 'constraint_indices')
 
 
+def _identification(record, expected):
+    """Zero-cost anchors can change identification without changing a fit."""
+    for name in (
+        'candidate_offsets_identified_by_data', 'active_offsets_identified_by_data',
+        'offsets_identified_in_objective',
+    ):
+        # Identity distinguishes Boolean flags from 0/1 and the fixed-fit null.
+        _require(record[name] is getattr(expected, name), name)
+
+
 def _fit(report, measurement, model):
     local = _Local()
     present = _fit_state(report)
@@ -451,6 +463,8 @@ def _fit(report, measurement, model):
     _ordered_rows(report, rows)
     _loss_map(report, local)
     problem = _assemble_power_fit_problem(model)
+    if report.get('connectivity') is not None:
+        _identification(report['connectivity'], problem.connectivity)
     _conflict(report, problem)
     # External evaluations supply weights and can use custom statuses.
     # Without weights the solver has exactly two failure exits.
@@ -593,7 +607,8 @@ def _active(report, measurement, model):
     mask = report['active_mask']
     _length(mask, len(constraints), 'active_mask')
     _require(all(type(b) is bool for b in mask), 'active_mask')
-    projected = _model_parameters(model, np.asarray(mask, dtype=bool))
+    selection = np.asarray(mask, dtype=bool)
+    projected = _model_parameters(model, selection)
     _require(projected == _model_parameters(nested), 'selected model')
     selected = set(ids)
     subset = [row for row, keep in zip(constraints, mask) if keep]
@@ -602,12 +617,19 @@ def _active(report, measurement, model):
     for k, obs in enumerate(subset):
         selected_row = dict(obs, constraint_index=k)
         _require(fit['constraints'][k] == selected_row, 'active subset')
+    candidates = _originating_observations(model, context='active report')
+    if report.get('connectivity') is not None:
+        # The outer record describes both the candidates and the final mask,
+        # even after a failed refit. Never infer the selection from history.
+        facts = _build_active_set_connectivity_diagnostics(
+            candidates, selection, model=model, gauge_policy='',
+        )
+        _identification(report['connectivity'], facts)
     rows = report['diagnostics']
     expected = None
     if present:
         # The nested fit covers only selected rows. Replay all candidates at
         # its final weights, independently of any earlier history evaluations.
-        candidates = _originating_observations(model, context='active report')
         expected = _Diagnostics(candidates, fit['weights'])
         if len(subset) == len(constraints):
             for name in ('rms_residual', 'max_residual'):
