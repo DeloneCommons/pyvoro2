@@ -335,8 +335,8 @@ def test_bound_snapshot_reconstruction_and_wrong_sources(clone):
         penalties=penalties, regularization=reg,
     )
     values[:] = refs[:] = -5.
-    reg.reference.setflags(write=True)
-    reg.reference[:] = 0.
+    with pytest.raises(ValueError):
+        reg.reference.setflags(write=True)
     enabled[:] = False
     units.reverse()
     penalties.clear()
@@ -415,7 +415,7 @@ def test_validate_width_and_strength_before_omission():
         lambda: sep.SoftIntervalPenalty(.25, .5, [-.1, 1.]),
         lambda: sep.SoftIntervalPenalty(.25, .5, 0., space=['f']),
         lambda: sep.SquaredLoss(space=['p']),
-        lambda: sep.L2Regularization([1., 2.]),
+        lambda: sep.L2Regularization([1., -2.]),
         lambda: sep.FitModel(feasible=[sep.Interval(0., 1.)]),
     ):
         with pytest.raises(ValueError):

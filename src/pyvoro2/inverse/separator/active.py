@@ -67,7 +67,6 @@ from .model import (
     _free_components,
     _model_parameters,
     _model_specification,
-    _require_scalar_l2,
 )
 from ._quadratic import (
     QuadraticNumericalError,
@@ -84,7 +83,7 @@ from .realize import (
 from .problem import (
     _assemble_power_fit_problem,
     _build_active_set_connectivity_diagnostics,
-    _build_power_fit_result,
+    build_power_fit_result as _build_power_fit_result,
     _fit_weights_to_radii,
     _FitRadiusConversionError,
     _InvalidFitSuccessError,
@@ -1396,59 +1395,11 @@ def solve_self_consistent_power_weights(
 
     Bind observation vectors to the full candidate set. Each fit selects
     rows from it using the current local mask. The result retains this
-    full model and the nested fit retains its own selected terms.
+    full model and the nested fit retains its own selected terms. Site
+    strengths and references need no explicit binding and always follow
+    the complete point order, including on an empty final selection.
+    Check the nested fit status separately from outer termination.
     """
-    if isinstance(model, FitModel):
-        _require_scalar_l2(model)
-    return _solve_self_consistent_power_weights(
-        points, constraints, measurement=measurement, domain=domain, ids=ids,
-        index_mode=index_mode, image=image, image_search=image_search,
-        confidence=confidence, model=model, active0=active0,
-        options=options, r_min=r_min, weight_shift=weight_shift,
-        fit_solver=fit_solver, fit_linear_backend=fit_linear_backend,
-        fit_admm_max_iter=fit_admm_max_iter, fit_admm_rho=fit_admm_rho,
-        fit_admm_abs_tol=fit_admm_abs_tol, fit_admm_rel_tol=fit_admm_rel_tol,
-        return_history=return_history, return_cells=return_cells,
-        return_boundary_measure=return_boundary_measure,
-        return_tessellation_diagnostics=return_tessellation_diagnostics,
-        tessellation_check=tessellation_check, contact_tol=contact_tol,
-        connectivity_check=connectivity_check,
-        unaccounted_pair_check=unaccounted_pair_check,
-    )
-
-
-def _solve_self_consistent_power_weights(
-    points: np.ndarray,
-    constraints: SeparatorObservations | list[tuple] | tuple[tuple, ...],
-    *,
-    measurement: _SpaceInput = 'fraction',
-    domain: Box2D | RectangularCell | Box3D | OrthorhombicCell | PeriodicCell,
-    ids: Sequence[int | np.integer] | np.ndarray | None = None,
-    index_mode: Literal['index', 'id'] = 'index',
-    image: Literal['nearest', 'given_only'] = 'nearest',
-    image_search: int = 1,
-    confidence: list[float] | tuple[float, ...] | np.ndarray | None = None,
-    model: FitModel | None,
-    active0: np.ndarray | None = None,
-    options: ActiveSetOptions | None = None,
-    r_min: float = 0.0,
-    weight_shift: float | None = None,
-    fit_solver: Literal['direct', 'admm'] = 'direct',
-    fit_linear_backend: Literal['dense', 'sparse'] = 'dense',
-    fit_admm_max_iter: int = 2000,
-    fit_admm_rho: float = 1.0,
-    fit_admm_abs_tol: float = 1e-6,
-    fit_admm_rel_tol: float = 1e-5,
-    return_history: bool = False,
-    return_cells: bool = False,
-    return_boundary_measure: bool = False,
-    return_tessellation_diagnostics: bool = False,
-    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'diagnose',
-    contact_tol: float | None = None,
-    connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
-    unaccounted_pair_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
-) -> SelfConsistentPowerFitResult:
-    """Run one preflight and active loop, including for private site terms."""
     measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,

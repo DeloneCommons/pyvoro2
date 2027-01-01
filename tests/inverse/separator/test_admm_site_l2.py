@@ -15,8 +15,7 @@ import pyvoro2 as pv
 from pyvoro2 import planar
 from pyvoro2.inverse import separator as sep
 from pyvoro2.inverse.separator import _quadratic as quad, solver
-from pyvoro2.inverse.separator._identity import _row_ids
-from pyvoro2.inverse.separator.model import _SiteL2
+from pyvoro2.inverse.separator._identity import _row_ids, _source_identity
 
 
 ETA = 2.**-1074
@@ -40,18 +39,16 @@ def backend(request):
     return request.param
 
 
-def _fit(p, backend='dense', **options):
-    defaults = dict(
-        r_min=0., weight_shift=None, solver='admm', linear_backend=backend,
-        admm_max_iter=2000, admm_rho=1., admm_abs_tol=1.e-6, admm_rel_tol=1.e-5,
-        connectivity_check='diagnose',
+def _fit(p, backend='dense', *, solver='admm', **options):
+    return sep.fit_weights_from_separators(
+        _source_identity(p.constraints).points, p.constraints, model=p.model,
+        solver=solver, linear_backend=backend, connectivity_check='diagnose', **options,
     )
-    return solver._fit_power_weights_resolved(p, **(defaults | options))
 
 
 def _build(obs, lam, ref=None, **terms):
-    model = sep.FitModel(regularization=_SiteL2(lam, ref), **terms).bind(obs)
-    return sep.build_power_fit_problem(obs, model=model)
+    model = sep.FitModel(regularization=sep.L2Regularization(lam, ref), **terms)
+    return sep.build_power_fit_problem(obs, model=model.bind(obs))
 
 
 def _line(n, rows, **options):
@@ -155,11 +152,11 @@ def _images(lam, ref, *, variant='', confidence=(1., 1.), conflict=False,
     if variant == 'orientation':
         rows = [(j, i, 1.-t, (-s, 0, 0)) for i, j, t, (s, _, _) in rows]
         lower, upper = [1.-upper[0], 3.-upper[1]], [1.-lower[0], 3.-lower[1]]
-    if variant == 'rows':
+    if variant in ('rows', 'sites_rows'):
         rows, space = rows[::-1], space[::-1]
         lower, upper = lower[::-1], upper[::-1]
         confidence, applicable = confidence[::-1], applicable[::-1]
-    if variant == 'sites':
+    if variant in ('sites', 'sites_rows'):
         points, ids, lam, ref = points[::-1], ids[::-1], lam[::-1], ref[::-1]
     obs = sep.resolve_separator_observations(
         points, rows, domain=box, ids=ids, index_mode='id', confidence=confidence,
@@ -190,7 +187,7 @@ def test_mixed_intervals_in_site_order(backend, lam, ref, ideal, cost):
     # For the two strong anchor pairs, rho=4 can stagnate one ulp outside
     # the hard predicate. Approach the active endpoint with rho=16 instead.
     rho = 16. if max(lam) == 3. else 4.
-    for variant in ('', 'rows', 'orientation', 'sites'):
+    for variant in ('', 'rows', 'orientation', 'sites', 'sites_rows'):
         p = _images(lam, ref, variant=variant)
         fit = _fit(p, backend, admm_rho=rho, admm_abs_tol=1.e-10,
                    admm_rel_tol=1.e-10, admm_max_iter=500)
@@ -226,8 +223,15 @@ def test_mixed_intervals_in_site_order(backend, lam, ref, ideal, cost):
             y = (fit.predicted_position if pos else fit.predicted_fraction)[k]
             _hard_test(hard.lower[k], y, hard.upper[k])
         assert fit.objective.hard_max_violation is None
-        with pytest.raises(ValueError, match='internal evaluation'):
-            fit.to_report(obs)
+        report = fit.to_report(obs, use_ids=True)
+        assert report['weights'] == fit.weights.tolist()
+        assert report['model']['sites']['ids'] == obs.ids.tolist()
+        assert report['model']['sites']['regularization'] == {
+            'kind': 'L2Regularization', 'scalar_strength': None,
+            'strength': [lam[IDS.index(i)] for i in obs.ids.tolist()],
+            'reference': [ref[IDS.index(i)] for i in obs.ids.tolist()],
+        }
+        assert [r['residual'] for r in report['fit_records']] == fit.residuals.tolist()
 
 
 @pytest.mark.parametrize('lam, ref, expected', [
@@ -322,8 +326,9 @@ def test_disabled_and_shared_terms(backend):
     assert conflict.status == 'infeasible_hard_constraints' and conflict.n_iter == 0
     assert conflict.conflict.constraint_indices == (0, 1)
     assert conflict.weights is None and conflict.model is bad.model
-    with pytest.raises(ValueError, match='internal evaluation'):
-        conflict.to_report(bad.constraints)
+    report = conflict.to_report(bad.constraints)
+    assert report['weights'] is report['objective_breakdown'] is None
+    assert report['conflict']['constraint_indices'] == [0, 1]
     p = _images(lam, ref, confidence=(0., 1.), applicable=(False, False),
                 penalties=penalties[-1:])
     block, = solver._fit_components(p)
@@ -397,8 +402,9 @@ def test_optional_failure_and_required_failure(backend, monkeypatch):
     _refused(fit)
     assert fit.status_detail == 'injected failure' and fit.n_iter == 1
     assert fit.model is p.model and fit.linear_backend == backend
-    with pytest.raises(ValueError, match='internal evaluation'):
-        fit.to_report(obs)
+    report = fit.to_report(obs)
+    assert report['weights'] is report['radii'] is report['objective_breakdown'] is None
+    assert report['summary']['status'] == 'numerical_failure'
 
     def unexpected(*args, **kwargs):
         raise TypeError('programming error')
@@ -409,7 +415,7 @@ def test_optional_failure_and_required_failure(backend, monkeypatch):
 
 
 @pytest.mark.parametrize('ref', [None, [0., 0.]])
-def test_empty_result_origin_and_public_gates(ref):
+def test_empty_result_and_trial_keep_input_form(ref):
     obs = _line(2, [])
     p = _build(obs, [1., 1.], ref)
     for method in ('direct', 'admm'):
@@ -422,14 +428,10 @@ def test_empty_result_origin_and_public_gates(ref):
             assert (reg.reference is None) == (ref is None)
             assert not reg.strength.flags.writeable
             assert other.to_records(obs) == ()
-            with pytest.raises(ValueError, match='internal evaluation'):
-                other.to_report(obs)
-        with pytest.raises(ValueError, match='internal evaluation'):
-            sep.fit_weights_from_separators(
-                [(0., 0.), (1., 0.)], obs, model=p.model, solver=method,
-            )
-    with pytest.raises(ValueError, match='internal evaluation'):
-        sep.build_power_fit_result(p, [0., 0.], status='max_iter', converged=False)
+            assert other.to_report(obs) == fit.to_report(obs)
+    trial = sep.build_power_fit_result(p, [0., 0.], status='trial', converged=False)
+    assert trial.to_report(obs)['model'] == fit.to_report(obs)['model']
+    assert trial.solver == 'external' and not trial.is_optimal
 
 
 def test_pure_component_is_not_certified_by_its_neighbor(backend):

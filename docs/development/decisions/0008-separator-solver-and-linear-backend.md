@@ -51,15 +51,23 @@ The default is ``direct + dense`` because the ordinary small-system model is
 quadratic, the direct method is more accurate and efficient there, and NumPy is
 a core dependency. ``direct`` rejects Huber mismatch, positive-strength
 penalties and applicable hard rows. A different squared-loss unit,
-disabled term or site reference alone never requires ADMM. An active
-solve checks method compatibility on the full candidate model, including
+disabled term or site L2 alone never requires ADMM. Scalar and vector
+strengths use the same solvers and backend choices. For the squared-loss
+family, first validate the entire site axis. A uniform local diagonal
+follows the scalar numerical path while the model retains its input form.
+
+An active solve checks method compatibility on the full candidate model, including
 with an empty starting mask. Only selected rows enter hard feasibility
 checks and component solves. Re-evaluate the components after each
 selection, including the final refit, under the same fixed-solver rules.
 An explicit ADMM request executes ADMM even for a purely quadratic model. A
 direct quadratic solve may initialize ADMM, but may not replace the requested
 method. A quadratic ADMM result is successful only after the final returned
-weights pass ADR 0007's universal quadratic certificate.
+weights pass ADR 0007's universal quadratic certificate. This applies to
+each pure component even in a mixed problem. General ADMM stopping makes
+no such gap claim. ``admm_rho`` (active ``fit_admm_rho``) controls iteration
+behavior independently of the observation graph's ``rho``. It leaves the
+objective, hard acceptance predicate and solver defaults unchanged.
 
 The requirement that explicit ADMM execute applies when the resolved problem
 has a non-singleton component to solve. Empty observation sets and models whose

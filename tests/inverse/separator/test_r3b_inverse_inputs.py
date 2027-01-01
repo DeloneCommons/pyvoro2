@@ -390,8 +390,10 @@ def test_l2_reference_is_owned_read_only_even_at_zero_strength() -> None:
 
     np.testing.assert_array_equal(regularization.reference, [1.0, 2.0])
     assert regularization.reference.flags.c_contiguous
-    assert regularization.reference.flags.owndata
+    assert not np.shares_memory(regularization.reference, reference)
     assert regularization.reference.flags.writeable is False
+    with pytest.raises(ValueError):
+        regularization.reference.setflags(write=True)
 
 
 def test_fit_model_owns_penalty_sequence() -> None:

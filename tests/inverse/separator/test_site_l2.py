@@ -1,4 +1,4 @@
-"""Private site regularization through the production problem and views (#242)."""
+"""Site regularization through the public problem and operator views (#242)."""
 
 import copy
 from dataclasses import fields, replace
@@ -6,6 +6,7 @@ from fractions import Fraction as F
 import math
 import pickle
 import sys
+from typing import get_type_hints
 import warnings
 
 import numpy as np
@@ -13,8 +14,8 @@ import pytest
 
 import pyvoro2 as pv
 from pyvoro2.inverse import separator as sep
-from pyvoro2.inverse.separator import _objective, _report_model, operators
-from pyvoro2.inverse.separator.model import _SiteL2, _model_parameters
+from pyvoro2.inverse.separator import _objective, operators
+from pyvoro2.inverse.separator.model import _model_parameters
 
 
 M = sys.float_info.max
@@ -39,7 +40,7 @@ def _problem(strength, reference=None, *, points=PAIR, rows=ROW, confidence=(4.,
     )
     model = sep.FitModel(
         mismatch=sep.SquaredLoss(space=loss),
-        regularization=_SiteL2(strength, reference),
+        regularization=sep.L2Regularization(strength, reference),
         **terms,
     )
     return sep.build_power_fit_problem(obs, model=model)
@@ -146,7 +147,7 @@ def test_loss_rhs_and_product_follow_exact_site_ids(reverse):
         np.array([(0., 0.), (2., 0.)])[order], [(*ids, .25)],
         ids=[ids[i] for i in order], index_mode='id', confidence=[4.],
     )
-    reg = _SiteL2(np.array([0., 3.])[order], np.array([7., -2.])[order])
+    reg = sep.L2Regularization(np.array([0., 3.])[order], np.array([7., -2.])[order])
     model = sep.FitModel(mismatch=sep.SquaredLoss(space='position'), regularization=reg)
     p = sep.build_power_fit_problem(obs, model=model)
     op = p.quadratic_operator
@@ -206,13 +207,76 @@ def _legacy(obj):
     return restored
 
 
+@pytest.mark.parametrize('reference', [None, [0., 0.], [1., 3.]])
+def test_direct_site_fields_preserve_model_and_source(reference):
+    ids = [2**53, 2**53 + 1]
+    obs = sep.resolve_separator_observations(PAIR, ROW, ids=ids)
+    spec = sep.FitModel(regularization=sep.L2Regularization([U, 0.], reference))
+    p = sep.build_power_fit_problem(obs, model=spec)
+    swapped = sep.resolve_separator_observations(PAIR, ROW, ids=ids[::-1])
+    moved = sep.resolve_separator_observations(np.asarray(PAIR) + 1., ROW, ids=ids)
+    for owner in (p, p.quadratic_operator):
+        cls = type(owner)
+        assert get_type_hints(cls)['regularization_strength'] == (float | np.ndarray)
+        public = {f.name: getattr(owner, f.name) for f in fields(owner)}
+        strength = public['regularization_strength'].copy()
+        ref = public['regularization_reference'].copy()
+        rebuilt = cls(**dict(
+            public, regularization_strength=strength, regularization_reference=ref,
+        ))
+        strength[:] = ref[:] = 7.
+        for copy_of in (rebuilt, replace(rebuilt), copy.copy(rebuilt),
+                        copy.deepcopy(rebuilt), _pickle(rebuilt)):
+            for name in ('regularization_strength', 'regularization_reference'):
+                actual = getattr(copy_of, name)
+                np.testing.assert_array_equal(actual, getattr(owner, name))
+                with pytest.raises(ValueError):
+                    actual.setflags(write=True)
+                with pytest.raises(ValueError, match=name):
+                    replace(copy_of, **{name: [1., 2.]})
+            if isinstance(copy_of, sep.SeparatorFitProblem):
+                assert (copy_of.model.regularization.reference is None) == (
+                    reference is None
+                )
+                for other in (swapped, moved):
+                    with pytest.raises(ValueError, match='origin|source'):
+                        replace(copy_of, constraints=other)
+        for bad in ([U], [U, True], [[U, 0.]], [U, -U], [U, np.ma.masked]):
+            with pytest.raises(ValueError):
+                cls(**dict(public, regularization_strength=bad))
+        for bad in ([1.], [1., False], [1., np.nan], [1., np.ma.masked]):
+            with pytest.raises(ValueError):
+                cls(**dict(public, regularization_reference=bad))
+
+
+@pytest.mark.parametrize('term', [
+    dict(mismatch=sep.HuberLoss(.25)),
+    dict(penalties=[sep.ExponentialBoundaryPenalty(strength=0.)]),
+    dict(penalties=[sep.ReciprocalBoundaryPenalty()]),
+])
+@pytest.mark.parametrize('strength', [[0., 0.], [1., 1.], [1., 0.]])
+def test_site_vector_cannot_expand_the_scalar_only_families(term, strength):
+    obs = sep.resolve_separator_observations(PAIR, ROW)
+    model = sep.FitModel(**term, regularization=sep.L2Regularization(strength))
+    for call in (
+        lambda: model.bind(obs),
+        lambda: sep.build_power_fit_problem(obs, model=model),
+        lambda: sep.fit_weights_from_separators(PAIR, obs, model=model, solver='admm'),
+        lambda: sep.solve_self_consistent_power_weights(
+            PAIR, ROW, model=model, domain=pv.planar.Box(((-1., 2.),)*2),
+            active0=[False], fit_solver='admm',
+        ),
+    ):
+        with pytest.raises(ValueError, match='scalar L2 strength'):
+            call()
+
+
 @pytest.mark.parametrize('clone', [copy.copy, copy.deepcopy, replace, _pickle, _legacy])
 @pytest.mark.parametrize('scalar', [True, False])
 def test_owned_sites_and_reconstruction(clone, scalar):
     strength = np.array([1., 0.])
     reference = np.array([1., 3.])
-    reg = (sep.L2Regularization(1., reference) if scalar
-           else _SiteL2(strength, reference))
+    reg = sep.L2Regularization(1. if scalar else strength, reference)
     obs = sep.resolve_separator_observations(PAIR, ROW, confidence=[4.])
     p = sep.build_power_fit_problem(obs, model=sep.FitModel(regularization=reg))
     assert reference.flags.writeable and strength.flags.writeable
@@ -229,14 +293,7 @@ def test_owned_sites_and_reconstruction(clone, scalar):
             if not scalar:
                 with pytest.raises(ValueError):
                     model.regularization.strength.setflags(write=True)
-        if clone is _legacy and not scalar:
-            # There was no field-only vector operator before #242.
-            with pytest.raises(ValueError, match='regularization_strength'):
-                clone(op)
-            owners = (problem, op)
-        else:
-            owners = (problem, op, clone(op))
-        for owner in owners:
+        for owner in (problem, op, clone(op)):
             with pytest.raises(ValueError):
                 owner.regularization_reference.setflags(write=True)
             if not scalar:
@@ -316,20 +373,20 @@ def test_one_site_and_empty_axis():
     assert one.evaluate_objective([2.]) == 2*U
     assert one.quadratic_operator.regularized_normal_nullity == 0
     assert one.model.regularization.reference is None
-    explicit = replace(one.model, regularization=_SiteL2([U], [0.]))
+    explicit = replace(one.model, regularization=sep.L2Regularization([U], [0.]))
     assert _model_parameters(one.model) != _model_parameters(explicit)
 
 
 def test_unmasked_inputs_and_nonzero_conversion():
     source = np.ma.array([F(1, 4), U], mask=False, dtype=object)
-    reg = _SiteL2(source, source)
+    reg = sep.L2Regularization(source, source)
     source.mask = True
     assert reg.strength.tolist() == reg.reference.tolist() == [.25, U]
     if np.finfo(np.longdouble).minexp < -1074:
         tiny = np.longdouble(U) / 4
         for x in (tiny, -tiny):
             with pytest.raises(ValueError):
-                _SiteL2(np.array([x, 1.], dtype=np.longdouble))
+                sep.L2Regularization(np.array([x, 1.], dtype=np.longdouble))
 
 
 def test_site_order_survives_images_row_selection_and_reentry():
@@ -341,7 +398,7 @@ def test_site_order_survives_images_row_selection_and_reentry():
     def resolve(x, pairs=rows, names=ids):
         return sep.resolve_separator_observations(x, pairs, domain=box, ids=names)
 
-    reg = _SiteL2([0., 3.], [7., -2.])
+    reg = sep.L2Regularization([0., 3.], [7., -2.])
     spec = sep.FitModel(regularization=reg)
     obs = resolve(points)
     owner = spec.bind(obs)
@@ -394,9 +451,7 @@ def test_free_blocks_use_full_coupling_while_nullity_uses_data(bridge):
     assert empty.suggested_anchor_indices == (1, 2)
 
 
-def test_partial_anchor_cannot_enter_scalar_certification_or_reports():
-    with pytest.raises(ValueError):
-        sep.L2Regularization([1., 2.])
+def test_partial_anchor_trial_is_not_the_certified_solution():
     p = _problem([1., 0.], confidence=[2.**-48])
     b = F(1, 2**50)
     # #225: using the smallest positive strength as a lower bound would
@@ -406,20 +461,25 @@ def test_partial_anchor_cannot_enter_scalar_certification_or_reports():
     gradient = p.quadratic_operator.regularized_normal_matvec([0., 1.])
     np.testing.assert_array_equal(gradient, [-float(b), float(b)])
     assert b*b / (b/2) == F(1, 2**49) < F(1, 2**42)
+    trial = sep.build_power_fit_result(p, [0., 1.], status='trial', converged=False)
+    assert trial.objective.total == b/2 and not trial.is_optimal
+    saved = trial.to_report(p.constraints)
+    assert saved['summary']['solver'] == 'external'
+    assert saved['summary']['status'] == 'trial'
     for method in ('direct', 'admm'):
-        with pytest.raises(ValueError, match='internal evaluation'):
-            sep.fit_weights_from_separators(PAIR, p.constraints, model=p.model,
-                                            solver=method)
-    with pytest.raises(ValueError, match='internal evaluation'):
-        sep.build_power_fit_result(p, [0., 1.])
-    with pytest.raises(ValueError, match='internal evaluation'):
-        _report_model._snapshot(p.model)
+        fit = sep.fit_weights_from_separators(
+            PAIR, p.constraints, model=p.model, solver=method,
+        )
+        assert fit.is_optimal and fit.solver == method and fit.objective.total == 0.
+        np.testing.assert_array_equal(fit.weights, [0., 0.])
+        assert saved['model'] == fit.to_report(p.constraints)['model']
 
 
 @pytest.mark.parametrize('clone', [copy.deepcopy, _pickle])
 @pytest.mark.parametrize('reference', [None, [1., 3.]])
 def test_joint_recovery_reuses_immutable_arrays(clone, reference):
-    for reg in (sep.L2Regularization(1., reference), _SiteL2([U, 0.], reference)):
+    for strength in (1., [U, 0.]):
+        reg = sep.L2Regularization(strength, reference)
         p = sep.build_power_fit_problem(
             sep.resolve_separator_observations(PAIR, ROW),
             model=sep.FitModel(regularization=reg),
@@ -428,7 +488,7 @@ def test_joint_recovery_reuses_immutable_arrays(clone, reference):
         assert op.regularization_reference is restored.regularization_reference
         if reference is None:
             assert restored.model.regularization.reference is None
-        if isinstance(reg, _SiteL2):
+        if isinstance(reg.strength, np.ndarray):
             assert op.regularization_strength is restored.regularization_strength
         with pytest.raises(ValueError):
             op.regularization_reference.setflags(write=True)
@@ -446,17 +506,19 @@ def test_standalone_rho_and_nonuniform_diagonal():
     )
 
 
-def test_vector_gates_even_for_constant_or_empty_selections():
-    model = sep.FitModel(regularization=_SiteL2([1., 1.]))
-    with pytest.raises(ValueError, match='internal evaluation'):
-        sep.solve_self_consistent_power_weights(
-            PAIR, ROW, model=model, domain=pv.planar.Box(((-1., 2.),)*2),
-            active0=[False],
-        )
-    with pytest.raises(ValueError, match='scalar source-space'):
-        replace(model, mismatch=sep.HuberLoss(.25)).bind(
-            sep.resolve_separator_observations(PAIR, ROW),
-        )
+def test_constant_site_vector_retains_its_form_on_an_empty_selection():
+    model = sep.FitModel(regularization=sep.L2Regularization([1., 1.]))
+    result = sep.solve_self_consistent_power_weights(
+        PAIR, ROW, model=model, domain=pv.planar.Box(((-1., 2.),)*2),
+        active0=[False], options=sep.ActiveSetOptions(max_iter=1, add_after=2),
+        connectivity_check='diagnose',
+    )
+    assert not result.active_mask.any()
+    assert result.fit.model.regularization.strength.tolist() == [1., 1.]
+    assert result.to_report()['fit']['model']['sites']['regularization'] == {
+        'kind': 'L2Regularization', 'scalar_strength': None,
+        'strength': [1., 1.], 'reference': None,
+    }
     scalar = sep.build_power_fit_problem(sep.resolve_separator_observations(PAIR, ROW))
     for obj in (scalar, scalar.quadratic_operator):
         with pytest.raises(ValueError, match='regularization_strength'):

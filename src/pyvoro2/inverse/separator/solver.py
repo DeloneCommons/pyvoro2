@@ -65,12 +65,12 @@ from .constraints import (
 from ._identity import _bind_fitting_source, _bind_originating_observations
 from .model import (
     FitModel, HuberLoss, ScalarPenalty, SquaredLoss, _model_specification,
-    _free_components, _require_scalar_l2, _site_strengths,
+    _free_components, _site_strengths,
 )
 from .problem import (
     _align_component_mean,
     _assemble_power_fit_problem,
-    _build_power_fit_result,
+    build_power_fit_result as _build_power_fit_result,
     _compute_edge_diagnostics,
     _connected_components,
     _FitGaugeError,
@@ -330,27 +330,6 @@ class _DirectWork:
         )
 
 
-def _solve_direct_weights(
-    problem: SeparatorFitProblem, *, backend: Literal['dense', 'sparse'] = 'dense',
-) -> np.ndarray:
-    """Internal fixed quadratic entry without result or report construction."""
-    problem._check_operands()
-    _require_working_geometry(problem)
-    require_string_choice(backend, name='backend', choices=('dense', 'sparse'))
-    if backend == 'sparse':
-        _require_scipy_sparse()
-    model = problem._resolved_model
-    if _requires_admm(model, has_hard_constraints=problem._hard_rows is not None):
-        raise ValueError('direct solve requires a pure quadratic problem')
-    try:
-        weights = _DirectWork().solve(problem, backend)
-        if not _soft_objective_is_finite(problem.objective_breakdown(weights)):
-            raise QuadraticNumericalError('solver produced a non-finite soft objective')
-        return weights
-    except (np.linalg.LinAlgError, ArithmeticError, _FitGaugeError) as exc:
-        raise QuadraticNumericalError(str(exc)) from exc
-
-
 def fit_weights_from_separators(
     points: np.ndarray,
     constraints: SeparatorObservations | list[tuple] | tuple[tuple, ...],
@@ -376,9 +355,11 @@ def fit_weights_from_separators(
     """Fit power weights from resolved pairwise separator observations.
 
     Bind observation vectors with ``model.bind(observations)`` before fitting.
-    Squared loss uses one unit across all observations. Hard conditions and
-    ordered soft intervals may use other units. The returned residuals keep
-    the source measurement unit.
+    L2 strengths and references alone need no explicit binding. A strength
+    vector belongs to the squared-loss family with optional hard conditions
+    and soft intervals. Squared loss uses one unit across all observations.
+    Hard conditions and ordered soft intervals may use other units. Returned
+    residuals keep the source measurement unit.
 
     ``solver='direct'`` solves a purely quadratic model directly.
     ``solver='admm'`` executes ADMM whenever a component solve is required and
@@ -453,7 +434,6 @@ def fit_weights_from_separators(
     pts = _separator_points(points)
 
     model = _model_specification(model)
-    _require_scalar_l2(model)
     if isinstance(constraints, SeparatorObservations):
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
@@ -530,7 +510,7 @@ def _fit_power_weights_resolved(
     admm_rel_tol: float,
     connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'],
 ) -> SeparatorFitResult:
-    """Shared fixed solve on an assembled problem, including private site terms."""
+    """Solve an assembled fixed problem, including an active selection or refit."""
     problem._check_operands()
     _require_working_geometry(problem)
     solver = require_string_choice(

@@ -8,6 +8,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Added
 
+- Per-site L2 strengths for squared-loss separator models (#242). Use
+  `L2Regularization(strength=[0., .1, 10.], reference=[1.44, 2.25, 3.24])`
+  to leave one site free and weight two reference power weights differently.
+  Both vectors follow point order through fixed fits, active selections,
+  refits and trials. Only observation vectors require explicit `bind(obs)`.
+  See the [worked example](docs/guide/inverse/separator-fitting.md#fit-two-images-of-one-pair).
+
 - Separator observations and term spaces accept `"f"` and `"p"` as
   shorthand for `"fraction"` and `"position"` (#224). `FitModel.bind(obs)`
   checks units and row parameters against the ordered observations.
@@ -43,6 +50,12 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   user-basis shifts. Unreturned shifts are not int64-limited (A1, #155).
 
 ### Changed
+
+- Development v5 reports now retain vector L2 input with `scalar_strength: null`
+  and the full `strength` array (#242). Earlier scalar-only v5 readers may
+  reject these reports. [Replay by checking for null](docs/guide/inverse/separator-fitting.md#replay-a-model-on-its-observations)
+  to preserve scalar zero and constant vectors. Scalar snapshots, their model
+  fingerprints and v1 source, observation and row identities are unchanged.
 
 - **Separator report migration (#217, #224).** Fixed, realized, active
   and nested reports now use v5. Fixed and active reports retain the exact
@@ -216,6 +229,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   candidates without committed implementation or release targets.
 
 ### Fixed
+
+- Both separator JSON writers reject stale offset-identification flags,
+  even when changing a zero-cost L2 anchor leaves weights and residuals
+  unchanged. Active reports use the actual final selection (#242).
 
 - Protect the separator problem's L2 reference against writes through
   NumPy `setflags`, including through a quadratic operator or after

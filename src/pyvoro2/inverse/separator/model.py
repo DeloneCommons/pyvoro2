@@ -14,7 +14,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from ..._internal.inputs import coerce_finite_1d_array, owned_readonly_array
+from ..._internal.inputs import coerce_finite_1d_array
 from ..._internal.validation import (
     _as_original_array,
     _finite_float64_array,
@@ -106,7 +106,7 @@ def _restore_model_part(cls, values):
 def _model_reduce(part):
     # Re-enter the validating constructors. NumPy pickle alone would
     # recreate writable arrays and slots alone would lose the row origin.
-    if isinstance(part, (_SiteL2, L2Regularization)):
+    if isinstance(part, L2Regularization):
         _check_site_storage(part)
     values = {f.name: getattr(part, f.name) for f in fields(part)}
     if isinstance(part, FitModel):
@@ -337,41 +337,6 @@ class ReciprocalBoundaryPenalty(ScalarPenalty):
         object.__setattr__(self, 'epsilon', epsilon)
 
 
-@dataclass(frozen=True, slots=True)
-class L2Regularization:
-    """Optional ``0.5 * strength * ||weights - reference||**2`` term.
-
-    A supplied reference with zero strength contributes nothing to the
-    objective.  Existing solver gauge/alignment policy may still use that
-    reference to choose otherwise unidentified component offsets.
-    """
-
-    strength: float = 0.0
-    reference: np.ndarray | None = None
-
-    __reduce__ = _model_reduce
-
-    def __post_init__(self) -> None:
-        strength = require_nonnegative_finite_real(
-            self.strength,
-            name='L2Regularization.strength',
-        )
-        object.__setattr__(self, 'strength', strength)
-        ref = self.reference
-        if ref is not None:
-            if _has_site_buffer(ref):
-                _check_site_array(ref, 'regularization_reference')
-            arr = coerce_finite_1d_array(
-                ref,
-                name='L2Regularization.reference',
-            )
-            object.__setattr__(
-                self,
-                'reference',
-                owned_readonly_array(arr, dtype=np.float64),
-            )
-
-
 class _SiteBuffer(bytes):
     """Distinguish a resolved site vector from a caller's convertible input."""
 
@@ -411,17 +376,14 @@ def _check_site_array(value, name: str, n: int | None = None) -> None:
     _check_site_layout(value, name, n)
 
 
-def _check_site_storage(reg, n: int | None = None) -> None:
+def _check_site_storage(reg: L2Regularization, n: int | None = None) -> None:
     if type(reg.strength) is not float:
         _check_site_array(reg.strength, 'regularization_strength', n)
-    # The standalone public input still owns a detachable reference.
-    if reg.reference is not None and (
-        n is not None or isinstance(reg, _SiteL2) or _has_site_buffer(reg.reference)
-    ):
+    if reg.reference is not None:
         _check_site_array(reg.reference, 'regularization_reference', n)
 
 
-def _site_vector(value, *, name: str) -> np.ndarray:
+def _site_vector(value, *, name: str, preserve_nonzero: bool = True) -> np.ndarray:
     """Keep original categories and signs until binary64 conversion is checked."""
     if _has_site_buffer(value):
         _check_site_array(value, name)
@@ -438,19 +400,21 @@ def _site_vector(value, *, name: str) -> np.ndarray:
         original = _as_original_array(value, name=name)
         vector = _finite_float64_array(original, name=name)
         # Conversion to either signed zero can silently remove an anchor.
-        if any(x != 0 for x in original[vector == 0.]):
+        if preserve_nonzero and any(x != 0 for x in original[vector == 0.]):
             raise ValueError(f'{name} contains a nonzero value rounded to zero')
     if vector.ndim != 1:
         raise ValueError(f'{name} must be a site vector of shape (n,)')
     return np.frombuffer(_SiteBuffer(vector), dtype=np.float64)
 
 
-def _site_strength(value) -> float | np.ndarray:
+def _site_strength(
+    value, *, name: str = 'regularization_strength',
+) -> float | np.ndarray:
     if not _is_sequence(value):
-        return require_nonnegative_finite_real(value, name='regularization_strength')
-    vector = _site_vector(value, name='regularization_strength')
+        return require_nonnegative_finite_real(value, name=name)
+    vector = _site_vector(value, name=name)
     if np.any(vector < 0.):
-        raise ValueError('regularization_strength must be nonnegative')
+        raise ValueError(f'{name} must be nonnegative')
     return vector
 
 
@@ -465,25 +429,37 @@ def _site_strengths(strength, n: int) -> np.ndarray:
 
 
 @dataclass(frozen=True, slots=True)
-class _SiteL2:
-    """Immutable site parameters shared by a problem and its operator.
+class L2Regularization:
+    """Add ``0.5 * strength[i] * (weights[i] - reference[i])**2`` per site.
 
-    Also serves as the private vector input term. Keep the scalar spelling
-    for public fields and the absence of a reference on the input model.
+    A finite nonnegative scalar applies to all sites. With squared loss
+    and optional hard or soft intervals or equalities, strength may also
+    be a nonnegative site vector. Both vectors must be finite and have
+    shape ``(n_points,)`` in input point order. Neither requires explicit
+    observation binding. A constant vector retains its vector form.
+
+    An omitted reference means zero in the energy. Disabled sites are
+    skipped before arithmetic. Their references may still help choose
+    the representative of a free component.
     """
 
-    strength: float | np.ndarray
-    reference: np.ndarray | None = None
+    strength: _Values = 0.0
+    reference: Sequence[float] | np.ndarray | None = None
 
     __reduce__ = _model_reduce
 
-    def __post_init__(self):
-        object.__setattr__(self, 'strength', _site_strength(self.strength))
+    def __post_init__(self) -> None:
+        strength = _site_strength(self.strength, name='L2Regularization.strength')
+        object.__setattr__(self, 'strength', strength)
         if self.reference is not None:
-            reference = _site_vector(self.reference, name='regularization_reference')
+            # Keep the existing binary64 conversion policy for scalar models.
+            reference = _site_vector(
+                self.reference, name='L2Regularization.reference',
+                preserve_nonzero=isinstance(strength, np.ndarray),
+            )
             object.__setattr__(self, 'reference', reference)
 
-    def check(self, strength, reference, n: int) -> None:
+    def _check_projection(self, strength, reference, n: int) -> None:
         _check_site_storage(self, n)
         for name, actual, expected in (
             ('regularization_strength', strength, self.strength),
@@ -495,33 +471,36 @@ class _SiteL2:
                 _require_same(name, actual, expected)
 
 
-def _site_fields(origin, strength, reference, n: int) -> _SiteL2:
+def _site_fields(
+    origin: L2Regularization | None, strength, reference, n: int,
+) -> L2Regularization:
     """Validate projections before sharing an existing immutable snapshot."""
-    if origin is not None and not isinstance(origin, _SiteL2):
-        raise ValueError('invalid site regularization state')
-    sites = _SiteL2(strength, reference)
-    if origin is None and not isinstance(sites.strength, float):
-        # Standalone public construction and field-only legacy operators.
-        raise ValueError('regularization_strength must be a scalar')
-    if sites.reference is None or sites.reference.shape != (n,):
-        raise ValueError('regularization_reference must have shape (n,)')
-    if isinstance(sites.strength, np.ndarray) and sites.strength.shape != (n,):
-        raise ValueError('regularization_strength must have shape (n,)')
+    if origin is not None:
+        if not isinstance(origin, L2Regularization):
+            raise ValueError('invalid site regularization state')
+        _check_site_storage(origin, n)
+        if (strength is origin.strength and reference is origin.reference
+                and reference is not None):
+            return origin
+    # Report missing values against the public problem/operator field.
+    strength = require_unmasked(strength, name='regularization_strength')
+    reference = require_unmasked(reference, name='regularization_reference')
+    # An omitted reference has its own resolved zero buffer on the problem.
+    if _has_site_buffer(reference):
+        _check_site_array(reference, 'regularization_reference', n)
+    sites = L2Regularization(strength, reference)
+    _check_site_storage(sites, n)
+    if sites.reference is None:
+        raise ValueError(f'regularization_reference must have shape ({n},)')
     if origin is not None:
         if origin.reference is None:
-            _check_site_storage(origin, n)
             _require_same('regularization_strength', sites.strength, origin.strength)
             if np.any(sites.reference != 0.):
                 raise ValueError('inconsistent regularization_reference')
         else:
-            origin.check(sites.strength, sites.reference, n)
+            origin._check_projection(sites.strength, sites.reference, n)
             return origin
     return sites
-
-
-def _require_scalar_l2(model: FitModel) -> None:
-    if isinstance(model.regularization, _SiteL2):
-        raise ValueError('site strengths are for internal evaluation only')
 
 
 def _free_components(components, strengths: np.ndarray):
@@ -573,20 +552,11 @@ class FitModel(_ObservationBoundResult):
         )
         if not all(isinstance(p, supported) for p in penalties):
             raise ValueError('FitModel.penalties must contain ScalarPenalty instances')
-        if not isinstance(self.regularization, (L2Regularization, _SiteL2)):
+        if not isinstance(self.regularization, L2Regularization):
             raise ValueError(
                 'FitModel.regularization must be an L2Regularization instance'
             )
         self._check_parameters()
-        reg = self.regularization
-        if reg.reference is not None:
-            # Own an immutable snapshot, even if the caller unlocks the
-            # original L2 array. Share it through every row selection.
-            reference = _site_vector(reg.reference, name='regularization_reference')
-            if reference is not reg.reference:
-                reg = replace(reg)
-                object.__setattr__(reg, 'reference', reference)
-                object.__setattr__(self, 'regularization', reg)
         if _observations is not None:
             self._resolve(_observations)
 
@@ -604,7 +574,7 @@ class FitModel(_ObservationBoundResult):
         """Resolve inherited units and bind row parameters to this exact source.
 
         Use the complete candidate set. Observation vectors require explicit
-        binding even for one row. A regularization reference follows sites.
+        binding even for one row. L2 strengths and references follow sites.
         Squared loss, hard intervals or equalities, and ordered soft
         intervals may use different units. Huber loss and boundary penalties
         retain their scalar source-space contract.
@@ -643,7 +613,8 @@ class FitModel(_ObservationBoundResult):
             or any(not isinstance(p, SoftIntervalPenalty) for p in self.penalties)
         ):
             raise ValueError(
-                'HuberLoss and boundary penalties require scalar source-space terms'
+                'HuberLoss and boundary penalties require scalar source-space '
+                'terms and scalar L2 strength'
             )
 
     def _resolve(self, obs: SeparatorObservations) -> None:
@@ -665,7 +636,7 @@ class FitModel(_ObservationBoundResult):
 
     def _scalar_source_terms(self, measurement: str) -> bool:
         return (
-            not isinstance(self.regularization, _SiteL2)
+            isinstance(self.regularization.strength, float)
             and not self._has_vectors()
             and (self.feasible is None or self.feasible.applicable)
             and all(

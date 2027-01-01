@@ -74,8 +74,12 @@ and strictly ordered, so zero padding is accepted only for data with positive
 extent on every axis.
 
 Retained numerical inputs such as separator observation arrays, exact shifts
-and provenance indices, `L2Regularization.reference`, public problem arrays,
-and retained masks are owned C-contiguous NumPy copies with writing disabled.
+and provenance indices, both `L2Regularization` vectors, public problem
+arrays and retained masks use owned C-contiguous NumPy storage with writing
+disabled. For [#242](https://github.com/DeloneCommons/pyvoro2/issues/242),
+retain immutable strength and reference buffers across selection, problem
+and operator views. Validate their lengths and NumPy layouts again on
+reconstruction so a changed array header cannot reinterpret the data.
 This is pragmatic ownership: solver-created result graphs and raw nested cell
 records are not recursively frozen merely to broaden an immutability claim.
 Direct problem construction is finite-strict. The canonical problem builder

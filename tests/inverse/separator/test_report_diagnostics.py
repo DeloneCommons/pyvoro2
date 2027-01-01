@@ -72,8 +72,12 @@ def _pair(distance=2., target=.25):
 
 @pytest.mark.parametrize('edit', ['sign', 'radius', 'coordinated', 'prediction',
                                   'position', 'rms'])
-def test_trial_edits_preserving_magnitudes_or_availability(check, edit):
-    report = _trial(_pair(), [0., 0.])
+@pytest.mark.parametrize('sites', [False, True])
+def test_trial_edits_preserving_magnitudes_or_availability(check, edit, sites):
+    model = sep.FitModel(regularization=sep.L2Regularization(
+        [0., .5], [sys.float_info.max, 0.],
+    )) if sites else None
+    report = _trial(_pair(), [0., 0.], model=model)
     row = report['fit_records'][0]
     assert row['residual'] == .25
     assert row['algebraic_residual'] == report['edge_diagnostics']['residual'][0] == -2.
@@ -143,7 +147,8 @@ def test_saved_shift_and_full_site_order(check):
 
 @pytest.mark.parametrize('use_ids', [False, True])
 @pytest.mark.parametrize('selected', [False, True])
-def test_periodic_candidates_use_the_full_axis(check, use_ids, selected):
+@pytest.mark.parametrize('strength', [0., [1., 0.]])
+def test_periodic_candidates_use_the_full_axis(check, use_ids, selected, strength):
     points = [[.5, 1., 1.], [8.5, 1., 1.]]
     box = pv.OrthorhombicCell(((0., 5.), (0., 2.), (0., 2.)), periodic=(True,) * 3)
     obs = sep.resolve_separator_observations(
@@ -152,7 +157,9 @@ def test_periodic_candidates_use_the_full_axis(check, use_ids, selected):
     )
     result = sep.solve_self_consistent_power_weights(
         points, obs, domain=box, active0=[False, selected],
-        model=sep.FitModel(sep.SquaredLoss(space='p')),
+        model=sep.FitModel(
+            sep.SquaredLoss(space='p'), regularization=sep.L2Regularization(strength),
+        ),
         options=sep.ActiveSetOptions(max_iter=1, add_after=2, drop_after=2),
     )
     report = result.to_report(use_ids=use_ids)

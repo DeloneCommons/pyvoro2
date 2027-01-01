@@ -25,7 +25,7 @@ Direct observation indices, periodic shifts, provenance indices, search and
 iteration counts, flags, and masks use the package-wide exact integer/Boolean
 contract. Numerical model, confidence, and solver inputs must be finite and
 respect their documented positive or non-negative ranges. Resolved
-observations and regularization references own C-contiguous storage.
+observations, site strengths and site references own C-contiguous storage.
 Caller mutation after construction cannot change them. Resolved arrays and
 their observation views also reject `setflags(write=True)`. The original
 buffers remain independent and keep their write permissions.
@@ -33,7 +33,7 @@ buffers remain independent and keep their write permissions.
 [Missing NumPy entries](../index.md#missing-numpy-entries) raise `ValueError`
 even on disabled rows or in redundant columns. This covers observations,
 confidence, `active0`, subset masks, model parameters (including hard units
-and `applicable`), site references, bounds, candidate weights, operators and
+and `applicable`), both site vectors, bounds, candidate weights, operators and
 result fields. A failed first fit or realization with missing inputs leaves
 unbound observations available for a later call.
 
@@ -186,23 +186,38 @@ Only `space` accepts scalar `None`, which inherits the source measurement.
 Every element of a space vector must name a unit. Reports and records
 require canonical spellings.
 
-Bind vectors explicitly in observation order, including for one or zero
+Bind observation vectors explicitly in row order, including for one or zero
 rows. Only a scalar broadcasts. Numerical values must be finite real
 numbers. Hard bounds may coincide. Soft intervals require positive
 width and nonnegative strength. `applicable` accepts only Booleans.
 Checks include disabled rows. Binding owns immutable vectors and preserves
-penalty order without rescaling. `L2Regularization` has one scalar strength
-and an optional site reference of shape `(n_points,)`. This reference
-alone never requires explicit binding. The resolved problem and its
-quadratic operator share an immutable `regularization_reference` array
-in point order. When the reference is omitted, this array contains zeros
-and the model retains `reference=None`.
+penalty order without rescaling.
+
+`L2Regularization(strength=0.0, reference=None)` takes a finite nonnegative
+real scalar or a finite nonnegative vector of shape `(n_points,)`. The
+optional reference is a finite real vector of that same shape. Both vectors
+follow **point order** and need no explicit `bind(obs)` on their own.
+The constructor checks all entries, including disabled references, before
+any constant-vector optimization. It rejects Boolean, string, complex and
+masked entries, zero-dimensional arrays and row or column matrices. Nonzero
+vector strengths that convert to either signed zero are invalid. The
+smallest positive binary64 strength remains an anchor.
+
+The first available site count determines the exact required length, even
+for an empty observation set or selection. Only a scalar broadcasts.
+`SeparatorFitProblem` and `SeparatorQuadraticOperatorView` retain
+`regularization_strength` as a float or immutable float64 vector. A
+constant vector follows the corresponding scalar numerical path after
+validation. Both views share a full immutable `regularization_reference`
+vector, filled with zeros if the model retains `reference=None`.
 
 The problem builder, fixed and active fits, trial results and v5 reports
 support one `SquaredLoss`, at most one `Interval` or `FixedValue` and an
 ordered sequence of `SoftIntervalPenalty` terms. Scalar `HuberLoss`,
 `ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` remain limited
-to scalar source-space models with all hard conditions applicable.
+to scalar source-space models with all hard conditions applicable and a
+scalar L2 strength. This restriction also excludes constant site vectors.
+A scalar strength may still have a site reference.
 
 `SeparatorFitProblem.loss_space` selects the working map and `loss_target`
 the corresponding canonical observation column. `alpha`, `beta`, `z_obs`
@@ -376,11 +391,14 @@ the informative observation graph, which contains only positive-confidence
 separator rows. Zero-confidence rows remain excluded even when hard
 restrictions or positive-strength penalties affect them: those terms may
 constrain or bound component offsets, but they are not observational
-identification. Positive L2 regularization is the only currently supported
-additional objective reported as guaranteed to select otherwise free component
-offsets. The compatibility
+identification. `connectivity.offsets_identified_in_objective` is true
+if the informative graph is connected or **each** informative component
+has at least one site with positive L2 strength. Count isolated sites as
+components. For an active result, use the final selection to compute this
+flag. `component_offsets_selected_by_objective` on a fit requires more than
+one informative component and an anchor in each. The compatibility
 diagnostic `ConnectivityDiagnostics.unconstrained_points` retains its
-established candidate-graph meaning.
+candidate-graph meaning.
 
 The historical `SeparatorFitProblem.offset_identifying_constraint_mask` name
 is preserved for compatibility. That mask includes rows touched by hard
@@ -391,9 +409,13 @@ observation graph or claim unique offset selection. Exact hard equalities may
 fix offsets, but the current identification view does not provide a general
 constraint-identifiability classification.
 
-The standalone solver assigns an isolated site in the model-coupling graph
-its reference entry exactly, or zero without a reference. A zero-strength
-reference chooses this offset without contributing to the objective.
+Each positive strength protects its whole coupled block from optional
+alignment. Hard rows and live soft penalties can keep sites together even
+at zero current cost. For disconnected coupling graphs the standalone
+solver aligns each free block to its reference mean or zero. An isolated
+site receives its reference entry exactly or zero without a reference,
+including at zero strength. Active alignment to a previous iterate is
+restricted to currently free blocks and must preserve all differences.
 
 `global_representation_shift` is a backend representation choice made by adding
 one common constant, so it selects a representative within the global geometric
@@ -431,14 +453,15 @@ components.
 
 The following `alpha_r`, `beta_r` and `target_r` refer to the selected
 loss unit. For the source mapping see `problem.edge_diagnostics(weights)`.
+Let `s` be the vector of site strengths, expanding a scalar to every site.
 
 ```text
 L_obs = B @ diag(rho) @ B.T
 rho_r = confidence_r * alpha_r**2
 q_r   = confidence_r * alpha_r * (target_r - beta_r)
 b_obs = B @ q
-A     = L_obs + regularization_strength * I
-b     = b_obs + regularization_strength * regularization_reference
+A     = L_obs + diag(s)
+b     = b_obs + s * regularization_reference
 ```
 
 `rho_r` and `q_r` are constructed directly with scale-safe products.
@@ -457,7 +480,7 @@ For a problem-owned operator, each matrix-free product uses the original
 read-only confidence and the stored working `alpha`. An observation contributes
 `confidence * alpha**2 * (v[i] - v[j])` at site `i` and its negative at `j`.
 Zero confidence or equal entries give zero. The regularized product includes
-`regularization_strength * v[k]` in the same site sum, even when the
+`s[k] * v[k]` in the same site sum, even when the
 unregularized coordinate would overflow. The reference enters only the
 right-hand side.
 
@@ -503,10 +526,12 @@ conversions fail. Applying either matrix-free method to
 multiplying a matrix of rounded entries can differ from applying the
 operator directly.
 
-`observation_nullity` and `regularized_normal_nullity` describe the
-mathematical operators. Rounding entries independently can change the
-nullspace or definiteness of an exported dense or sparse matrix. Even with
-positive L2 strength, the exported normal matrix can be singular.
+`observation_nullity` counts the informative components including isolates.
+`regularized_normal_nullity` counts those without any positive strength.
+`regularization_removes_observation_nullspace` requires a positive original
+nullity and a zero regularized nullity. These are mathematical statements.
+A weak diagonal may round away in a dense or sparse matrix, leaving it
+singular despite zero mathematical nullity.
 
 ### Solver selection
 
@@ -540,10 +565,11 @@ certify the continuous gap on each component of the returned weights
 that has no applicable hard bound or active penalty. This holds even
 beside a constrained component. The gap must be at most
 `max(1, p) * 2**-43` times that component's exact objective, with `p` equal
-to the site count at positive L2 strength and one less otherwise. At zero
-energy every active term must vanish exactly. The reported objective is
-rounded. A failed certificate gives `numerical_failure` without weights or
-an objective breakdown.
+to the component's site count if it has an anchor and one less otherwise.
+This also applies if the final selection drops the last hard row or live
+penalty in a component. At zero energy every active term must vanish exactly.
+The reported objective is rounded. A failed certificate gives
+`numerical_failure` without weights or an objective breakdown.
 
 Positive-strength scalar-penalty coordinates are solved by a private certified
 bounded solver. Proved exact point signs and adjacent numeric-binary64 sign
@@ -575,8 +601,10 @@ The exact `PowerFitObjectiveBreakdown` fields are `total`, `mismatch`,
 `penalties_total`, `penalty_terms`, `regularization`,
 `hard_constraints_satisfied`, `hard_max_violation`, `hard_max_tolerance`,
 `hard_by_space` and `hard_worst_row`. Mismatch uses the documented
-squared/Huber half-factor convention. L2 is
-`0.5 * strength * ||weights - reference||**2`. See
+squared/Huber half-factor convention. L2 adds
+`0.5 * s[i] * (weights[i] - reference[i])**2` once per site before
+conversion to radii. Omit zero-strength sites before arithmetic.
+Confidence scales only the mismatch. See
 [hard conditions on selected rows](#hard-conditions-on-selected-rows)
 for the per-unit maxima and worst-row rule.
 
@@ -680,11 +708,29 @@ describes the selected rows.
 
 `kind` uses the constructor name. Hard and soft interval records, including
 fixed values, retain original scalar expansions in `broadcast`, even on an
-empty row axis. The regularization record holds `kind`, `scalar_strength`,
-its constant length-`n_points` array `strength` and `reference`, either null
-or the full site vector. Nonuniform strength is invalid. The public
-`L2Regularization.strength` remains scalar.
+empty row axis. In `model.sites.regularization`, `kind` is
+`"L2Regularization"`. The required `strength` array and any supplied
+`reference` cover all `n_points` in input order. The required
+`scalar_strength` records the input form.
 
+| Original input for two sites | `scalar_strength` | `strength` |
+|---|---|---|
+| `0.0` | `0.0` | `[0.0, 0.0]` |
+| `0.5` | `0.5` | `[0.5, 0.5]` |
+| `[0.5, 0.5]` | `null` | `[0.5, 0.5]` |
+| `[0.0, 0.5]` | `null` | `[0.0, 0.5]` |
+
+A numeric marker requires exact expansion, including at one or zero sites.
+JSON `null` means vector input, including a constant vector and `[]` at
+zero sites. Independently, `reference` is `null` when omitted. Neither
+structural null has a range reason. For replay test `scalar_strength is None`.
+Recovering the marker from equal entries or treating scalar zero as absent
+can change the model fingerprint.
+
+This extends the development v5 contract. Earlier scalar reports retain
+their snapshots and fingerprints. An earlier scalar-only v5 reader may
+reject vector payloads. Changing only the model leaves source, observation
+and row identities intact.
 
 The schema name and v1 identity construction are unchanged. Existing files
 are not rewritten. In reports and `to_records(...)` a numerical absence
@@ -711,10 +757,15 @@ a range reason. See [the v5 example](../../guide/inverse/separator-fitting.md#mi
 Bound results validate their scientific fields before projection. Both
 writers check types, local paths and repeated values in the plain payload.
 For models they reconstruct the ordered row identities, verify connectors
-against bound points and domain, validate scalar broadcasts and compare
-the selected terms to the full candidate model. They check the conflict
-witness and evaluate the objective and hard predicates at any reported
-weights. This requires no optimization or tessellation.
+against bound points and domain, reconstruct the public terms and compare
+the canonical typed snapshot and its fingerprint. The actual final mask
+selects row terms only. Full and nested owners must agree on every site
+parameter and input form, even with no rows, history or weights. When
+connectivity is present, the writers recheck Boolean identification flags
+with the selected graph and anchors. Each fixed fit uses its own rows.
+They check the conflict witness and evaluate the objective and hard
+predicates at any reported weights. This requires no optimization or
+tessellation.
 
 For a complete v5 fit, including a row-only fit without bound points, the
 writers use the verified observations in local order. They check the source

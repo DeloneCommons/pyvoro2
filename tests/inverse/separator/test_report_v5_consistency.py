@@ -1,5 +1,6 @@
 """V5 source, selection and fit claims shared by projections and JSON writers."""
 
+from copy import deepcopy
 import json
 import warnings
 from dataclasses import fields, replace
@@ -57,6 +58,87 @@ def _active(term, *, full, limit=2000):
         options=sep.ActiveSetOptions(max_iter=1, add_after=1, drop_after=1),
         return_history=True,
     )
+
+
+@pytest.mark.parametrize('anchored_strength, free_strength', [
+    (1., 0.), ([1., 0., 1.], [1., 0., 0.]),
+])
+def test_identification_uses_the_model_even_at_zero_cost(
+    anchored_strength, free_strength, tmp_path,
+):
+    points = [(0., 0.), (1., 0.), (2., 0.)]
+    box = pv.planar.Box(((-1., 3.), (-1., 1.)))
+    obs = sep.resolve_separator_observations(points, [(0, 1, .5)], domain=box)
+    flag = 'offsets_identified_in_objective'
+
+    def reports(strength, check='diagnose'):
+        model = sep.FitModel(regularization=sep.L2Regularization(strength, [0.]*3))
+        kwargs = dict(model=model, domain=box, connectivity_check=check)
+        fit = sep.fit_weights_from_separators(points, obs, **kwargs)
+        active = sep.solve_self_consistent_power_weights(
+            points, obs, unaccounted_pair_check='none', **kwargs,
+        )
+        return fit.to_report(obs), active.to_report()
+
+    for report in reports(free_strength, 'none'):
+        assert report['connectivity'] is None
+        _roundtrip(report, tmp_path)
+
+    anchored, free = reports(anchored_strength), reports(free_strength)
+    # Scalar controls generated on dev at d577773 (#246).
+    if isinstance(anchored_strength, float):
+        assert anchored[0]['model_fingerprint'] == (
+            'sha256:355a5daa31afa36ffa4bb8a31ebca4d37f55256067f54db02e343e9d36275b9f'
+        )
+        assert free[0]['model_fingerprint'] == (
+            'sha256:19de5ea484a8daf69350eb9dbc810597cc027cec53ea43fdb1727d2f84326016'
+        )
+    for first, second in zip(anchored, free):
+        _roundtrip(first, tmp_path)
+        _roundtrip(second, tmp_path)
+        a, b = first.get('fit', first), second.get('fit', second)
+        assert a['weights'] == b['weights'] == [0.]*3
+        assert a['objective_breakdown'] == b['objective_breakdown']
+        assert a['fit_records'] == b['fit_records']
+        # Replace both snapshots, leaving only the identification stale.
+        edited = deepcopy(first)
+        owners = [(edited, second)]
+        if 'fit' in edited:
+            owners.append((edited['fit'], b))
+        for owner, other in owners:
+            assert owner['connectivity'][flag] is True
+            assert other['connectivity'][flag] is False
+            for name in ('model', 'model_fingerprint'):
+                owner[name] = deepcopy(other[name])
+        _reject(edited, tmp_path)
+        for nested in ([False, True] if 'fit' in first else [False]):
+            for wrong in (False, 1):
+                edited = deepcopy(first)
+                owner = edited['fit'] if nested else edited
+                owner['connectivity'][flag] = wrong
+                _reject(edited, tmp_path)
+
+
+@pytest.mark.parametrize('mask', [[True, False], [False, False]])
+def test_identification_uses_final_selection_without_history(mask, tmp_path):
+    result = sep.solve_self_consistent_power_weights(
+        [(0., 0.), (1., 0.), (2., 0.)], [(0, 1, .5), (1, 2, .5)],
+        domain=pv.planar.Box(((-1., 3.), (-1., 1.))), active0=mask,
+        connectivity_check='diagnose',
+        options=sep.ActiveSetOptions(max_iter=1, add_after=2),
+    )
+    report = result.to_report()
+    assert report['history'] is None and report['active_mask'] == mask
+    connectivity = report['connectivity']
+    assert connectivity['candidate_offsets_identified_by_data'] is True
+    assert connectivity['active_offsets_identified_by_data'] is False
+    assert connectivity['offsets_identified_in_objective'] is False
+    _roundtrip(report, tmp_path)
+    for key in ('candidate_offsets_identified_by_data',
+                'active_offsets_identified_by_data', 'offsets_identified_in_objective'):
+        edited = deepcopy(report)
+        edited['connectivity'][key] = not connectivity[key]
+        _reject(edited, tmp_path)
 
 
 @pytest.mark.parametrize('use_ids', [False, True])

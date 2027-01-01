@@ -3,6 +3,7 @@
 import copy
 from dataclasses import replace
 from fractions import Fraction as Q
+import json
 import math
 import pickle
 import sys
@@ -16,7 +17,6 @@ from pyvoro2 import planar
 from pyvoro2.inverse import separator as sep
 from pyvoro2.inverse.separator import _quadratic as quad, active, solver
 from pyvoro2.inverse.separator._identity import _row_ids, _vector_id
-from pyvoro2.inverse.separator.model import _SiteL2
 
 
 ETA = 2.**-1074
@@ -49,7 +49,7 @@ def _run(data, mask, backend='dense', *, method='admm', steps=1, drop=1, add=1,
         connectivity_check='diagnose', return_history=True, return_cells=True,
         return_boundary_measure=True, return_tessellation_diagnostics=True,
     )
-    return active._solve_self_consistent_power_weights(
+    return sep.solve_self_consistent_power_weights(
         points, obs, domain=domain, model=model, active0=mask, fit_solver=method,
         fit_linear_backend=backend, **(defaults | options),
         options=sep.ActiveSetOptions(max_iter=steps, drop_after=drop, add_after=add,
@@ -62,7 +62,9 @@ def _line(n, rows, strength, reference, confidence=None, **terms):
     obs = sep.resolve_separator_observations(
         points, rows, domain=BOX, confidence=confidence,
     )
-    model = sep.FitModel(regularization=_SiteL2(strength, reference), **terms)
+    model = sep.FitModel(
+        regularization=sep.L2Regularization(strength, reference), **terms,
+    )
     return points, BOX, obs, model.bind(obs)
 
 
@@ -253,16 +255,24 @@ def _images(case='bounded', strength=(1/30, 1/10)):
     }[case]
     model = sep.FitModel(
         sep.SquaredLoss(space='p'), sep.Interval(lo, hi, space=['f', 'p']),
-        regularization=_SiteL2(strength, [0., 0.]),
+        regularization=sep.L2Regularization(strength, [0., 0.]),
     ).bind(obs)
     return points, box, obs, model
 
 
-def _private(result):
-    with pytest.raises(ValueError, match='internal evaluation'):
-        result.to_report()
-    with pytest.raises(ValueError, match='internal evaluation'):
-        result.fit.to_report(result.fit.model._observations)
+def _check_report(result):
+    rows = result.constraints.subset(result.active_mask)
+    for use_ids in ([False, True] if rows.ids is not None else [False]):
+        report = result.to_report(use_ids=use_ids)
+        assert json.loads(sep.dumps_report_json(report)) == report
+        assert report['active_mask'] == result.active_mask.tolist()
+        assert report['fit'] == result.fit.to_report(rows, use_ids=use_ids)
+        sites = report['model']['sites']
+        assert sites == report['fit']['model']['sites']
+        assert sites['regularization']['scalar_strength'] is None
+        assert sites['regularization']['strength'] == (
+            result.model.regularization.strength.tolist()
+        )
 
 
 def _unavailable(result, status, *, initial=False):
@@ -279,7 +289,7 @@ def _unavailable(result, status, *, initial=False):
         result.to_records(), result.rms_residual_all, result.max_residual_all,
         result.tessellation_diagnostics,
     ))
-    _private(result)
+    _check_report(result)
 
 
 @pytest.mark.parametrize('cycle', [False, True])
@@ -328,7 +338,7 @@ def test_periodic_addition_and_real_cycle_keep_absolute_offsets(backend, cycle):
         lo, hi = hard.lower[k], hard.upper[k]
         tol = 1.e-12 + 64 * 2.**-52 * max(abs(lo), abs(hi), abs(y))
         assert max(lo-y, y-hi, 0.) <= tol
-    _private(result)
+    _check_report(result)
 
 
 @pytest.mark.parametrize('initial', [False, True])
@@ -385,7 +395,7 @@ def test_optional_start_failure_and_inspectable_exhaustion(monkeypatch, backend)
     np.testing.assert_array_equal(
         exhausted.fit.residuals, exhausted.diagnostics.residuals,
     )
-    _private(exhausted)
+    _check_report(exhausted)
     complete = _run(data, [False]*2, backend)
     assert starts == [backend, backend] and complete.fit.is_optimal
     np.testing.assert_allclose(
@@ -402,7 +412,7 @@ def test_dropped_zero_cost_term_restores_pure_final_check(monkeypatch, backend):
     )
     model = sep.FitModel(
         penalties=[sep.SoftIntervalPenalty(-1., 2., [0., 1.])],
-        regularization=_SiteL2([1., 0.], [1., 0.]),
+        regularization=sep.L2Regularization([1., 0.], [1., 0.]),
     ).bind(obs)
     ideal = 1 - Q(1, 4)/Q(.32)
     assert Q(float(ideal)) != ideal
@@ -451,7 +461,7 @@ def test_compressed_owner_with_repeats_reversals_and_noncontiguous_sites(backend
     obs = sep.resolve_separator_observations(
         points, [c, a, b, a, a, b, a, c], ids=IDS, domain=BOX,
     ).subset([False, True]*4)
-    reg = _SiteL2([1., 2., 0., 0.], [1.25, 1., .125, .25])
+    reg = sep.L2Regularization([1., 2., 0., 0.], [1.25, 1., .125, .25])
     model = sep.FitModel(
         feasible=sep.FixedValue(0., applicable=[False, True, False, False]),
         penalties=(sep.SoftIntervalPenalty(0., 1., [1., 2., 3., 4.]),
@@ -477,7 +487,7 @@ def test_compressed_owner_with_repeats_reversals_and_noncontiguous_sites(backend
     )
     for record, (i, j, _) in zip(result.to_records(use_ids=True), [a, a, b, c]):
         assert [record['site_i'], record['site_j']] == [IDS[i], IDS[j]]
-    _private(result)
+    _check_report(result)
 
 
 @pytest.mark.parametrize('failed', [False, True])
@@ -493,8 +503,11 @@ def test_equal_outputs_cannot_exchange_site_parameters(failed, history):
     result = solve(data[3])
     assert result.fit.status == ('infeasible_hard_constraints' if failed else 'optimal')
     assert result.fit.model._observations.n_constraints == (2 if failed else 0)
-    others = [solve(replace(data[3], regularization=reg))
-              for reg in (_SiteL2([1., 0.], [0., 0.]), _SiteL2([1., 1.], None))]
+    others = [solve(replace(data[3], regularization=reg)) for reg in (
+        sep.L2Regularization([1., 0.], [0., 0.]),
+        sep.L2Regularization([1., 1.], None),
+        sep.L2Regularization(1., [0., 0.]),
+    )]
     for other in others:
         assert result.fit.objective == other.fit.objective
         np.testing.assert_array_equal(result.fit.weights, other.fit.weights)
@@ -509,7 +522,7 @@ def test_equal_outputs_cannot_exchange_site_parameters(failed, history):
             for values in (reg.strength, reg.reference):
                 with pytest.raises(ValueError):
                     values.setflags(write=True)
-        _private(restored)
+        _check_report(restored)
         for other in others:
             with pytest.raises(ValueError, match='model|accepted path'):
                 replace(restored, fit=other.fit)
@@ -535,15 +548,17 @@ def test_empty_initial_mask_still_checks_full_source_and_method():
         object.__setattr__(broken.regularization, field, bad)
         with pytest.raises(ValueError, match='masked'):
             _run((points, domain, obs, broken), mask)
-    for reg in (_SiteL2([1.]), _SiteL2([0., 0.], [1.])):
+    for reg in (sep.L2Regularization([1.]), sep.L2Regularization([0., 0.], [1.])):
         with pytest.raises(ValueError, match='shape'):
             _run((points, domain, obs, sep.FitModel(regularization=reg)), mask)
     with pytest.raises(ValueError, match='masked'):
         _run((points, domain, obs, model), np.ma.array(mask, mask=[True, False]))
-    with pytest.raises(ValueError, match='internal evaluation'):
-        sep.solve_self_consistent_power_weights(
-            points, obs, domain=domain, model=model, fit_solver='admm', active0=mask,
-        )
+    wrong_ids = sep.resolve_separator_observations(
+        points, [(0, 1, .25, (s, 0, 0)) for s in (-2, -1)],
+        domain=domain, ids=IDS[:2][::-1],
+    )
+    with pytest.raises(ValueError, match='origin|source'):
+        _run((points, domain, wrong_ids, model), mask)
 
 
 @pytest.mark.parametrize('n', [2, 3])
@@ -565,6 +580,6 @@ def test_unsafe_optional_alignment_keeps_the_refit_but_required_mean_cannot(n, b
         assert result.fit.objective.hard_constraints_satisfied
         assert any('alignment' in w and 'hard' in w for w in result.warnings)
         assert result.diagnostics.predicted[0] == result.fit.predicted[0]
-        _private(result)
+        _check_report(result)
     else:
         _unavailable(result, 'numerical_failure')

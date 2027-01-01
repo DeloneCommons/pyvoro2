@@ -1,4 +1,4 @@
-"""Independent continuous-gap and representative checks for #242, step 2."""
+"""Independent continuous-gap and representative checks for direct site fits (#242)."""
 
 from fractions import Fraction as F
 import math
@@ -13,7 +13,7 @@ import pyvoro2 as pv
 from pyvoro2 import planar
 from pyvoro2.inverse import separator as sep
 from pyvoro2.inverse.separator import _quadratic as quad, solver
-from pyvoro2.inverse.separator.model import _SiteL2
+from pyvoro2.inverse.separator._identity import _source_identity
 
 
 ETA = float.fromhex('0x1p-1074')
@@ -46,7 +46,8 @@ def _problem(strength, reference=None, rows=((0, 1, .5),), *, points=None,
         confidence=[4.] * len(rows) if confidence is None else confidence,
     )
     model = sep.FitModel(
-        sep.SquaredLoss(space=loss), regularization=_SiteL2(strength, reference),
+        sep.SquaredLoss(space=loss),
+        regularization=sep.L2Regularization(strength, reference),
         **(model_terms or {}),
     )
     return sep.build_power_fit_problem(obs, model=model.bind(obs))
@@ -113,8 +114,29 @@ def _check(p, w, blocks=None):
     return w
 
 
+def _fit(p, backend):
+    return sep.fit_weights_from_separators(
+        _source_identity(p.constraints).points, p.constraints, model=p.model,
+        solver='direct', linear_backend=backend, connectivity_check='diagnose',
+    )
+
+
+def _refused(p, backend):
+    fit = _fit(p, backend)
+    assert fit.status == 'numerical_failure' and not fit.converged
+    assert fit.weights is fit.radii is fit.objective is fit.weight_shift is None
+    assert fit.to_report(p.constraints)['weights'] is None
+
+
+def _weights(p, backend):
+    fit = _fit(p, backend)
+    assert fit.is_optimal and fit.converged
+    assert fit.objective == p.objective_breakdown(fit.weights)
+    return fit.weights
+
+
 def _solve(p, backend, blocks=None):
-    return _check(p, solver._solve_direct_weights(p, backend=backend), blocks)
+    return _check(p, _weights(p, backend), blocks)
 
 
 def _args(p):
@@ -191,8 +213,7 @@ def test_staged_zero_and_unrepresentable_zero(backend):
     for recover in (False, True):
         with pytest.raises(ERROR):
             _certify(p, rounded, backend, recover)
-    with pytest.raises(ERROR):
-        _solve(p, backend)
+    _refused(p, backend)
 
 
 def _zero_chain(n, m, target):
@@ -233,7 +254,7 @@ def test_partial_zero_requires_complete_endpoint(backend, n, m):
     assert .5 + .5*(.2-1.) - .1 == -2.**-55
     p = _problem([1.] + [0.]*(n-1), [1.] + [-M]*(n-1), _zero_chain(n, m, .1))
     expected = np.array([1.] + [.2]*(n-1))
-    result = solver._solve_direct_weights(p, backend=backend)
+    result = _weights(p, backend)
     np.testing.assert_array_equal(result, expected)
     supplied = expected.copy()
     supplied[1:] = 1 + float(delta)
@@ -254,7 +275,7 @@ def test_zero_between_seeded_regions_and_on_cycles(backend):
             points=[(k, 0.) for k in order], ids=order, index_mode='id',
             confidence=[4.]*17 + [0.],
         )
-        result = solver._solve_direct_weights(p, backend=backend)
+        result = _weights(p, backend)
         np.testing.assert_array_equal(result[order], [1.] + [.2]*16)
     # A spanning forest alone cannot prove agreement on the other edges.
     for bad in (
@@ -411,14 +432,19 @@ def test_only_free_block_and_disabled_bridge(backend):
         edited = pickle.loads(pickle.dumps(p))
         object.__setattr__(edited, name, np.ones(5))
         with pytest.raises(ValueError, match=name):
-            solver._solve_direct_weights(edited, backend=backend)
+            sep.build_power_fit_result(edited, w, status='trial', converged=False)
+        with pytest.raises(ValueError, match=name):
+            solver._fit_power_weights_resolved(
+                edited, solver='direct', linear_backend=backend, r_min=0.,
+                weight_shift=None, connectivity_check='diagnose', admm_rho=1.,
+                admm_max_iter=1, admm_abs_tol=1.e-6, admm_rel_tol=1.e-5,
+            )
 
 
 def test_alignment_cannot_destroy_contrast_or_hide_failure(backend):
     p = _problem([1., 0., 0., 0.], [1., 0., 2.**55, 2.**55],
                  [(0, 1, .5), (2, 3, .75)])
-    with pytest.raises(ERROR):
-        _solve(p, backend)
+    _refused(p, backend)
     with pytest.raises(ERROR):
         solver._certify_final_quadratic_weights(
             p, np.array([1., 1., 0., -.5]), list(solver._fit_components(p)),
@@ -431,8 +457,7 @@ def test_alignment_cannot_destroy_contrast_or_hide_failure(backend):
         p = _problem([1., 0., 1., 0.], [1., 3., 0., 0.],
                      rows[::-1] if reverse else rows, points=points,
                      confidence=[4., 2.**80, 2.**80][::-1 if reverse else 1])
-        with pytest.raises(ERROR):
-            _solve(p, backend)
+        _refused(p, backend)
 
 
 @pytest.mark.parametrize('lam', [0., 1., ETA])
@@ -447,8 +472,7 @@ def test_constant_site_terms_use_scalar_path(backend, lam, rows):
         # The scalar baseline can lose rank or hit strict matmul underflow.
         assert lam == ETA and rows
         assert scalar.status == 'numerical_failure'
-        with pytest.raises(ERROR):
-            solver._solve_direct_weights(p, backend=backend)
+        _refused(p, backend)
         return
     actual = _solve(p, backend, [[0, 1], [2]] if rows else [[0], [1], [2]])
     np.testing.assert_array_equal(actual, scalar.weights)
@@ -535,8 +559,7 @@ def test_uniform_local_block_and_cell_boundary(backend, lam, order, reverse):
             else:
                 assert lam == ETA and np.geterr()['under'] == 'raise'
                 assert 'underflow' in scalar.status_detail
-            with pytest.raises(ERROR):
-                solver._solve_direct_weights(p, backend=backend)
+            _refused(p, backend)
             continue
         w = _solve(p, backend, [[left, middle], [isolate]])
         np.testing.assert_array_equal(w, scalar.weights)
@@ -562,8 +585,8 @@ def test_terms_and_validation_precede_shortcuts(backend):
     for options in (dict(feasible=sep.FixedValue(.5)),
                     dict(penalties=(sep.SoftIntervalPenalty(.1, .9, 1.),))):
         constrained = _problem([1., 0.], confidence=[0.], model_terms=options)
-        with pytest.raises(ValueError, match='pure quadratic'):
-            solver._solve_direct_weights(constrained, backend=backend)
+        with pytest.raises(ValueError, match="solver='direct'"):
+            _fit(constrained, backend)
     for slope in (0., math.inf):
         with pytest.raises(ERROR):
             quad.solve_quadratic_component(
@@ -616,7 +639,7 @@ def test_beyond_tiny_oracle(backend, n, cycle, several, monkeypatch):
             _q(lam)*x*x/2 for lam, x in zip(p.regularization_strength, delta)
         )
 
-    result = solver._solve_direct_weights(p, backend=backend)
+    result = _weights(p, backend)
     error = gap(result)
     assert 0 <= error * 2**43 <= n * (floor + error)
     np.testing.assert_allclose(result, exact, atol=1e-10, rtol=0.)

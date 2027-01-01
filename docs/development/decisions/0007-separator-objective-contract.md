@@ -51,10 +51,17 @@ ones. Zero confidence, false applicability and zero penalty strength
 disable only their respective contributions before arithmetic. Hard
 endpoints may coincide. Soft widths must be positive. Huber mismatch
 and exponential and reciprocal penalties require scalar source-space
-terms and full hard applicability. Public L2 has one scalar strength and
-one optional site reference, independent of the number of enabled
-coordinates. The internal squared-loss implementation also supports a
-strength per site under [#242](https://github.com/DeloneCommons/pyvoro2/issues/242).
+terms, full hard applicability and scalar L2 strength.
+
+Under [#242](https://github.com/DeloneCommons/pyvoro2/issues/242), the
+squared-loss family accepts a scalar or a vector of nonnegative L2 strengths.
+`L2Regularization` keeps the supplied form and an optional reference. Check
+real categories, masks, finiteness and conversion before treating any vector
+as uniform. Reject nonzero vector entries rounded to either signed zero.
+Keep every positive binary64 strength. Validate all references even at
+disabled sites. Check shape `(n_points,)` at the first known site count.
+Neither site vector requires explicit observation binding. Own both in
+immutable point order and retain the complete axis on every row selection.
 
 ### Mismatch and L2 normalization
 
@@ -114,15 +121,19 @@ mismatch is formed as the scale-safe complete product
 non-representable residuals instead form the weighted square from the exact
 affine operands.
 
-For strength \(\lambda\ge0\) and reference \(w^{\mathrm{ref}}\), L2
-regularization is
+For a scalar strength expanded to all sites or site strengths
+\(\lambda_i\ge0\), let \(\Lambda=\operatorname{diag}(\lambda_i)\).
+The reference \(w^{\mathrm{ref}}\) is zero in the energy when omitted.
+On the mathematical weights, before conversion to radii, add
 
 \[
-\frac{\lambda}{2}\lVert w-w^{\mathrm{ref}}\rVert_2^2.
+R(w)=\frac12\sum_{i:\lambda_i>0}\lambda_i(w_i-w_i^{\mathrm{ref}})^2.
 \]
 
-Its gradient is \(\lambda(w-w^{\mathrm{ref}})\), its Hessian contribution is
-\(\lambda I\), and the quadratic normal system remains
+Count each site once, independently of confidence, periodic images,
+selection and splitting coordinates. The gradient is
+\(\Lambda(w-w^{\mathrm{ref}})\) and the Hessian contribution is
+\(\Lambda\). For the quadratic normal system use
 
 \[
 \rho_r=c_r\alpha_r^2,
@@ -131,17 +142,24 @@ q_r=c_r\alpha_r(y_r^{\mathrm{obs}}-\beta_r),
 \]
 
 \[
-A=B\operatorname{diag}(\rho)B^\mathsf{T}+\lambda I,
+A=B\operatorname{diag}(\rho)B^\mathsf{T}+\Lambda,
 \qquad
-b=Bq+\lambda w^{\mathrm{ref}}.
+b=Bq+\Lambda w^{\mathrm{ref}}.
 \]
 
-A reference supplied with \(\lambda=0\) contributes nothing to the objective
-and does not identify component offsets. The documented output
-gauge/alignment policy may still use that reference to select a representative.
-Zero strength is checked before subtracting the reference. Positive L2 is
-evaluated by scaling weight/reference differences before a stable
-sum-of-squares reduction.
+Omit a zero-strength site before subtracting its reference or forming a
+product. That reference can still help align a free component. Scale the
+remaining differences before a stable sum-of-squares reduction. Include
+the diagonal before rounding each explicit entry or complete matrix-free
+coordinate. Retain the existing loss-space row and incidence rounding
+before adding the site contribution to the right-hand side.
+
+Count one null direction per positive-confidence data component without
+an anchor, including isolated sites. Complete removal requires a nonzero
+original nullity and zero remaining nullity. An exported matrix can have a
+different rank if a small diagonal rounds away. Hard rows and enabled soft
+penalties affect coupling, even at zero current cost. They do not add data
+edges or imply unique relative offsets.
 
 The public row values \(\rho_r\) and \(q_r\) are constructed directly with
 scale-safe products for graph and operator diagnostics. Implementations must
@@ -156,11 +174,11 @@ numerical model:
 \min_w \frac12\left\|
 \begin{bmatrix}
 \operatorname{diag}(\sqrt{c})\,\operatorname{diag}(\alpha)B^\mathsf{T}\\
-\sqrt{\lambda}I
+\sqrt{\Lambda}
 \end{bmatrix}w-
 \begin{bmatrix}
 \operatorname{diag}(\sqrt{c})(y^{\mathrm{obs}}-\beta)\\
-\sqrt{\lambda}w^{\mathrm{ref}}
+\sqrt{\Lambda}w^{\mathrm{ref}}
 \end{bmatrix}
 \right\|_2^2.
 \]
@@ -754,17 +772,20 @@ certifier decides whether the final public binary64 weight vector may be
 reported as ``optimal``.
 
 **Final-candidate clarification ([#208](https://github.com/DeloneCommons/pyvoro2/issues/208)).**
-For squared loss with optional L2, no hard bounds and no active penalties,
-certify each component after undoing scaling, restoring the gauge and
-aligning means. A replacement must pass on its own merits, including after
-any further alignment. An earlier proof transfers to unchanged values.
+For squared loss with optional L2, certify every component without hard
+bounds or active penalties after undoing scaling, restoring the gauge and
+aligning means. Apply this rule beside a constrained component and after
+a selection drops its last hard row or live penalty. A replacement must
+pass on its own merits, including after any further alignment. An earlier
+proof transfers to unchanged values.
 Treat the accepted binary64 operands, including the stored affine
-coefficients, as exact. For \(n\) sites let \(p=n-1\) if \(\lambda=0\)
-and \(p=n\) otherwise. With \(k=\max(1,p)2^{-43}\), the rule is
+coefficients, as exact. For a component of \(n\) sites let \(p=n-1\)
+if all strengths vanish and \(p=n\) otherwise. With
+\(k=\max(1,p)2^{-43}\), the rule is
 
 \[
 F(w)=\tfrac12\left(\sum_{r:c_r>0} c_r e_r(w)^2+
-  \lambda\sum_i(w_i-w_i^{\rm ref})^2\right),\qquad
+  \sum_{i:\lambda_i>0}\lambda_i(w_i-w_i^{\rm ref})^2\right),\qquad
 0\le F(w)-F^\star\le U\le kF(w),
 \]
 
@@ -790,13 +811,14 @@ the exact optimum's coordinatewise rounding does not establish discrete
 binary64 optimality for a coupled quadratic Hessian and cannot replace the
 continuous-objective certificate.
 
-#### Internal direct solve with site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242), step 2)
+#### Direct solve with site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242))
 
-This extends the proof for pure quadratic components of a resolved problem.
-Public fits and reports still require scalar strength. The full model determines
-coupling and purity. Within a pure block only positive-confidence rows enter
-the data graph. Slice both site arrays in point order and omit zero-strength
-terms before arithmetic. Constant vectors use the scalar route after validation.
+The full model determines coupling and purity. Within a pure block only
+positive-confidence rows enter the data graph. Slice both site arrays by
+site index and omit zero-strength terms before arithmetic. Constant vectors,
+including locally uniform blocks, use the scalar route after validation.
+External trials evaluate supplied candidates without proving the solver
+gap bound. Preserve the input form in [v5 reports](0014-separator-observation-and-source-identity.md).
 
 With no anchors, keep the connected site-zero gauge or, for a disconnected
 problem, align each free block to its reference mean (zero by default). Isolates
@@ -809,8 +831,9 @@ right-hand side invalidates that design. A failed guarded normal solve can
 retry the augmented system on the same backend.
 
 For any anchored block, recover the minimizing translation for the generated
-contrasts \(u\) before certification. With \(S=\sum_i\lambda_i\) and
-\(N=\sum_i\lambda_i(r_i-u_i)\), round each \((S u_i+N)/S\) directly.
+contrasts \(u\) before certification. With \(S=\sum_{i:\lambda_i>0}\lambda_i\)
+and \(N=\sum_{i:\lambda_i>0}\lambda_i(r_i-u_i)\), round each
+\((S u_i+N)/S\) directly.
 Integer arithmetic includes the power-of-two scale reversal so neither the
 contrasts nor the shift need fit in binary64 separately. In particular a sole
 anchor returns its exact reference, however small its strength. A small gap
@@ -889,6 +912,11 @@ an applicable hard row or enabled penalty. Checking a supplied candidate
 with recovery disabled leaves it unchanged.
 
 #### Proof for the scaled quadratic
+
+This estimate applies to a scalar strength, including a locally uniform
+site vector. For a nonuniform block use the grounded tree proof above.
+A lower bound based only on the smallest positive strength would miss
+directions supported on unanchored sites.
 
 Let \(D\) and \(v\) be the design and variable exponents. In scaled
 coordinates the objective is \(2^{-2D}F\), each free weight varies by
