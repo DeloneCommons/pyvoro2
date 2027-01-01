@@ -176,14 +176,29 @@ component rather than silently removed from the objective.
 Without positive L2, the internal solve fixes the site with the largest scaled
 weighted degree and solves the remaining site contrasts. This gauge choice
 reduces avoidable forward error on multiscale graphs; one final uniform shift
-restores the documented public component gauge. With positive L2, variables are
-centered around the reference mean but all site degrees of freedom are retained;
-the augmented \(\sqrt{\lambda}I\) rows therefore represent both contrast and
-mean directions directly. The implementation does not alter selected
-coordinates to force an exact floating-point reference sum. The forward
-objective-gap certificate below covers the mean direction as well as the
-contrasts. If rounding prevents certification, the solver returns the
-existing structured ``numerical_failure`` status.
+restores the documented public component gauge.
+
+For uniform positive L2 the design centers all site variables around the
+reference mean and retains the \(\sqrt{\lambda}I\) rows. A weak regularizer
+can leave a large common bias in the computed unknowns even when the
+continuous objective gap satisfies C1. Translating one disconnected component
+can move its boundaries with other components. For the direct candidate,
+including an optional direct warm start, recover the minimizing translation
+for the computed contrasts \(u\) before certification. The common positive
+strength cancels exactly, giving
+
+\[
+w_i = u_i + \frac{\sum_j r_j - \sum_j u_j}{n}.
+\]
+
+Extract binary significands and include the power-of-two scale reversal
+in the integer exponents. Accumulate both sums on a common dyadic grid and
+round each final coordinate once, even if the shift alone would overflow.
+No coordinate is singled out to force an exact floating-point sum.
+Rounding can change contrasts, so certify the actual returned values in
+all directions, including the mean. This recovery applies to direct
+generation only. The required ADMM weight step and the check of an
+externally supplied candidate retain their existing semantics.
 
 The augmented design is the authoritative numerical representation. For an
 ordinary component whose conservative design-condition bound is below one half
@@ -752,6 +767,97 @@ calculation, so a separate condition-number cutoff cannot veto it. Conversely,
 the exact optimum's coordinatewise rounding does not establish discrete
 binary64 optimality for a coupled quadratic Hessian and cannot replace the
 continuous-objective certificate.
+
+#### Internal direct solve with site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242), step 2)
+
+This extends the proof for pure quadratic components of a resolved problem.
+Public fits and reports still require scalar strength. The full model determines
+coupling and purity. Within a pure block only positive-confidence rows enter
+the data graph. Slice both site arrays in point order and omit zero-strength
+terms before arithmetic. Constant vectors use the scalar route after validation.
+
+With no anchors, keep the connected site-zero gauge or, for a disconnected
+problem, align each free block to its reference mean (zero by default). Isolates
+keep their references. A sole anchor fixes only translation, so eliminate its
+coordinate and solve for contrasts relative to it. For several anchors, stack
+one row per enabled site with coefficient \(\sqrt{\lambda_i}\) in its own
+column. Center using enabled references only. The scaled design and split
+right-hand side generate candidates. A lost positive coefficient or nonzero
+right-hand side invalidates that design. A failed guarded normal solve can
+retry the augmented system on the same backend.
+
+For any anchored block, recover the minimizing translation for the generated
+contrasts \(u\) before certification. With \(S=\sum_i\lambda_i\) and
+\(N=\sum_i\lambda_i(r_i-u_i)\), round each \((S u_i+N)/S\) directly.
+Integer arithmetic includes the power-of-two scale reversal so neither the
+contrasts nor the shift need fit in binary64 separately. In particular a sole
+anchor returns its exact reference, however small its strength. A small gap
+alone would not guarantee this offset.
+
+For the nonuniform certificate, use the original binary64 loss operands as
+exact numbers. For row
+\(e=b+a(w_i-w_j)-y\), accumulate \(ce^2\) in \(2F\), add \(cae\)
+and \(-cae\) to the two gradient entries, and assign curvature \(ca^2\)
+to its edge. Each enabled site contributes \(\lambda_i(w_i-r_i)^2\)
+and \(\lambda_i(w_i-r_i)\) to energy and gradient respectively. Connect
+it to a fixed ground vertex with curvature \(\lambda_i\). Parallel edges
+can sum curvatures after accounting for every individual residual.
+
+The smallest positive strength bounds curvature only if **every** site is
+anchored. Instead take a maximum spanning tree rooted at ground. Dropping
+other edges subtracts positive semidefinite terms from the source Hessian
+\(H\). The grounded tree Hessian \(T\) is positive definite, hence
+\(H^{-1}\preceq T^{-1}\). Summing gradients over each child subtree
+\(C_e\) gives the unique flow across its parent edge by conservation.
+With edge curvature \(h_e\) this gives
+
+\[
+2(F-F^\star)=g^\mathsf{T}H^{-1}g
+\le g^\mathsf{T}T^{-1}g
+=\sum_e\frac{(\sum_{i\in C_e}g_i)^2}{h_e}.
+\]
+
+When a sole anchor matches exactly, the total gradient crossing its ground
+edge is zero. Rooting at that site omits a zero term. Keep \(p=n\) even
+then. Only a genuinely free component uses \(p=n-1\).
+
+Choose a power of two \(Q\) clearing the binary denominators. Accumulate
+\(J=2FQ^5\), \(G=gQ^4\), and \(B_e=h_e Q^3\) as integers. Sum
+\(V=\sum_e\lceil 2^{96}(\sum_{i\in C_e}G_i)^2/B_e\rceil\) in
+postorder, rounding **up** at each division. The scale cancels in
+\(2^{43}V\le p J 2^{96}\). Exact zero gradient suffices immediately.
+At zero energy all enabled squares vanish exactly. Also require finite
+reported values. A loose bound is inconclusive. The tiny rational solve
+(at most 16 sites and 256 active rows) can prove the actual gap or propose
+a rounded optimum, which must itself pass. Recheck any changed alignment
+without another replacement. Refuse an unproved component independently
+of every other component's cost.
+
+The graph proof uses linear storage and a heap for tree selection. It has
+no dense site matrix or scalar gradient work cutoff. The scalar proof below
+remains in use for uniform strengths and free components.
+
+**Attainable zeros.** When every site has positive strength, including
+scalar positive L2, the reference is the only possible zero. Checking this
+known vector is linear in the input size and needs no search or factorization.
+An outward residual interval excluding zero can rule it out early. A nonzero
+rounded residual alone cannot. For example, with exact binary64 operands
+\(1/2+(0.1-1)/2=0.05\). Verify all active rows exactly before returning
+a copy of the reference.
+
+Searching for missing coordinates is limited to 256 sites and 4096 active
+rows. A cheap floating trial can miss a zero. If ordinary direct generation
+fails with partial anchors, seed every enabled site with its reference.
+For each newly reached site compute the entire endpoint as a rational,
+\(w_i=w_j+(y-\beta)/\alpha\) or the reverse. Only the endpoint must round
+trip exactly through finite binary64. For example, \(1+(0.1-0.5)/0.5\)
+is exactly binary64 \(0.2\) although the difference alone needs more
+precision. Each new site requires at most one such calculation. Check the
+final vector against every enabled anchor and every active row, including
+parallel edges, cycles and links between seeded regions. If this proof
+fails, retain the original numerical failure. The search limits affect
+recovery only. Neither this search nor the reference check changes C1
+for a supplied candidate.
 
 #### Proof for the scaled quadratic
 
