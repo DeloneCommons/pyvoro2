@@ -275,6 +275,28 @@ def test_permuting_boundary_rows_keeps_site_order():
     np.testing.assert_array_equal(permuted.used_shifts, original.used_shifts[::-1])
 
 
+def test_boundary_refit_when_both_images_enter_on_last_step(backend):
+    obs, owner = _images('boundary')
+    result = sep.solve_self_consistent_power_weights(
+        POINTS, obs, model=owner, domain=BOX, active0=[False, False],
+        options=sep.ActiveSetOptions(max_iter=1, add_after=1), return_history=True,
+        fit_solver='admm', fit_linear_backend=backend, connectivity_check='diagnose',
+        fit_admm_abs_tol=1.e-10, fit_admm_rel_tol=1.e-10,
+    )
+    assert result.termination == 'max_outer_iter' and not result.converged
+    step, = result.history
+    assert (step.n_active_fit, step.n_added, step.n_active) == (0, 2, 2)
+    assert step.rms_residual_all == .25  # Both source fractions were .5.
+    assert result.active_mask.all() and result.final_refit_converged
+    fit = result.fit
+    assert fit.is_optimal and fit.hard_feasible
+    assert fit.objective.hard_constraints_satisfied
+    np.testing.assert_allclose(fit.weights, [-1.5, .5], rtol=0., atol=5.e-9)
+    np.testing.assert_array_equal(result.diagnostics.residuals, fit.residuals)
+    assert fit.objective.total == pytest.approx(183/1024 + 1/(16*math.e), abs=2.e-15)
+    assert _row_ids(fit.model._observations) == _row_ids(obs)
+
+
 def test_weight_step_data_seed_and_one_site_regularizer(monkeypatch, backend):
     obs, owner = _images('soft', confidence=(2., 3.))
     reference = np.array([2., -1.])

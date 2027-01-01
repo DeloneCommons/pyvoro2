@@ -293,8 +293,12 @@ def test_nested_local_selection_and_return_to_full_candidates():
         penalties=[
             sep.SoftIntervalPenalty([2., 3., 4., 5., 6.], 7., [0., 2., 1., 4., 5.]),
             sep.SoftIntervalPenalty(-5., [-4., -3., -2., -1., 0.], 20., space='p'),
+            sep.ExponentialBoundaryPenalty([1., 2., 3., 4., 5.], 6., space='p'),
+            sep.ReciprocalBoundaryPenalty(
+                0., [6., 7., 8., 9., 10.], .25, [2., 0., 4., 5., 6.], .125,
+            ),
         ],
-        regularization=sep.L2Regularization(1., [101., 202.]),
+        regularization=sep.L2Regularization([1., 0.], [101., 202.]),
     ).bind(obs)
     sub, local = full._select([True, True, True, True, False])
     nested, two = local._select([False, True, False, True])
@@ -313,15 +317,22 @@ def test_nested_local_selection_and_return_to_full_candidates():
     np.testing.assert_array_equal(two.penalties[1].upper, [-3., -1.])
     assert two.penalties[1].space == 'position'
     assert two.penalties[1].strength == 20.
+    assert two.penalties[2].lower.tolist() == [2., 4.]
+    assert two.penalties[3].strength.tolist() == [0., 5.]
     empty, none = two._select([False, False])
     assert empty.n_constraints == 0
     assert none.feasible.space.shape == none.penalties[1].upper.shape == (0,)
+    assert none.penalties[2].lower.size == none.penalties[3].upper.size == 0
     restored, again = full._select([True, False, True, True, False])
     assert tuple(restored.input_index) == (1, 3, 4)
     np.testing.assert_array_equal(again.feasible.lower, [1., 3., 4.])
     np.testing.assert_array_equal(again.feasible.applicable, [False, True, True])
     np.testing.assert_array_equal(again.penalties[0].strength, [0., 1., 4.])
+    assert again.penalties[2].lower.tolist() == [1., 3., 4.]
+    assert again.penalties[3].upper.tolist() == [6., 8., 9.]
+    assert again.penalties[3].strength.tolist() == [2., 4., 5.]
     for model in (full, local, two, none, again):
+        np.testing.assert_array_equal(model.regularization.strength, [1., 0.])
         np.testing.assert_array_equal(model.regularization.reference, [101., 202.])
     for bad in ([True], [False] * 5, [0, 1], [[True, False]]):
         with pytest.raises(ValueError, match='mask'):
