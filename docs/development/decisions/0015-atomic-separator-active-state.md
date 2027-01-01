@@ -65,6 +65,38 @@ Switching back to a purely quadratic component restores the required
 final objective-gap check. A zero-L2 alignment must preserve exact
 contrasts throughout each coupled component.
 
+### Internal site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242), step 3B)
+
+The private squared-loss path uses the same loop and accepted state.
+Keep both strength and reference in complete point order through every
+selection, including the empty mask. Bind both to the full and selected
+models even if the refit fails. Public solves, external trials and v5
+reports still require scalar L2.
+
+Recompute both graphs on the fitted mask. Positive-confidence data
+identify relative offsets when connected. With disconnected data, L2
+determines all offsets only if every data component, including every
+isolate, has an anchor. Hard conditions and flat penalties alone provide
+no such guarantee.
+
+For alignment, also include applicable hard rows and enabled penalties,
+even at zero cost. One positive site strength protects the entire coupled
+component. First enforce the standalone convention of
+[ADR 0007](0007-separator-objective-contract.md) on the selected fit.
+Only free components may then move toward their previous evaluated mean.
+A free isolate takes its previous weight directly. For a larger block
+use the uniform translation calculation from ADR 0007, with the previous
+weights as the target. Rounding the translation separately can erase
+that mean when a newly free block has extreme disabled references.
+
+Require every exact contrast to survive the proposed translation. This
+preserves the original pure objective and its C1 proof on that block.
+Anchored blocks retain their certified weights. A change of selection
+requires a fresh fit and fresh checks, including where a dropped term
+restores purity. Rebuild predictions and recheck the original hard rows
+after an optional final shift. If it invalidates a successful refit, keep
+the unshifted refit and its warning.
+
 ### Outer stop and final inner status remain separate
 
 `SelfConsistentPowerFitResult.termination` remains the outer-loop stop reason.

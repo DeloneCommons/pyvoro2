@@ -52,7 +52,6 @@ from ._numerics import (
     _stable_norm,
     _stable_sum,
     _stable_sum_products_sign,
-    _stable_sum_scalar,
 )
 from .constraints import (
     _separator_points,
@@ -63,8 +62,18 @@ from .constraints import (
     SeparatorObservations,
     resolve_separator_observations,
 )
-from .model import FitModel, _model_parameters, _model_specification, _require_scalar_l2
-from ._quadratic import _require_scipy_sparse
+from .model import (
+    FitModel,
+    _free_components,
+    _model_parameters,
+    _model_specification,
+    _require_scalar_l2,
+)
+from ._quadratic import (
+    QuadraticNumericalError,
+    _recover_uniform_offset,
+    _require_scipy_sparse,
+)
 from .realize import (
     _bind_realization,
     _boundary_value,
@@ -75,12 +84,12 @@ from .realize import (
 from .problem import (
     _assemble_power_fit_problem,
     _build_active_set_connectivity_diagnostics,
+    _build_power_fit_result,
     _fit_weights_to_radii,
     _FitRadiusConversionError,
     _InvalidFitSuccessError,
     _compute_edge_diagnostics,
     _standalone_gauge_policy_description,
-    build_power_fit_result,
     SeparatorFitProblem,
 )
 from .solver import (
@@ -1389,6 +1398,57 @@ def solve_self_consistent_power_weights(
     rows from it using the current local mask. The result retains this
     full model and the nested fit retains its own selected terms.
     """
+    if isinstance(model, FitModel):
+        _require_scalar_l2(model)
+    return _solve_self_consistent_power_weights(
+        points, constraints, measurement=measurement, domain=domain, ids=ids,
+        index_mode=index_mode, image=image, image_search=image_search,
+        confidence=confidence, model=model, active0=active0,
+        options=options, r_min=r_min, weight_shift=weight_shift,
+        fit_solver=fit_solver, fit_linear_backend=fit_linear_backend,
+        fit_admm_max_iter=fit_admm_max_iter, fit_admm_rho=fit_admm_rho,
+        fit_admm_abs_tol=fit_admm_abs_tol, fit_admm_rel_tol=fit_admm_rel_tol,
+        return_history=return_history, return_cells=return_cells,
+        return_boundary_measure=return_boundary_measure,
+        return_tessellation_diagnostics=return_tessellation_diagnostics,
+        tessellation_check=tessellation_check, contact_tol=contact_tol,
+        connectivity_check=connectivity_check,
+        unaccounted_pair_check=unaccounted_pair_check,
+    )
+
+
+def _solve_self_consistent_power_weights(
+    points: np.ndarray,
+    constraints: SeparatorObservations | list[tuple] | tuple[tuple, ...],
+    *,
+    measurement: _SpaceInput = 'fraction',
+    domain: Box2D | RectangularCell | Box3D | OrthorhombicCell | PeriodicCell,
+    ids: Sequence[int | np.integer] | np.ndarray | None = None,
+    index_mode: Literal['index', 'id'] = 'index',
+    image: Literal['nearest', 'given_only'] = 'nearest',
+    image_search: int = 1,
+    confidence: list[float] | tuple[float, ...] | np.ndarray | None = None,
+    model: FitModel | None,
+    active0: np.ndarray | None = None,
+    options: ActiveSetOptions | None = None,
+    r_min: float = 0.0,
+    weight_shift: float | None = None,
+    fit_solver: Literal['direct', 'admm'] = 'direct',
+    fit_linear_backend: Literal['dense', 'sparse'] = 'dense',
+    fit_admm_max_iter: int = 2000,
+    fit_admm_rho: float = 1.0,
+    fit_admm_abs_tol: float = 1e-6,
+    fit_admm_rel_tol: float = 1e-5,
+    return_history: bool = False,
+    return_cells: bool = False,
+    return_boundary_measure: bool = False,
+    return_tessellation_diagnostics: bool = False,
+    tessellation_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'diagnose',
+    contact_tol: float | None = None,
+    connectivity_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
+    unaccounted_pair_check: Literal['none', 'diagnose', 'warn', 'raise'] = 'warn',
+) -> SelfConsistentPowerFitResult:
+    """Run one preflight and active loop, including for private site terms."""
     measurement = _canonical_space(measurement)
     index_mode = require_string_choice(
         index_mode,
@@ -1479,7 +1539,6 @@ def solve_self_consistent_power_weights(
         require_unmasked(options, name='options')
 
     model = _model_specification(model)
-    _require_scalar_l2(model)
     if isinstance(constraints, SeparatorObservations):
         require_unmasked(ids, name='ids')
         require_unmasked(confidence, name='confidence')
@@ -1836,17 +1895,19 @@ def _align_weights_to_reference(
         idx = np.asarray(comp, dtype=np.int64)
         if idx.size == 0:
             continue
-        current = aligned[idx].copy()
-        difference = _stable_sum(current, -ref[idx])
-        if not np.all(np.isfinite(difference)):
+        if idx.size == 1:
+            # There is no contrast to preserve. Subtracting a shift from a
+            # disabled extreme reference can erase the previous weight.
+            site = idx[0]
+            if np.isfinite(ref[site]):
+                aligned[site] = ref[site]
             continue
-        shift = _stable_sum_scalar(
-            *(float(value) / int(idx.size) for value in difference)
-        )
-        if not np.isfinite(shift):
-            continue
-        proposed = _stable_sum(current, -shift)
-        if not np.all(np.isfinite(proposed)):
+        current = aligned[idx]
+        # Match the previous mean without rounding the shift separately.
+        # The standalone reference can be extreme on a newly free block.
+        try:
+            proposed = _recover_uniform_offset(current, ref[idx], exponent=0)
+        except QuadraticNumericalError:
             continue
         anchor_before = float(current[0])
         anchor_after = float(proposed[0])
@@ -1864,17 +1925,24 @@ def _align_weights_to_reference(
 
 
 def _active_alignment_components(problem: SeparatorFitProblem) -> list[list[int]]:
-    if problem.regularization_strength > 0.0:
-        # Positive L2 fixes every component mean and removes the additive
-        # gauge.  Aligning such a solution to a previous iterate changes the
-        # authoritative objective and invalidates its optimality certificate.
-        return []
-    return problem._model_coupling_components()
+    # Unlike a standalone mean gauge, optional alignment can apply even to
+    # one connected free block. A single anchor protects its whole block.
+    # Exact contrasts on the remaining blocks preserve the source objective
+    # and thus the fixed solve's C1 proof on each pure component.
+    return _free_components(problem._model_coupling_components(), problem._strengths)
 
 
 def _self_consistent_gauge_policy_description(model: FitModel) -> str:
-    if float(model.regularization.strength) > 0.0:
-        return _standalone_gauge_policy_description(model)
+    positive = model.regularization.strength > 0.
+    if np.any(positive):
+        if np.all(positive):
+            return _standalone_gauge_policy_description(model)
+        return (
+            'L2 selects the offset of each anchored model-coupling component. '
+            'Only free components may align to the previous iterate when exact '
+            'contrasts and final fit validity are preserved. The first iterate '
+            'uses standalone conventions'
+        )
     return (
         'active model-coupling components are aligned to the previous iterate '
         'when exact contrasts and final fit validity are preserved. The first '
@@ -1978,7 +2046,7 @@ def _rebuild_fit_with_weights(
     r_min: float,
     weight_shift: float | None,
 ) -> SeparatorFitResult:
-    return build_power_fit_result(
+    return _build_power_fit_result(
         problem,
         weights,
         solver=fit.solver,

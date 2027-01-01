@@ -1149,15 +1149,18 @@ def _informative_observation_mask(
     return np.asarray(constraints.confidence > 0.0, dtype=bool)
 
 
-def _component_offsets_selected_by_objective(model: FitModel) -> bool:
-    """Return whether a supported extra objective guarantees offset selection.
+def _offsets_identified_in_objective(
+    graph: ConstraintGraphDiagnostics, model: FitModel,
+) -> bool:
+    """Use the informative graph, including isolates, for relative offsets.
 
-    Positive L2 regularization is strictly convex in every site weight.  The
-    supported scalar penalties are deliberately not classified as uniquely
-    selecting component offsets: they may have zero strength or flat regions.
+    Hard conditions and flat penalties can couple blocks without uniquely
+    selecting offsets. In disconnected data each block needs its own anchor.
     """
-
-    return float(model.regularization.strength) > 0.0
+    return graph.fully_connected or not _free_components(
+        graph.connected_components,
+        _site_strengths(model.regularization.strength, graph.n_points),
+    )
 
 
 def _align_component_mean(values: np.ndarray, target_mean: float) -> np.ndarray:
@@ -1348,11 +1351,8 @@ def _build_fit_connectivity_diagnostics(
         effective_graph=effective_graph,
         candidate_offsets_identified_by_data=bool(effective_graph.fully_connected),
         active_offsets_identified_by_data=None,
-        offsets_identified_in_objective=bool(
-            effective_graph.fully_connected or not _free_components(
-                effective_graph.connected_components,
-                _site_strengths(model.regularization.strength, n),
-            )
+        offsets_identified_in_objective=_offsets_identified_in_objective(
+            effective_graph, model,
         ),
         gauge_policy=gauge_policy,
         messages=tuple(messages),
@@ -1433,13 +1433,21 @@ def _build_active_set_connectivity_diagnostics(
             'diagnostics; model restrictions and penalties are assessed '
             'separately'
         )
+    identified = _offsets_identified_in_objective(active_effective_graph, model)
     if active_effective_graph.n_components > 1:
-        if _component_offsets_selected_by_objective(model):
+        if identified:
             messages.append(
                 'final active pairwise data identify only '
                 f'{_format_component_counts(active_effective_graph)}; relative '
                 'component offsets are selected by the objective rather than '
                 'identified by the data'
+            )
+        elif np.any(model.regularization.strength):
+            messages.append(
+                'final active pairwise data identify only '
+                f'{_format_component_counts(active_effective_graph)}. '
+                'At least one informative component lacks an L2 anchor. '
+                'Only free model-coupling components can be aligned'
             )
         else:
             messages.append(
@@ -1459,10 +1467,7 @@ def _build_active_set_connectivity_diagnostics(
         active_offsets_identified_by_data=bool(
             active_effective_graph.fully_connected
         ),
-        offsets_identified_in_objective=bool(
-            active_effective_graph.fully_connected
-            or _component_offsets_selected_by_objective(model)
-        ),
+        offsets_identified_in_objective=identified,
         gauge_policy=gauge_policy,
         messages=tuple(messages),
     )
