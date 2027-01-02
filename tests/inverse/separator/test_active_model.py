@@ -196,6 +196,67 @@ def test_drop_and_reentry_from_the_owner(dim, backend):
     )
 
 
+def test_boundary_terms_return_from_full_owner_after_empty_fit(backend):
+    points, box, obs, model = _images(cycle=True)
+    owner = replace(
+        model, regularization=sep.L2Regularization([1/30, 1/10]),
+        penalties=(
+            sep.ExponentialBoundaryPenalty([1., 0.], [2., 1.], 1/8, [1/32, 0.], 1/8),
+            sep.ReciprocalBoundaryPenalty(
+                [0., 2.25], [1., 3.25], .25, [0., 1.], .125, space='p',
+            ),
+        ),
+    )
+    result = _run((points, box, obs, owner), backend, start=True, k=3,
+                  fit_admm_abs_tol=1.e-10, fit_admm_rel_tol=1.e-10)
+    first, empty = result.history
+    assert result.termination == 'cycle_detected' and result.cycle_length == 2
+    assert (first.n_active_fit, first.n_removed) == (2, 2)
+    assert (empty.n_active_fit, empty.n_added) == (0, 2)
+    assert empty.rms_residual_all == .25 and result.active_mask.all()
+    fit = result.fit
+    assert fit.is_optimal and fit.model.regularization is owner.regularization
+    assert result.diagnostics.toggle_count.tolist() == [2, 2]
+    # z=8 is the hard lower limit. The exponential is centered there,
+    # and the second position 17/6 is in the inactive reciprocal region.
+    np.testing.assert_allclose(fit.weights, [6., -2.], atol=1.e-8, rtol=0.)
+    assert fit.objective.regularization == pytest.approx(.8, abs=1.e-8)
+    assert fit.objective.penalties_total == pytest.approx(math.exp(-3)/16, abs=1.e-14)
+    assert [p.strength.tolist() for p in fit.model.penalties] == [[1/32, 0.], [0., 1.]]
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    assert report['model'] == report['fit']['model']
+    assert report['fit'] == fit.to_report(obs)
+
+
+def test_nonfinite_boundary_on_refit_discards_the_earlier_geometry():
+    points, box, obs, model = _images()
+    huge = float(np.finfo(float).max)
+    owner = replace(model, penalties=(sep.ReciprocalBoundaryPenalty(
+        [0., huge/2], [1., huge], .25, [0., 1.], .125, space='p',
+    ),))
+    result = _run((points, box, obs, owner), return_cells=True,
+                  return_boundary_measure=True, return_tessellation_diagnostics=True)
+    assert result.termination == 'max_outer_iter'
+    step, = result.history
+    assert step.n_active_fit == 0 and step.n_realized == step.n_added == 2
+    assert result.active_mask.all() and not result.final_state_available
+    assert result.final_state_unavailable_reason == 'numerical_failure'
+    fit = result.fit
+    assert fit.status == 'numerical_failure' and not result.final_refit_converged
+    assert _row_ids(fit.model._observations) == _row_ids(obs)
+    assert all(value is None for value in (
+        fit.weights, fit.radii, fit.weight_shift, fit.predicted, fit.residuals,
+        fit.objective, result.realized, result.diagnostics, result.to_records(),
+        result.tessellation_diagnostics, result.rms_residual_all,
+        result.max_residual_all,
+    ))
+    report = json.loads(sep.dumps_report_json(result.to_report()))
+    assert report['fit'] == fit.to_report(obs)
+    assert report['fit']['weights'] is report['fit']['radii'] is None
+    assert report['diagnostics'] is report['realized'] is None
+    assert report['tessellation_diagnostics'] is None
+
+
 def _copies(value):
     yield replace(value)
     yield copy.copy(value)
@@ -328,7 +389,13 @@ def test_partial_local_axes_with_reversed_duplicate_and_site_reference(backend):
             assert json.loads(sep.dumps_report_json(report)) == report
 
 
-def test_zero_cost_bridge_drops_and_pure_component_is_certified(backend, monkeypatch):
+@pytest.mark.parametrize('bridge', [
+    sep.SoftIntervalPenalty(0., 2., [0., 3.], space='f'),
+    sep.ReciprocalBoundaryPenalty(0., 2., .25, [0., 3.], .125, space='f'),
+])
+def test_zero_cost_bridge_drops_and_pure_component_is_certified(
+    backend, monkeypatch, bridge,
+):
     from pyvoro2.inverse.separator import solver
 
     points = [(0., 0.), (1., 0.), (2., 0.)]
@@ -338,7 +405,7 @@ def test_zero_cost_bridge_drops_and_pure_component_is_certified(backend, monkeyp
     )
     model = sep.FitModel(
         sep.SquaredLoss(space='p'),
-        penalties=[sep.SoftIntervalPenalty(0., 2., [0., 3.], space='f')],
+        penalties=[bridge],
         regularization=sep.L2Regularization(0., [0., 0., .25]),
     ).bind(obs)
     checked = []
@@ -421,9 +488,11 @@ def test_preflight_validates_the_complete_owner_before_any_selection(monkeypatch
     reversed_rows = sep.resolve_separator_observations(
         points, [(0, 1, .25, (k, 0, 0)) for k in (-1, -2)], domain=box,
     )
-    soft = sep.FitModel(
-        penalties=[sep.SoftIntervalPenalty(0., 1., [0., 1.])],
-    ).bind(obs)
+    penalties = (
+        sep.SoftIntervalPenalty(0., 1., [0., 1.]),
+        sep.ExponentialBoundaryPenalty(strength=[0., 1.]),
+        sep.ReciprocalBoundaryPenalty(strength=[0., 1.], space='p'),
+    )
 
     def unexpected(*args, **kwargs):
         pytest.fail('preflight reached problem assembly, fitting or realization')
@@ -431,7 +500,8 @@ def test_preflight_validates_the_complete_owner_before_any_selection(monkeypatch
     monkeypatch.setattr(active, '_assemble_power_fit_problem', unexpected)
     monkeypatch.setattr(active, '_fit_power_weights_resolved', unexpected)
     monkeypatch.setattr(active, 'match_realized_pairs', unexpected)
-    for candidate in (model, soft):
+    candidates = [sep.FitModel(penalties=[term]).bind(obs) for term in penalties]
+    for candidate in (model, *candidates):
         with pytest.raises(ValueError, match="fit_solver='admm'"):
             sep.solve_self_consistent_power_weights(
                 points, obs, model=candidate, domain=box, active0=[False, False],
@@ -445,19 +515,27 @@ def test_preflight_validates_the_complete_owner_before_any_selection(monkeypatch
         sep.solve_self_consistent_power_weights(
             points, obs, domain=box, active0=[0, 0], model=model,
         )
-    for value in (np.ma.array([1., 0.], mask=[False, True]),
-                  np.array([1., -1.]), np.array([1., math.inf])):
-        changed = copy.deepcopy(soft)
-        object.__setattr__(changed.penalties[0], 'strength', value)
-        with pytest.raises(ValueError):
-            _run((points, box, obs, changed))
+    for candidate in candidates:
+        for field, value in (
+            ('strength', np.ma.array([1., 0.], mask=[False, True])),
+            ('strength', np.array([1., -1.])), ('strength', np.array([1., math.inf])),
+            ('lower', np.array([1., 0.])), ('upper', np.array([np.nan, 1.])),
+        ):
+            changed = copy.deepcopy(candidate)
+            object.__setattr__(changed.penalties[0], field, value)
+            with pytest.raises(ValueError):
+                _run((points, box, obs, changed))
 
 
 def test_disabled_terms_keep_direct_and_empty_selection_owns_sites(backend):
     points, box, obs, model = _images()
     model = replace(
         model, feasible=replace(model.feasible, applicable=False),
-        penalties=[sep.SoftIntervalPenalty(0., 1., [0., 0.])],
+        penalties=(
+            sep.SoftIntervalPenalty(0., 1., [0., 0.]),
+            sep.ExponentialBoundaryPenalty([0., .5], 2., strength=0., space='p'),
+            sep.ReciprocalBoundaryPenalty(strength=[0., -0.]),
+        ),
         regularization=sep.L2Regularization(0., [.125, -.125]),
     )
     result = sep.solve_self_consistent_power_weights(
@@ -472,6 +550,8 @@ def test_disabled_terms_keep_direct_and_empty_selection_owns_sites(backend):
         empty = restored.fit.model
         assert empty._observations.n_constraints == 0
         assert empty.penalties[0].strength.size == empty.feasible.space.size == 0
+        assert empty.penalties[1].lower.size == empty.penalties[2].strength.size == 0
+        assert empty.penalties[1].strength == 0.
         assert empty.regularization.reference.tolist() == [.125, -.125]
         report = restored.to_report()
         assert report['active_mask'] == [False, False]

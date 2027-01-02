@@ -80,6 +80,18 @@ disabled. For [#242](https://github.com/DeloneCommons/pyvoro2/issues/242),
 retain immutable strength and reference buffers across selection, problem
 and operator views. Validate their lengths and NumPy layouts again on
 reconstruction so a changed array header cannot reinterpret the data.
+
+For [#253](https://github.com/DeloneCommons/pyvoro2/issues/253), apply
+the same original-category and mask checks to each boundary endpoint
+and strength. Own row vectors in immutable binary64 storage. Check mutual
+vector lengths at construction and the exact row count at binding.
+Revalidate recovered terms before filtering, including on the same owner.
+Under [#248](https://github.com/DeloneCommons/pyvoro2/issues/248), reject
+each nonzero strength that converts to either signed zero. Both exact
+zeros disable a row. A positive value that rounds to the least positive
+binary64 remains enabled. Endpoints and shape parameters keep their
+ordinary conversion and range checks.
+
 This is pragmatic ownership: solver-created result graphs and raw nested cell
 records are not recursively frozen merely to broaden an immutability claim.
 Direct problem construction is finite-strict. The canonical problem builder

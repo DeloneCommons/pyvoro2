@@ -65,6 +65,12 @@ Switching back to a purely quadratic component restores the required
 final objective-gap check. A zero-L2 alignment must preserve exact
 contrasts throughout each coupled component.
 
+For [#253](https://github.com/DeloneCommons/pyvoro2/issues/253), project
+every vector endpoint and strength of each boundary penalty from the
+full candidate model. Retain scalar inputs, shape parameters, units and
+declaration order through empty selections, re-entry and refits. Check
+the selected projection even on rows with zero strength or a failed refit.
+
 ### Site strengths ([#242](https://github.com/DeloneCommons/pyvoro2/issues/242))
 
 Use the same loop and accepted state with scalar or vector L2 strength

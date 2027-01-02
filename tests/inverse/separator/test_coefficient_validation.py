@@ -30,18 +30,16 @@ def _reconstruct(confidence):
     return sep.SeparatorObservations(**fields).confidence
 
 
-SCALAR_OR_VECTOR = [
+STRENGTHS = [
     ('L2Regularization.strength', lambda x: sep.L2Regularization(x).strength),
     ('SoftIntervalPenalty.strength',
      lambda x: sep.SoftIntervalPenalty(0., 1., x).strength),
-]
-SCALARS = SCALAR_OR_VECTOR + [
     ('ExponentialBoundaryPenalty.strength',
      lambda x: sep.ExponentialBoundaryPenalty(strength=x).strength),
     ('ReciprocalBoundaryPenalty.strength',
      lambda x: sep.ReciprocalBoundaryPenalty(strength=x).strength),
 ]
-VECTORS = SCALAR_OR_VECTOR + [
+VECTORS = STRENGTHS + [
     ('confidence', lambda x: _observations(x).confidence),
     ('SeparatorObservations.confidence', _reconstruct),
     ('SeparatorObservations.confidence', lambda x: replace(
@@ -57,7 +55,7 @@ CASES = pytest.mark.parametrize('value, expected', [
 
 
 @CASES
-@pytest.mark.parametrize('field, store', SCALARS)
+@pytest.mark.parametrize('field, store', STRENGTHS)
 def test_scalar_strength(field, store, value, expected):
     if expected is None:
         with pytest.raises(ValueError, match=field):
@@ -83,7 +81,7 @@ def test_wide_real_before_narrowing():
     tiny = np.longdouble(MINIMUM) / 4
     assert tiny != 0 and float(tiny) == 0.
     for value in (tiny, -tiny):
-        for field, store in SCALARS:
+        for field, store in STRENGTHS:
             with pytest.raises(ValueError, match=field):
                 store(value)
         for field, store in VECTORS:
@@ -163,19 +161,41 @@ def test_minimum_confidence_survives_empty_selection(tmp_path):
     assert json.loads(sep.dumps_report_json(report, sort_keys=True)) == report
 
 
-def test_bind_rechecks_recovered_strength_even_on_a_zero_confidence_row():
+@pytest.mark.parametrize('penalty', [
+    sep.SoftIntervalPenalty(0., 1., [0., 0.]),
+    sep.ExponentialBoundaryPenalty(strength=[0., 0.]),
+    sep.ReciprocalBoundaryPenalty(strength=[0., 0.]),
+])
+def test_bind_rechecks_recovered_strength_even_on_a_zero_confidence_row(penalty):
     obs = _observations([1., 0.])
-    penalty = sep.SoftIntervalPenalty(0., 1., [0., 0.])
     model = sep.FitModel(penalties=[penalty]).bind(obs)
     object.__setattr__(model.penalties[0], 'strength', np.array([0., TINY], object))
-    with pytest.raises(ValueError, match='SoftIntervalPenalty.strength'):
+    with pytest.raises(ValueError, match=type(penalty).__name__ + '.strength'):
         model.bind(obs)
+
+
+@pytest.mark.parametrize('cls', [
+    sep.ExponentialBoundaryPenalty, sep.ReciprocalBoundaryPenalty,
+])
+def test_minimum_boundary_strength_still_couples_without_confidence(cls):
+    obs = _observations([0., 0.])
+    term = cls(strength=[-0., ABOVE_HALF])
+    assert np.signbit(term.strength[0]) and term.strength[1] == MINIMUM
+    model = sep.FitModel(penalties=[term]).bind(obs)
+    built = sep.build_power_fit_problem(obs, model=model)
+    assert built.offset_identifying_constraint_mask.tolist() == [False, True]
+    with pytest.raises(ValueError, match='penalties'):
+        _ = built.quadratic_operator
+    with pytest.raises(ValueError, match="solver='admm'"):
+        sep.fit_weights_from_separators(POINTS, obs, model=model)
 
 
 def test_ordinary_parameters_and_redundant_confidence_keep_their_policy():
     assert sep.SoftIntervalPenalty(-TINY, 1., 0.).lower == 0.
     assert sep.SoftIntervalPenalty([TINY], 1., 0.).lower.tolist() == [0.]
     assert sep.ExponentialBoundaryPenalty(margin=TINY).margin == 0.
+    for cls in (sep.ExponentialBoundaryPenalty, sep.ReciprocalBoundaryPenalty):
+        assert cls(lower=[-TINY, TINY]).lower.tolist() == [0., 0.]
     assert sep.L2Regularization(0., [TINY, 0.]).reference.tolist() == [0., 0.]
     obs = sep.resolve_separator_observations(POINTS, ROW)
     fit = sep.fit_weights_from_separators(POINTS, obs, confidence=[TINY])

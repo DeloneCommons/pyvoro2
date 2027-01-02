@@ -199,16 +199,13 @@ def test_stale_specification_cannot_attach_the_wrong_model_to_a_trial():
             stale.objective_breakdown([0., 0.])
 
 
-@pytest.mark.parametrize('kind', ['Huber', 'exponential', 'reciprocal'])
-def test_recovered_bound_model_rechecks_scalar_family_on_its_own_rows(kind):
+@pytest.mark.parametrize('penalties', [
+    (), (sep.ExponentialBoundaryPenalty(strength=0.),),
+    (sep.ReciprocalBoundaryPenalty(strength=0.),),
+])
+def test_recovered_bound_model_rechecks_huber_on_its_own_rows(penalties):
     problem = _images()
-    spec = problem.model
-    if kind == 'Huber':
-        object.__setattr__(spec, 'mismatch', sep.HuberLoss(.25))
-    else:
-        term = (sep.ExponentialBoundaryPenalty(0., 1., .25, 0., .1)
-                if kind == 'exponential' else
-                sep.ReciprocalBoundaryPenalty(0., 1., .25, 0., .1))
-        object.__setattr__(spec, 'penalties', (term,))
+    spec = replace(problem.model, penalties=penalties)
+    object.__setattr__(spec, 'mismatch', sep.HuberLoss(.25))
     with pytest.raises(ValueError, match='scalar source-space'):
         sep.build_power_fit_problem(problem.constraints, model=spec)

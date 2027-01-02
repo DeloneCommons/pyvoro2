@@ -8,6 +8,13 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Added
 
+- Squared-loss separator fits now accept row-wise `lower`, `upper` and
+  `strength` and a keyword-only `space` on `ExponentialBoundaryPenalty`
+  and `ReciprocalBoundaryPenalty` (#253). Bind row vectors to the full
+  observations. Use zero strength to skip a row. The default unit is the
+  source measurement. See how to [give each periodic image a different
+  penalty](docs/guide/inverse/separator-fitting.md#give-each-image-a-different-boundary-penalty).
+
 - Per-site L2 strengths for squared-loss separator models (#242). Use
   `L2Regularization(strength=[0., .1, 10.], reference=[1.44, 2.25, 3.24])`
   to leave one site free and weight two reference power weights differently.
@@ -50,6 +57,16 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
   user-basis shifts. Unreturned shifts are not int64-limited (A1, #155).
 
 ### Changed
+
+- Development v5 stores each boundary endpoint and strength as a number
+  or a row array according to its input form (#253). Existing scalar
+  snapshots and fingerprints are unchanged. Scalar-only readers may reject
+  arrays. [Replay the saved unit and fields](docs/guide/inverse/separator-fitting.md#replay-a-model-on-its-observations).
+
+- On a squared-loss problem with zero observations, a positive scalar
+  strength in any of the three penalties now enables zero rows, just like
+  `[]` (#253). The direct solver and quadratic operator remain available.
+  Active fits still check method compatibility on every candidate.
 
 - Development v5 reports now retain vector L2 input with `scalar_strength: null`
   and the full `strength` array (#242). Earlier scalar-only v5 readers may

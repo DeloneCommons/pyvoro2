@@ -50,11 +50,17 @@ The four supported combinations have exact meanings:
 The default is ``direct + dense`` because the ordinary small-system model is
 quadratic, the direct method is more accurate and efficient there, and NumPy is
 a core dependency. ``direct`` rejects Huber mismatch, positive-strength
-penalties and applicable hard rows. A different squared-loss unit,
+penalty rows and applicable hard rows. A different squared-loss unit,
 disabled term or site L2 alone never requires ADMM. Scalar and vector
 strengths use the same solvers and backend choices. For the squared-loss
 family, first validate the entire site axis. A uniform local diagonal
 follows the scalar numerical path while the model retains its input form.
+
+Under [#253](https://github.com/DeloneCommons/pyvoro2/issues/253), test
+each penalty's strength on the actual observation axis, even for an
+implicitly bound scalar specification. On zero observations a positive
+scalar and an empty vector both leave ``direct`` and the quadratic
+operator available for squared loss. The no-work metadata below applies.
 
 An active solve checks method compatibility on the full candidate model, including
 with an empty starting mask. Only selected rows enter hard feasibility

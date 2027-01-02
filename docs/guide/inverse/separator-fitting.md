@@ -313,21 +313,26 @@ bound = spec.bind(obs)
 result = sep.fit_weights_from_separators(sites, obs, model=bound, solver="admm")
 ```
 
-Omitted units inherit the source measurement. Equal hard endpoints specify
-a fixed value. Use `.bind(obs)` whenever a hard or soft parameter is a row
-vector. Its shape must be exactly `(m,)` in the local order of the `m`
-observations, even with zero rows. For an active fit, bind to all candidates.
+Omitted units and `space=None` inherit the source measurement, even when
+the loss uses another unit. Equal hard endpoints specify a fixed value.
+Use `.bind(obs)` whenever a hard or penalty parameter is a row vector.
+Its shape must be exactly `(m,)` in the local order of the `m` observations,
+even with zero rows. For an active fit, bind to all candidates.
 
 `L2Regularization(strength=0., reference=None)` accepts one nonnegative
-strength for all sites. With squared loss and optional hard conditions and
-soft intervals, you can instead supply a nonnegative strength for each
+strength for all sites. With squared loss you can supply a strength for each
 site. Both site vectors have shape `(n_points,)` in **point order**, even
 when `m == n_points`. Reorder them with the points. Selecting, dropping or
 repeating observations leaves them intact. Use finite real entries, even
 for a reference whose strength is zero. A one-element list never broadcasts.
 
 Use one squared-loss unit for the fit, one unit per hard row and one unit
-per soft interval term. The order of soft terms matters for replay.
+per penalty. Mix and repeat the three penalties in declaration order.
+For each term, `lower`, `upper` and `strength` can independently be scalars
+or row vectors. To apply a penalty in two units, declare two terms and
+set the strength to zero on the rows each should skip. Supply the endpoints
+and any `margin`, `tau` or `epsilon` in the term's unit. These three shape
+parameters stay scalar. Changing `space` never rescales any parameter.
 See the [binding reference](../../reference/inverse/separator.md#binding-model-terms)
 for the accepted shapes and scalar families.
 
@@ -405,6 +410,7 @@ np.testing.assert_allclose(
 )
 image_report = fit.to_report(obs)
 image_obs = obs
+image_source = image_report["source"]
 ```
 
 For fixed `z` the least L2 cost occurs at `(3*z/4, -z/4)`. Add that
@@ -486,6 +492,49 @@ and both models. It supplies no stale radii, geometry or final weighted
 summaries. Starting the conflicting case with both rows selected instead
 stops at `infeasible_active_set` before the first realization.
 
+#### Give each image a different boundary penalty
+
+Keep the two connectors and hard intervals above. Give the second target
+slightly less confidence. Repel the first separator from the ends of a
+fraction interval and the second from the ends of a length interval.
+The first image needs both a fraction and a position coordinate. The
+second shares one position coordinate across its loss, bound and penalty.
+
+```python
+boundary_obs = sep.resolve_separator_observations(
+    points, rows, domain=box, measurement="f", confidence=[1., 27/32],
+)
+boundary_model = sep.FitModel(
+    mismatch=sep.SquaredLoss(space="p"),
+    feasible=sep.Interval([.20, 1.05], [.30, 1.20], space=["f", "p"]),
+    penalties=(
+        sep.ExponentialBoundaryPenalty(
+            [0., 1.], [.5, 1.5], 1/8, [1/32, 0.], 1/8, space="f",
+        ),
+        sep.ReciprocalBoundaryPenalty(
+            [0., .5], [1., 1.25], 1/4, [0., 3/2048], 1/16, space="p",
+        ),
+    ),
+    regularization=sep.L2Regularization([1/16, 3/16]),
+).bind(boundary_obs)
+boundary_fit = sep.fit_weights_from_separators(
+    points, boundary_obs, model=boundary_model, solver="admm",
+    admm_abs_tol=1.e-10, admm_rel_tol=1.e-10, connectivity_check="diagnose",
+)
+assert boundary_fit.is_optimal and boundary_fit.objective.hard_constraints_satisfied
+np.testing.assert_allclose(boundary_fit.weights, [-1.5, .5], rtol=0., atol=5.e-9)
+print(boundary_fit.objective.penalty_terms)  # about 0.0229925 and 0.0117188
+print(boundary_fit.residuals)  # source fractions, approximately [0, 5/36]
+boundary_report = boundary_fit.to_report(boundary_obs)
+```
+
+The site anchors put the weights at `(3*z/4, -z/4)` for fixed difference
+`z`. At `z = -2` both hard conditions are slack. The derivatives of the
+position loss, exponential penalty, reciprocal penalty and site cost are
+`15/256`, `0`, `9/256` and `-24/256`, respectively. They sum to zero.
+The minimum cost is $183/1024 + 1/(16e)$, about `0.2017034`. The bounds
+in each disabled row still have to describe a valid interval.
+
 ### Objective normalization
 
 Use the slope, offset and target in the **loss** unit for the residual
@@ -519,6 +568,11 @@ reference. A reference can still choose the representative of a free
 component. With $\Lambda=\operatorname{diag}(\lambda_i)$, the gradient is
 $\Lambda(w-r)$ and the Hessian is $\Lambda$.
 
+Each enabled penalty uses its own complete affine expression $y$ for
+that row. Fractions use the stored squared distance and positions use
+the stored distance. Evaluating a penalty on a rounded prediction or
+converting that prediction to another unit can change the branch or cost.
+
 `SoftIntervalPenalty(a, b, s)` contributes
 
 $$
@@ -534,8 +588,12 @@ s\left[
 \right].
 $$
 
-Those existing strengths are not rescaled by a one-half factor. For one
-inward distance $d$, `ReciprocalBoundaryPenalty` uses
+The exponential term requires `margin >= 0` and `tau > 0`. Both boundary
+penalties require `upper > lower`, `strength >= 0` and
+`2 * margin <= upper - lower`. The width comparison uses the exact values
+of the validated binary64 operands, even if the inner endpoints round to
+the same number. Penalties keep their full strength without a half-factor.
+For one inward distance $d$, `ReciprocalBoundaryPenalty` uses
 
 $$
 q(d)=
@@ -550,8 +608,7 @@ $$
 and contributes $q(y-a)+q(b-y)$. The linear branch is used at
 $d=\epsilon$ and the inactive branch at $d=m$. Value and first derivative are
 continuous at $\epsilon$; the derivative jumps at $m$, so no unique derivative
-is claimed there. The parameters require `upper > lower`, `margin > 0`,
-`0 < epsilon < margin`, `2 * margin <= upper - lower`, and `strength >= 0`.
+is claimed there. Require `0 < epsilon < margin`.
 
 A penalty with `strength=0` on every row is mathematically absent. Its value and
 derivatives are exactly zero without evaluating dangerous branch expressions;
@@ -606,10 +663,13 @@ print(sparse_fit.solver_termination.linear_backend)  # sparse
 ```
 
 `solver='direct'` accepts a purely quadratic model. Huber mismatch,
-applicable hard constraints and positive-strength penalties require
-`solver='admm'`. Disabled terms alone never require ADMM. Active calls check
-the method against all candidate rows before iterating, even for empty
-`active0`. Feasibility is checked only on the current selection.
+applicable hard constraints and positive-strength penalty rows require
+`solver='admm'`. With zero observations, any scalar penalty strength
+broadcasts to zero rows, just like `strength=[]`. A squared-loss fit then
+allows `direct` and `problem.quadratic_operator`. An empty starting mask
+on a nonempty candidate set still requires `fit_solver="admm"` if any
+candidate has an enabled penalty. Only selected rows enter each solve
+and its feasibility check.
 Whenever a component solve is required, explicit ADMM runs the
 iterative method, including for a purely quadratic model.
 `linear_backend='dense'` never imports SciPy;
@@ -1235,9 +1295,9 @@ frame reuse, prepared solvers across changing frames, parallel tessellation,
 GPU/distributed execution, or scalable all-pairs observation construction.
 
 The fixed normal system is available only for `SquaredLoss` with no
-positive-strength penalties. Zero-strength penalties are absent, so
-they do not hide this view. Huber mismatch and positive-strength
-penalty models still expose `problem.observation_graph`, but
+positive-strength penalty rows. Zero strengths and empty row axes leave
+this view available. Huber mismatch and models with enabled penalties
+still expose `problem.observation_graph`, but
 `problem.quadratic_operator` raises `ValueError` rather than claiming to
 represent their full objective. Hard interval or equality restrictions may
 coexist with the quadratic view; they remain separately visible through
@@ -1530,6 +1590,12 @@ The required `scalar_strength` is a number for scalar input, including
 `[]`. The separate `reference` is either `null` or a full vector. Both
 nulls are structural and carry no `unavailable_diagnostics` entry.
 
+For `ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty`, read
+`lower`, `upper` and `strength` separately. A number means scalar input.
+An array means row input, including a constant array or `[]` on an empty
+selection. These terms have no `broadcast` field. Pass their resolved
+`space` and scalar shape parameters through unchanged.
+
 This extends the development v5 contract. Existing scalar snapshots and
 fingerprints are unchanged. A scalar-only v5 reader may reject a vector
 payload. Do not infer input form from equal entries. A scalar and a
@@ -1679,22 +1745,37 @@ convergence while the active summary retains the outer stop reason.
 
 ### Replay a model on its observations
 
-Start with the exact source data and ordered observations used for the
-[two-image fit](#fit-two-images-of-one-pair). The code below covers squared
-loss, hard intervals or fixed values and ordered soft intervals. The
-`broadcast` entries restore scalar parameters even when the row axis is
-empty. A null reference stays distinct from a vector of zeros.
+Keep the original ordered observations together with a trusted source record
+from the [two-image fit](#fit-two-images-of-one-pair). All the examples below
+share the same points, domain and site IDs. A translation can change the
+source while preserving the row IDs.
+
+The code covers squared loss, hard intervals or fixed values and all three
+penalties. For hard conditions and soft intervals, `broadcast` restores scalar
+parameters even on an empty selection. Boundary penalties have the input forms
+their constructors expect. A null reference stays distinct from a
+vector of zeros.
 
 ```python
 import json
 
-def replay_squared(report, observations):
+def replay_squared(report, observations, *, expected_source):
     sep.dumps_report_json(report)  # validate the v5 structure and repeated fields
+    if report["source"] != expected_source:
+        raise ValueError("unexpected source")
     data = report["model"]
+    ids = None if observations.ids is None else observations.ids.tolist()
+    if (observations.n_points != expected_source["n_points"]
+            or observations.dim != expected_source["dimension"]
+            or ids != data["sites"]["ids"]
+            or observations.measurement != data["measurement"]):
+        raise ValueError("mismatched sites or measurement")
+    if [row["row_id"] for row in observations.to_records()] != data["row_ids"]:
+        raise ValueError("mismatched ordered observations")
     if data["mismatch"]["kind"] != "SquaredLoss":
         raise ValueError("expected squared loss")
 
-    def interval(term):
+    def restore_term(term):
         if term is None:
             return None
         parameters = dict(term)
@@ -1702,8 +1783,10 @@ def replay_squared(report, observations):
             "Interval": sep.Interval,
             "FixedValue": sep.FixedValue,
             "SoftIntervalPenalty": sep.SoftIntervalPenalty,
+            "ExponentialBoundaryPenalty": sep.ExponentialBoundaryPenalty,
+            "ReciprocalBoundaryPenalty": sep.ReciprocalBoundaryPenalty,
         }[parameters.pop("kind")]
-        parameters.update(parameters.pop("broadcast"))
+        parameters.update(parameters.pop("broadcast", {}))
         return constructor(**parameters)
 
     reg = data["sites"]["regularization"]
@@ -1711,28 +1794,29 @@ def replay_squared(report, observations):
     strength = reg["strength"] if scalar is None else scalar
     bound = sep.FitModel(
         sep.SquaredLoss(space=data["mismatch"]["space"]),
-        feasible=interval(data["feasible"]),
-        penalties=tuple(interval(term) for term in data["penalties"]),
+        feasible=restore_term(data["feasible"]),
+        penalties=tuple(restore_term(term) for term in data["penalties"]),
         regularization=sep.L2Regularization(strength, reg["reference"]),
     ).bind(observations)
     problem = sep.build_power_fit_problem(observations, model=bound)
     weights = report.get("weights")
+    if weights is None:
+        return problem
+
     check = sep.build_power_fit_result(
-        problem, np.zeros(observations.n_points) if weights is None else weights,
+        problem, weights,
         status="trial", converged=False, canonicalize_gauge=False,
-        weight_shift=report.get("weight_shift"),
+        weight_shift=report["weight_shift"],
     ).to_report(observations, use_ids=report["use_ids"])
-    keys = ["source", "observation_set", "model", "model_fingerprint"]
-    if weights is not None:
-        keys += ["weights", "radii", "objective_breakdown", "fit_records",
-                 "edge_diagnostics"]
-    for key in keys:
+    for key in ("source", "observation_set", "model", "model_fingerprint",
+                "weights", "weight_shift", "radii", "objective_breakdown",
+                "fit_records", "edge_diagnostics"):
         if check[key] != report[key]:
             raise ValueError(f"mismatched {key}")
     return problem
 
 saved = json.loads(sep.dumps_report_json(image_report))
-restored = replay_squared(saved, image_obs)
+restored = replay_squared(saved, image_obs, expected_source=image_source)
 points_again = np.array(saved["source"]["points"])
 repeat = sep.fit_weights_from_separators(
     points_again, image_obs, model=restored.model, solver="admm", **settings,
@@ -1740,21 +1824,25 @@ repeat = sep.fit_weights_from_separators(
 assert repeat.is_optimal
 assert restored.objective_breakdown(repeat.weights) == repeat.objective
 
-full = replay_squared(failure_report, image_obs)
+replayed = replay_squared(boundary_report, boundary_obs, expected_source=image_source)
+assert replayed.objective_breakdown(boundary_fit.weights) == boundary_fit.objective
+
+full = replay_squared(failure_report, image_obs, expected_source=image_source)
 selected = image_obs.subset(failure_report["active_mask"])
-nested = replay_squared(failure_report["fit"], selected)
+nested = replay_squared(failure_report["fit"], selected, expected_source=image_source)
 assert nested.bounds.row_ids == tuple(failure_report["fit"]["model"]["row_ids"])
 ```
 
 The trial evaluates saved weights without realigning them or claiming
-solver convergence. When a report has no weights of its own, the zero trial
-checks only the model and its identities. For active fits use the nested
-report to check the final weighted state. The writers check consistency,
-but a coherent alternative dictionary cannot authenticate its own origin.
+solver convergence. When a report has no weights of its own, stop after
+rebuilding the problem. A penalty can overflow at zero weights even when
+the fitted cost is finite. For active fits, the top level describes all
+candidates. Check the final weights only against the nested `fit` on the
+selected rows, if it has weights. The writers check consistency, but a
+coherent alternative dictionary cannot authenticate its own origin.
 
-For scalar source-space models, use `HuberLoss(delta)` or construct
-`ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` from their
-saved numeric parameters, omitting the metadata `kind` and `space`.
+For a Huber model, restore the mismatch with `HuberLoss(delta)` using
+the saved `delta`. Keep the saved `space` on each penalty.
 The [reference](../../reference/inverse/separator.md#report-schema-and-source-provenance)
 lists the model fields. Save solver options separately if you want to
 repeat a particular run. A snapshot identifies the model and observations,
@@ -1883,9 +1971,9 @@ The built-in objective family remains compact:
   `ReciprocalBoundaryPenalty`
 - regularization: `L2Regularization`
 
-Use squared loss with soft intervals for row parameters, disabled
-hard rows or units different from the source measurement. Huber and the
-two boundary penalties require scalar terms in the source space.
+Use squared loss for row parameters, disabled hard rows, site strength
+vectors or units different from the source measurement. Huber requires
+scalar source-space terms, full hard applicability and scalar L2 strength.
 A site reference is always a separate site vector.
 
 Additional mismatch or penalty families should wait until downstream packages

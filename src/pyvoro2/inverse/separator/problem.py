@@ -380,10 +380,9 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
         """Return the exact fixed least-squares normal operator.
 
         This view is intentionally limited to ``SquaredLoss`` models without
-        positive-strength penalties.  Zero-strength penalties are
-        absent from the objective.  Hard restrictions may coexist, but they
-        remain in ``bounds`` and are not folded into the unconstrained normal
-        equation.
+        positive-strength penalty rows. A scalar strength on an empty
+        observation axis contributes no rows. Hard restrictions remain in
+        ``bounds``, separate from the unconstrained normal equation.
         """
 
         graph = self.observation_graph
@@ -391,7 +390,7 @@ class SeparatorFitProblem(_HardPrecheckDiagnostics):
             raise ValueError(
                 'quadratic_operator is available only for SquaredLoss models'
             )
-        if any(np.any(enabled) for enabled in _penalty_activity(self.model)):
+        if any(np.any(enabled) for enabled in _penalty_activity(self._resolved_model)):
             raise ValueError(
                 'quadratic_operator is unavailable when positive-strength '
                 'scalar penalties are present because one fixed normal system '
@@ -1052,7 +1051,7 @@ def _penalty_total(
     left: np.ndarray, right: np.ndarray,
 ) -> float:
     obs = problem.constraints
-    space = getattr(penalty, 'space', None) or obs.measurement
+    space = penalty.space
     values = np.zeros(obs.n_constraints)
     for rows, term in _penalty_blocks(penalty, np.arange(obs.n_constraints)):
         if space == problem.loss_space:
@@ -1086,7 +1085,7 @@ def _objective_breakdown(
     mismatch = _stable_sum_scalar(*mismatch_values.tolist())
     penalty_terms_list: list[tuple[str, float]] = []
     penalties_total = 0.0
-    for penalty in problem.model.penalties:
+    for penalty in problem._resolved_model.penalties:
         value = _penalty_total(problem, penalty, left, right)
         penalty_terms_list.append((type(penalty).__name__, value))
         penalties_total = _stable_sum_scalar(penalties_total, value)
@@ -1456,10 +1455,11 @@ def _build_active_set_connectivity_diagnostics(
     )
 
 
-def _penalty_activity(model: FitModel) -> Iterator[np.bool_ | np.ndarray]:
-    """A positive strength couples the sites even when the current cost is zero."""
+def _penalty_activity(model: FitModel) -> Iterator[np.ndarray]:
+    """A positive strength couples each actual row, even at zero current cost."""
+    obs = _originating_observations(model, context='FitModel')
     for penalty in model.penalties:
-        yield np.asarray(penalty.strength) > 0.0
+        yield np.broadcast_to(np.asarray(penalty.strength) > 0., (obs.n_constraints,))
 
 
 def _prepare_rows(model: FitModel) -> tuple[np.ndarray, _HardRows | None]:

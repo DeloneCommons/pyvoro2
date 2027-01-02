@@ -317,6 +317,27 @@ def test_documented_submodule_import_routes_are_characterized() -> None:
     )
 
 
+@pytest.mark.parametrize('cls, shape', [
+    (separator.ExponentialBoundaryPenalty, 'tau'),
+    (separator.ReciprocalBoundaryPenalty, 'epsilon'),
+])
+def test_boundary_penalty_field_types(cls, shape):
+    hints = get_type_hints(cls)
+    # Python 3.10 rejects SoftIntervalPenalty's KW_ONLY marker as a type hint.
+    soft = inspect.get_annotations(separator.SoftIntervalPenalty, eval_str=True)
+    for name in ('lower', 'upper', 'strength', 'space'):
+        assert hints[name] == soft[name]
+    assert hints['margin'] is hints[shape] is float
+
+    space = inspect.signature(cls).parameters['space']
+    assert space.kind is inspect.Parameter.KEYWORD_ONLY
+    assert space.default is None
+    args = (0., 1., .25, .5, .125)
+    assert cls(*args, space='p').space == 'position'
+    with pytest.raises(TypeError):
+        cls(*args, 'p')
+
+
 def test_notebook_only_visualization_imports_are_characterized() -> None:
     assert viz3d.VizStyle.__name__ == 'VizStyle'
     assert callable(viz3d.view_tessellation)
@@ -526,6 +547,7 @@ def test_inverse_supporting_signatures_and_defaults_are_characterized() -> None:
                 ('margin', 0.02),
                 ('strength', 1.0),
                 ('tau', 0.01),
+                ('space', None),
             ),
         ),
         (
@@ -536,6 +558,7 @@ def test_inverse_supporting_signatures_and_defaults_are_characterized() -> None:
                 ('margin', 0.05),
                 ('strength', 1.0),
                 ('epsilon', 1e-6),
+                ('space', None),
             ),
         ),
         (

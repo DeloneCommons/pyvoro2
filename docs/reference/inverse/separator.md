@@ -179,10 +179,13 @@ The provisional constructors accept these keyword-only options.
 | `Interval(lower, upper, *, space=None, applicable=True)` | `lower`, `upper`, `applicable` | One space or `(m,)`, shared by both endpoints |
 | `FixedValue(value, *, space=None, applicable=True)` | `value`, `applicable` | One space or `(m,)` |
 | `SoftIntervalPenalty(lower, upper, strength, *, space=None)` | `lower`, `upper`, `strength` | One space per term |
+| `ExponentialBoundaryPenalty(lower=0.0, upper=1.0, margin=0.02, strength=1.0, tau=0.01, *, space=None)` | `lower`, `upper`, `strength` | One space per term |
+| `ReciprocalBoundaryPenalty(lower=0.0, upper=1.0, margin=0.05, strength=1.0, epsilon=1e-6, *, space=None)` | `lower`, `upper`, `strength` | One space per term |
 
 `measurement` and `space` accept exactly `"fraction"`, `"f"`, `"position"`
 or `"p"`. Input aliases normalize before comparison and identity creation.
-Only `space` accepts scalar `None`, which inherits the source measurement.
+Only `space` accepts scalar `None`, which inherits the source measurement
+independently of the loss unit.
 Every element of a space vector must name a unit. Reports and records
 require canonical spellings.
 
@@ -192,6 +195,19 @@ numbers. Hard bounds may coincide. Soft intervals require positive
 width and nonnegative strength. `applicable` accepts only Booleans.
 Checks include disabled rows. Binding owns immutable vectors and preserves
 penalty order without rescaling.
+
+For each penalty, `lower`, `upper` and `strength` can mix scalar and
+vector forms. Supply one unit for all rows of a penalty.
+
+For exponential and reciprocal penalties, vector lengths must agree at
+construction and equal the observation count at binding. Keep `margin`
+and `tau` or `epsilon` scalar, even at one row. Use the penalty's unit
+for all locations and distances. Require
+`lower < upper` and `2 * margin <= upper - lower` on every row. The
+comparison uses the exact values of the validated binary64 operands.
+Scalar endpoints must pass even with `strength=[]`. The exponential
+requires `margin >= 0` and `tau > 0`. The reciprocal requires
+`0 < epsilon < margin`. Use zero strengths to skip rows.
 
 Zero `confidence` disables the row's mismatch. Zero `strength` disables
 the corresponding contribution from `L2Regularization`, `SoftIntervalPenalty`,
@@ -220,11 +236,10 @@ vector, filled with zeros if the model retains `reference=None`.
 
 The problem builder, fixed and active fits, trial results and v5 reports
 support one `SquaredLoss`, at most one `Interval` or `FixedValue` and an
-ordered sequence of `SoftIntervalPenalty` terms. Scalar `HuberLoss`,
-`ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` remain limited
-to scalar source-space models with all hard conditions applicable and a
-scalar L2 strength. This restriction also excludes constant site vectors.
-A scalar strength may still have a site reference.
+ordered sequence of any of the three penalties, including repeats.
+`HuberLoss` requires scalar source-space terms, full hard applicability
+and scalar L2 strength. Constant or disabled vectors still count as
+vectors. A site reference vector remains valid.
 
 `SeparatorFitProblem.loss_space` selects the working map and `loss_target`
 the corresponding canonical observation column. `alpha`, `beta`, `z_obs`
@@ -543,10 +558,12 @@ singular despite zero mathematical nullity.
 ### Solver selection
 
 `fit_weights_from_separators(...)` separates numerical method from linear
-backend. `solver='direct'` is the default certified quadratic solve;
+backend. `solver='direct'` is the default certified quadratic solve.
 `solver='admm'` executes ADMM whenever a component solve is required and is
-required for Huber mismatch, applicable hard restrictions or enabled
-positive-strength penalties.
+required for Huber mismatch, applicable hard restrictions or any
+positive-strength penalty row. All three penalties use the actual row
+count. On a genuinely empty squared-loss problem a positive scalar
+strength and `[]` both enable zero rows and allow `direct`.
 `linear_backend='dense'` uses NumPy without importing SciPy, while
 `linear_backend='sparse'` explicitly requires SciPy. There is no site-count
 backend switch. `SeparatorFitResult` and `solver_termination` report `solver`
@@ -557,8 +574,9 @@ backend runs, a successful degenerate fit reports `solver='none'`,
 The experimental active-set solver forwards the `fit_*` options to every
 inner fit, including the mandatory final refit. It checks `fit_solver`
 against all candidates before the first fit. A temporarily empty active
-mask can admit a hard row later, so any applicable hard row requires
-`fit_solver='admm'`. Feasibility is checked on each selected subset.
+mask can admit a row later, so any applicable hard row or enabled
+penalty requires `fit_solver='admm'`. Feasibility is checked on each
+selected subset.
 A contradiction among all candidates can disappear when a row is inactive.
 
 An empty candidate set or an empty standalone fixed fit has no hard rows.
@@ -595,13 +613,14 @@ shift is not a scientific inverse result. Existing radius-based calls remain
 compatible.
 
 `quadratic_operator` is available only for `SquaredLoss` with no
-positive-strength penalties. Zero-strength penalties are exact no-ops
-and do not hide the operator. Optional L2 regularization is represented
-exactly. Hard interval or equality restrictions may coexist, but remain in
-`problem.bounds`; when they are present,
+positive-strength penalty rows. This includes an empty observation axis.
+A positive strength on a flat, zero-cost reciprocal branch still couples
+the sites and excludes the operator. Optional L2 regularization is represented
+exactly. Hard interval or equality restrictions remain in
+`problem.bounds`. When they are present,
 `normal_equations_characterize_fit` is false because a constrained optimum
 need not satisfy the unconstrained equation. Huber mismatch and models with
-positive-strength penalties retain `observation_graph` but reject
+enabled penalties retain `observation_graph` but reject
 `quadratic_operator`.
 
 The exact `PowerFitObjectiveBreakdown` fields are `total`, `mismatch`,
@@ -611,7 +630,11 @@ The exact `PowerFitObjectiveBreakdown` fields are `total`, `mismatch`,
 squared/Huber half-factor convention. L2 adds
 `0.5 * s[i] * (weights[i] - reference[i])**2` once per site before
 conversion to radii. Omit zero-strength sites before arithmetic.
-Confidence scales only the mismatch. See
+Confidence scales only the mismatch. Each enabled penalty uses its own
+complete affine expression with stored `distance2` for fractions or
+`distance` for positions. A rounded prediction can lose distinctions
+between penalty branches. The solver shares one auxiliary coordinate for
+all contributions on a row in the same unit, with at most two per row. See
 [hard conditions on selected rows](#hard-conditions-on-selected-rows)
 for the per-unit maxima and worst-row rule.
 
@@ -710,12 +733,22 @@ describes the selected rows.
 | `site_i`, `site_j`, `delta`, `distance2`, `target`, `confidence` | Zero-based endpoint indices in both label modes, ordered connectors and source columns |
 | `mismatch` | `kind`, resolved `space`, working `alpha`, `beta` and loss `target` arrays, plus Huber `delta` where applicable |
 | `feasible` | Null, or `kind`, `space`, `applicable` and either `value` or `lower` and `upper` on the row axis |
-| `penalties` | Ordered terms, including repeats and disabled terms. Soft intervals carry scalar `space` and row arrays for `lower`, `upper` and `strength`. Scalar boundary penalties include `margin` and `tau` or `epsilon`. |
+| `penalties` | Ordered terms, including repeats and disabled terms. Each has one canonical `space`. Soft intervals carry row arrays for `lower`, `upper` and `strength`. Boundary penalties preserve each field's input form. |
 | `sites` | `index` in caller order, `ids` in correspondence or null, and `regularization` |
 
 `kind` uses the constructor name. Hard and soft interval records, including
 fixed values, retain original scalar expansions in `broadcast`, even on an
-empty row axis. In `model.sites.regularization`, `kind` is
+empty row axis.
+
+For `ExponentialBoundaryPenalty` and `ReciprocalBoundaryPenalty` only,
+each of `lower`, `upper` and `strength` is a JSON number for scalar input
+or an array in local observation order for vector input. A constant
+vector stays an array. With zero selected rows the vector becomes `[]`
+and the scalar remains a number. The `margin` and `tau` or `epsilon`
+fields are numbers. Replay these terms with every field except `kind`,
+including `space`. They have no `broadcast` field.
+
+In `model.sites.regularization`, `kind` is
 `"L2Regularization"`. The required `strength` array and any supplied
 `reference` cover all `n_points` in input order. The required
 `scalar_strength` records the input form.

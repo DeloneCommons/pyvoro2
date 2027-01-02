@@ -464,8 +464,17 @@ def test_compressed_owner_with_repeats_reversals_and_noncontiguous_sites(backend
     reg = sep.L2Regularization([1., 2., 0., 0.], [1.25, 1., .125, .25])
     model = sep.FitModel(
         feasible=sep.FixedValue(0., applicable=[False, True, False, False]),
-        penalties=(sep.SoftIntervalPenalty(0., 1., [1., 2., 3., 4.]),
-                   sep.SoftIntervalPenalty(0., 1., [0., 1., 0., 2.], space='p')),
+        penalties=(
+            sep.SoftIntervalPenalty(0., 1., [1., 2., 3., 4.]),
+            sep.ExponentialBoundaryPenalty(
+                [.25, 2., -.25, .25], [1.25, 3., .75, 1.25], .125,
+                [1/32, 1., 1/16, 1/8], .125,
+            ),
+            sep.SoftIntervalPenalty(0., 1., [0., 1., 0., 2.], space='p'),
+            sep.ReciprocalBoundaryPenalty(
+                0., 1., .125, [0., 1., .125, .25], 1/16, space='p',
+            ),
+        ),
         regularization=reg,
     ).bind(obs)
     # Row 1 would conflict with the other copies. Its original input
@@ -480,7 +489,8 @@ def test_compressed_owner_with_repeats_reversals_and_noncontiguous_sites(backend
     assert len(set(_row_ids(obs))) == 4
     assert not local.feasible.applicable.any()
     strengths = [p.strength.tolist() for p in local.penalties]
-    assert strengths == [[1., 3., 4.], [0., 0., 2.]]
+    assert strengths == [[1., 3., 4.], [1/32, 1/16, 1/8], [0., 0., 2.], [0., .125, .25]]
+    assert local.penalties[1].lower.tolist() == [.25, -.25, .25]
     assert result.model.regularization is local.regularization is reg
     np.testing.assert_allclose(
         result.fit.weights, [1.25, 1., .75, .5], atol=1.e-9, rtol=0.,
