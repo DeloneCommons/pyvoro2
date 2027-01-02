@@ -248,8 +248,7 @@ class ExponentialBoundaryPenalty(ScalarPenalty):
     margin: float = 0.02
     strength: _Values = 1.0
     tau: float = 0.01
-    _: KW_ONLY
-    space: _SpaceInput | None = None
+    space: _SpaceInput | None = field(default=None, kw_only=True)
 
     __reduce__ = _model_reduce
 
@@ -287,8 +286,7 @@ class ReciprocalBoundaryPenalty(ScalarPenalty):
     margin: float = 0.05
     strength: _Values = 1.0
     epsilon: float = 1e-6
-    _: KW_ONLY
-    space: _SpaceInput | None = None
+    space: _SpaceInput | None = field(default=None, kw_only=True)
 
     __reduce__ = _model_reduce
 
