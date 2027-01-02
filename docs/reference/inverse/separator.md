@@ -596,6 +596,15 @@ penalty in a component. At zero energy every active term must vanish exactly.
 The reported objective is rounded. A failed certificate gives
 `numerical_failure` without weights or an objective breakdown.
 
+For Huber components solved by ADMM, `optimal` indicates convergence and
+successful final checks. There is no objective-gap bound, even in the
+quadratic branch. On a free component without hard bounds or enabled
+scalar penalties, the solver can retry a required mean shift if it
+materially increases a positive cost shared by the last iterate and the
+stored minimum. A replacement must preserve the stored weight differences
+exactly and pass the terminal checks. The retry adds no iterations.
+See [Huber loss after a component shift](../../theory/separator-inverse.md#huber-loss-after-a-component-shift).
+
 Positive-strength scalar-penalty coordinates are solved by a private certified
 bounded solver. Proved exact point signs and adjacent numeric-binary64 sign
 brackets are the only successful scalar exits; expansion, iteration, or bounded
@@ -657,9 +666,10 @@ loss row must have a finite working slope, every applicable final prediction
 must pass its hard bounds and the reported soft objective must be finite.
 `build_power_fit_result` rejects invalid success claims with `ValueError`
 for either value of `canonicalize_gauge`. Use a non-optimal status and
-`converged=False` for inspection. A required gauge change that invalidates
-a completed solve gives `numerical_failure`. A rejected optional active
-alignment retains the successful unaligned refit with a warning.
+`converged=False` for inspection. If no permitted shift passes the required
+component checks after a completed solve, the solver returns
+`numerical_failure`. A rejected optional active alignment retains the
+successful unaligned refit with a warning.
 See the
 [separator-fitting guide](../../guide/inverse/separator-fitting.md#step-2-define-the-fitting-model)
 and

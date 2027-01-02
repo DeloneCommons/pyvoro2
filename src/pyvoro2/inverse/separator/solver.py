@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 import sys
 from typing import Literal, Sequence
@@ -118,6 +118,15 @@ class _IterativeNumericalFailure(_NumericalFailure):
         super().__init__(message)
         self.n_iter = int(n_iter)
         self.exhausted = exhausted
+
+
+@dataclass(frozen=True, slots=True)
+class _HuberReplacement:
+    """Keep the original block until the complete fit can be represented."""
+
+    weights: np.ndarray
+    ordinary: np.ndarray
+    ordinary_failure: str | None
 
 
 def _numerical_failure_result(
@@ -378,6 +387,9 @@ def fit_weights_from_separators(
     Failure to prove the bound gives ``numerical_failure`` without weights
     or an objective breakdown. A rounded total of zero can hide nonzero
     residuals.
+    Huber fits have no such gap bound. When a required component shift
+    increases a tied positive cost, ADMM can retry the shift while
+    preserving the stored weight differences and the stopping checks.
     Supported numerical failure of the optional direct ADMM warm start falls
     back to the reference or zero initialization.
     """
@@ -652,6 +664,7 @@ def _fit_power_weights_resolved(
     n_iter_max = 0
     solver_ran = False
     pure_components: list[_FitComponent] = []
+    replacements: list[tuple[np.ndarray, _HuberReplacement]] = []
 
     def record_admm_work(steps: int, *, exhausted: bool) -> None:
         nonlocal n_iter_max, converged_all, status_detail
@@ -695,6 +708,9 @@ def _fit_power_weights_resolved(
                     record_admm_work(exc.n_iter, exhausted=exc.exhausted)
                     raise
                 record_admm_work(iters, exhausted=not conv)
+                if isinstance(w_c, _HuberReplacement):
+                    replacements.append((idx_nodes, w_c))
+                    w_c = w_c.weights
                 if not np.all(np.isfinite(w_c)):
                     raise _NumericalFailure(
                         'component solver returned non-finite weights'
@@ -710,27 +726,45 @@ def _fit_power_weights_resolved(
                     backend=linear_backend,
                     components_already_certified=False,
                 )
-        result = _build_power_fit_result(
-            problem,
-            weights,
-            solver=solver if solver_ran else 'none',
-            linear_backend=linear_backend if solver_ran else None,
-            status='optimal' if converged_all else 'max_iter',
-            status_detail=status_detail,
-            converged=bool(converged_all),
-            n_iter=int(n_iter_max),
-            warnings=tuple(warnings_list),
-            canonicalize_gauge=False,
-            r_min=r_min,
-            weight_shift=weight_shift,
-        )
-        if (
-            result.objective_breakdown is None
-            or not _soft_objective_is_finite(result.objective_breakdown)
-        ):
-            raise _NumericalFailure(
-                'solver produced a non-finite soft objective'
+
+        def build_result(values: np.ndarray) -> SeparatorFitResult:
+            result = _build_power_fit_result(
+                problem,
+                values,
+                solver=solver if solver_ran else 'none',
+                linear_backend=linear_backend if solver_ran else None,
+                status='optimal' if converged_all else 'max_iter',
+                status_detail=status_detail,
+                converged=bool(converged_all),
+                n_iter=int(n_iter_max),
+                warnings=tuple(warnings_list),
+                canonicalize_gauge=False,
+                r_min=r_min,
+                weight_shift=weight_shift,
             )
+            if (
+                result.objective_breakdown is None
+                or not _soft_objective_is_finite(result.objective_breakdown)
+            ):
+                raise _NumericalFailure('solver produced a non-finite soft objective')
+            return result
+
+        try:
+            result = build_result(weights)
+        except (
+            FloatingPointError, OverflowError, _NumericalFailure,
+            _InvalidFitSuccessError, _FitGaugeError, _FitRadiusConversionError,
+        ):
+            if not replacements:
+                raise
+            # One radius shift serves all blocks. Rebuild the entire ordinary
+            # fit once, and only if every original passed its outgoing checks.
+            for _, replacement in replacements:
+                if replacement.ordinary_failure is not None:
+                    raise _NumericalFailure(replacement.ordinary_failure)
+            for sites, replacement in replacements:
+                weights[sites] = replacement.ordinary
+            result = build_result(weights)
         if connectivity is None:
             result = replace(result, connectivity=None)
             return _bind_originating_observations(result, constraints)
@@ -931,6 +965,67 @@ def _materially_better_huber_objective(candidate: float, other: float) -> bool:
     return other - candidate > tolerance
 
 
+def _recover_huber_shift(
+    ordinary: np.ndarray,
+    stored: np.ndarray,
+    best_cost: float,
+    required_mean: float,
+    objective: Callable[[np.ndarray], float],
+    check_terminal: Callable[[np.ndarray], None],
+) -> _HuberReplacement | None:
+    """Try two translations of the stored vector on an exact positive tie."""
+    try:
+        winner_cost = objective(ordinary)
+    except (FloatingPointError, OverflowError, _NumericalFailure):
+        return None
+    better = _materially_better_huber_objective
+    if not np.isfinite(winner_cost) or not better(best_cost, winner_cost):
+        return None
+
+    winner = None
+    for pivot in (np.min(stored), np.max(stored)):
+        try:
+            relative = _stable_scaled_difference(stored, pivot, 1.0)
+            candidate = _shift_to_required_mean(relative, required_mean)
+            if (
+                not np.all(np.isfinite(candidate))
+                or _gauge_mean(candidate) != required_mean
+                or not np.array_equal(
+                    _align_component_mean(candidate, required_mean), candidate,
+                )
+            ):
+                continue
+            # Rounded differences can agree even when the exact shifts differ.
+            change = _stable_sum_products_sign((
+                (candidate,), (-1., candidate[0]), (-1., stored), (stored[0],),
+            ))
+            if np.any(change):
+                continue
+            cost = objective(candidate)
+            if (
+                not np.isfinite(cost)
+                or better(best_cost, cost)
+                or not better(cost, winner_cost)
+            ):
+                continue
+            check_terminal(candidate)
+        except (
+            FloatingPointError, OverflowError, QuadraticNumericalError,
+            _FitGaugeError, _NumericalFailure,
+        ):
+            continue
+        winner, winner_cost = candidate, cost
+    if winner is None:
+        return None
+    # A passing replacement can rescue a failed ordinary primal check.
+    failure = None
+    try:
+        check_terminal(ordinary)
+    except (FloatingPointError, OverflowError, _NumericalFailure) as exc:
+        failure = str(exc)
+    return _HuberReplacement(winner, ordinary, failure)
+
+
 _ProxGroups = tuple[tuple[np.ndarray, _ScalarProxSpec], ...]
 _PenaltyBlock = tuple[np.ndarray, int, ScalarPenalty]
 
@@ -1071,7 +1166,7 @@ def _solve_component_admm(
     tol_abs: float,
     tol_rel: float,
     pure: bool,
-) -> tuple[np.ndarray, int, bool]:
+) -> tuple[np.ndarray | _HuberReplacement, int, bool]:
     I, J = coordinates.i, coordinates.j
     alpha, beta = coordinates.alpha, coordinates.beta
     target, confidence = coordinates.target, coordinates.confidence
@@ -1125,8 +1220,24 @@ def _solve_component_admm(
             )[0]))
         return primal, hard_satisfied
 
+    def check_terminal(weights: np.ndarray) -> None:
+        # The dual test uses unchanged auxiliary state. Include cancellation
+        # against the actual final y in each outgoing primal check.
+        left, right = weights[I], weights[J]
+        predicted = _stable_affine_difference(beta, alpha, left, right)
+        residual = _stable_affine_residual(beta, alpha, left, right, y)
+        primal, hard_satisfied = primal_checks(predicted, y, residual)
+        if not hard_satisfied:
+            raise _NumericalFailure(
+                'the proposed weights violate hard measurement bounds'
+            )
+        if not np.all(np.isfinite(predicted)) or not primal:
+            raise _NumericalFailure(
+                'component gauge invalidated ADMM primal convergence'
+            )
+
     best_huber_w = None
-    best_huber_objective = float('inf')
+    best_huber_objective = last_huber_objective = float('inf')
     if track_huber_candidates:
         best_huber_w = w.copy()
         best_huber_objective = huber_objective(w)
@@ -1148,9 +1259,9 @@ def _solve_component_admm(
                 )
 
             if track_huber_candidates:
-                candidate_objective = huber_objective(w)
-                if candidate_objective < best_huber_objective:
-                    best_huber_objective = candidate_objective
+                last_huber_objective = huber_objective(w)
+                if last_huber_objective < best_huber_objective:
+                    best_huber_objective = last_huber_objective
                     best_huber_w = w.copy()
 
             predicted_y = _stable_affine_difference(
@@ -1208,7 +1319,7 @@ def _solve_component_admm(
         if best_huber_w is not None and (
             best_huber_objective == 0.0
             or _materially_better_huber_objective(
-                best_huber_objective, huber_objective(w),
+                best_huber_objective, last_huber_objective,
             )
         ):
             terminal_iterate = np.array_equal(w, best_huber_w)
@@ -1222,22 +1333,22 @@ def _solve_component_admm(
         # Pure squared fits have their own final certificate and recovery.
         if converged and not anchored and not pure:
             if terminal_iterate:
-                # The dual test uses unchanged auxiliary state. Re-evaluate
-                # the full affine residual, including cancellation against y.
-                predicted_y = _stable_affine_difference(beta, alpha, w[I], w[J])
-                r = _stable_affine_residual(beta, alpha, w[I], w[J], y)
-                primal, hard_satisfied = primal_checks(predicted_y, y, r)
-                if not hard_satisfied:
-                    raise _NumericalFailure(
-                        'the proposed weights violate hard measurement bounds'
+                if (
+                    required_mean is not None and best_huber_w is not None
+                    and retained_objective is None
+                    and 0.0 < best_huber_objective == last_huber_objective
+                    and np.isfinite(best_huber_objective)
+                ):
+                    replacement = _recover_huber_shift(
+                        w, best_huber_w, best_huber_objective, required_mean,
+                        huber_objective, check_terminal,
                     )
-                if not np.all(np.isfinite(predicted_y)) or not primal:
-                    raise _NumericalFailure(
-                        'component gauge invalidated ADMM primal convergence'
-                    )
+                    if replacement is not None:
+                        return replacement, completed_iterations, converged
+                check_terminal(w)
             if retained_objective is not None:
                 # An earlier candidate has no relation to the terminal y.
-                # Preserve its own objective, including an exact zero.
+                # Preserve its own objective, including a computed zero.
                 outgoing = huber_objective(w)
                 if not np.isfinite(outgoing) or _materially_better_huber_objective(
                     retained_objective, outgoing,

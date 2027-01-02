@@ -18,6 +18,8 @@ ROW = [(0, 1, 0.8)]
 BOX = Box2D(((-2.0, 5.0), (-1.0, 1.0)))
 ATOL = 1e-12
 RTOL = 64 * 2.0**-52
+HUBER_M, HUBER_H = .5 + 2.**-23, 2.**-33
+TIGHT = dict(admm_abs_tol=1.e-8, admm_rel_tol=1.e-8, admm_max_iter=5)
 
 
 @pytest.fixture(params=['dense', 'sparse'])
@@ -112,6 +114,366 @@ def test_required_mean_cannot_lose_zero_huber_optimum_within_tolerance(backend):
     # is 2**-61 instead of the exact zero at [0, -2**-29].
     fit, obs = _fit_pair(backend, .5 + 2.**-30, mismatch=sep.HuberLoss(1.))
     _assert_late_failure(fit, obs, backend)
+
+
+def _huber_case(
+    d=2.**-16, reference=(-.5, -.5, 0.), *, edges=((0, 1),),
+    m=HUBER_M, h=HUBER_H, c=1., delta=1., domain=None, **terms,
+):
+    points = [(k * d, 0.) for k in range(len(reference))]
+    rows = [(i, j, t) for i, j in edges for t in (m - h, m + h)]
+    obs = sep.resolve_separator_observations(
+        points, rows, measurement='f', confidence=[c] * len(rows), domain=domain,
+    )
+    model = sep.FitModel(
+        mismatch=sep.HuberLoss(delta),
+        regularization=sep.L2Regularization(0., reference), **terms,
+    )
+    return points, obs, model
+
+
+def _solve_huber(backend, case, **options):
+    points, obs, model = case
+    with np.errstate(all='raise'):
+        settings = np.geterr()
+        fit = sep.fit_weights_from_separators(
+            points, obs, model=model, solver='admm', linear_backend=backend, **options,
+        )
+        assert np.geterr() == settings
+    return fit
+
+
+@pytest.mark.parametrize('d, a', [(2.**-16, -.5), (2.**496, -2.**1023)])
+@pytest.mark.parametrize('c', [1., 2.**46])
+@pytest.mark.parametrize('options', [{}, TIGHT], ids=['default', 'tight'])
+def test_huber_tie_preserves_stored_difference_and_terminal_primal(
+    backend, monkeypatch, d, a, c, options,
+):
+    from pyvoro2.inverse.separator import solver
+
+    # Observe the actual auxiliary state without changing the solve or the prox.
+    prox = solver._prox_measurement_objective
+    updates = []
+
+    def observe(*args, **kwargs):
+        y = prox(*args, **kwargs)
+        updates.append(y.copy())
+        return y
+
+    monkeypatch.setattr(solver, '_prox_measurement_objective', observe)
+    m, h = HUBER_M, HUBER_H
+    case = _huber_case(d, [a, a, 0.], c=c)
+    _, obs, model = case
+    problem = sep.build_power_fit_problem(obs, model=model)
+    alt = [math.nextafter(a, 0.), a, 0.]
+    trial = sep.build_power_fit_result(
+        problem, alt, status='trial', converged=False, canonicalize_gauge=True,
+    )
+    assert trial.weights.tolist() == alt and trial.objective.total == c * h**2
+
+    fit = _solve_huber(backend, case, connectivity_check='none', **options)
+    assert fit.is_optimal and fit.converged and fit.n_iter == len(updates) == 1
+    assert fit.weights.tolist() == alt and np.isfinite(fit.radii).all()
+    left, right = map(Fraction, fit.weights[:2].tolist())
+    gap = 2 * Fraction(d)**2 * (Fraction(m) - Fraction(1, 2))
+    assert left - right == gap
+    assert (left + right) / 2 == Fraction(a) + gap / 2
+    assert float((left + right) / 2) == a
+    p = Fraction(1, 2) + (left - right) / (2 * Fraction(d)**2)
+    assert p == m and fit.predicted.tolist() == [m, m]
+    assert fit.residuals.tolist() == [h, -h]
+    assert fit.objective.mismatch == fit.objective.total == c * h**2
+    assert fit.objective.penalties_total == fit.objective.regularization == 0.
+    y = updates[-1].tolist()
+    residual = [float(p - Fraction(v)) for v in y]
+    limit = math.sqrt(2) * options.get('admm_abs_tol', 1.e-6)
+    limit += options.get('admm_rel_tol', 1.e-5) * max(math.hypot(m, m), math.hypot(*y))
+    assert math.hypot(*residual) <= limit
+    report = fit.to_report(obs)
+    assert report['weights'] == alt and report['radii'] == fit.radii.tolist()
+    assert report['objective_breakdown']['total'] == c * h**2
+    assert [r['residual'] for r in report['fit_records']] == [h, -h]
+    assert json.loads(sep.dumps_report_json(report)) == report
+
+
+@pytest.mark.parametrize('swap', [False, True])
+@pytest.mark.parametrize('reverse', [False, True])
+@pytest.mark.parametrize('delta, factor', [(1., 1.), (HUBER_H / 2, .75)])
+def test_huber_tie_under_relabeling_and_reversal(backend, swap, reverse, delta, factor):
+    m, h = HUBER_M, HUBER_H
+    points, _, model = _huber_case(delta=delta)
+    i, j = 0, 1
+    if swap:
+        points[0], points[1] = points[1], points[0]
+        i, j = j, i
+    rows = [(i, j, t) for t in (m - h, m + h)]
+    if reverse:
+        rows = [(j, i, 1 - t) for i, j, t in rows]
+    fit = _solve_huber(backend, (points, rows, model))
+    assert fit.is_optimal and fit.objective.total == factor * h**2
+    assert fit.predicted.tolist() == [1 - m if reverse else m] * 2
+    assert Fraction(float(fit.weights[i])) - Fraction(float(fit.weights[j])) == 2.**-54
+
+
+@pytest.mark.parametrize('second', [(2, 3), (2, 1), (1, 2)])
+def test_huber_tie_on_two_edges(backend, second):
+    reference = [-.5] * 3 + [-.5 if second == (2, 3) else 0.]
+    case = _huber_case(
+        reference=reference, edges=((0, 1), second),
+        penalties=(sep.SoftIntervalPenalty(0., 1., 0.),),
+    )
+    fit = _solve_huber(backend, case)
+    assert fit.is_optimal and fit.n_iter == 1
+    assert np.isfinite(fit.radii).all()
+    if second == (1, 2):
+        # Two pivots need not recover a chain. Allow a better placement.
+        w = list(map(Fraction, fit.weights.tolist()))
+        errors = [(w[k] - w[k + 1]) * 2**31 - Fraction(1, 2**23) for k in (0, 1)]
+        cost = sum(e**2 + Fraction(HUBER_H)**2 for e in errors)
+        assert fit.objective.total == cost <= 2 * (2.**-46 + HUBER_H**2)
+    else:
+        assert fit.objective.total == 2 * HUBER_H**2
+        assert fit.predicted.tolist() == [HUBER_M] * 4
+
+
+@pytest.mark.parametrize('h, recover', [(2.**-10, False), (2.**-11, True)])
+def test_huber_tie_requires_material_loss_growth(backend, h, recover):
+    a, m, c = -2.**21, .5 + 2.**-33, 2.**-18
+    case = _huber_case(1., [a, a, 0.], m=m, h=h, c=c)
+    fit = _solve_huber(backend, case, connectivity_check='none')
+
+    # The ordinary shift moves the prediction from m to .5. At h = 2**-10
+    # the increase is 64 eps times the smaller cost, below the threshold
+    # computed from the larger cost. Halving h makes the increase material.
+    best = c * h**2
+    ordinary = best + c * (m - .5)**2
+    assert (ordinary - best > 2.**-46 * ordinary) == recover
+    assert fit.is_optimal
+    assert fit.weights.tolist() == [math.nextafter(a, 0.) if recover else a, a, 0.]
+    assert fit.objective.total == (best if recover else ordinary)
+
+
+def test_huber_tie_stable_translation_can_miss_required_mean():
+    from pyvoro2.inverse.separator import solver
+
+    # Both pivots give [1, -1]. A shift of 2**-60 rounds away at both
+    # entries, so repeated alignment is stable even with the wrong mean.
+    goal = 2.**-60
+    shifted = np.array([1., -1.])
+    assert np.array_equal(shifted + goal, shifted)
+    assert np.mean(shifted) != goal
+
+    # Isolate mean admission with a synthetic cost and a passing primal check.
+    def recover(mean):
+        return solver._recover_huber_shift(
+            np.full(2, mean), np.array([0., -2.]), 1., mean,
+            lambda w: 1. + (w[0] - w[1] - 2.)**2, lambda _: None,
+        )
+
+    accepted = recover(0.)
+    assert accepted is not None and np.array_equal(accepted.weights, shifted)
+    assert recover(goal) is None
+
+
+def test_huber_tie_requires_equal_positive_costs(backend, monkeypatch):
+    from pyvoro2.inverse.separator import solver
+
+    # Inject a terminal prediction m - 2**-58. The relative cost increase
+    # is 2**-50 (four eps), too small for retention but not a tie.
+    monkeypatch.setattr(
+        solver.QuadraticWeightSystem, 'solve',
+        lambda *_: np.array([0., -2.**-54 + 2.**-89]),
+    )
+    fit = _solve_huber(backend, _huber_case(), admm_max_iter=1)
+    assert fit.is_optimal and fit.predicted.tolist() == [.5, .5]
+
+
+def test_huber_tie_requires_exact_stored_differences(backend, monkeypatch):
+    from pyvoro2.inverse.separator import solver
+
+    # Inject a warm start whose rounded difference matches the alternative.
+    x, y = 2.**-110, -2.**-54
+    assert x - y == 2.**-54 < Fraction(x) - Fraction(y)
+    monkeypatch.setattr(
+        solver, '_admm_warm_start_weights', lambda *args, **kw: np.array([x, y]),
+    )
+    case = _huber_case()
+    failed = _solve_huber(backend, case, **TIGHT)
+    _assert_late_failure(failed, case[1], backend)
+    assert 'primal' in failed.status_detail
+
+
+def test_huber_tie_excludes_positive_loss_rounded_to_zero(backend):
+    # The exact minimum c*h**2 is positive but both contributions
+    # underflow. The ordinary shift makes the computed cost positive.
+    c = 2.**-1022
+    case = _huber_case(c=c)
+    _, obs, model = case
+    problem = sep.build_power_fit_problem(obs, model=model)
+    assert Fraction(c) * Fraction(HUBER_H)**2 > 0
+    assert problem.evaluate_objective([0., -2.**-54, 0.]) == 0.
+    failed = _solve_huber(backend, case)
+    _assert_late_failure(failed, obs, backend)
+    assert 'retained Huber objective' in failed.status_detail
+
+
+def test_huber_tie_without_an_admissible_alternative(backend):
+    case = _huber_case(1., [1.e308, 1.e308, 0.])
+    fit = _solve_huber(backend, case)
+    assert fit.is_optimal and fit.weights.tolist() == [1.e308, 1.e308, 0.]
+    assert fit.objective.total == 2.**-46 + HUBER_H**2
+    failed = _solve_huber(backend, case, **TIGHT)
+    _assert_late_failure(failed, case[1], backend)
+    assert 'primal' in failed.status_detail
+
+
+@pytest.mark.parametrize('probe', [True, False], ids=['ordinary', 'pivot'])
+def test_huber_tie_optional_arithmetic_failure_keeps_ordinary_decision(
+    monkeypatch, probe,
+):
+    from pyvoro2.inverse.separator import solver
+
+    # Inject a failure only in the cost of the indicated aligned vector.
+    objective = solver._mismatch_component_objective
+
+    def unavailable(*args):
+        x, y = args[4]
+        if y == -.5 and bool(x == y) == probe:
+            raise FloatingPointError('unavailable optional cost')
+        return objective(*args)
+
+    monkeypatch.setattr(solver, '_mismatch_component_objective', unavailable)
+    case = _huber_case()
+    fit = _solve_huber('dense', case)
+    assert fit.is_optimal and fit.predicted.tolist() == [.5, .5]
+    failed = _solve_huber('dense', case, **TIGHT)
+    _assert_late_failure(failed, case[1], 'dense')
+    assert 'primal' in failed.status_detail
+
+
+def test_huber_tie_does_not_replace_an_exhausted_iterate(backend):
+    fit = _solve_huber(
+        backend, _huber_case(), admm_max_iter=1,
+        admm_abs_tol=1.e-13, admm_rel_tol=1.e-13,
+    )
+    assert fit.status == 'max_iter' and not fit.converged and fit.n_iter == 1
+    assert fit.weights.tolist() == [-.5, -.5, 0.]
+    assert sum('max_iter' in w for w in fit.warnings) == 1
+
+
+@pytest.mark.parametrize('tol', [1.e-10, 2.e-8])
+def test_huber_tie_must_pass_primal_against_final_auxiliary(backend, monkeypatch, tol):
+    from pyvoro2.inverse.separator import solver
+
+    # Inject only the single weight update. Both costs are on the flat
+    # minimum between linear branches. The real prox keeps y within 2**-47
+    # of m - 2**-26, too far from the stored prediction m at the tighter stop.
+    monkeypatch.setattr(
+        solver.QuadraticWeightSystem, 'solve', lambda *_: np.array([0., -3 * 2.**-25]),
+    )
+    m, a = .5 + 2.**-24, -2.**30
+    case = _huber_case(1., [a, a, 0.], m=m, h=2.**-25, c=2.**-40, delta=2.**-27)
+    fit = _solve_huber(
+        backend, case, admm_rho=2.**-20, admm_abs_tol=tol, admm_rel_tol=tol,
+        admm_max_iter=1,
+    )
+    if tol == 1.e-10:
+        _assert_late_failure(fit, case[1], backend)
+        assert 'primal' in fit.status_detail
+    else:
+        assert fit.is_optimal and fit.n_iter == 1 and fit.predicted.tolist() == [m, m]
+
+
+@pytest.mark.parametrize('blocks', [1, 2])
+@pytest.mark.parametrize('options', [{}, TIGHT], ids=['default', 'tight'])
+def test_huber_tie_radius_failure_rolls_back_only_to_admissible_weights(
+    backend, monkeypatch, blocks, options,
+):
+    from pyvoro2.inverse.separator import solver
+
+    # Only the first replacement would make a squared radius negative.
+    a = 2.**15
+    reference = [a, a, a] if blocks == 1 else [a, a, 4 * a, a, 4 * a]
+    edges = [(0, 1), (2, 4)][:blocks]
+    case = _huber_case(2.**-8, reference, edges=edges, m=1 - HUBER_M)
+    _, obs, _ = case
+    solve, build = solver.QuadraticWeightSystem.solve, solver._build_power_fit_result
+    steps = 0
+    proposals = []
+
+    def count(*args, **kw):
+        nonlocal steps
+        steps += 1
+        return solve(*args, **kw)
+
+    def record(problem, weights, **kw):
+        proposals.append(weights.copy())
+        return build(problem, weights, **kw)
+
+    monkeypatch.setattr(solver.QuadraticWeightSystem, 'solve', count)
+    monkeypatch.setattr(solver, '_build_power_fit_result', record)
+    fit = _solve_huber(backend, case, weight_shift=-a, **options)
+    assert steps == blocks and fit.n_iter == 1
+    assert proposals
+    assert all(proposals[0][i] == math.nextafter(reference[i], 0.) for i, _ in edges)
+    if options:
+        assert len(proposals) == 1
+        _assert_late_failure(fit, obs, backend)
+        assert 'primal' in fit.status_detail
+    else:
+        assert len(proposals) == 2 and proposals[1].tolist() == reference
+        assert fit.is_optimal and fit.weights.tolist() == reference
+        assert fit.weight_shift == -a and fit.radii[0] == 0.
+        assert fit.predicted.tolist() == [.5] * (2 * blocks)
+        assert fit.objective.total == blocks * (2.**-46 + HUBER_H**2)
+        assert fit.edge_diagnostics.z_fit.tolist() == [0.] * (2 * blocks)
+        report = fit.to_report(obs)
+        assert report['weights'] == reference
+        assert json.loads(sep.dumps_report_json(report)) == report
+
+
+def test_huber_tie_does_not_hide_unrelated_builder_errors(monkeypatch):
+    from pyvoro2.inverse.separator import solver
+
+    build = solver._build_power_fit_result
+
+    def fail_replacement(problem, weights, **kw):
+        if weights[0] != weights[1]:
+            raise ValueError('unrelated builder error')
+        return build(problem, weights, **kw)
+
+    monkeypatch.setattr(solver, '_build_power_fit_result', fail_replacement)
+    with pytest.raises(ValueError, match='unrelated builder error'):
+        _solve_huber('dense', _huber_case())
+
+
+@pytest.mark.parametrize('selected, shift', [
+    (True, None), (False, None), (False, -2.**15),
+])
+def test_huber_tie_in_active_selection_and_final_refit(backend, selected, shift):
+    d, a = 2.**-8, 2.**15
+    domain = Box2D(((-d, 3 * d), (-d, d)))
+    points, obs, model = _huber_case(d, [a] * 3, m=1 - HUBER_M, domain=domain)
+    result = sep.solve_self_consistent_power_weights(
+        points, obs, domain=domain, model=model, active0=[selected] * 2,
+        options=sep.ActiveSetOptions(max_iter=1), fit_solver='admm',
+        fit_linear_backend=backend, fit_admm_abs_tol=1.e-8, fit_admm_rel_tol=1.e-8,
+        fit_admm_max_iter=5, return_history=True, weight_shift=shift,
+    )
+    assert result.termination == ('self_consistent' if selected else 'max_outer_iter')
+    assert result.active_mask.tolist() == [True, True]
+    assert result.history[0].n_added == (0 if selected else 2)
+    if selected:
+        assert result.history[0].rms_residual_all == HUBER_H
+    if shift is None:
+        assert result.fit.is_optimal and result.fit.objective.total == HUBER_H**2
+        assert result.rms_residual_all == result.max_residual_all == HUBER_H
+        assert result.diagnostics.predicted.tolist() == [1 - HUBER_M] * 2
+    else:
+        assert result.fit.status == 'numerical_failure'
+        assert result.fit.weights is result.realized is result.diagnostics is None
+        assert result.rms_residual_all is result.max_residual_all is None
+    assert result.to_report()['availability']['weights'] is (shift is None)
 
 
 @pytest.mark.parametrize('d, mean, target, other, terms', [

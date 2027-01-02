@@ -294,10 +294,10 @@ exact binary64-input arithmetic proves that every component weight difference
 is unchanged. Positive L2 removes the component-constant gauge, so no
 post-certification active-set alignment is applied in that case.
 
-For Huber mismatch without scalar penalties or hard bounds, ADMM compares
-candidates through the authoritative Huber-plus-L2 objective and retains a
-materially better candidate; an exactly zero-objective warm start is always
-retained because nonnegativity certifies it as globally optimal.
+For Huber mismatch without enabled scalar penalties or hard bounds, ADMM
+tracks the local Huber-plus-L2 objective from the warm start onward. See
+[Huber candidate selection](#huber-candidate-selection) for the distinction
+between a computed zero and a proof of zero.
 
 Normal right-hand sides and operator products use vectorized incidence
 accumulation at well-conditioned sites. Mixed-sign sites whose forward-error
@@ -783,6 +783,74 @@ In the standalone fit a singleton of the model-coupling graph takes its
 reference entry exactly, or zero when absent, including at zero L2 strength.
 Hard rows and positive-strength penalties couple endpoints even at zero
 confidence. This convention adds no term to the objective.
+
+### Huber candidate selection
+
+For [#215](https://github.com/DeloneCommons/pyvoro2/issues/215), keep the
+ordinary result available while trying at most two other ways to apply a
+required component offset. Adding the same number to each weight preserves
+every difference in exact arithmetic. In binary64 the additions can round
+differently, even collapsing two distinct weights to one. The component
+mean uses the finite NumPy result and falls back to a safe reduction only
+when that result is nonfinite. It can differ from the exact mean.
+
+Use the existing materiality test on finite computed costs,
+
+\[
+B(x,y) \iff y-x > 64\epsilon_{64}\max(|x|,|y|),
+\qquad \epsilon_{64}=2^{-52}.
+\]
+
+For Huber components without enabled scalar penalties or hard bounds,
+store the warm start and update only for a strictly smaller cost.
+Write \(s\) for this minimum and \(t\) for the last iterate's cost, both
+before alignment. Retain the stored vector if \(s=0\) or \(B(s,t)\).
+On a converged free component, its shifted cost must remain finite and
+must not be materially worse. A selected zero must remain a computed zero.
+A positive loss can round to zero, so this test alone cannot prove exact
+optimality.
+
+On a converged free ADMM component outside the pure squared family,
+returning the terminal vector requires the outgoing primal and applicable
+hard checks. Recompute the complete affine residual against the final auxiliary
+values and use both norm scales in each unit. The dual test uses unchanged
+state. A distinct retained vector has its own cost check and no connection
+to that terminal auxiliary point. When retention selects the terminal
+vector itself, both checks apply.
+
+Consider a retry only for a converged free component with a required mean
+when tracking is enabled, retention did not apply and the two finite
+costs are **exactly equal** with \(s=t>0\). The vectors may differ.
+If the ordinary aligned cost \(q_0\) is finite and \(B(s,q_0)\), try
+subtracting the smallest stored weight, then separately the largest,
+before applying the same mean shift. The relative weights are all
+nonnegative in the first trial and nonpositive in the second. This
+changes the rounding path without choosing a pivot by site number.
+Require finite entries, the required computed mean and unchanged values
+under repeated public alignment. Check exact differences to one fixed
+site against the stored vector using binary64 inputs. This proves a
+common translation.
+
+Start with the ordinary proposal as winner. A replacement must pass the
+terminal checks even if it came from an earlier iterate. Its finite full
+affine cost \(q\) must satisfy \(\neg B(s,q)\) and \(B(q,q_{\rm winner})\).
+Keep the first winner on ties. A replacement can rescue a failed ordinary
+primal check. An unavailable probe leaves the ordinary decision intact.
+Skip a trial on numerical failure. If the full result fails numerical
+or radius checks, restore all ordinary blocks together and rebuild once,
+only if their own checks passed. Otherwise preserve the failure. No retry
+changes the iteration budget, tolerance, linear solve or optional active
+alignment.
+
+Rejecting every material increase would discard valid fits. On a
+deliberately sensitive grid, that rule would have rejected 28 of 107
+successes. In 26 of those 28 the full affine objective was already minimal
+among weight pairs satisfying the computed mean. These counts describe
+that experiment only. Use the comparison to seek improvement without
+adding a refusal condition. The two trials can miss better placements or
+leave order effects. They give no discrete minimum or Huber objective-gap
+guarantee, even in the quadratic branch. The separate C1 bound below
+applies only to eligible squared-loss components.
 
 ### Universal quadratic success certification
 
