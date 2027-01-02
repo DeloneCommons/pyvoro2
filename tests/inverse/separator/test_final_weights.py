@@ -236,6 +236,45 @@ def test_huber_tie_on_two_edges(backend, second):
         assert fit.predicted.tolist() == [HUBER_M] * 4
 
 
+@pytest.mark.parametrize('h, recover', [(2.**-10, False), (2.**-11, True)])
+def test_huber_tie_requires_material_loss_growth(backend, h, recover):
+    a, m, c = -2.**21, .5 + 2.**-33, 2.**-18
+    case = _huber_case(1., [a, a, 0.], m=m, h=h, c=c)
+    fit = _solve_huber(backend, case, connectivity_check='none')
+
+    # The ordinary shift moves the prediction from m to .5. At h = 2**-10
+    # the increase is 64 eps times the smaller cost, below the threshold
+    # computed from the larger cost. Halving h makes the increase material.
+    best = c * h**2
+    ordinary = best + c * (m - .5)**2
+    assert (ordinary - best > 2.**-46 * ordinary) == recover
+    assert fit.is_optimal
+    assert fit.weights.tolist() == [math.nextafter(a, 0.) if recover else a, a, 0.]
+    assert fit.objective.total == (best if recover else ordinary)
+
+
+def test_huber_tie_stable_translation_can_miss_required_mean():
+    from pyvoro2.inverse.separator import solver
+
+    # Both pivots give [1, -1]. A shift of 2**-60 rounds away at both
+    # entries, so repeated alignment is stable even with the wrong mean.
+    goal = 2.**-60
+    shifted = np.array([1., -1.])
+    assert np.array_equal(shifted + goal, shifted)
+    assert np.mean(shifted) != goal
+
+    # Isolate mean admission with a synthetic cost and a passing primal check.
+    def recover(mean):
+        return solver._recover_huber_shift(
+            np.full(2, mean), np.array([0., -2.]), 1., mean,
+            lambda w: 1. + (w[0] - w[1] - 2.)**2, lambda _: None,
+        )
+
+    accepted = recover(0.)
+    assert accepted is not None and np.array_equal(accepted.weights, shifted)
+    assert recover(goal) is None
+
+
 def test_huber_tie_requires_equal_positive_costs(backend, monkeypatch):
     from pyvoro2.inverse.separator import solver
 
