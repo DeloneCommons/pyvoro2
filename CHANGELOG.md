@@ -247,6 +247,10 @@ The format is based on *Keep a Changelog*, and this project follows *Semantic Ve
 
 ### Fixed
 
+- Huber separator fits can now preserve weight differences that rounding
+  would erase when setting a component's mean. This can prevent a larger
+  loss or a failed convergence check after renumbering sites (#215).
+
 - Separator observations now reject nonzero `confidence` entries that round
   to either signed zero in binary64 (#248). The same check applies to
   `strength` in `L2Regularization`, `SoftIntervalPenalty`,

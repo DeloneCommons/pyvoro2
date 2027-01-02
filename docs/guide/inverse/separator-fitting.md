@@ -1054,11 +1054,11 @@ no fitted state. For example, shifting weights `[1e308, 1e308, -1e308]` by
 that cannot represent the weights still raises `ValueError`, as does a
 failed conversion in `build_power_fit_result`.
 
-One common shift of every weight is the geometric gauge of the complete power
-diagram. Disconnected observation graphs introduce an additional and different
-ambiguity: each informative component can be shifted independently without
-changing its observed separator equations, but relative shifts between
-components can change the complete realized tessellation.
+Adding the same number to every weight leaves the complete power diagram
+unchanged in exact arithmetic. This common offset is called the geometric
+gauge. In a disconnected observation graph, each informative component
+can also move by its own offset without changing its observed separator
+equations. Different offsets can change the complete realized tessellation.
 
 For solving, connect sites through positive-confidence rows, applicable hard
 conditions and enabled penalties, even at zero current cost. These coupled
@@ -1086,16 +1086,36 @@ For disconnected components, the solver and `problem.canonicalize_gauge`
 keep the usual NumPy mean when it is finite. If the sum overflows, they
 recompute the mean safely. For example, two reference entries of `1e308`
 have mean `1e308`. The shifted weights must still pass the final checks.
-Rounding at a large offset can erase a required difference.
 
-For a converged zero-L2 ADMM component that needs alignment, the solver
-checks the outgoing weights. Purely quadratic fits use the objective-gap
-certificate above. For other models, the final iterate must still meet the
-primal tolerance against its auxiliary values. The dual test depends only
-on unchanged auxiliary state. If a Huber fit retains a better earlier
-candidate, the solver checks that candidate's own objective across the
-shift. An exact zero must remain zero. A failed check gives
-`numerical_failure` and preserves the completed iteration count.
+#### Why a Huber fit can lose precision
+
+Renumbering the same sites can change the Huber loss even when both fits
+report `optimal`. For a Huber fit solved by ADMM, this means the iterations
+met the stopping tests and the returned weights passed the final checks.
+It gives no bound on how close the loss is to its minimum.
+
+The boundary between two sites depends on the difference between their
+weights. To set a group's mean, the solver adds the same number to each
+weight. Rounding can erase the difference. For example, adding `1e16` to
+`0.` and `1.` gives `1e16` twice in binary64. Even a small change in
+boundary position can be large compared with the separation of two
+measurements. The loss can then grow sharply.
+
+Without hard bounds or enabled scalar penalties, the solver tracks the
+lowest cost it has seen. If the last cost ties that positive minimum
+exactly and a required shift makes it materially worse, the solver can
+sometimes preserve the differences by measuring the stored weights from
+a different starting value. Tighter `admm_abs_tol` and `admm_rel_tol`
+limit the allowed residual in the stopping test and can lead to
+`numerical_failure`. They cannot add precision to the weights.
+
+Compare `fit.residuals` with the precision of your measurements and inspect
+`fit.objective.total`. The solver evaluates both on the returned weights
+using the full boundary formula. They can reveal errors hidden by the
+rounded `fit.predicted`. See
+[how the solver checks a shift](../../theory/separator-inverse.md#huber-loss-after-a-component-shift).
+
+#### Component offsets and active fits
 
 The model-coupling mask is exposed under the historical problem-field name
 `offset_identifying_constraint_mask`; despite that name, it is a solver

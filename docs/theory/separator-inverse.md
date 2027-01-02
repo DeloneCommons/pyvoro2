@@ -507,9 +507,8 @@ is reported as ``numerical_failure``.
 
 The optional direct warm start for a nonquadratic ADMM problem is only an
 acceleration. Supported numerical failure falls back to the reference or zero
-seed. For Huber mismatch without scalar penalties or hard bounds, the solver
-also retains the best candidate according to the authoritative Huber-plus-L2
-objective and never discards an exactly zero-objective candidate.
+seed. The starting vector also participates in
+[Huber candidate selection](#huber-loss-after-a-component-shift).
 
 Well-conditioned normal right-hand sides, operator products, and
 mismatch-only weighted averages use vectorized arithmetic under the same
@@ -534,6 +533,83 @@ values and derivatives classify the complete residual against both threshold
 boundaries by the same exact-sign rule. Descriptive summaries use
 [separate range comparisons](../development/decisions/0007-separator-objective-contract.md#descriptive-range-217)
 before rounding.
+
+### Huber loss after a component shift
+
+Two fits can meet the same stopping tests yet report very different
+positive losses. Consider two fractional observations \(m-h,m+h\) with
+equal confidence \(c\). In the quadratic part of the Huber loss, a
+boundary at fraction \(p\) has cost
+
+\[
+J(p)=c\big((p-m)^2+h^2\big).
+\]
+
+Take \(m=1/2+2^{-23}\), \(h=2^{-33}\) and site distance \(2^{-16}\).
+The weights \(0,-2^{-54}\) give \(p=m\). Adding the same number to
+both weights preserves the difference in exact arithmetic. Adding
+\(-1/2\) in binary64 rounds both to \(-1/2\). The prediction moves by
+only \(2^{-23}\), but that is \(1024h\), so the loss grows by a factor
+of \(1\,048\,577\). Evaluate residuals and loss from the full affine
+expression with the stored coefficients. Subtracting a target from a
+rounded prediction can hide an error or reverse the ranking of two fits.
+
+A disconnected component without an L2 anchor uses its reference mean
+or zero. The convention keeps the NumPy mean when finite and uses a safe
+fallback if the reduction overflows. For example, the alternative pair
+\((-1/2+2^{-54},-1/2)\) has exact mean \(-1/2+2^{-55}\), yet its computed
+mean is \(-1/2\). It preserves the fitted difference and repeating the
+alignment leaves it unchanged.
+
+Without active scalar penalties or hard bounds, the solver tracks the
+lowest computed Huber-plus-L2 cost from the warm start onward. It keeps
+the first vector at that cost. For finite costs, call \(x\) materially
+better than \(y\) when
+
+\[
+y-x>64\epsilon_{64}\max(|x|,|y|),\qquad \epsilon_{64}=2^{-52}.
+\]
+
+On a converged free Huber component, three cases matter.
+
+- **Last iterate.** Returning it requires a primal check after alignment.
+  In each unit the test uses the complete affine residual against the final
+  auxiliary values and the larger of the prediction and auxiliary norms.
+  The dual test depends on unchanged auxiliary state.
+- **Retention.** If the stored cost is zero or materially better than the
+  last cost, the solver selects the stored vector. Its cost must stay
+  finite without a material increase. A computed zero must stay zero,
+  even if a positive loss rounded to zero. A distinct earlier vector is
+  checked against its own cost alone because the final auxiliary values
+  belong to another iterate. When retention selects the last vector
+  itself, both protections apply.
+- **Positive tie.** If tracking is enabled and retention did not apply,
+  the last and lowest costs must be exactly equal, finite and positive
+  before a required mean shift to allow a retry. The ordinary aligned
+  cost must be finite and materially worse.
+
+The retry first subtracts the smallest stored weight from every entry,
+then tries the largest instead. Each trial applies the same mean shift.
+One starts from nonnegative values, the other from nonpositive values.
+This changes where rounding occurs without choosing a starting value by
+site number. A proposal must be finite, have the prescribed computed mean
+and survive repeated alignment unchanged. Every difference to one fixed
+site must agree exactly with the corresponding difference of the stored
+vector. This proves a common translation even when the last iterate
+differs slightly from that vector. A proposal must pass the terminal
+checks. Its finite cost must improve materially on the current winner
+(initially the ordinary output) without a material increase over the
+stored cost. Ties keep the first winner.
+
+The retry can rescue a failed primal check. All applicable hard rows and
+the assembled result must still pass their checks, including conversion
+to radii. If the replacement fails there, the solver can rebuild the
+ordinary fit only if all its components passed. Rejecting every material
+increase would lose valid fits even when no allowed pair has a lower loss.
+The two trials can miss better placements, and order effects can remain.
+The comparison gives no Huber objective-gap certificate. The C1 bound
+above applies only to eligible squared-loss components, even when a
+Huber fit happens to stay in its quadratic branch.
 
 ### Certified scalar proximal coordinates
 

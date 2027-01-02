@@ -801,7 +801,8 @@ B(x,y) \iff y-x > 64\epsilon_{64}\max(|x|,|y|),
 \qquad \epsilon_{64}=2^{-52}.
 \]
 
-Track the first minimum by updating only for a strictly smaller cost.
+For Huber components without enabled scalar penalties or hard bounds,
+store the warm start and update only for a strictly smaller cost.
 Write \(s\) for this minimum and \(t\) for the last iterate's cost, both
 before alignment. Retain the stored vector if \(s=0\) or \(B(s,t)\).
 On a converged free component, its shifted cost must remain finite and
@@ -817,25 +818,29 @@ state. A distinct retained vector has its own cost check and no connection
 to that terminal auxiliary point. When retention selects the terminal
 vector itself, both checks apply.
 
-Only on the unprotected terminal path, require convergence, a free
-component with a required mean, tracking enabled and **exactly equal**
-finite costs \(s=t>0\). The vectors may differ. If the ordinary aligned
-cost \(q_0\) is finite and \(B(s,q_0)\), try subtracting the stored
-minimum weight, then the stored maximum weight, before applying the same
-mean shift. The extremes depend on values independently of site order and
-give different rounding paths. Require each proposed vector to be finite,
-have the required computed mean and survive a repeat of public alignment
-unchanged. Check exact differences to one fixed site against the stored
-vector using binary64 inputs. This proves a common translation.
+Consider a retry only for a converged free component with a required mean
+when tracking is enabled, retention did not apply and the two finite
+costs are **exactly equal** with \(s=t>0\). The vectors may differ.
+If the ordinary aligned cost \(q_0\) is finite and \(B(s,q_0)\), try
+subtracting the smallest stored weight, then separately the largest,
+before applying the same mean shift. The relative weights are all
+nonnegative in the first trial and nonpositive in the second. This
+changes the rounding path without choosing a pivot by site number.
+Require finite entries, the required computed mean and unchanged values
+under repeated public alignment. Check exact differences to one fixed
+site against the stored vector using binary64 inputs. This proves a
+common translation.
 
 Start with the ordinary proposal as winner. A replacement must pass the
 terminal checks even if it came from an earlier iterate. Its finite full
 affine cost \(q\) must satisfy \(\neg B(s,q)\) and \(B(q,q_{\rm winner})\).
 Keep the first winner on ties. A replacement can rescue a failed ordinary
-primal check. If the assembled result fails numerical or radius checks,
-restore all ordinary blocks together and rebuild once, only if their own
-checks passed. Otherwise preserve the failure. No retry changes the
-iteration budget, tolerance, linear solve or optional active alignment.
+primal check. An unavailable probe leaves the ordinary decision intact.
+Skip a trial on numerical failure. If the full result fails numerical
+or radius checks, restore all ordinary blocks together and rebuild once,
+only if their own checks passed. Otherwise preserve the failure. No retry
+changes the iteration budget, tolerance, linear solve or optional active
+alignment.
 
 Rejecting every material increase would discard valid fits. On a
 deliberately sensitive grid, that rule would have rejected 28 of 107
