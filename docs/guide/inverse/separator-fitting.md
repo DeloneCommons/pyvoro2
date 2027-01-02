@@ -410,6 +410,7 @@ np.testing.assert_allclose(
 )
 image_report = fit.to_report(obs)
 image_obs = obs
+image_source = image_report["source"]
 ```
 
 For fixed `z` the least L2 cost occurs at `(3*z/4, -z/4)`. Add that
@@ -1744,20 +1745,33 @@ convergence while the active summary retains the outer stop reason.
 
 ### Replay a model on its observations
 
-Start with the exact source data and ordered observations used for the
-[two-image fit](#fit-two-images-of-one-pair). The code below covers squared
-loss, hard intervals or fixed values and all three penalties. For hard
-conditions and soft intervals, `broadcast` restores scalar parameters even
-on an empty selection. Boundary penalties already have the input forms
+Keep the original ordered observations together with a trusted source record
+from the [two-image fit](#fit-two-images-of-one-pair). All the examples below
+share the same points, domain and site IDs. A translation can change the
+source while preserving the row IDs.
+
+The code covers squared loss, hard intervals or fixed values and all three
+penalties. For hard conditions and soft intervals, `broadcast` restores scalar
+parameters even on an empty selection. Boundary penalties have the input forms
 their constructors expect. A null reference stays distinct from a
 vector of zeros.
 
 ```python
 import json
 
-def replay_squared(report, observations):
+def replay_squared(report, observations, *, expected_source):
     sep.dumps_report_json(report)  # validate the v5 structure and repeated fields
+    if report["source"] != expected_source:
+        raise ValueError("unexpected source")
     data = report["model"]
+    ids = None if observations.ids is None else observations.ids.tolist()
+    if (observations.n_points != expected_source["n_points"]
+            or observations.dim != expected_source["dimension"]
+            or ids != data["sites"]["ids"]
+            or observations.measurement != data["measurement"]):
+        raise ValueError("mismatched sites or measurement")
+    if [row["row_id"] for row in observations.to_records()] != data["row_ids"]:
+        raise ValueError("mismatched ordered observations")
     if data["mismatch"]["kind"] != "SquaredLoss":
         raise ValueError("expected squared loss")
 
@@ -1786,22 +1800,23 @@ def replay_squared(report, observations):
     ).bind(observations)
     problem = sep.build_power_fit_problem(observations, model=bound)
     weights = report.get("weights")
+    if weights is None:
+        return problem
+
     check = sep.build_power_fit_result(
-        problem, np.zeros(observations.n_points) if weights is None else weights,
+        problem, weights,
         status="trial", converged=False, canonicalize_gauge=False,
-        weight_shift=report.get("weight_shift"),
+        weight_shift=report["weight_shift"],
     ).to_report(observations, use_ids=report["use_ids"])
-    keys = ["source", "observation_set", "model", "model_fingerprint"]
-    if weights is not None:
-        keys += ["weights", "radii", "objective_breakdown", "fit_records",
-                 "edge_diagnostics"]
-    for key in keys:
+    for key in ("source", "observation_set", "model", "model_fingerprint",
+                "weights", "weight_shift", "radii", "objective_breakdown",
+                "fit_records", "edge_diagnostics"):
         if check[key] != report[key]:
             raise ValueError(f"mismatched {key}")
     return problem
 
 saved = json.loads(sep.dumps_report_json(image_report))
-restored = replay_squared(saved, image_obs)
+restored = replay_squared(saved, image_obs, expected_source=image_source)
 points_again = np.array(saved["source"]["points"])
 repeat = sep.fit_weights_from_separators(
     points_again, image_obs, model=restored.model, solver="admm", **settings,
@@ -1809,20 +1824,22 @@ repeat = sep.fit_weights_from_separators(
 assert repeat.is_optimal
 assert restored.objective_breakdown(repeat.weights) == repeat.objective
 
-replayed = replay_squared(boundary_report, boundary_obs)
+replayed = replay_squared(boundary_report, boundary_obs, expected_source=image_source)
 assert replayed.objective_breakdown(boundary_fit.weights) == boundary_fit.objective
 
-full = replay_squared(failure_report, image_obs)
+full = replay_squared(failure_report, image_obs, expected_source=image_source)
 selected = image_obs.subset(failure_report["active_mask"])
-nested = replay_squared(failure_report["fit"], selected)
+nested = replay_squared(failure_report["fit"], selected, expected_source=image_source)
 assert nested.bounds.row_ids == tuple(failure_report["fit"]["model"]["row_ids"])
 ```
 
 The trial evaluates saved weights without realigning them or claiming
-solver convergence. When a report has no weights of its own, the zero trial
-checks only the model and its identities. For active fits use the nested
-report to check the final weighted state. The writers check consistency,
-but a coherent alternative dictionary cannot authenticate its own origin.
+solver convergence. When a report has no weights of its own, stop after
+rebuilding the problem. A penalty can overflow at zero weights even when
+the fitted cost is finite. For active fits, the top level describes all
+candidates. Check the final weights only against the nested `fit` on the
+selected rows, if it has weights. The writers check consistency, but a
+coherent alternative dictionary cannot authenticate its own origin.
 
 For a Huber model, restore the mismatch with `HuberLoss(delta)` using
 the saved `delta`. Keep the saved `space` on each penalty.
